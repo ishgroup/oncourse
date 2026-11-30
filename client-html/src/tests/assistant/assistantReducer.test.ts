@@ -47,6 +47,38 @@ describe("onCourse Assistant reducer", () => {
     expect(state.pending).toBe(false);
   });
 
+  it("keeps the whole history after a recorded reply", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
+
+    expect(state.conversationId).toBe("c1");
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello"]);
+    expect(state.messages.some(m => m.startsNewConversation)).toBe(false);
+  });
+
+  it("marks the next message as a new conversation after a reply that wasn't recorded, keeping the history", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+
+    expect(notRecorded.conversationId).toBeNull();
+    expect(notRecorded.messages.some(m => m.startsNewConversation)).toBe(false);
+
+    const next = assistantReducer(notRecorded, sendAssistantMessage("again"));
+    const state = assistantReducer(next, sendAssistantMessageFulfilled({ conversationId: "c2", text: "New reply" }));
+
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello", "again", "New reply"]);
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false]);
+    expect(state.newConversationNext).toBe(false);
+
+    // the conversation goes on without another mark
+    const more = assistantReducer(state, sendAssistantMessage("more"));
+    expect(more.messages[more.messages.length - 1].startsNewConversation).toBe(false);
+  });
+
   it("shows the error and lets the user try again", () => {
     const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
