@@ -169,8 +169,9 @@ public final class AuditValues {
      */
     static boolean isSecret(String entityName, String property) {
         String name = property.toLowerCase(Locale.ROOT);
+        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1, pin2, PIN_2
         List<String> words = Arrays.stream(WORD_BOUNDARY.split(property))
-                .map(word -> word.toLowerCase(Locale.ROOT))
+                .map(word -> TRAILING_DIGITS.matcher(word.toLowerCase(Locale.ROOT)).replaceFirst(""))
                 .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
                 || hasSecretKey(words)
@@ -179,15 +180,12 @@ public final class AuditValues {
     }
 
     /**
-     * @param words the lower case words of a camelCase or snake_case name; an acronym or a lower case run is one word
+     * @param words the lower case words of a camelCase or snake_case name without their trailing digits;
+     * an acronym or a lower case run is one word
      * @return true for a key that unlocks something: apiKey, API_KEY, xeroApiKey, oAuthKey, apiKeys, accessKeyId,
      * apiKey2, and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
      */
-    private static boolean hasSecretKey(List<String> allWords) {
-        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1
-        List<String> words = allWords.stream()
-                .map(word -> TRAILING_DIGITS.matcher(word).replaceFirst(""))
-                .collect(Collectors.toList());
+    private static boolean hasSecretKey(List<String> words) {
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
             boolean key = KEY_OF_KIND.matcher(word).matches()

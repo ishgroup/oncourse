@@ -68,7 +68,7 @@ class AuditValuesTest {
          'privateKey', 'secretKey', 'signingKey', 'encryptionKey', 'securityKey', 'licenseKey', 'authKey', 'clientKey',
          'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys',
          'apiKey2', 'accessKey1', 'secretKey2', 'API_KEY_2', 'apikey2', 'apiKeyId', 'accessKeyNumber', 'apiKeyField',
-         'apiKeyValue', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
+         'apiKeyValue', 'pin2', 'otp1', 'salt2', 'PIN_2', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
             assertTrue(AuditValues.isSecret('Contact', property), property)
         }
     }
@@ -78,7 +78,8 @@ class AuditValuesTest {
         ['keyCode', 'keycode', 'key', 'uniqueKey', 'creatorKey', 'primaryKey', 'foreignKey', 'name', 'isPinned',
          'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code',
          'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword', 'APIKEYWORD',
-         'authKeyCode', 'licenseKeyCount', 'apiKeyName', 'APIKeyType'].each { String property ->
+         'authKeyCode', 'licenseKeyCount', 'apiKeyName', 'APIKeyType',
+         'authKeyCode2', 'licenseKeyCount3', 'primaryKey2', 'keyCode1', 'apiKeyword2', 'isPinned2', 'spinner1'].each { String property ->
             assertFalse(AuditValues.isSecret('Contact', property), property)
         }
     }
