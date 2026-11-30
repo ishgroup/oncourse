@@ -39,15 +39,15 @@ class AssistantConversationStore {
 
         final String id
         final Long userId
-        private final long generation
+        // guarded by the store: the user's conversations were cleared while this one was in use
+        private boolean cleared
         private final List<ModelMessage> messages = []
         private final AtomicBoolean sending = new AtomicBoolean()
         volatile long lastUsed
 
-        Conversation(String id, Long userId, long generation, long now) {
+        Conversation(String id, Long userId, long now) {
             this.id = id
             this.userId = userId
-            this.generation = generation
             this.lastUsed = now
         }
 
@@ -95,8 +95,10 @@ class AssistantConversationStore {
 
     // guarded by this, so that the cap check and the insertion are atomic
     private final Map<String, Conversation> conversations = new HashMap<>()
-    // guarded by this: how many times each user's conversations were cleared
-    private final Map<Long, Long> generations = new HashMap<>()
+    // guarded by this: the conversations still in use, kept or waiting for their reply, so that clearing a user's
+    // conversations also marks the ones in a request; the garbage collector drops those no longer used.
+    // Conversation must keep Object's identity equals and hashCode: equal-by-value conversations would replace each other
+    private final Set<Conversation> inUse = Collections.newSetFromMap(new WeakHashMap<Conversation, Boolean>())
 
     /**
      * Returns the user's conversation with this id, or null when there is no id, the conversation is gone
@@ -119,7 +121,9 @@ class AssistantConversationStore {
      * message failed never takes the place of other conversations.
      */
     synchronized Conversation start(Long userId) {
-        return new Conversation(UUID.randomUUID().toString(), userId, generation(userId), currentTimeMillis())
+        Conversation conversation = new Conversation(UUID.randomUUID().toString(), userId, currentTimeMillis())
+        inUse.add(conversation)
+        return conversation
     }
 
     /**
@@ -129,7 +133,7 @@ class AssistantConversationStore {
      * so a reply that arrives after logout doesn't bring it back.
      */
     synchronized void save(Conversation conversation) {
-        if (conversation.generation != generation(conversation.userId)) {
+        if (conversation.cleared) {
             return
         }
         long now = currentTimeMillis()
@@ -147,7 +151,13 @@ class AssistantConversationStore {
      */
     synchronized void clearForUser(Long userId) {
         conversations.values().removeIf { Conversation it -> it.userId == userId }
-        generations.put(userId, generation(userId) + 1)
+        for (Iterator<Conversation> it = inUse.iterator(); it.hasNext();) {
+            Conversation conversation = it.next()
+            if (conversation.userId == userId) {
+                conversation.cleared = true
+                it.remove()
+            }
+        }
     }
 
     /**
@@ -167,11 +177,6 @@ class AssistantConversationStore {
 
     protected long currentTimeMillis() {
         return System.currentTimeMillis()
-    }
-
-    private long generation(Long userId) {
-        Long generation = generations.get(userId)
-        return generation == null ? 0L : generation
     }
 
     private void evictIdle(long now) {

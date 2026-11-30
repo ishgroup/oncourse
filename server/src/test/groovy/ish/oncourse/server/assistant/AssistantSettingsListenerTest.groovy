@@ -12,6 +12,7 @@ import groovy.transform.CompileStatic
 import ish.common.types.SystemEventType
 import ish.oncourse.common.SystemEvent
 import ish.oncourse.server.integration.EventService
+import ish.oncourse.server.integration.OnCourseEventListener
 import ish.oncourse.server.preference.AssistantPreferencesTest
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
@@ -34,6 +35,7 @@ class AssistantSettingsListenerTest {
     private Set<Long> admins = [1L] as Set<Long>
     private boolean lookupFails
     private int lookups
+    private boolean listingFails
 
     @BeforeEach
     void setUp() {
@@ -60,6 +62,7 @@ class AssistantSettingsListenerTest {
     @Test
     void turningOffDropsAllConversations() {
         lookupFails = true
+        Assertions.assertEquals(2, store.size())
 
         events.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED, new AssistantAvailability(false, false)))
 
@@ -101,6 +104,40 @@ class AssistantSettingsListenerTest {
     }
 
     @Test
+    void failureNeverFailsTheSettingsSave() {
+        AssistantConversationStore failing = new AssistantConversationStore() {
+            @Override
+            synchronized void clearForUser(Long userId) {
+                if (userId == 1L) {
+                    throw new IllegalStateException('cannot drop')
+                }
+                super.clearForUser(userId)
+            }
+
+            @Override
+            synchronized Set<Long> userIds() {
+                if (listingFails) {
+                    throw new IllegalStateException('cannot list')
+                }
+                return super.userIds()
+            }
+        }
+        EventService failingEvents = new EventService()
+        new AssistantSettingsListener(failingEvents, failing, null)
+        failing.save(failing.start(1L))
+        failing.save(failing.start(2L))
+
+        // the other user's conversations are still dropped
+        failingEvents.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED, new AssistantAvailability(false, false)))
+        Assertions.assertEquals(1, failing.size(1L))
+        Assertions.assertEquals(0, failing.size(2L))
+
+        listingFails = true
+        failingEvents.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED, new AssistantAvailability(false, false)))
+        Assertions.assertEquals(1, failing.size())
+    }
+
+    @Test
     void openToAllKeepsConversations() {
         events.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED, new AssistantAvailability(true, false)))
         events.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED, null))
@@ -119,6 +156,21 @@ class AssistantSettingsListenerTest {
         Assertions.assertEquals(1, store.size())
 
         preferences.setValueForKey(ASSISTANT_ENABLED, 'false')
+        Assertions.assertEquals(0, store.size())
+    }
+
+    @Test
+    void preferenceControllerPostsEverySaveOfTheSwitches() {
+        List<String> posted = []
+        events.registerListener({ SystemEvent event -> posted.add(event.value.toString()) } as OnCourseEventListener,
+                SystemEventType.ASSISTANT_SETTINGS_CHANGED)
+        AssistantPreferencesTest.InMemoryPreferenceController preferences = new AssistantPreferencesTest.InMemoryPreferenceController(events)
+
+        // a save that changes nothing still runs the clean-up, which drops what an earlier one may have missed
+        preferences.setAssistantEnabled(false)
+        preferences.setAssistantEnabled(false)
+        preferences.setAssistantAdminOnly(true)
+        Assertions.assertEquals([new AssistantAvailability(false, true).toString()] * 3, posted)
         Assertions.assertEquals(0, store.size())
     }
 }

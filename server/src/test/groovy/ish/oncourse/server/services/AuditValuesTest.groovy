@@ -66,7 +66,9 @@ class AuditValuesTest {
         ['password', 'smtpPassword', 'passwd', 'passphrase', 'clientSecret', 'secretAccessKey', 'token', 'refreshToken',
          'credentials', 'awsCredential', 'sessionId', 'apiKey', 'apikey', 'API_KEY', 'accessKey', 'accessKeyId',
          'privateKey', 'secretKey', 'signingKey', 'encryptionKey', 'securityKey', 'licenseKey', 'authKey', 'clientKey',
-         'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
+         'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys',
+         'apiKey2', 'accessKey1', 'secretKey2', 'API_KEY_2', 'apikey2', 'apiKeyId', 'accessKeyNumber', 'apiKeyField',
+         'apiKeyValue', 'pin2', 'otp1', 'salt2', 'PIN_2', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
             assertTrue(AuditValues.isSecret('Contact', property), property)
         }
     }
@@ -74,7 +76,10 @@ class AuditValuesTest {
     @Test
     void testOrdinaryPropertiesAreNotMasked() {
         ['keyCode', 'keycode', 'key', 'uniqueKey', 'creatorKey', 'primaryKey', 'foreignKey', 'name', 'isPinned',
-         'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code'].each { String property ->
+         'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code',
+         'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword', 'APIKEYWORD',
+         'authKeyCode', 'licenseKeyCount', 'apiKeyName', 'APIKeyType',
+         'authKeyCode2', 'licenseKeyCount3', 'primaryKey2', 'keyCode1', 'apiKeyword2', 'isPinned2', 'spinner1'].each { String property ->
             assertFalse(AuditValues.isSecret('Contact', property), property)
         }
     }

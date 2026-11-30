@@ -1560,7 +1560,8 @@ public abstract class CommonPreferenceController {
 
 	/**
 	 * Called after the onCourse Assistant was turned on or off or opened to all users or to admins only,
-	 * whether or not the value is different.
+	 * whether or not the value is different: every save runs the clean-up of conversations again, which drops what
+	 * an earlier one may have missed. The value is saved but the transaction it is saved in may not be committed yet.
 	 */
 	protected void assistantAvailabilityChanged() {
 	}

@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Before/after values of an audit entry, stored in {@code Audit.beforeValues} and {@code Audit.afterValues}.
@@ -67,10 +68,18 @@ public final class AuditValues {
     // anywhere in the property name, ignoring case
     private static final List<String> SECRET_NAME_PARTS = List.of(
             "password", "passwd", "passphrase", "secret", "token", "credential", "sessionid");
-    // a key that unlocks something; not keyCode, uniqueKey, creatorKey or primaryKey, which are ordinary identifiers
-    private static final Pattern SECRET_KEY = Pattern.compile(
-            "(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?key",
-            Pattern.CASE_INSENSITIVE);
+    // a key that unlocks something, found in the lower case words of the name (see hasSecretKey): a word that ends
+    // with one of these and "key", or a "key" word after a word that ends with one of these
+    private static final String KEY_KINDS = "(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)";
+    private static final Pattern KIND_OF_KEY = Pattern.compile(".*" + KEY_KINDS);
+    private static final Pattern KEY_OF_KIND = Pattern.compile(".*" + KEY_KINDS + "keys?");
+    private static final Set<String> KEY_WORDS = Set.of("key", "keys");
+    // words after a key that name something about it rather than the key itself: licenseKeyCount, authKeyCode;
+    // kept short, since a name missing here only masks a value that didn't need it
+    private static final Set<String> NOT_THE_KEY = Set.of(
+            "code", "count", "type", "name", "length", "size", "version", "label", "hint", "alias",
+            "expiry", "expires", "expiration", "created");
+    private static final Pattern TRAILING_DIGITS = Pattern.compile("\\d+$");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
     private static final Set<String> SECRET_NAME_WORDS = Set.of("pin", "otp", "salt");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|_");
@@ -160,10 +169,32 @@ public final class AuditValues {
      */
     static boolean isSecret(String entityName, String property) {
         String name = property.toLowerCase(Locale.ROOT);
+        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1, pin2, PIN_2
+        List<String> words = Arrays.stream(WORD_BOUNDARY.split(property))
+                .map(word -> TRAILING_DIGITS.matcher(word.toLowerCase(Locale.ROOT)).replaceFirst(""))
+                .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
-                || SECRET_KEY.matcher(property).find()
-                || Arrays.stream(WORD_BOUNDARY.split(property)).anyMatch(word -> SECRET_NAME_WORDS.contains(word.toLowerCase(Locale.ROOT)))
+                || hasSecretKey(words)
+                || words.stream().anyMatch(SECRET_NAME_WORDS::contains)
                 || SECRET_PROPERTIES.getOrDefault(entityName, Set.of()).contains(property);
+    }
+
+    /**
+     * @param words the lower case words of a camelCase or snake_case name without their trailing digits;
+     * an acronym or a lower case run is one word
+     * @return true for a key that unlocks something: apiKey, API_KEY, xeroApiKey, oAuthKey, apiKeys, accessKeyId,
+     * apiKey2, and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
+     */
+    private static boolean hasSecretKey(List<String> words) {
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
+            boolean key = KEY_OF_KIND.matcher(word).matches()
+                    || (KEY_WORDS.contains(word) && i > 0 && KIND_OF_KEY.matcher(words.get(i - 1)).matches());
+            if (key && (i == words.size() - 1 || !NOT_THE_KEY.contains(words.get(i + 1)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Object normalize(Object value) {
