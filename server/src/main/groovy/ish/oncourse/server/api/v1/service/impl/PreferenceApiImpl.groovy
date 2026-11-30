@@ -48,6 +48,7 @@ import ish.util.TimeZoneUtil
 import org.apache.cayenne.CayenneRuntimeException
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.commons.lang3.exception.ExceptionUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import ish.math.context.MoneyContext
@@ -122,9 +123,10 @@ class PreferenceApiImpl implements PreferenceApi {
                 }
             }
         } catch (CayenneRuntimeException e) {
-            // the transaction is rolled back and the validation error comes wrapped, return it as is
-            if (e.cause instanceof ClientErrorException) {
-                throw e.cause
+            // the transaction is rolled back and the validation error comes wrapped, maybe more than once: return it as is
+            ClientErrorException validationError = ExceptionUtils.throwableOfType(e, ClientErrorException)
+            if (validationError != null) {
+                throw validationError
             }
             throw e
         }

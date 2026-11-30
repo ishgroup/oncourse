@@ -131,10 +131,12 @@ class AssistantConversationStore {
      * over the limits: the user's own first, so a user never drops other users' conversations unless the server
      * holds too many. A conversation started before the user's conversations were cleared isn't kept,
      * so a reply that arrives after logout doesn't bring it back.
+     *
+     * @return true if the conversation is kept
      */
-    synchronized void save(Conversation conversation) {
+    synchronized boolean save(Conversation conversation) {
         if (conversation.cleared) {
-            return
+            return false
         }
         long now = currentTimeMillis()
         evictIdle(now)
@@ -144,6 +146,7 @@ class AssistantConversationStore {
             evictOldestOverLimit(MAX_CONVERSATIONS) { Conversation it -> true }
             conversations.put(conversation.id, conversation)
         }
+        return true
     }
 
     /**

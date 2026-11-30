@@ -16,6 +16,7 @@ import { AssistantChatMessage, AssistantState } from "../model";
 export const AssistantInitialState: AssistantState = {
   open: false,
   conversationId: null,
+  newConversationNext: false,
   messages: [],
   pending: false,
   error: null
@@ -46,23 +47,33 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       }
       return {
         ...state,
-        messages: [...state.messages, chatMessage("user", action.payload.text)],
+        messages: [...state.messages, {
+          ...chatMessage("user", action.payload.text),
+          // the messages above stay on screen but aren't in the conversation this one starts
+          startsNewConversation: state.newConversationNext && state.messages.length > 0
+        }],
+        newConversationNext: false,
         pending: true,
         error: null
       };
 
-    case SEND_ASSISTANT_MESSAGE_FULFILLED:
+    case SEND_ASSISTANT_MESSAGE_FULFILLED: {
       // nothing is waited for after logout, a late reply belongs to the previous user
       if (!state.pending) {
         return state;
       }
+      // a reply that wasn't recorded has no conversation id: the server no longer has the exchange or the messages
+      // before it in context, so the next message starts a new conversation
+      const recorded = Boolean(action.payload.conversationId);
       return {
         ...state,
-        conversationId: action.payload.conversationId,
+        conversationId: recorded ? action.payload.conversationId : null,
+        newConversationNext: !recorded,
         messages: [...state.messages, chatMessage("assistant", action.payload.text)],
         pending: false,
         error: null
       };
+    }
 
     case SEND_ASSISTANT_MESSAGE_REJECTED:
       if (!state.pending) {

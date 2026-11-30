@@ -32,6 +32,12 @@ import org.apache.cayenne.query.ObjectSelect
 class SessionClashRules {
 
     /**
+     * Most ids in the IN list of one query: longer lists are queried in chunks, so a wide date range doesn't build
+     * one huge query. The ids are made distinct first, so a row can't come back from two chunks.
+     */
+    static final int MAX_IDS_PER_QUERY = 1000
+
+    /**
      * Periods clash when they overlap. A period that starts when the other ends is not a clash.
      */
     static <T extends Comparable<? super T>> boolean isClashed(T selfStart, T selfEnd, T start, T end) {
@@ -96,6 +102,11 @@ class SessionClashRules {
      * Use {@link #overlaps(Date, Date, Date, Date)} to find the ones which clash with a period.
      */
     static List<TutorAttendance> getTutorRosters(ObjectContext context, Collection<Long> contactIds, Date windowStart, Date windowEnd) {
+        if (contactIds.size() > MAX_IDS_PER_QUERY) {
+            return new ArrayList<Long>(new LinkedHashSet<Long>(contactIds)).collate(MAX_IDS_PER_QUERY).collectMany { List<Long> chunk ->
+                getTutorRosters(context, chunk, windowStart, windowEnd)
+            }
+        }
         if (contactIds.empty) {
             return []
         }
@@ -122,6 +133,11 @@ class SessionClashRules {
      * period within the window. Use {@link #overlaps(Date, Date, Date, Date)} to find the ones which clash with a period.
      */
     static List<Session> getRoomBookings(ObjectContext context, Collection<Long> roomIds, Date windowStart, Date windowEnd) {
+        if (roomIds.size() > MAX_IDS_PER_QUERY) {
+            return new ArrayList<Long>(new LinkedHashSet<Long>(roomIds)).collate(MAX_IDS_PER_QUERY).collectMany { List<Long> chunk ->
+                getRoomBookings(context, chunk, windowStart, windowEnd)
+            }
+        }
         if (roomIds.empty) {
             return []
         }

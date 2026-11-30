@@ -152,6 +152,16 @@ class AssistantPreferencesTest {
     }
 
     @Test
+    void preferenceApiRejectsOtherValuesWrappedMoreThanOnce() {
+        ClientErrorException e = Assertions.assertThrows(ClientErrorException, {
+            preferenceApi(3).update([new SystemPreferenceDTO(uniqueKey: ASSISTANT_ENABLED, valueString: 'yes')])
+        } as Executable)
+
+        Assertions.assertEquals(400, e.response.status)
+        Assertions.assertFalse(controller.values.containsKey(ASSISTANT_ENABLED))
+    }
+
+    @Test
     void preferenceApiStoresNoValueForBlankSettings() {
         PreferenceApiImpl api = preferenceApi()
 
@@ -268,7 +278,10 @@ class AssistantPreferencesTest {
         return user
     }
 
-    private PreferenceApiImpl preferenceApi() {
+    /**
+     * @param wraps how many times the transaction wraps an exception
+     */
+    private PreferenceApiImpl preferenceApi(int wraps = 1) {
         // POST /preference saves the settings in a transaction, which wraps exceptions the way Cayenne does
         ServerRuntime serverRuntime = mock(ServerRuntime)
         when(serverRuntime.performInTransaction(any(TransactionalOperation))).thenAnswer({ InvocationOnMock invocation ->
@@ -277,7 +290,9 @@ class AssistantPreferencesTest {
             } catch (CayenneRuntimeException e) {
                 throw e
             } catch (Exception e) {
-                throw new CayenneRuntimeException(e)
+                Throwable wrapped = e
+                wraps.times { wrapped = new CayenneRuntimeException(wrapped) }
+                throw wrapped
             }
         } as Answer)
         ICayenneService cayenneService = mock(ICayenneService)
