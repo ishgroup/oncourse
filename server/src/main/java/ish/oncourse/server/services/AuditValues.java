@@ -68,11 +68,16 @@ public final class AuditValues {
     // anywhere in the property name, ignoring case
     private static final List<String> SECRET_NAME_PARTS = List.of(
             "password", "passwd", "passphrase", "secret", "token", "credential", "sessionid");
-    // a key that unlocks something, anywhere in the name ignoring case, as long as no lower case letter carries on
-    // the word: apiKey, xapikey, XAPIKey, API_KEY, apiKeys or accessKeyId, but not authKeyword or clientKeywords;
-    // not keyCode, uniqueKey, creatorKey or primaryKey, which are ordinary identifiers
-    private static final Pattern SECRET_KEY = Pattern.compile(
-            "(?i:api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?(?i:key)[sS]?(?![a-z])");
+    // a key that unlocks something, found in the lower case words of the name (see hasSecretKey): a word that ends
+    // with one of these and "key", or a "key" word after a word that ends with one of these
+    private static final String KEY_KINDS = "(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)";
+    private static final Pattern KIND_OF_KEY = Pattern.compile(".*" + KEY_KINDS);
+    private static final Pattern KEY_OF_KIND = Pattern.compile(".*" + KEY_KINDS + "keys?");
+    private static final Set<String> KEY_WORDS = Set.of("key", "keys");
+    // words after a key that name something about it rather than the key itself: licenseKeyCount, authKeyCode
+    private static final Set<String> NOT_THE_KEY = Set.of(
+            "code", "count", "type", "name", "length", "size", "index", "number", "format", "version", "label",
+            "prefix", "hint", "field", "column", "path", "alias", "expiry", "expires", "expiration", "created");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
     private static final Set<String> SECRET_NAME_WORDS = Set.of("pin", "otp", "salt");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|_");
@@ -166,9 +171,26 @@ public final class AuditValues {
                 .map(word -> word.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
-                || SECRET_KEY.matcher(property).find()
+                || hasSecretKey(words)
                 || words.stream().anyMatch(SECRET_NAME_WORDS::contains)
                 || SECRET_PROPERTIES.getOrDefault(entityName, Set.of()).contains(property);
+    }
+
+    /**
+     * @param words the lower case words of a camelCase or snake_case name; an acronym or a lower case run is one word
+     * @return true for a key that unlocks something: apiKey, API_KEY, xeroApiKey, oAuthKey, apiKeys, accessKeyId,
+     * and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
+     */
+    private static boolean hasSecretKey(List<String> words) {
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
+            boolean key = KEY_OF_KIND.matcher(word).matches()
+                    || (KEY_WORDS.contains(word) && i > 0 && KIND_OF_KEY.matcher(words.get(i - 1)).matches());
+            if (key && (i == words.size() - 1 || !NOT_THE_KEY.contains(words.get(i + 1)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Object normalize(Object value) {

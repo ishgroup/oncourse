@@ -75,7 +75,8 @@ class AuditValuesTest {
     void testOrdinaryPropertiesAreNotMasked() {
         ['keyCode', 'keycode', 'key', 'uniqueKey', 'creatorKey', 'primaryKey', 'foreignKey', 'name', 'isPinned',
          'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code',
-         'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword'].each { String property ->
+         'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword', 'APIKEYWORD',
+         'authKeyCode', 'licenseKeyCount', 'apiKeyName', 'APIKeyType'].each { String property ->
             assertFalse(AuditValues.isSecret('Contact', property), property)
         }
     }
