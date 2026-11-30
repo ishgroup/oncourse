@@ -46,17 +46,19 @@ const AssistantLauncher = () => {
 
   // the conversation is kept on the server for the login session: it is loaded when the app starts and the panel
   // opens, and again when the tab is shown, so a reload or another tab catches up
-  useEffect(() => {
-    if (available) {
-      dispatch(getAssistantConversation());
-    }
-  }, [available]);
+  const loaded = useRef(false);
 
   useEffect(() => {
-    if (available && open) {
+    if (!available) {
+      loaded.current = false;
+      return;
+    }
+    // once when the assistant is shown, and whenever the panel opens, but not when it closes
+    if (open || !loaded.current) {
+      loaded.current = true;
       dispatch(getAssistantConversation());
     }
-  }, [open]);
+  }, [available, open]);
 
   useEffect(() => {
     if (!available) {

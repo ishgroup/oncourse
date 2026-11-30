@@ -135,6 +135,23 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     @Test
+    void conversationLastsForOneLoginSession() {
+        AssistantConversationService.Reply first = service.send(null, 'Create a course')
+
+        // the session expired and the user logged in again before the expired session was cleaned up
+        loginAs(ADMIN_ID, 'next-session')
+        Assertions.assertNull(service.currentConversation())
+        Assertions.assertNull(api().getConversation().conversationId)
+
+        // the earlier conversation isn't continued either
+        AssistantConversationService.Reply next = service.send(first.conversationId, 'Hello')
+        Assertions.assertNotEquals(first.conversationId, next.conversationId)
+        Assertions.assertEquals([ModelMessage.user('Hello')], fake.requests.last().messages)
+        // the conversation started right after the login is kept
+        Assertions.assertEquals(next.conversationId, service.currentConversation().id)
+    }
+
+    @Test
     void anotherUserCantReadTheConversation() {
         preferences.setAssistantAdminOnly(false)
         AssistantConversationService.Reply adminReply = service.send(null, 'Enrol Jo Bloggs')
@@ -204,7 +221,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         loginAs(ADMIN_ID)
         preferences.setAssistantEnabled(false)
         assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { service.currentConversation() }
-        Assertions.assertNull(store.find(reply.conversationId, ADMIN_ID))
+        Assertions.assertNull(store.find(reply.conversationId, ADMIN_ID, 'session-1'))
     }
 
     @Test
@@ -324,7 +341,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         preferences.setAssistantAdminOnly(true)
         Assertions.assertEquals(1, store.size())
-        Assertions.assertNotNull(store.find(admin.conversationId, ADMIN_ID))
+        Assertions.assertNotNull(store.find(admin.conversationId, ADMIN_ID, 'session-1'))
 
         preferences.setAssistantAdminOnly(false)
         Assertions.assertNotEquals(ann.conversationId, service.send(ann.conversationId, 'Hello again').conversationId)
@@ -341,7 +358,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         preferences.setAssistantAdminOnly(true)
 
-        Assertions.assertNotNull(store.find(ann.conversationId, ANN_ID))
+        Assertions.assertNotNull(store.find(ann.conversationId, ANN_ID, 'session-2'))
     }
 
     @Test
@@ -519,9 +536,13 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         return api
     }
 
-    private void loginAs(Long id) {
+    /**
+     * Makes the user current, in their login session.
+     */
+    private void loginAs(Long id, String sessionId = "session-${id}".toString()) {
         SystemUser user = getRecordWithId(cayenneContext, SystemUser, id)
         when(users.getCurrentUser()).thenReturn(user)
+        when(users.getCurrentSessionId()).thenReturn(sessionId)
     }
 
     private static void assertError(int status, String message, Closure call) {

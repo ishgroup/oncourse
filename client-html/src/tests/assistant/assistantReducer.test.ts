@@ -111,6 +111,30 @@ describe("onCourse Assistant reducer", () => {
     ))).toBe(loaded);
   });
 
+  it("keeps a first message whose send failed and its error when the conversation is loaded", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const failed = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
+
+    // the server kept no conversation
+    expect(assistantReducer(failed, getAssistantConversationFulfilled({ messages: [] }, failed.revision))).toBe(failed);
+  });
+
+  it("keeps a message whose send failed after the messages loaded from another tab", () => {
+    const state = withExchange();
+    const failed = assistantReducer(assistantReducer(state, sendAssistantMessage("more")), sendAssistantMessageRejected("Can't answer"));
+
+    expect(assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello") }, failed.revision
+    ))).toBe(failed);
+
+    const loaded = assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "from the other tab", "Sure") }, failed.revision
+    ));
+    expect(loaded.messages.map(m => m.text)).toEqual(["hi", "Hello", "from the other tab", "Sure", "more"]);
+    expect(loaded.messages.at(-1)).toBe(failed.messages.at(-1));
+    expect(loaded.error).toBe("Can't answer");
+  });
+
   it("clears the conversation restarted in another tab", () => {
     const state = withExchange();
     const loaded = assistantReducer(state, getAssistantConversationFulfilled({ messages: [] }, state.revision));

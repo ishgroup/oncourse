@@ -22,12 +22,9 @@ import ish.oncourse.server.integration.OnCourseEventListener
 import org.apache.cayenne.ObjectId
 
 /**
- * Drops the onCourse Assistant conversations of a user whose session ends, so a conversation lasts for one login
- * session. The session store posts {@link SystemEventType#USER_LOGGED_OUT} whenever a session is deleted: on logout,
- * when the user is kicked out and when the expired session is cleaned up. A session that expired is cleaned up only
- * from time to time, after its user may have logged in again, so the conversations also go when
- * {@link SystemEventType#USER_LOGGED_IN} starts a new session. A user has only one session, so all their
- * conversations go.
+ * Drops the onCourse Assistant conversations of a user whose session ends. The session store posts
+ * {@link SystemEventType#USER_LOGGED_OUT} whenever a session is deleted: on logout, when the user is kicked out
+ * and when the session expires. A user has only one session, so all their conversations go.
  */
 @Singleton
 @CompileStatic
@@ -38,7 +35,7 @@ class AssistantLogoutListener implements OnCourseEventListener {
     @Inject
     AssistantLogoutListener(EventService eventService, AssistantConversationStore conversationStore) {
         this.conversationStore = conversationStore
-        eventService.registerListener(this, SystemEventType.USER_LOGGED_OUT, SystemEventType.USER_LOGGED_IN)
+        eventService.registerListener(this, SystemEventType.USER_LOGGED_OUT)
     }
 
     @Override

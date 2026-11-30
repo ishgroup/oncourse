@@ -231,6 +231,57 @@ describe("Ask onCourse AI", () => {
       await waitFor(() => expect(within(panel).getByText("What is it called?")).toBeInTheDocument());
     });
 
+    it("keeps a message that couldn't be sent and its error when the panel opens again or the tab is shown", async () => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(503);
+      openPanel();
+      fireEvent.change(input(), { target: { value: "hi" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The onCourse Assistant can't answer right now. Please try again."));
+      const loads = () => mockedAPI.api.history.get.filter(request => request.url === CONVERSATION_URL).length;
+      const loadsBefore = loads();
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Ask onCourse AI" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Ask onCourse AI" }));
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(loads()).toBe(loadsBefore + 2));
+
+      // the loads come back with no conversation: the server never kept the message
+      await act(() => new Promise(resolve => {
+        setTimeout(resolve, 50);
+      }));
+      const panel = screen.getByRole("dialog", { name: /onCourse Assistant/ });
+      expect(within(panel).getByRole("log")).toHaveTextContent("hi");
+      expect(within(panel).getByRole("alert")).toHaveTextContent("The onCourse Assistant can't answer right now. Please try again.");
+    });
+
+    it("loads the conversation once when it opens, not again when it closes", async () => {
+      const loads = () => mockedAPI.api.history.get.filter(request => request.url === CONVERSATION_URL).length;
+      renderLauncher();
+      await waitFor(() => expect(loads()).toBe(1));
+
+      fireEvent.click(screen.getByRole("button", { name: "Ask onCourse AI" }));
+      await waitFor(() => expect(loads()).toBe(2));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+      expect(loads()).toBe(2);
+    });
+
+    it("loads the conversation once when it is shown with the panel open", async () => {
+      const loads = () => mockedAPI.api.history.get.filter(request => request.url === CONVERSATION_URL).length;
+      TestStore.dispatch(setAssistantOpen(true));
+      renderLauncher();
+
+      expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBeInTheDocument();
+      await waitFor(() => expect(loads()).toBe(1));
+      await act(() => new Promise(resolve => {
+        setTimeout(resolve, 50);
+      }));
+      expect(loads()).toBe(1);
+    });
+
     it("restarts the conversation after the user confirms", async () => {
       const panel = openPanel();
       await sendMessage("hi");

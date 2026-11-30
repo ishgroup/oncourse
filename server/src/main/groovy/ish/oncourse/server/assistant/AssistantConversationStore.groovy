@@ -19,7 +19,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Keeps onCourse Assistant conversations in memory on this server. A conversation belongs to the user who started it.
+ * Keeps onCourse Assistant conversations in memory on this server. A conversation belongs to the user who started it
+ * and to their login session: it isn't found in another session of the user, so it lasts for one login session.
  * A new conversation is kept only after its first successful exchange. Conversations idle for too long are dropped,
  * each user keeps only their latest conversations, and each conversation keeps only its latest messages.
  */
@@ -39,6 +40,8 @@ class AssistantConversationStore {
 
         final String id
         final Long userId
+        // the login session the conversation was started in, null without one (an API token)
+        final String sessionId
         // guarded by the store: the user's conversations were cleared while this one was in use
         private boolean cleared
         // guarded by the store: when the conversation was saved last, in the order of all saves
@@ -47,9 +50,10 @@ class AssistantConversationStore {
         private final AtomicBoolean sending = new AtomicBoolean()
         volatile long lastUsed
 
-        Conversation(String id, Long userId, long now) {
+        Conversation(String id, Long userId, String sessionId, long now) {
             this.id = id
             this.userId = userId
+            this.sessionId = sessionId
             this.lastUsed = now
         }
 
@@ -105,15 +109,15 @@ class AssistantConversationStore {
     private long saves
 
     /**
-     * Returns the user's conversation with this id, or null when there is no id, the conversation is gone
-     * or it belongs to someone else.
+     * Returns the user's conversation with this id in this login session, or null when there is no id,
+     * the conversation is gone, it belongs to someone else or to another login session.
      */
-    synchronized Conversation find(String id, Long userId) {
+    synchronized Conversation find(String id, Long userId, String sessionId = null) {
         long now = currentTimeMillis()
         evictIdle(now)
 
         Conversation conversation = id ? conversations.get(id) : null
-        if (conversation == null || conversation.userId != userId) {
+        if (conversation == null || conversation.userId != userId || conversation.sessionId != sessionId) {
             return null
         }
         conversation.lastUsed = now
@@ -121,15 +125,16 @@ class AssistantConversationStore {
     }
 
     /**
-     * Returns the user's conversation that was saved last, the one with the user's latest exchange,
-     * or null when the user has none kept. Only the user's own conversations are looked at.
+     * Returns the user's conversation in this login session that was saved last, the one with the user's latest
+     * exchange, or null when the user has none kept. Only the user's own conversations of this session are looked at.
      */
-    synchronized Conversation latest(Long userId) {
+    synchronized Conversation latest(Long userId, String sessionId = null) {
         evictIdle(currentTimeMillis())
 
         Conversation latest = null
         for (Conversation conversation : conversations.values()) {
-            if (conversation.userId == userId && (latest == null || conversation.savedOrder > latest.savedOrder)) {
+            if (conversation.userId == userId && conversation.sessionId == sessionId
+                    && (latest == null || conversation.savedOrder > latest.savedOrder)) {
                 latest = conversation
             }
         }
@@ -137,11 +142,11 @@ class AssistantConversationStore {
     }
 
     /**
-     * Starts a new conversation of the user. It isn't kept until it is saved, so a conversation whose first
-     * message failed never takes the place of other conversations.
+     * Starts a new conversation of the user in this login session. It isn't kept until it is saved, so a conversation
+     * whose first message failed never takes the place of other conversations.
      */
-    synchronized Conversation start(Long userId) {
-        Conversation conversation = new Conversation(UUID.randomUUID().toString(), userId, currentTimeMillis())
+    synchronized Conversation start(Long userId, String sessionId = null) {
+        Conversation conversation = new Conversation(UUID.randomUUID().toString(), userId, sessionId, currentTimeMillis())
         inUse.add(conversation)
         return conversation
     }

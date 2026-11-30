@@ -56,6 +56,14 @@ const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConver
   ];
 };
 
+/**
+ * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
+ */
+const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
+  const last = state.messages[state.messages.length - 1];
+  return state.error && last?.role === "user" ? last : null;
+};
+
 export const assistantReducer = (current: AssistantState | undefined, action: IAction<any>): AssistantState => {
   const state = current || AssistantInitialState;
 
@@ -114,17 +122,21 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (action.payload.revision !== state.revision || state.pending || state.restarting) {
         return state;
       }
+      // the server keeps only answered messages: a message whose send failed stays after the loaded ones,
+      // with its error, so the user still sees what wasn't answered
+      const failed = unansweredMessage(state);
+      const answered = failed ? state.messages.slice(0, -1) : state.messages;
       const conversationId = action.payload.conversation?.conversationId || null;
-      const messages = loadedMessages(state.messages, action.payload.conversation?.messages || []);
-      if (conversationId === state.conversationId && messages === state.messages) {
+      const loaded = loadedMessages(answered, action.payload.conversation?.messages || []);
+      if (conversationId === state.conversationId && loaded === answered) {
         return state;
       }
       // continued or restarted in another tab
       return {
         ...state,
         conversationId,
-        messages,
-        error: null
+        messages: failed ? [...loaded, failed] : loaded,
+        error: failed ? state.error : null
       };
     }
 

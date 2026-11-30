@@ -105,6 +105,23 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void conversationBelongsToItsLoginSession() {
+        AssistantConversationStore.Conversation earlier = store.start(1L, 'session-1')
+        store.save(earlier)
+
+        // the user logged in again
+        Assertions.assertNull(store.find(earlier.id, 1L, 'session-2'))
+        Assertions.assertNull(store.find(earlier.id, 1L))
+        Assertions.assertNull(store.latest(1L, 'session-2'))
+
+        AssistantConversationStore.Conversation current = store.start(1L, 'session-2')
+        store.save(current)
+        Assertions.assertSame(current, store.find(current.id, 1L, 'session-2'))
+        Assertions.assertSame(current, store.latest(1L, 'session-2'))
+        Assertions.assertSame(earlier, store.latest(1L, 'session-1'))
+    }
+
+    @Test
     void latestIsNotAConversationWaitingForItsFirstReply() {
         AssistantConversationStore.Conversation kept = saved(1L)
         store.start(1L)
