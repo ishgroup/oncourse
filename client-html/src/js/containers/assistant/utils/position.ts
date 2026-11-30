@@ -5,7 +5,8 @@
 
 import { LSGetItem, LSSetItem } from '../../../common/utils/storage';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
-import { ASSISTANT_EDGE_MARGIN, ASSISTANT_POSITION_STORAGE_KEY } from '../constants';
+import { ASSISTANT_BUTTON_SIZE, ASSISTANT_EDGE_MARGIN, ASSISTANT_POSITION_STORAGE_KEY } from '../constants';
+import { Box } from './motion';
 
 /**
  * Distances from the right and bottom edges of the window, so the button and the panel stay in their corner
@@ -53,3 +54,21 @@ export const clampPosition = (position: AssistantPosition, width: number, height
   right: clamp(position.right, ASSISTANT_EDGE_MARGIN, window.innerWidth - width - ASSISTANT_EDGE_MARGIN),
   bottom: clamp(position.bottom, ASSISTANT_EDGE_MARGIN, window.innerHeight - height - ASSISTANT_EDGE_MARGIN)
 });
+
+/**
+ * @return the box in the window of the button as it is when nobody points at it, the square with the icon: at its
+ * stored position, kept inside the window as it is now
+ */
+export const restingButtonBox = (): Box => {
+  const { right, bottom } = clampPosition(
+    getStoredPosition("button") || DEFAULT_ASSISTANT_POSITION,
+    ASSISTANT_BUTTON_SIZE,
+    ASSISTANT_BUTTON_SIZE
+  );
+  return {
+    left: window.innerWidth - right - ASSISTANT_BUTTON_SIZE,
+    top: window.innerHeight - bottom - ASSISTANT_BUTTON_SIZE,
+    width: ASSISTANT_BUTTON_SIZE,
+    height: ASSISTANT_BUTTON_SIZE
+  };
+};

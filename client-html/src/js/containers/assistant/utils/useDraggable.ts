@@ -19,6 +19,11 @@ const DRAG_THRESHOLD = 4;
 // controls in the part to drag by keep working as usual
 const CONTROLS = "button, a, input, textarea";
 
+interface Size {
+  width: number;
+  height: number;
+}
+
 interface Drag {
   pointerId: number;
   x: number;
@@ -34,19 +39,25 @@ interface Drag {
  *
  * @param item which element it is, each has its own position
  * @param elementRef the element, measured to keep it inside the window
- * @param disabled true to keep the element where it is
+ * @param disabled true to keep the element where it is, it also ends a drag in progress
+ * @param fixedSize the size to keep inside the window instead of the element's measured one
  * @return the position, the pointer handlers for the part to drag by, whether it is being dragged, and wasDragged,
  * which tells once whether the last press moved the element, so its click isn't a click
  */
-export const useDraggable = (item: AssistantDraggable, elementRef: React.RefObject<HTMLElement>, disabled = false) => {
+export const useDraggable = (
+  item: AssistantDraggable,
+  elementRef: React.RefObject<HTMLElement>,
+  disabled = false,
+  fixedSize: Size = null
+) => {
   const [position, setPosition] = useState<AssistantPosition>(() => getStoredPosition(item) || DEFAULT_ASSISTANT_POSITION);
-  const [size, setSize] = useState<{ width: number; height: number }>(null);
+  const [size, setSize] = useState<Size>(null);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<Drag>(null);
   const dragged = useRef(false);
 
   useLayoutEffect(() => {
-    // measured again on every resize, which also keeps the element inside the smaller window
+    // measured again when the window or the element itself is resized, which also keeps the element inside the window
     const measure = () => {
       const element = elementRef.current;
       if (element) {
@@ -55,10 +66,19 @@ export const useDraggable = (item: AssistantDraggable, elementRef: React.RefObje
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const observer = new ResizeObserver(measure);
+    if (elementRef.current) {
+      observer.observe(elementRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+    };
   }, []);
 
-  const inWindow = (value: AssistantPosition) => (size ? clampPosition(value, size.width, size.height) : value);
+  const bounds = fixedSize || size;
+
+  const inWindow = (value: AssistantPosition) => (bounds ? clampPosition(value, bounds.width, bounds.height) : value);
 
   const current = inWindow(position);
 
@@ -96,9 +116,9 @@ export const useDraggable = (item: AssistantDraggable, elementRef: React.RefObje
     setPosition(started.last);
   };
 
-  const onPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+  const endDrag = () => {
     const started = drag.current;
-    if (!started || started.pointerId !== e.pointerId) {
+    if (!started) {
       return;
     }
     drag.current = null;
@@ -107,6 +127,20 @@ export const useDraggable = (item: AssistantDraggable, elementRef: React.RefObje
       storePosition(item, started.last);
     }
   };
+
+  const onPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (drag.current?.pointerId === e.pointerId) {
+      endDrag();
+    }
+  };
+
+  // the handlers are gone once it is disabled, so a drag in progress ends where the element is, e.g. when the panel
+  // starts collapsing while it is dragged
+  useLayoutEffect(() => {
+    if (disabled) {
+      endDrag();
+    }
+  }, [disabled]);
 
   const wasDragged = () => {
     const was = dragged.current;
@@ -122,7 +156,9 @@ export const useDraggable = (item: AssistantDraggable, elementRef: React.RefObje
       onPointerDown,
       onPointerMove,
       onPointerUp: onPointerEnd,
-      onPointerCancel: onPointerEnd
+      onPointerCancel: onPointerEnd,
+      // the browser took the pointer away, e.g. when the page lost the focus
+      onLostPointerCapture: onPointerEnd
     }
   };
 };
