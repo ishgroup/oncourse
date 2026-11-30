@@ -56,14 +56,23 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (!state.pending) {
         return state;
       }
-      const messages = [...state.messages, chatMessage("assistant", action.payload.text)];
       const recorded = Boolean(action.payload.conversationId);
+      // the message waiting for this reply is the user's last one
+      let sent = -1;
+      state.messages.forEach((message, index) => {
+        if (message.role === "user") {
+          sent = index;
+        }
+      });
+      // a reply that wasn't recorded has no conversation id: the next message starts a new conversation. The earlier
+      // messages stay on screen, marked as not part of it, since the server no longer has them in context
+      const messages = !recorded && sent > 0
+        ? state.messages.map((message, index) => (index === sent ? { ...message, startsNewConversation: true } : message))
+        : state.messages;
       return {
         ...state,
-        // a reply that wasn't recorded has no conversation id: the next message starts a new conversation, so only
-        // this exchange stays on screen, the earlier messages aren't in a conversation the server has
         conversationId: recorded ? action.payload.conversationId : null,
-        messages: recorded ? messages : messages.slice(-2),
+        messages: [...messages, chatMessage("assistant", action.payload.text)],
         pending: false,
         error: null
       };

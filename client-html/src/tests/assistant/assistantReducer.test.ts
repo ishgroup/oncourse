@@ -47,14 +47,34 @@ describe("onCourse Assistant reducer", () => {
     expect(state.pending).toBe(false);
   });
 
-  it("starts a new conversation after a reply that wasn't recorded, keeping only that exchange", () => {
+  it("keeps the whole history after a recorded reply", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
+
+    expect(state.conversationId).toBe("c1");
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello"]);
+    expect(state.messages.some(m => m.startsNewConversation)).toBe(false);
+  });
+
+  it("marks a new conversation after a reply that wasn't recorded, keeping the earlier messages", () => {
     const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
     const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
     const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
 
     expect(state.conversationId).toBeNull();
-    expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello"]);
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello"]);
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, true, false]);
+  });
+
+  it("marks nothing when the first reply of a conversation wasn't recorded", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+
+    expect(state.conversationId).toBeNull();
+    expect(state.messages.some(m => m.startsNewConversation)).toBe(false);
   });
 
   it("shows the error and lets the user try again", () => {

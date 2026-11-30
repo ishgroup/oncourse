@@ -9,6 +9,8 @@ export interface AssistantChatMessage {
   id: string;
   role: AssistantRole;
   text: string;
+  // the first message of a new conversation that follows earlier messages the server no longer has in context
+  startsNewConversation?: boolean;
 }
 
 export interface AssistantState {
