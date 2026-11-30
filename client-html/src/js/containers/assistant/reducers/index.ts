@@ -16,6 +16,7 @@ import { AssistantChatMessage, AssistantState } from "../model";
 export const AssistantInitialState: AssistantState = {
   open: false,
   conversationId: null,
+  newConversationNext: false,
   messages: [],
   pending: false,
   error: null
@@ -46,7 +47,12 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       }
       return {
         ...state,
-        messages: [...state.messages, chatMessage("user", action.payload.text)],
+        messages: [...state.messages, {
+          ...chatMessage("user", action.payload.text),
+          // the messages above stay on screen but aren't in the conversation this one starts
+          startsNewConversation: state.newConversationNext && state.messages.length > 0
+        }],
+        newConversationNext: false,
         pending: true,
         error: null
       };
@@ -56,23 +62,14 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (!state.pending) {
         return state;
       }
+      // a reply that wasn't recorded has no conversation id: the server no longer has the exchange or the messages
+      // before it in context, so the next message starts a new conversation
       const recorded = Boolean(action.payload.conversationId);
-      // the message waiting for this reply is the user's last one
-      let sent = -1;
-      state.messages.forEach((message, index) => {
-        if (message.role === "user") {
-          sent = index;
-        }
-      });
-      // a reply that wasn't recorded has no conversation id: the next message starts a new conversation. The earlier
-      // messages stay on screen, marked as not part of it, since the server no longer has them in context
-      const messages = !recorded && sent > 0
-        ? state.messages.map((message, index) => (index === sent ? { ...message, startsNewConversation: true } : message))
-        : state.messages;
       return {
         ...state,
         conversationId: recorded ? action.payload.conversationId : null,
-        messages: [...messages, chatMessage("assistant", action.payload.text)],
+        newConversationNext: !recorded,
+        messages: [...state.messages, chatMessage("assistant", action.payload.text)],
         pending: false,
         error: null
       };

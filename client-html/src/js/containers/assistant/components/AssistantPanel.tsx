@@ -358,7 +358,13 @@ const AssistantPanel = ({
           {messages.map(message => (
             <React.Fragment key={message.id}>
               {message.startsNewConversation && (
-                <div className={clsx(classes.newConversation, classes.appear)}>{$t("assistant_new_conversation")}</div>
+                <div
+                  role="separator"
+                  aria-label={$t("assistant_new_conversation")}
+                  className={clsx(classes.newConversation, !shownMessages.current.has(message.id) && classes.appear)}
+                >
+                  {$t("assistant_new_conversation")}
+                </div>
               )}
               <div
                 className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
