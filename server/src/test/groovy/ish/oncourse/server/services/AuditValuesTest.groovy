@@ -68,7 +68,10 @@ class AuditValuesTest {
          'privateKey', 'secretKey', 'signingKey', 'encryptionKey', 'securityKey', 'licenseKey', 'authKey', 'clientKey',
          'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys',
          'apiKey2', 'accessKey1', 'secretKey2', 'API_KEY_2', 'apikey2', 'apiKeyId', 'accessKeyNumber', 'apiKeyField',
-         'apiKeyValue', 'pin2', 'otp1', 'salt2', 'PIN_2', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
+         'apiKeyValue', 'pin2', 'otp1', 'salt2', 'PIN_2', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt',
+         // a number on its own between the words, and words after a key that may name the key itself or part of it
+         'api_2_key', 'API_2_KEY', 'authKey_2_Code', 'authKeyCode', 'authKeyCode2', 'accessKeyCode', 'apiKeyHash',
+         'apiKeyHint', 'apiKeyAlias'].each { String property ->
             assertTrue(AuditValues.isSecret('Contact', property), property)
         }
     }
@@ -78,8 +81,9 @@ class AuditValuesTest {
         ['keyCode', 'keycode', 'key', 'uniqueKey', 'creatorKey', 'primaryKey', 'foreignKey', 'name', 'isPinned',
          'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code',
          'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword', 'APIKEYWORD',
-         'authKeyCode', 'licenseKeyCount', 'apiKeyName', 'APIKeyType',
-         'authKeyCode2', 'licenseKeyCount3', 'primaryKey2', 'keyCode1', 'apiKeyword2', 'isPinned2', 'spinner1'].each { String property ->
+         'licenseKeyCount', 'apiKeyName', 'APIKeyType', 'apiKeyExpiresAt', 'apiKeyExpiryDate', 'apiKeyCreatedOn',
+         'licenseKeyCount3', 'licenseKey_2_Count', 'primaryKey2', 'keyCode1', 'apiKeyword2', 'isPinned2', 'spinner1',
+         'key_2_api', 'api_2'].each { String property ->
             assertFalse(AuditValues.isSecret('Contact', property), property)
         }
     }

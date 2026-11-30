@@ -74,10 +74,11 @@ public final class AuditValues {
     private static final Pattern KIND_OF_KEY = Pattern.compile(".*" + KEY_KINDS);
     private static final Pattern KEY_OF_KIND = Pattern.compile(".*" + KEY_KINDS + "keys?");
     private static final Set<String> KEY_WORDS = Set.of("key", "keys");
-    // words after a key that name something about it rather than the key itself: licenseKeyCount, authKeyCode;
-    // kept short, since a name missing here only masks a value that didn't need it
+    // words after a key that clearly name something about it rather than the key itself: licenseKeyCount,
+    // apiKeyExpiresAt; kept to plain metadata, since a name missing here only masks a value that didn't need it,
+    // while words such as code, hint or alias may well name the key itself or part of it (accessKeyCode)
     private static final Set<String> NOT_THE_KEY = Set.of(
-            "code", "count", "type", "name", "length", "size", "version", "label", "hint", "alias",
+            "count", "type", "name", "length", "size", "version", "label",
             "expiry", "expires", "expiration", "created");
     private static final Pattern TRAILING_DIGITS = Pattern.compile("\\d+$");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
@@ -169,9 +170,11 @@ public final class AuditValues {
      */
     static boolean isSecret(String entityName, String property) {
         String name = property.toLowerCase(Locale.ROOT);
-        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1, pin2, PIN_2
+        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1, pin2, PIN_2; a number on its
+        // own isn't a word, so the words around it stay next to each other: api_2_key
         List<String> words = Arrays.stream(WORD_BOUNDARY.split(property))
                 .map(word -> TRAILING_DIGITS.matcher(word.toLowerCase(Locale.ROOT)).replaceFirst(""))
+                .filter(word -> !word.isEmpty())
                 .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
                 || hasSecretKey(words)
@@ -180,10 +183,11 @@ public final class AuditValues {
     }
 
     /**
-     * @param words the lower case words of a camelCase or snake_case name without their trailing digits;
-     * an acronym or a lower case run is one word
+     * @param words the lower case words of a camelCase or snake_case name without their trailing digits and without
+     * numbers on their own; an acronym or a lower case run is one word
      * @return true for a key that unlocks something: apiKey, API_KEY, xeroApiKey, oAuthKey, apiKeys, accessKeyId,
-     * apiKey2, and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
+     * apiKey2, api_2_key, authKeyCode, apiKeyHash, and xapikey or XAPIKey written as one word; not keyCode, primaryKey,
+     * authKeyword, apikeyword, licenseKeyCount or apiKeyExpiresAt
      */
     private static boolean hasSecretKey(List<String> words) {
         for (int i = 0; i < words.size(); i++) {
