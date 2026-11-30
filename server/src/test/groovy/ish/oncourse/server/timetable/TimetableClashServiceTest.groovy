@@ -157,6 +157,24 @@ class TimetableClashServiceTest extends TestWithDatabase {
     }
 
     @Test
+    void testLongIdListsAreQueriedInChunks() {
+        Date from = java.sql.Timestamp.valueOf('2120-12-01 00:00:00')
+        Date to = java.sql.Timestamp.valueOf('2121-01-01 00:00:00')
+        // the known ids end up in different chunks
+        List<Long> unknown = (100_001L..(100_000L + SessionClashRules.MAX_IDS_PER_QUERY + 500L)).toList()
+
+        List<Long> bookings = SessionClashRules.getRoomBookings(cayenneContext, [1L, 2L], from, to)*.id.sort()
+        Assertions.assertFalse(bookings.empty)
+        Assertions.assertEquals(bookings,
+                SessionClashRules.getRoomBookings(cayenneContext, [1L] + unknown + [2L], from, to)*.id.sort())
+
+        List<Long> rosters = SessionClashRules.getTutorRosters(cayenneContext, [1L, 2L], from, to)*.id.sort()
+        Assertions.assertFalse(rosters.empty)
+        Assertions.assertEquals(rosters,
+                SessionClashRules.getTutorRosters(cayenneContext, [1L] + unknown + [2L], from, to)*.id.sort())
+    }
+
+    @Test
     void testFinishedSessionsAreNotChecked() {
         Assertions.assertEquals([], service.check(LocalDate.parse('2019-04-01'), LocalDate.parse('2019-04-30'), null))
     }

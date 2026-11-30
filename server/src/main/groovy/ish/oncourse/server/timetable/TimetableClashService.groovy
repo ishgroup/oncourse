@@ -318,18 +318,17 @@ class TimetableClashService {
         }
 
         private void loadRules(ObjectContext context, Class<? extends UnavailableRuleRelation> type, Property relationOwner, Collection<? extends Persistent> owners) {
-            if (owners.empty) {
-                return
+            new ArrayList<Persistent>(owners).collate(SessionClashRules.MAX_IDS_PER_QUERY).each { List<Persistent> chunk ->
+                ObjectSelect.query(type)
+                        .where(relationOwner.in(chunk))
+                        // a joint prefetch fails on these subclass entities
+                        .prefetch(relationOwner.disjoint())
+                        .prefetch(UnavailableRuleRelation.RULE.disjoint())
+                        .select(context)
+                        .each { UnavailableRuleRelation relation ->
+                            rules.computeIfAbsent(relationOwner.getFrom(relation) as Persistent, { new ArrayList<UnavailableRule>() }).add(relation.rule)
+                        }
             }
-            ObjectSelect.query(type)
-                    .where(relationOwner.in(owners))
-                    // a joint prefetch fails on these subclass entities
-                    .prefetch(relationOwner.disjoint())
-                    .prefetch(UnavailableRuleRelation.RULE.disjoint())
-                    .select(context)
-                    .each { UnavailableRuleRelation relation ->
-                        rules.computeIfAbsent(relationOwner.getFrom(relation) as Persistent, { new ArrayList<UnavailableRule>() }).add(relation.rule)
-                    }
         }
     }
 }
