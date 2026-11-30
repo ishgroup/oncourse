@@ -26,7 +26,8 @@ class AssistantApiImpl implements AssistantApi {
 
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
-        AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text)
+        AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
+                Boolean.TRUE == request?.isGuidanceOnly())
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text)
     }
 }

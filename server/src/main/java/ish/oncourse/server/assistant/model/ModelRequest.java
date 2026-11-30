@@ -17,16 +17,23 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What the AI model is asked: the system prompt and the conversation so far, which ends with the user's message.
+ * What the AI model is asked: the system prompt, the tools it may call and the conversation so far, which ends with
+ * the user's message or the results of the tools the model called.
  */
 public final class ModelRequest {
 
     private final String systemPrompt;
     private final List<ModelMessage> messages;
+    private final List<ModelTool> tools;
 
     public ModelRequest(String systemPrompt, List<ModelMessage> messages) {
+        this(systemPrompt, messages, Collections.emptyList());
+    }
+
+    public ModelRequest(String systemPrompt, List<ModelMessage> messages, List<ModelTool> tools) {
         this.systemPrompt = Objects.requireNonNull(systemPrompt);
         this.messages = Collections.unmodifiableList(new ArrayList<>(messages));
+        this.tools = Collections.unmodifiableList(new ArrayList<>(tools));
     }
 
     public String getSystemPrompt() {
@@ -37,13 +44,18 @@ public final class ModelRequest {
         return messages;
     }
 
+    public List<ModelTool> getTools() {
+        return tools;
+    }
+
     /**
-     * @return text of the last user message, or null if there is none
+     * @return text of the last message the user typed, or null if there is none
      */
     public String getLastUserText() {
         for (int i = messages.size() - 1; i >= 0; i--) {
-            if (messages.get(i).getRole() == ModelMessage.Role.USER) {
-                return messages.get(i).getText();
+            ModelMessage message = messages.get(i);
+            if (message.getRole() == ModelMessage.Role.USER && message.getToolResults().isEmpty()) {
+                return message.getText();
             }
         }
         return null;

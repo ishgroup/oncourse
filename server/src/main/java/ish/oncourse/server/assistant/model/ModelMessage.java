@@ -11,10 +11,14 @@
 
 package ish.oncourse.server.assistant.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * One turn of a conversation with the AI model.
+ * One turn of a conversation with the AI model: text, an assistant turn that calls tools,
+ * or a user turn that returns the results of those calls.
  */
 public final class ModelMessage {
 
@@ -24,10 +28,21 @@ public final class ModelMessage {
 
     private final Role role;
     private final String text;
+    private final List<ModelToolCall> toolCalls;
+    private final List<ModelToolResult> toolResults;
+    private final Object providerContent;
 
     public ModelMessage(Role role, String text) {
+        this(role, text, Collections.emptyList(), Collections.emptyList(), null);
+    }
+
+    private ModelMessage(Role role, String text, List<ModelToolCall> toolCalls, List<ModelToolResult> toolResults,
+                         Object providerContent) {
         this.role = Objects.requireNonNull(role);
         this.text = Objects.requireNonNull(text);
+        this.toolCalls = Collections.unmodifiableList(new ArrayList<>(toolCalls));
+        this.toolResults = Collections.unmodifiableList(new ArrayList<>(toolResults));
+        this.providerContent = providerContent;
     }
 
     public static ModelMessage user(String text) {
@@ -38,12 +53,43 @@ public final class ModelMessage {
         return new ModelMessage(Role.ASSISTANT, text);
     }
 
+    /**
+     * The model's reply that calls tools, to send back to the model with the results of the calls.
+     */
+    public static ModelMessage assistantCallingTools(ModelReply reply) {
+        return new ModelMessage(Role.ASSISTANT, reply.getText(), reply.getToolCalls(), Collections.emptyList(),
+                reply.getProviderContent());
+    }
+
+    /**
+     * The results of the tool calls of the model's previous reply, in a user turn.
+     */
+    public static ModelMessage toolResults(List<ModelToolResult> results) {
+        return new ModelMessage(Role.USER, "", Collections.emptyList(), results, null);
+    }
+
     public Role getRole() {
         return role;
     }
 
     public String getText() {
         return text;
+    }
+
+    public List<ModelToolCall> getToolCalls() {
+        return toolCalls;
+    }
+
+    public List<ModelToolResult> getToolResults() {
+        return toolResults;
+    }
+
+    /**
+     * @return the reply exactly as the model provider returned it, such as thinking blocks the provider must get back
+     * with the tool results, or null
+     */
+    public Object getProviderContent() {
+        return providerContent;
     }
 
     @Override
@@ -55,17 +101,20 @@ public final class ModelMessage {
             return false;
         }
         ModelMessage that = (ModelMessage) o;
-        return role == that.role && text.equals(that.text);
+        return role == that.role && text.equals(that.text)
+                && toolCalls.equals(that.toolCalls) && toolResults.equals(that.toolResults);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(role, text);
+        return Objects.hash(role, text, toolCalls, toolResults);
     }
 
     @Override
     public String toString() {
         // the text may contain student data, keep it out of logs
-        return "ModelMessage{" + role + ", " + text.length() + " chars}";
+        return "ModelMessage{" + role + ", " + text.length() + " chars"
+                + (toolCalls.isEmpty() ? "" : ", " + toolCalls.size() + " tool calls")
+                + (toolResults.isEmpty() ? "" : ", " + toolResults.size() + " tool results") + "}";
     }
 }

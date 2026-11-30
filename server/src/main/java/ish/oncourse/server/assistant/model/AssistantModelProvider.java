@@ -20,8 +20,9 @@ public interface AssistantModelProvider {
     /**
      * Sends the conversation to the model and waits for its whole reply.
      *
-     * @param request system prompt and conversation, the last message is the user's
-     * @return the model's reply
+     * @param request system prompt, tools and conversation; the last message is the user's or the results of the
+     *                tools the model called
+     * @return the model's reply: the answer, or calls of the request's tools
      * @throws AssistantModelException if the model isn't configured, fails or times out
      */
     ModelReply reply(ModelRequest request) throws AssistantModelException;

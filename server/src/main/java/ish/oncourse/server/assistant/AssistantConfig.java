@@ -49,6 +49,8 @@ public class AssistantConfig {
     private long requestTimeoutSeconds = 120;
     private int maxRetries = 1;
     private int maxMessagesPerMinute = 10;
+    private int maxToolSteps = 6;
+    private long toolLoopTimeoutSeconds = 90;
     private List<String> fakeReplies = new ArrayList<>();
 
     /**
@@ -178,6 +180,25 @@ public class AssistantConfig {
     @BQConfigProperty("Messages a user can send to the assistant in a minute, 10 by default, 0 for no limit")
     public void setMaxMessagesPerMinute(int maxMessagesPerMinute) {
         this.maxMessagesPerMinute = maxMessagesPerMinute;
+    }
+
+    public int getMaxToolSteps() {
+        return maxToolSteps;
+    }
+
+    @BQConfigProperty("Model calls for one message, tool calls in between, 6 by default. The last one must answer")
+    public void setMaxToolSteps(int maxToolSteps) {
+        this.maxToolSteps = maxToolSteps;
+    }
+
+    public long getToolLoopTimeoutSeconds() {
+        return toolLoopTimeoutSeconds;
+    }
+
+    @BQConfigProperty("Time for one message in seconds, model and tool calls together, 90 by default. " +
+            "No new model or tool call starts after it")
+    public void setToolLoopTimeoutSeconds(long toolLoopTimeoutSeconds) {
+        this.toolLoopTimeoutSeconds = toolLoopTimeoutSeconds;
     }
 
     public List<String> getFakeReplies() {

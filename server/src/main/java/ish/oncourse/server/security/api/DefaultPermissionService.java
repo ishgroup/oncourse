@@ -100,6 +100,25 @@ class DefaultPermissionService implements IPermissionService {
         return result;
     }
 
+    @Override
+    public RequiredAccess requiredAccess(String path, String method) {
+        var pathPieces = path.split("\\?", 2);
+        var permission = getPermissionByPath(pathPieces[0], method);
+        var query = pathPieces.length == 2 ? pathPieces[1] : null;
+        List<ResourcePermission> parts = permission instanceof ChainPermission
+                ? ((ChainPermission) permission).getResourcePermissions()
+                : permission == null ? List.of() : List.of(permission);
+        for (var part : parts) {
+            if (part instanceof ApiPermission) {
+                var apiPermission = (ApiPermission) part;
+                // a lazy permission takes its key from the query, the others ignore it
+                var keyCode = apiPermission.getKeyCode(query);
+                return keyCode == null ? null : new RequiredAccess(keyCode, apiPermission.getMask());
+            }
+        }
+        return null;
+    }
+
     /**
      * Injects reserve query into permission, it's need when we can't get query params from servlet request
      * @param permission that will traversed
