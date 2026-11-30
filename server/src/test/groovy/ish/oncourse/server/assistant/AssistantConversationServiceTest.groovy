@@ -335,7 +335,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     void adminToggleIsReadAgainOnlyInAdminOnlyMode() {
         AtomicInteger lookups = new AtomicInteger()
         AssistantConversationService counting = new AssistantConversationService(preferences, users, fake, store,
-                new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop()) {
             @Override
             protected boolean isAdminNow(Long userId) {
                 lookups.incrementAndGet()
