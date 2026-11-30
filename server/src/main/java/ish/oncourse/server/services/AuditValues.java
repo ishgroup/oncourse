@@ -74,10 +74,12 @@ public final class AuditValues {
     private static final Pattern KIND_OF_KEY = Pattern.compile(".*" + KEY_KINDS);
     private static final Pattern KEY_OF_KIND = Pattern.compile(".*" + KEY_KINDS + "keys?");
     private static final Set<String> KEY_WORDS = Set.of("key", "keys");
-    // words after a key that name something about it rather than the key itself: licenseKeyCount, authKeyCode
+    // words after a key that name something about it rather than the key itself: licenseKeyCount, authKeyCode;
+    // kept short, since a name missing here only masks a value that didn't need it
     private static final Set<String> NOT_THE_KEY = Set.of(
-            "code", "count", "type", "name", "length", "size", "index", "number", "format", "version", "label",
-            "prefix", "hint", "field", "column", "path", "alias", "expiry", "expires", "expiration", "created");
+            "code", "count", "type", "name", "length", "size", "version", "label", "hint", "alias",
+            "expiry", "expires", "expiration", "created");
+    private static final Pattern TRAILING_DIGITS = Pattern.compile("\\d+$");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
     private static final Set<String> SECRET_NAME_WORDS = Set.of("pin", "otp", "salt");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|_");
@@ -179,9 +181,13 @@ public final class AuditValues {
     /**
      * @param words the lower case words of a camelCase or snake_case name; an acronym or a lower case run is one word
      * @return true for a key that unlocks something: apiKey, API_KEY, xeroApiKey, oAuthKey, apiKeys, accessKeyId,
-     * and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
+     * apiKey2, and xapikey or XAPIKey written as one word; not keyCode, primaryKey, authKeyword, apikeyword or authKeyCode
      */
-    private static boolean hasSecretKey(List<String> words) {
+    private static boolean hasSecretKey(List<String> allWords) {
+        // a number at the end of a word doesn't change what it is: apiKey2, accessKey1
+        List<String> words = allWords.stream()
+                .map(word -> TRAILING_DIGITS.matcher(word).replaceFirst(""))
+                .collect(Collectors.toList());
         for (int i = 0; i < words.size(); i++) {
             String word = words.get(i);
             boolean key = KEY_OF_KIND.matcher(word).matches()

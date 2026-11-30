@@ -66,7 +66,9 @@ class AuditValuesTest {
         ['password', 'smtpPassword', 'passwd', 'passphrase', 'clientSecret', 'secretAccessKey', 'token', 'refreshToken',
          'credentials', 'awsCredential', 'sessionId', 'apiKey', 'apikey', 'API_KEY', 'accessKey', 'accessKeyId',
          'privateKey', 'secretKey', 'signingKey', 'encryptionKey', 'securityKey', 'licenseKey', 'authKey', 'clientKey',
-         'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
+         'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys',
+         'apiKey2', 'accessKey1', 'secretKey2', 'API_KEY_2', 'apikey2', 'apiKeyId', 'accessKeyNumber', 'apiKeyField',
+         'apiKeyValue', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
             assertTrue(AuditValues.isSecret('Contact', property), property)
         }
     }
