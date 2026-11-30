@@ -17,6 +17,10 @@ const LABEL_CLASS = "assistant-button-label";
 
 const EXPAND = `200ms ${ASSISTANT_EASING_IN}`;
 
+// kept inside the window by its resting square, which it is placed by: it grows towards the middle of the window when
+// it shows its label, and its measured, wider size would move it on every hover
+const RESTING_SIZE = { width: ASSISTANT_BUTTON_SIZE, height: ASSISTANT_BUTTON_SIZE };
+
 const useStyles = makeAppStyles()(theme => ({
   button: {
     position: "fixed",
@@ -86,7 +90,7 @@ const AssistantButton = React.forwardRef<HTMLButtonElement, Props>(({ onClick },
 
   const {
     position, dragging, handlers, wasDragged
-  } = useDraggable("button", buttonRef);
+  } = useDraggable("button", buttonRef, false, RESTING_SIZE);
 
   // the button grows towards the middle of the window when it shows its label, so the label stays in sight
   const left = window.innerWidth - position.right - ASSISTANT_BUTTON_SIZE;

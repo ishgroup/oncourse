@@ -3,8 +3,18 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { ASSISTANT_EDGE_MARGIN, ASSISTANT_POSITION_STORAGE_KEY } from '../../js/containers/assistant/constants';
-import { clampPosition, getStoredPosition, storePosition } from '../../js/containers/assistant/utils/position';
+import {
+  ASSISTANT_BUTTON_SIZE,
+  ASSISTANT_EDGE_MARGIN,
+  ASSISTANT_POSITION_STORAGE_KEY
+} from '../../js/containers/assistant/constants';
+import {
+  clampPosition,
+  DEFAULT_ASSISTANT_POSITION,
+  getStoredPosition,
+  restingButtonBox,
+  storePosition
+} from '../../js/containers/assistant/utils/position';
 
 describe("assistant button and panel position", () => {
   afterEach(() => {
@@ -41,5 +51,44 @@ describe("assistant button and panel position", () => {
 
     localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ button: { right: "far", bottom: 20 } }));
     expect(getStoredPosition("button")).toBeNull();
+  });
+
+  describe("the button's square with the icon", () => {
+    const { innerWidth, innerHeight } = window;
+
+    afterEach(() => {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: innerWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: innerHeight });
+    });
+
+    it("is at the default position until the button is moved", () => {
+      expect(restingButtonBox()).toEqual({
+        left: 1024 - DEFAULT_ASSISTANT_POSITION.right - ASSISTANT_BUTTON_SIZE,
+        top: 768 - DEFAULT_ASSISTANT_POSITION.bottom - ASSISTANT_BUTTON_SIZE,
+        width: ASSISTANT_BUTTON_SIZE,
+        height: ASSISTANT_BUTTON_SIZE
+      });
+    });
+
+    it("is where the button was moved to, inside the window as it is now", () => {
+      storePosition("button", { right: 900, bottom: 700 });
+
+      expect(restingButtonBox()).toEqual({
+        left: 1024 - 900 - ASSISTANT_BUTTON_SIZE,
+        top: 768 - 700 - ASSISTANT_BUTTON_SIZE,
+        width: ASSISTANT_BUTTON_SIZE,
+        height: ASSISTANT_BUTTON_SIZE
+      });
+
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 600 });
+      Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: 500 });
+
+      expect(restingButtonBox()).toEqual({
+        left: ASSISTANT_EDGE_MARGIN,
+        top: ASSISTANT_EDGE_MARGIN,
+        width: ASSISTANT_BUTTON_SIZE,
+        height: ASSISTANT_BUTTON_SIZE
+      });
+    });
   });
 });

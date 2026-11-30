@@ -8,27 +8,11 @@ import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
 import { setAssistantOpen } from '../actions';
-import { ASSISTANT_BUTTON_SIZE } from '../constants';
 import { MorphSource, morphSourceOf } from '../utils/motion';
+import { restingButtonBox } from '../utils/position';
 import AssistantButton from './AssistantButton';
 import { getAssistantHost } from './AssistantHost';
 import AssistantPanel from './AssistantPanel';
-
-/**
- * The button as it is when nobody points at it: the square with the icon, at the end it grows from.
- */
-const restingButton = (button: HTMLButtonElement, source: MorphSource): MorphSource => {
-  const { rect } = source;
-  return {
-    ...source,
-    rect: {
-      left: button.dataset.grows === "right" ? rect.left : rect.left + rect.width - ASSISTANT_BUTTON_SIZE,
-      top: rect.top + rect.height - ASSISTANT_BUTTON_SIZE,
-      width: ASSISTANT_BUTTON_SIZE,
-      height: ASSISTANT_BUTTON_SIZE
-    }
-  };
-};
 
 const AssistantLauncher = () => {
   const dispatch = useAppDispatch();
@@ -39,7 +23,6 @@ const AssistantLauncher = () => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // the panel grows out of the button and collapses back into it
   const expandFrom = useRef<MorphSource>(null);
-  const collapseInto = useRef<MorphSource>(null);
 
   // the panel stays until it has collapsed into the button
   const [panelShown, setPanelShown] = useState(open);
@@ -76,9 +59,12 @@ const AssistantLauncher = () => {
   const openPanel = () => {
     const button = buttonRef.current;
     expandFrom.current = morphSourceOf(button);
-    collapseInto.current = button ? restingButton(button, expandFrom.current) : null;
     dispatch(setAssistantOpen(true));
   };
+
+  // taken when the panel starts to collapse, as the window may have been resized since it opened; the button shows
+  // only its icon when it comes back, in the colour it had when the panel opened
+  const collapseInto = (): MorphSource => (expandFrom.current ? { ...expandFrom.current, rect: restingButtonBox() } : null);
 
   return createPortal(
     showPanel
@@ -87,7 +73,7 @@ const AssistantLauncher = () => {
           onClose={() => dispatch(setAssistantOpen(false))}
           collapsing={!open}
           expandFrom={expandFrom.current}
-          collapseInto={collapseInto.current}
+          collapseInto={open ? null : collapseInto()}
           onCollapsed={() => setPanelShown(false)}
         />
       )

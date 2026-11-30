@@ -16,6 +16,7 @@ import { setAssistantOpen } from '../../js/containers/assistant/actions';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
 import {
   ASSISTANT_BUTTON_SIZE,
+  ASSISTANT_EDGE_MARGIN,
   ASSISTANT_HOST_ID,
   ASSISTANT_PANEL_ID,
   ASSISTANT_POSITION_STORAGE_KEY
@@ -348,6 +349,14 @@ describe("Ask onCourse AI", () => {
       expect(button).toHaveAttribute("data-grows", "right");
     });
 
+    it("keeps the button inside the window by its square with the icon", () => {
+      localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ button: { right: 5000, bottom: 300 } }));
+
+      renderLauncher();
+
+      expect(screen.getByRole("button", { name: "Ask onCourse AI" })).toHaveStyle({ left: `${ASSISTANT_EDGE_MARGIN}px` });
+    });
+
     it("moves the panel by its header, but not by its Close button", () => {
       const panel = openPanel();
       const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
@@ -368,16 +377,72 @@ describe("Ask onCourse AI", () => {
       expect(storedPositions()).toEqual({ panel: moved });
       expect(panel).toHaveStyle({ right: `${moved.right}px`, bottom: `${moved.bottom}px` });
     });
+
+    it("ends the drag when the browser takes the pointer away", () => {
+      const panel = openPanel();
+      const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
+
+      fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
+      fireEvent.pointerMove(title, { clientX: 450, clientY: 280 });
+      fireEvent.lostPointerCapture(title);
+      fireEvent.pointerMove(title, { clientX: 300, clientY: 100 });
+
+      const moved = {
+        right: DEFAULT_ASSISTANT_POSITION.right + 50,
+        bottom: DEFAULT_ASSISTANT_POSITION.bottom + 20
+      };
+      expect(storedPositions()).toEqual({ panel: moved });
+      expect(panel).toHaveStyle({ right: `${moved.right}px`, bottom: `${moved.bottom}px` });
+    });
+
+    describe("while the panel collapses", () => {
+      beforeEach(() => {
+        // the panel stays until its collapse animation ends, which it doesn't here
+        (Element.prototype as any).animate = () => ({ onfinish: null, cancel: jest.fn() });
+      });
+
+      afterEach(() => {
+        delete (Element.prototype as any).animate;
+      });
+
+      it("ends a drag of the panel that starts collapsing where the panel was moved to", () => {
+        const panel = openPanel();
+        const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
+
+        fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
+        fireEvent.pointerMove(title, { clientX: 450, clientY: 280 });
+        fireEvent.keyDown(input(), { key: "Escape" });
+
+        const moved = {
+          right: DEFAULT_ASSISTANT_POSITION.right + 50,
+          bottom: DEFAULT_ASSISTANT_POSITION.bottom + 20
+        };
+        expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
+        expect(storedPositions()).toEqual({ panel: moved });
+
+        // opened again before it has collapsed, the pointer that dragged it doesn't move it any more
+        act(() => {
+          TestStore.dispatch(setAssistantOpen(true));
+        });
+        fireEvent.pointerMove(title, { clientX: 300, clientY: 100 });
+
+        expect(panel).toHaveStyle({ right: `${moved.right}px`, bottom: `${moved.bottom}px` });
+      });
+    });
   });
 
   describe("where the browser animates", () => {
-    const animations: { element: Element; animation: { onfinish: () => void; cancel: jest.Mock } }[] = [];
+    const animations: {
+      element: Element;
+      keyframes: Keyframe[];
+      animation: { onfinish: () => void; cancel: jest.Mock };
+    }[] = [];
 
     beforeEach(() => {
       animations.length = 0;
-      (Element.prototype as any).animate = function animate() {
+      (Element.prototype as any).animate = function animate(keyframes: Keyframe[]) {
         const animation = { onfinish: null, cancel: jest.fn() };
-        animations.push({ element: this, animation });
+        animations.push({ element: this, keyframes, animation });
         return animation;
       };
     });
@@ -415,6 +480,35 @@ describe("Ask onCourse AI", () => {
 
       expect(collapse.cancel).toHaveBeenCalled();
       expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBeInTheDocument();
+    });
+
+    describe("in a window resized while the panel is open", () => {
+      const { innerWidth, innerHeight } = window;
+
+      const resizeWindow = (width: number, height: number) => {
+        Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
+        Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: height });
+      };
+
+      afterEach(() => {
+        resizeWindow(innerWidth, innerHeight);
+      });
+
+      it("collapses the panel into the button where it is in the resized window", () => {
+        openPanel();
+        resizeWindow(800, 600);
+
+        fireEvent.keyDown(input(), { key: "Escape" });
+
+        // the panel has no size in jsdom, so the collapse ends moved by the button's box from the panel's corner
+        const button = {
+          left: 800 - DEFAULT_ASSISTANT_POSITION.right - ASSISTANT_BUTTON_SIZE,
+          top: 600 - DEFAULT_ASSISTANT_POSITION.bottom - ASSISTANT_BUTTON_SIZE
+        };
+        const { keyframes } = panelAnimations()[1];
+        expect(keyframes[keyframes.length - 1].transform)
+          .toMatch(new RegExp(`^translate\\(${button.left}px, ${button.top}px\\)`));
+      });
     });
   });
 });
