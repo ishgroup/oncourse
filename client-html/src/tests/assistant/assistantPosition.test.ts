@@ -54,16 +54,16 @@ describe("assistant button and panel position", () => {
   });
 
   it("remembers a position that local storage refused until it can be stored", () => {
+    // an older position local storage did keep
+    storePosition("button", { right: 1, bottom: 2 });
     const refuse = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });
-    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       storePosition("button", { right: 10, bottom: 20 });
       expect(getStoredPosition("button")).toEqual({ right: 10, bottom: 20 });
     } finally {
       refuse.mockRestore();
-      error.mockRestore();
     }
 
     // stored again once local storage works, the remembered one is forgotten

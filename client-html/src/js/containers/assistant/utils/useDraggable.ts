@@ -66,7 +66,8 @@ export const useDraggable = (
     };
     measure();
     window.addEventListener("resize", measure);
-    // the element is the same for as long as this hook is mounted; a fixed size doesn't need it measured, and
+    // the element must be rendered with the hook's component and stay the same while it is mounted, as the button and
+    // the panel are; a fixed size doesn't need it measured, and
     // browsers without ResizeObserver still re-measure on window resizes
     const observer = !fixedSize && elementRef.current && typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(measure)
