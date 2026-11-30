@@ -115,6 +115,34 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void conversationDroppedWhileWaitingIsNotKeptAfterClear() {
+        AssistantConversationStore.Conversation waiting = saved(1L)
+        // the user's newer conversations drop it while its reply is awaited
+        AssistantConversationStore.MAX_CONVERSATIONS_PER_USER.times {
+            store.now++
+            saved(1L)
+        }
+        Assertions.assertNull(store.find(waiting.id, 1L))
+
+        store.clearForUser(1L)
+        store.save(waiting)
+
+        Assertions.assertEquals(0, store.size())
+    }
+
+    @Test
+    void clearingOneUserLeavesOtherUsersConversationsInProgress() {
+        AssistantConversationStore.Conversation started = store.start(2L)
+        AssistantConversationStore.Conversation existing = saved(2L)
+
+        store.clearForUser(1L)
+        store.save(started)
+        store.save(existing)
+
+        Assertions.assertEquals(2, store.size(2L))
+    }
+
+    @Test
     void historyIsBoundedByCharactersKeepingTheLatestExchange() {
         AssistantConversationStore.Conversation conversation = store.start(1L)
         String half = 'x' * (AssistantConversationStore.MAX_CHARACTERS.intdiv(5) as int)

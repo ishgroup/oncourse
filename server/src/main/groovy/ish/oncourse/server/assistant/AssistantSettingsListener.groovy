@@ -46,6 +46,10 @@ class AssistantSettingsListener implements OnCourseEventListener {
         eventService.registerListener(this, SystemEventType.ASSISTANT_SETTINGS_CHANGED)
     }
 
+    /**
+     * Runs while the settings are saved, so it never fails: a failure is logged and the other users' conversations
+     * are still dropped.
+     */
     @Override
     void dispatchEvent(SystemEvent event) {
         Object value = event.value
@@ -56,14 +60,28 @@ class AssistantSettingsListener implements OnCourseEventListener {
         if (availability.isAvailableTo(false)) {
             return
         }
-        Set<Long> users = conversationStore.userIds()
+        Set<Long> users
+        try {
+            users = conversationStore.userIds()
+        } catch (Exception e) {
+            logger.warn('onCourse Assistant could not list the users with conversations after its settings changed', e)
+            return
+        }
         if (users.empty) {
             return
         }
         // the Admin toggle may have changed since the conversations started, so it is read now
         Set<Long> admins = availability.isAvailableTo(true) ? currentAdminsAmong(users) : Collections.<Long>emptySet()
-        users.findAll { Long it -> !availability.isAvailableTo(admins.contains(it)) }
-                .each { Long it -> conversationStore.clearForUser(it) }
+        for (Long user : users) {
+            if (availability.isAvailableTo(admins.contains(user))) {
+                continue
+            }
+            try {
+                conversationStore.clearForUser(user)
+            } catch (Exception e) {
+                logger.warn("onCourse Assistant could not drop the conversations of user {} after its settings changed", user, e)
+            }
+        }
     }
 
     /**
