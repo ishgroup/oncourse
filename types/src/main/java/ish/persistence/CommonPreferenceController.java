@@ -1545,7 +1545,8 @@ public abstract class CommonPreferenceController {
 	}
 
 	public void setAssistantEnabled(Boolean value) {
-		setAssistantAvailabilityValue(ASSISTANT_ENABLED, value);
+		setValue(ASSISTANT_ENABLED, false, value == null ? null : Boolean.toString(value));
+		assistantAvailabilityChanged();
 	}
 
 	public boolean getAssistantAdminOnly() {
@@ -1553,26 +1554,14 @@ public abstract class CommonPreferenceController {
 	}
 
 	public void setAssistantAdminOnly(Boolean value) {
-		setAssistantAvailabilityValue(ASSISTANT_ADMIN_ONLY, value);
-	}
-
-	/**
-	 * Saves one of the switches that decide who the onCourse Assistant is available to and tells
-	 * {@link #assistantAvailabilityChanged} if that changed.
-	 */
-	private void setAssistantAvailabilityValue(String key, Boolean value) {
-		boolean wasAvailableToAll = isAssistantAvailableTo(false);
-		boolean wasAvailableToAdmins = isAssistantAvailableTo(true);
-		setValue(key, false, value == null ? null : Boolean.toString(value));
-		if (wasAvailableToAll != isAssistantAvailableTo(false) || wasAvailableToAdmins != isAssistantAvailableTo(true)) {
-			assistantAvailabilityChanged();
-		}
+		setValue(ASSISTANT_ADMIN_ONLY, false, value == null ? null : Boolean.toString(value));
+		assistantAvailabilityChanged();
 	}
 
 	/**
 	 * Called after the onCourse Assistant was turned on or off or opened to all users or to admins only,
-	 * only when that changes who it is available to: not for a value saved again, nor for "available to" while it is off.
-	 * The value is saved but the transaction it is saved in may not be committed yet.
+	 * whether or not the value is different: every save runs the clean-up of conversations again, which drops what
+	 * an earlier one may have missed. The value is saved but the transaction it is saved in may not be committed yet.
 	 */
 	protected void assistantAvailabilityChanged() {
 	}

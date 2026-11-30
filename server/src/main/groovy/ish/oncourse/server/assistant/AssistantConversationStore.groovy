@@ -96,7 +96,8 @@ class AssistantConversationStore {
     // guarded by this, so that the cap check and the insertion are atomic
     private final Map<String, Conversation> conversations = new HashMap<>()
     // guarded by this: the conversations still in use, kept or waiting for their reply, so that clearing a user's
-    // conversations also marks the ones in a request; the garbage collector drops those no longer used
+    // conversations also marks the ones in a request; the garbage collector drops those no longer used.
+    // Conversation must keep Object's identity equals and hashCode: equal-by-value conversations would replace each other
     private final Set<Conversation> inUse = Collections.newSetFromMap(new WeakHashMap<Conversation, Boolean>())
 
     /**

@@ -68,11 +68,11 @@ public final class AuditValues {
     // anywhere in the property name, ignoring case
     private static final List<String> SECRET_NAME_PARTS = List.of(
             "password", "passwd", "passphrase", "secret", "token", "credential", "sessionid");
-    // a key that unlocks something, matched on whole words of the name joined by "_" in lower case: apiKey, API_KEY,
-    // APIKey, apiKeys or accessKeyId, but not authKeyword; not keyCode, uniqueKey, creatorKey or primaryKey,
-    // which are ordinary identifiers
+    // a key that unlocks something, anywhere in the name ignoring case, as long as no lower case letter carries on
+    // the word: apiKey, xapikey, XAPIKey, API_KEY, apiKeys or accessKeyId, but not authKeyword or clientKeywords;
+    // not keyCode, uniqueKey, creatorKey or primaryKey, which are ordinary identifiers
     private static final Pattern SECRET_KEY = Pattern.compile(
-            "(^|_)(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?keys?(_|$)");
+            "(?i:api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?(?i:key)[sS]?(?![a-z])");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
     private static final Set<String> SECRET_NAME_WORDS = Set.of("pin", "otp", "salt");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|_");
@@ -166,7 +166,7 @@ public final class AuditValues {
                 .map(word -> word.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
-                || SECRET_KEY.matcher(String.join("_", words)).find()
+                || SECRET_KEY.matcher(property).find()
                 || words.stream().anyMatch(SECRET_NAME_WORDS::contains)
                 || SECRET_PROPERTIES.getOrDefault(entityName, Set.of()).contains(property);
     }

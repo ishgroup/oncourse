@@ -113,21 +113,23 @@ class AssistantMessagePermissionTest {
     }
 
     @Test
-    void refusalOnlyChecks() {
+    void refusalDropsTheUsersConversations() {
         preferences.setAssistantEnabled(true)
         userService.currentUser.setIsAdmin(true)
         userService.currentUser.setId(7L)
         AssistantConversationStore.Conversation own = conversations.start(7L)
         conversations.save(own)
+        AssistantConversationStore.Conversation other = conversations.start(8L)
+        conversations.save(other)
 
         Assertions.assertTrue(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
+        Assertions.assertSame(own, conversations.find(own.id, 7L))
 
-        // the Admin toggle was turned off: the request is refused, the conversations are left to the settings listener
-        // and the conversation service
+        // the Admin toggle was turned off
         userService.currentUser.setIsAdmin(false)
         Assertions.assertFalse(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
-        Assertions.assertFalse(authorize())
-        Assertions.assertSame(own, conversations.find(own.id, 7L))
+        Assertions.assertNull(conversations.find(own.id, 7L))
+        Assertions.assertSame(other, conversations.find(other.id, 8L))
     }
 
     private boolean authorize() {

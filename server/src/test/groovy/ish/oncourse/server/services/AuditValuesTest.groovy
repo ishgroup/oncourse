@@ -66,7 +66,7 @@ class AuditValuesTest {
         ['password', 'smtpPassword', 'passwd', 'passphrase', 'clientSecret', 'secretAccessKey', 'token', 'refreshToken',
          'credentials', 'awsCredential', 'sessionId', 'apiKey', 'apikey', 'API_KEY', 'accessKey', 'accessKeyId',
          'privateKey', 'secretKey', 'signingKey', 'encryptionKey', 'securityKey', 'licenseKey', 'authKey', 'clientKey',
-         'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
+         'APIKey', 'xeroApiKey', 'apiKeys', 'clientKeyId', 'oAuthKey', 'xapikey', 'XAPIKey', 'x_api_key', 'apikeys', 'pin', 'PIN', 'pinCode', 'cardPin', 'otp', 'otpSeed', 'salt', 'passwordSalt'].each { String property ->
             assertTrue(AuditValues.isSecret('Contact', property), property)
         }
     }
@@ -75,7 +75,7 @@ class AuditValuesTest {
     void testOrdinaryPropertiesAreNotMasked() {
         ['keyCode', 'keycode', 'key', 'uniqueKey', 'creatorKey', 'primaryKey', 'foreignKey', 'name', 'isPinned',
          'shipping', 'spinner', 'hotpot', 'salting', 'description', 'value', 'billingId', 'code',
-         'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list'].each { String property ->
+         'authKeyword', 'clientKeywords', 'accessKeyboard', 'apiKeyword_list', 'apikeyword'].each { String property ->
             assertFalse(AuditValues.isSecret('Contact', property), property)
         }
     }

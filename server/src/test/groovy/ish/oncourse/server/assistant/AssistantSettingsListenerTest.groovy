@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-import static ish.persistence.Preferences.ASSISTANT_ADMIN_ONLY
 import static ish.persistence.Preferences.ASSISTANT_ENABLED
 
 /**
@@ -161,25 +160,17 @@ class AssistantSettingsListenerTest {
     }
 
     @Test
-    void preferenceControllerPostsOnlyChangesOfWhoTheAssistantIsAvailableTo() {
+    void preferenceControllerPostsEverySaveOfTheSwitches() {
         List<String> posted = []
         events.registerListener({ SystemEvent event -> posted.add(event.value.toString()) } as OnCourseEventListener,
                 SystemEventType.ASSISTANT_SETTINGS_CHANGED)
         AssistantPreferencesTest.InMemoryPreferenceController preferences = new AssistantPreferencesTest.InMemoryPreferenceController(events)
 
-        // off by default, so saving it off or changing who it is for while it is off changes nothing
+        // a save that changes nothing still runs the clean-up, which drops what an earlier one may have missed
         preferences.setAssistantEnabled(false)
-        preferences.setAssistantAdminOnly(false)
+        preferences.setAssistantEnabled(false)
         preferences.setAssistantAdminOnly(true)
-        Assertions.assertEquals([], posted)
-
-        preferences.setAssistantEnabled(true)
-        preferences.setAssistantEnabled(true)
-        // no value reads as the default, admins only
-        preferences.setValueForKey(ASSISTANT_ADMIN_ONLY, null)
-        Assertions.assertEquals([new AssistantAvailability(true, true).toString()], posted)
-
-        preferences.setAssistantAdminOnly(false)
-        Assertions.assertEquals([new AssistantAvailability(true, true).toString(), new AssistantAvailability(true, false).toString()], posted)
+        Assertions.assertEquals([new AssistantAvailability(false, true).toString()] * 3, posted)
+        Assertions.assertEquals(0, store.size())
     }
 }

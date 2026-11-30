@@ -29,7 +29,8 @@ post:
         $ref: './def/entity/ValidationError.yaml'
     '409':
       description: >
-        The assistant is still answering the previous message of this conversation, or two other messages of the user.
+        The assistant is still answering the previous message of this conversation, or the user already has two
+        messages waiting for a reply in other conversations. The error message says which.
       schema:
         $ref: './def/entity/ValidationError.yaml'
     '429':
