@@ -36,13 +36,23 @@ const readPositions = (): StoredPositions => {
   }
 };
 
+// positions that local storage refused to keep (private mode, full or blocked storage), until the page is reloaded,
+// so the button comes back where it was dragged to and the panel collapses into it there
+const notStored: StoredPositions = {};
+
 export const getStoredPosition = (item: AssistantDraggable): AssistantPosition => {
-  const position = readPositions()[item];
+  const position = readPositions()[item] || notStored[item];
   return isPosition(position) ? { right: position.right, bottom: position.bottom } : null;
 };
 
 export const storePosition = (item: AssistantDraggable, position: AssistantPosition) => {
-  LSSetItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ ...readPositions(), [item]: position }));
+  const positions = JSON.stringify({ ...readPositions(), [item]: position });
+  LSSetItem(ASSISTANT_POSITION_STORAGE_KEY, positions);
+  if (LSGetItem(ASSISTANT_POSITION_STORAGE_KEY) === positions) {
+    delete notStored[item];
+  } else {
+    notStored[item] = position;
+  }
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, Math.max(min, max)));

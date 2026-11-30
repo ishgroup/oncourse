@@ -66,13 +66,15 @@ export const useDraggable = (
     };
     measure();
     window.addEventListener("resize", measure);
-    const observer = new ResizeObserver(measure);
-    if (elementRef.current) {
-      observer.observe(elementRef.current);
-    }
+    // the element is the same for as long as this hook is mounted; a fixed size doesn't need it measured, and
+    // browsers without ResizeObserver still re-measure on window resizes
+    const observer = !fixedSize && elementRef.current && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(measure)
+      : null;
+    observer?.observe(elementRef.current);
     return () => {
       window.removeEventListener("resize", measure);
-      observer.disconnect();
+      observer?.disconnect();
     };
   }, []);
 
