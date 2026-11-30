@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -387,7 +388,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     @Test
-    void replyIsNotKeptWhenTheAdminToggleCantBeRead() {
+    void conversationIsNotKeptWhenTheAdminToggleCantBeRead() {
         AssistantConversationService lookupFails = new AssistantConversationService(preferences, users, fake, store,
                 new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
             @Override
@@ -396,13 +397,42 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             }
         }
 
-        Assertions.assertEquals('Hello from fake', lookupFails.send(null, 'Create a course').text)
+        // the user may have lost access meanwhile: the reply is returned, but a new conversation isn't kept,
+        // so it has no id to continue with
+        AssistantConversationService.Reply first = lookupFails.send(null, 'Create a course')
+        Assertions.assertEquals('Hello from fake', first.text)
+        Assertions.assertNull(first.conversationId)
         Assertions.assertEquals(0, store.size())
 
-        // the toggle isn't read when the assistant is open to all users
-        preferences.setAssistantAdminOnly(false)
-        lookupFails.send(null, 'Create a course')
+        // a kept conversation stays as it was, without the exchange; the reply has no id either, so the client
+        // starts a new conversation rather than showing a history the server doesn't have
+        AssistantConversationService.Reply kept = service.send(null, 'Create a course')
+        AssistantConversationService.Reply next = lookupFails.send(kept.conversationId, 'Called Pottery')
+        Assertions.assertNull(next.conversationId)
+        Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake')],
+                store.find(kept.conversationId, ADMIN_ID, 'session-1').messages)
+    }
+
+    @Test
+    void adminToggleIsReadAgainOnlyInAdminOnlyMode() {
+        AtomicInteger lookups = new AtomicInteger()
+        AssistantConversationService counting = new AssistantConversationService(preferences, users, fake, store,
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
+            @Override
+            protected boolean isAdminNow(Long userId) {
+                lookups.incrementAndGet()
+                return super.isAdminNow(userId)
+            }
+        }
+
+        counting.send(null, 'Create a course')
+        Assertions.assertEquals(1, lookups.get())
         Assertions.assertEquals(1, store.size())
+
+        preferences.setAssistantAdminOnly(false)
+        counting.send(null, 'Create a course')
+        Assertions.assertEquals(1, lookups.get())
+        Assertions.assertEquals(2, store.size())
     }
 
     @Test
@@ -413,6 +443,22 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'Lost message') }
         Assertions.assertEquals('Hello from fake', service.send(null, 'Try again').text)
         assertError(429, AssistantConversationService.TOO_MANY_MESSAGES_MSG) { service.send(null, 'Too soon') }
+    }
+
+    @Test
+    void onlyAFewFailedMessagesAMinuteDoNotCount() {
+        service = service(fake, new AssistantRateLimiter(1))
+
+        (1..AssistantRateLimiter.MAX_RELEASES_PER_MINUTE).each {
+            fake.failNext(new AssistantModelException('throttled'))
+            assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'Lost message') }
+        }
+        // a failure after that counts, as the model may have answered before it failed
+        fake.failNext(new AssistantModelException('empty reply'))
+        assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'Lost message') }
+
+        assertError(429, AssistantConversationService.TOO_MANY_MESSAGES_MSG) { service.send(null, 'Too soon') }
+        Assertions.assertEquals(AssistantRateLimiter.MAX_RELEASES_PER_MINUTE + 1, fake.requests.size())
     }
 
     @Test
@@ -439,7 +485,8 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             Assertions.assertTrue(answering.await(10, TimeUnit.SECONDS))
 
             // each message starts a new conversation, they can't wait for more replies at once either
-            assertError(409, AssistantConversationService.TOO_MANY_WAITING_MSG) { service.send(null, 'In a hurry') }
+            // 429 like the rate limit, not 409 as for a busy conversation
+            assertError(429, AssistantConversationService.TOO_MANY_WAITING_MSG) { service.send(null, 'In a hurry') }
             // other users aren't waiting
             preferences.setAssistantAdminOnly(false)
             loginAs(ANN_ID)

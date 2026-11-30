@@ -64,6 +64,38 @@ describe("onCourse Assistant reducer", () => {
     expect(state.pending).toBe(false);
   });
 
+  it("keeps the whole history after a recorded reply", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
+
+    expect(state.conversationId).toBe("c1");
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello"]);
+    expect(state.messages.some(m => m.startsNewConversation)).toBe(false);
+  });
+
+  it("marks the next message as a new conversation after a reply that wasn't recorded, keeping the history", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+
+    expect(notRecorded.conversationId).toBeNull();
+    expect(notRecorded.messages.some(m => m.startsNewConversation)).toBe(false);
+
+    const next = assistantReducer(notRecorded, sendAssistantMessage("again"));
+    const state = assistantReducer(next, sendAssistantMessageFulfilled({ conversationId: "c2", text: "New reply" }));
+
+    expect(state.messages.map(m => m.text)).toEqual(["earlier", "Earlier reply", "hi", "Hello", "again", "New reply"]);
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false]);
+    expect(state.newConversationNext).toBe(false);
+
+    // the conversation goes on without another mark
+    const more = assistantReducer(state, sendAssistantMessage("more"));
+    expect(more.messages[more.messages.length - 1].startsNewConversation).toBe(false);
+  });
+
   it("shows the error and lets the user try again", () => {
     const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
@@ -155,12 +187,13 @@ describe("onCourse Assistant reducer", () => {
     expect(assistantReducer(answered, stale)).toBe(answered);
   });
 
-  it("keeps only the latest exchange when the server started a new conversation", () => {
+  it("marks the message as a new conversation when the server started one, keeping the history", () => {
     const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Sure" }));
 
     expect(state.conversationId).toBe("c2");
-    expect(state.messages.map(m => m.text)).toEqual(["more", "Sure"]);
+    expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello", "more", "Sure"]);
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, true, false]);
   });
 
   it("has no current conversation when the server didn't keep the new one", () => {
@@ -169,8 +202,21 @@ describe("onCourse Assistant reducer", () => {
 
     expect(state.conversationId).toBeNull();
     expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello"]);
-    // the next message starts a new conversation, and a reload shows none
-    expect(assistantReducer(state, getAssistantConversationFulfilled({ messages: [] }, state.revision)).messages).toEqual([]);
+    expect(state.newConversationNext).toBe(true);
+    // a reload shows none, and nothing above is left to start a new conversation after
+    const loaded = assistantReducer(state, getAssistantConversationFulfilled({ messages: [] }, state.revision));
+    expect(loaded.messages).toEqual([]);
+    expect(loaded.newConversationNext).toBe(false);
+  });
+
+  it("starts afresh after a restart, without marking a new conversation", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));
+    expect(notRecorded.newConversationNext).toBe(true);
+
+    const restarted = assistantReducer(assistantReducer(notRecorded, restartAssistantConversation()), restartAssistantConversationFulfilled());
+    expect(restarted.newConversationNext).toBe(false);
+    expect(assistantReducer(restarted, { type: GET_IS_LOGGED_FULFILLED, payload: false }).newConversationNext).toBe(false);
   });
 
   it("restarts the conversation once it is cleared on the server", () => {

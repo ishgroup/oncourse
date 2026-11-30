@@ -126,6 +126,7 @@
   "assistant_restart_clears_history": "This clears the conversation. Your history is also cleared when you log out.",
   "assistant_restart_failed": "The conversation couldn't be cleared. Please try again.",
   "assistant_thinking": "onCourse Assistant is thinking…",
+  "assistant_new_conversation": "New conversation: the messages above aren't part of it",
   "assistant_too_many_messages": "You've sent the onCourse Assistant a lot of messages in the last minute. Please wait a moment and try again.",
   "assistant_unavailable_try_again": "The onCourse Assistant can't answer right now. Please try again.",
   "associated_course_identifier_sa_sace_student_id": "Associated Course Identifier - (SA - SACE Student ID)",

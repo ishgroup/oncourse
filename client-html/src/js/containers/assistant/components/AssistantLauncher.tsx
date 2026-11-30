@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
@@ -73,6 +73,13 @@ const AssistantLauncher = () => {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [available]);
 
+  // taken once when the panel starts to collapse, as the window may have been resized since it opened, and kept while
+  // it collapses; the button shows only its icon when it comes back, in the colour it had when the panel opened
+  const collapseInto = useMemo<MorphSource>(
+    () => (open || !expandFrom.current ? null : { ...expandFrom.current, rect: restingButtonBox() }),
+    [open]
+  );
+
   useEffect(() => {
     // focus returns to the button once the panel has collapsed into it
     if (wasPanelShown.current && !showPanel) {
@@ -91,10 +98,6 @@ const AssistantLauncher = () => {
     dispatch(setAssistantOpen(true));
   };
 
-  // taken when the panel starts to collapse, as the window may have been resized since it opened; the button shows
-  // only its icon when it comes back, in the colour it had when the panel opened
-  const collapseInto = (): MorphSource => (expandFrom.current ? { ...expandFrom.current, rect: restingButtonBox() } : null);
-
   return createPortal(
     showPanel
       ? (
@@ -102,7 +105,7 @@ const AssistantLauncher = () => {
           onClose={() => dispatch(setAssistantOpen(false))}
           collapsing={!open}
           expandFrom={expandFrom.current}
-          collapseInto={open ? null : collapseInto()}
+          collapseInto={collapseInto}
           onCollapsed={() => setPanelShown(false)}
         />
       )

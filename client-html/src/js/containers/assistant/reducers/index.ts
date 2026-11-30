@@ -21,6 +21,7 @@ import { AssistantChatMessage, AssistantState } from "../model";
 export const AssistantInitialState: AssistantState = {
   open: false,
   conversationId: null,
+  newConversationNext: false,
   messages: [],
   pending: false,
   restarting: false,
@@ -57,6 +58,13 @@ const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConver
 };
 
 /**
+ * Marks the user's message just sent as the first one of a new conversation, when there are messages above it.
+ */
+const markStartsNewConversation = (messages: AssistantChatMessage[]): AssistantChatMessage[] => (messages.length > 1
+  ? [...messages.slice(0, -1), { ...messages[messages.length - 1], startsNewConversation: true }]
+  : messages);
+
+/**
  * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
  */
 const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
@@ -81,7 +89,12 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       }
       return {
         ...state,
-        messages: [...state.messages, chatMessage("user", action.payload.text)],
+        messages: [...state.messages, {
+          ...chatMessage("user", action.payload.text),
+          // the messages above stay on screen but aren't in the conversation this one starts
+          startsNewConversation: state.newConversationNext && state.messages.length > 0
+        }],
+        newConversationNext: false,
         pending: true,
         error: null,
         revision: state.revision + 1
@@ -92,14 +105,17 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (!state.pending) {
         return state;
       }
-      // the server started a new conversation: the one shown is gone, restarted in another tab or dropped after
-      // a long break, so only the message just sent is left of it
-      const started = state.conversationId && action.payload.conversationId !== state.conversationId;
+      // a reply that wasn't recorded has no conversation id: the server no longer has the exchange or the messages
+      // before it in context, so the next message starts a new conversation
+      const recorded = Boolean(action.payload.conversationId);
+      // the server started a new conversation with this message: the one shown is gone, restarted in another tab
+      // or dropped after a long break, so the messages above aren't in its context either
+      const started = recorded && state.conversationId && action.payload.conversationId !== state.conversationId;
       return {
         ...state,
-        // none when the server didn't keep a new conversation, the assistant stopped being available meanwhile
-        conversationId: action.payload.conversationId || null,
-        messages: [...(started ? state.messages.slice(-1) : state.messages), chatMessage("assistant", action.payload.text)],
+        conversationId: recorded ? action.payload.conversationId : null,
+        newConversationNext: !recorded,
+        messages: [...(started ? markStartsNewConversation(state.messages) : state.messages), chatMessage("assistant", action.payload.text)],
         pending: false,
         error: null,
         revision: state.revision + 1
@@ -136,6 +152,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         conversationId,
         messages: failed ? [...loaded, failed] : loaded,
+        newConversationNext: false,
         error: failed ? state.error : null
       };
     }
@@ -152,6 +169,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       return {
         ...state,
         conversationId: null,
+        newConversationNext: false,
         messages: [],
         pending: false,
         restarting: false,

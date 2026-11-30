@@ -191,6 +191,20 @@ const useStyles = makeAppStyles()(theme => ({
     textTransform: "none",
     fontWeight: 600
   },
+  // a line between the earlier messages and a new conversation the server started
+  newConversation: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    color: theme.palette.text.secondary,
+    fontSize: "0.75rem",
+    textAlign: "center",
+    "&::before, &::after": {
+      content: '""',
+      flex: 1,
+      borderTop: `1px solid ${theme.palette.divider}`
+    }
+  },
   status: {
     display: "block",
     fontStyle: "italic",
@@ -451,12 +465,22 @@ const AssistantPanel = ({
 
         <div className={classes.log} role="log" aria-live="polite" aria-relevant="additions" aria-label={$t("assistant_conversation")}>
           {messages.map(message => (
-            <div
-              key={message.id}
-              className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
-            >
-              {message.text}
-            </div>
+            <React.Fragment key={message.id}>
+              {message.startsNewConversation && (
+                <div
+                  role="separator"
+                  aria-label={$t("assistant_new_conversation")}
+                  className={clsx(classes.newConversation, !shownMessages.current.has(message.id) && classes.appear)}
+                >
+                  {$t("assistant_new_conversation")}
+                </div>
+              )}
+              <div
+                className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
+              >
+                {message.text}
+              </div>
+            </React.Fragment>
           ))}
         </div>
 

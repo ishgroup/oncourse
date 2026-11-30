@@ -9,11 +9,15 @@ export interface AssistantChatMessage {
   id: string;
   role: AssistantRole;
   text: string;
+  // the first message of a new conversation, after earlier messages the server no longer has in context
+  startsNewConversation?: boolean;
 }
 
 export interface AssistantState {
   open: boolean;
   conversationId: string | null;
+  // the last reply wasn't recorded, so the next message starts a new conversation
+  newConversationNext: boolean;
   messages: AssistantChatMessage[];
   pending: boolean;
   // the conversation is being cleared on the server

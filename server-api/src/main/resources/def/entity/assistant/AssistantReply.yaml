@@ -2,8 +2,10 @@ type: object
 properties:
   conversationId:
     type: string
-    required: true
-    description: Id of the conversation. Send it with the next message to continue the conversation.
+    description: >
+      Id of the conversation. Send it with the next message to continue the conversation. Absent when the
+      conversation wasn't kept, for example because the assistant stopped being available to the user while it
+      was answering: the next message then starts a new conversation.
   text:
     type: string
     required: true
