@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
-import { setAssistantOpen } from '../actions';
+import { getAssistantConversation, setAssistantOpen } from '../actions';
 import { MorphSource, morphSourceOf } from '../utils/motion';
 import { restingButtonBox } from '../utils/position';
 import AssistantButton from './AssistantButton';
@@ -43,6 +43,33 @@ const AssistantLauncher = () => {
       setPanelShown(true);
     }
   }, [open]);
+
+  // the conversation is kept on the server for the login session: it is loaded when the app starts and the panel
+  // opens, and again when the tab is shown, so a reload or another tab catches up
+  useEffect(() => {
+    if (available) {
+      dispatch(getAssistantConversation());
+    }
+  }, [available]);
+
+  useEffect(() => {
+    if (available && open) {
+      dispatch(getAssistantConversation());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!available) {
+      return undefined;
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        dispatch(getAssistantConversation());
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [available]);
 
   useEffect(() => {
     // focus returns to the button once the panel has collapsed into it

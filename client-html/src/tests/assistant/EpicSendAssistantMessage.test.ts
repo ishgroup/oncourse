@@ -94,7 +94,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
     expect(output[0].type).toBe(SEND_ASSISTANT_MESSAGE_REJECTED);
     expect(assistantReducer(pendingState, output[0]).pending).toBe(false);
     expect(output).toContainEqual({ type: GET_IS_LOGGED_FULFILLED, payload: false });
-    expect(output.reduce(assistantReducer, pendingState)).toEqual(AssistantInitialState);
+    expect(output.reduce(assistantReducer, pendingState)).toEqual({ ...AssistantInitialState, revision: expect.any(Number) });
   });
 
   it("drops the reply when the user is logged out meanwhile", async () => {

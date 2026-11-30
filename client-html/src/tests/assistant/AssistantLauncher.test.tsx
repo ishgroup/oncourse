@@ -26,6 +26,7 @@ import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions
 import { mockedAPI, TestEntry } from '../TestEntry';
 
 const MESSAGE_URL = "/v1/assistant/message";
+const CONVERSATION_URL = "/v1/assistant/conversation";
 
 const availableState = {
   userPreferences: { [ASSISTANT_AVAILABLE_KEY]: "true" },
@@ -190,6 +191,104 @@ describe("Ask onCourse AI", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask onCourse AI" })).toBeInTheDocument();
+  });
+
+  describe("conversation history", () => {
+    const keptConversation = {
+      conversationId: "c1",
+      messages: [{ role: "user", text: "Create a course" }, { role: "assistant", text: "What is it called?" }]
+    };
+
+    const sendMessage = async (text: string) => {
+      fireEvent.change(input(), { target: { value: text } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      await waitFor(() => expect(screen.getByText(`Mock reply to: ${text}`)).toBeInTheDocument());
+    };
+
+    it("shows the conversation kept on the server after a reload or on another page", async () => {
+      mockedAPI.api.onGet(CONVERSATION_URL).reply(200, keptConversation);
+      const panel = openPanel();
+
+      const log = within(panel).getByRole("log");
+      await waitFor(() => expect(within(log).getByText("What is it called?")).toBeInTheDocument());
+      expect(within(log).getByText("Create a course")).toBeInTheDocument();
+      expect(within(panel).queryByRole("button", { name: "Create a new course" })).not.toBeInTheDocument();
+
+      // the next message continues it
+      await sendMessage("Pottery");
+      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "Pottery" });
+    });
+
+    it("catches up with another tab when the tab is shown again", async () => {
+      const panel = openPanel();
+      await waitFor(() => expect(mockedAPI.api.history.get.filter(request => request.url === CONVERSATION_URL).length).toBeGreaterThan(0));
+
+      mockedAPI.api.onGet(CONVERSATION_URL).reply(200, keptConversation);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await waitFor(() => expect(within(panel).getByText("What is it called?")).toBeInTheDocument());
+    });
+
+    it("restarts the conversation after the user confirms", async () => {
+      const panel = openPanel();
+      await sendMessage("hi");
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Restart chat" }));
+
+      const question = within(panel).getByRole("group", { name: "Restart chat?" });
+      expect(question).toHaveTextContent("This clears the conversation. Your history is also cleared when you log out.");
+      expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      expect(mockedAPI.api.history.delete).toHaveLength(0);
+
+      fireEvent.click(within(question).getByRole("button", { name: "Restart chat" }));
+
+      await waitFor(() => expect(within(panel).queryByText("Mock reply to: hi")).not.toBeInTheDocument());
+      expect(mockedAPI.api.history.delete.map(request => request.url)).toEqual([CONVERSATION_URL]);
+      expect(within(panel).queryByRole("group", { name: "Restart chat?" })).not.toBeInTheDocument();
+      // the greeting and the suggestions show again
+      expect(within(panel).getByText(/Hi Ann, I can create courses/)).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Create a new course" })).toBeInTheDocument();
+      expect(within(panel).getByRole("button", { name: "Restart chat" })).toBeDisabled();
+
+      // the next message starts a new conversation
+      await sendMessage("again");
+      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "again" });
+    });
+
+    it("keeps the conversation when the restart is cancelled", async () => {
+      const panel = openPanel();
+      await sendMessage("hi");
+      const restartButton = within(panel).getByRole("button", { name: "Restart chat" });
+
+      fireEvent.click(restartButton);
+      fireEvent.click(within(panel).getByRole("button", { name: "Cancel" }));
+
+      expect(within(panel).queryByRole("group", { name: "Restart chat?" })).not.toBeInTheDocument();
+      expect(restartButton).toHaveFocus();
+
+      // Escape dismisses the question before it closes the panel
+      fireEvent.click(restartButton);
+      fireEvent.keyDown(within(panel).getByRole("button", { name: "Cancel" }), { key: "Escape" });
+      expect(within(panel).queryByRole("group", { name: "Restart chat?" })).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBeInTheDocument();
+
+      expect(within(panel).getByText("Mock reply to: hi")).toBeInTheDocument();
+      expect(mockedAPI.api.history.delete).toHaveLength(0);
+    });
+
+    it("shows an error and keeps the conversation when it can't be cleared", async () => {
+      mockedAPI.api.onDelete(CONVERSATION_URL).reply(500);
+      const panel = openPanel();
+      await sendMessage("hi");
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Restart chat" }));
+      fireEvent.click(within(within(panel).getByRole("group", { name: "Restart chat?" })).getByRole("button", { name: "Restart chat" }));
+
+      await waitFor(() => expect(within(panel).getByRole("alert")).toHaveTextContent("The conversation couldn't be cleared. Please try again."));
+      expect(within(panel).getByText("Mock reply to: hi")).toBeInTheDocument();
+    });
   });
 
   describe("on a record's full screen edit view", () => {
