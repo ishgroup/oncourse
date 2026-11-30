@@ -5,6 +5,7 @@
 
 import $t from '@t';
 import CloseIcon from '@mui/icons-material/Close';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
@@ -18,7 +19,7 @@ import { makeAppStyles } from 'ish-ui';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
-import { sendAssistantMessage } from '../actions';
+import { restartAssistantConversation, sendAssistantMessage } from '../actions';
 import {
   ASSISTANT_MAX_TEXT,
   ASSISTANT_PANEL_ID,
@@ -78,6 +79,11 @@ const useStyles = makeAppStyles()(theme => ({
     minHeight: 56,
     padding: theme.spacing(1, 1.5, 1, 2.5),
     borderBottom: `1px solid ${theme.palette.divider}`
+  },
+  headerButtons: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(0.5)
   },
   headerButton: {
     color: theme.palette.text.secondary
@@ -154,6 +160,37 @@ const useStyles = makeAppStyles()(theme => ({
     backgroundColor: theme.palette.background.paper,
     borderColor: alpha(theme.palette.text.primary, 0.18)
   },
+  // asks before the conversation is cleared, in the panel under its header
+  confirm: {
+    margin: theme.spacing(1.5, 2.5, 0),
+    padding: theme.spacing(1.5, 2),
+    borderRadius: 12,
+    backgroundColor: alpha(theme.palette.text.primary, 0.03),
+    border: `1px solid ${alpha(theme.palette.text.primary, 0.07)}`
+  },
+  confirmTitle: {
+    fontSize: "0.9rem",
+    fontWeight: 600,
+    color: theme.palette.text.primary
+  },
+  confirmText: {
+    marginTop: theme.spacing(0.5),
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.secondary
+  },
+  confirmButtons: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(1.5)
+  },
+  confirmButton: {
+    height: 32,
+    borderRadius: 8,
+    textTransform: "none",
+    fontWeight: 600
+  },
   // a line between the earlier messages and a new conversation the server started
   newConversation: {
     display: "flex",
@@ -220,11 +257,17 @@ const AssistantPanel = ({
   const messages = useAppSelector(state => state.assistant.messages);
   const pending = useAppSelector(state => state.assistant.pending);
   const error = useAppSelector(state => state.assistant.error);
+  const restarting = useAppSelector(state => state.assistant.restarting);
   const firstName = useAppSelector(state => state.systemUser?.firstName);
 
   const [text, setText] = useState("");
+  // the user is asked before the conversation is cleared
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const busy = pending || restarting;
   const panelRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const restartButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelRestartRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   // messages already there when the panel opened don't come in again
   const shownMessages = useRef(new Set(messages.map(message => message.id)));
@@ -276,6 +319,12 @@ const AssistantPanel = ({
   }, [collapsing]);
 
   useEffect(() => {
+    if (confirmingRestart) {
+      cancelRestartRef.current?.focus();
+    }
+  }, [confirmingRestart]);
+
+  useEffect(() => {
     if (bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
     }
@@ -283,7 +332,7 @@ const AssistantPanel = ({
 
   const send = (value: string) => {
     const message = value.trim();
-    if (!message || pending) {
+    if (!message || busy) {
       return;
     }
     dispatch(sendAssistantMessage(message));
@@ -298,10 +347,26 @@ const AssistantPanel = ({
     }
   };
 
+  const cancelRestart = () => {
+    setConfirmingRestart(false);
+    restartButtonRef.current?.focus();
+  };
+
+  const restart = () => {
+    setConfirmingRestart(false);
+    dispatch(restartAssistantConversation());
+    inputRef.current?.focus();
+  };
+
   const onPanelKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      onClose();
+      // Escape first dismisses the question, then closes the panel
+      if (confirmingRestart) {
+        cancelRestart();
+      } else {
+        onClose();
+      }
     }
   };
 
@@ -327,10 +392,54 @@ const AssistantPanel = ({
           <span aria-hidden="true" className={classes.sparkle}>✦</span>
           {$t("oncourse_assistant")}
         </Typography>
-        <IconButton size="small" onClick={onClose} aria-label={$t("close")} className={classes.headerButton}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
+        <div className={classes.headerButtons}>
+          <IconButton
+            ref={restartButtonRef}
+            size="small"
+            onClick={() => setConfirmingRestart(true)}
+            disabled={!messages.length || restarting}
+            aria-label={$t("restart_chat")}
+            aria-expanded={confirmingRestart}
+            className={classes.headerButton}
+          >
+            <RestartAltIcon fontSize="small" />
+          </IconButton>
+          <IconButton size="small" onClick={onClose} aria-label={$t("close")} className={classes.headerButton}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </div>
       </div>
+
+      {confirmingRestart && messages.length > 0 && (
+        <div
+          role="group"
+          aria-labelledby="assistant-restart-title"
+          aria-describedby="assistant-restart-text"
+          className={clsx(classes.confirm, classes.appear)}
+        >
+          <Typography id="assistant-restart-title" component="h3" className={classes.confirmTitle}>
+            {$t("restart_chat_question")}
+          </Typography>
+          <Typography id="assistant-restart-text" className={classes.confirmText}>
+            {$t("assistant_restart_clears_history")}
+          </Typography>
+          <div className={classes.confirmButtons}>
+            <Button ref={cancelRestartRef} size="small" onClick={cancelRestart} className={classes.confirmButton}>
+              {$t("cancel")}
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              disableElevation
+              onClick={restart}
+              className={classes.confirmButton}
+            >
+              {$t("restart_chat")}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className={classes.body} ref={bodyRef}>
         <div className={clsx(bubbleClass("assistant"), classes.assistantAppear)} style={{ animationDelay: `${GREETING_DELAY_MS}ms` }}>
@@ -345,7 +454,7 @@ const AssistantPanel = ({
                 label={$t(key)}
                 variant="outlined"
                 clickable
-                disabled={pending}
+                disabled={busy}
                 onClick={() => send($t(key))}
                 className={clsx(classes.suggestion, classes.appear)}
                 style={{ animationDelay: `${SUGGESTION_DELAY_MS + index * SUGGESTION_STAGGER_MS}ms` }}
@@ -411,7 +520,7 @@ const AssistantPanel = ({
           disableElevation
           className={classes.send}
           onClick={() => send(text)}
-          disabled={pending || !text.trim()}
+          disabled={busy || !text.trim()}
         >
           {$t("send")}
         </Button>

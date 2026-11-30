@@ -3,14 +3,31 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantConversationMessage } from '@api/model';
 import {
+  getAssistantConversationFulfilled,
+  restartAssistantConversation,
+  restartAssistantConversationFailed,
+  restartAssistantConversationFulfilled,
   sendAssistantMessage,
   sendAssistantMessageFulfilled,
   sendAssistantMessageRejected,
   setAssistantOpen
 } from '../../js/containers/assistant/actions';
 import { AssistantInitialState, assistantReducer } from '../../js/containers/assistant/reducers';
+import { AssistantState } from '../../js/containers/assistant/model';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
+
+// a conversation of one exchange, as shown in the panel
+const withExchange = (): AssistantState => {
+  const waiting = assistantReducer({ ...AssistantInitialState, open: true }, sendAssistantMessage("hi"));
+  return assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
+};
+
+const exchanges = (...texts: string[]): AssistantConversationMessage[] => texts.map((text, index) => ({
+  role: index % 2 ? "assistant" : "user",
+  text
+}));
 
 describe("onCourse Assistant reducer", () => {
   it("starts closed and empty", () => {
@@ -93,7 +110,7 @@ describe("onCourse Assistant reducer", () => {
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
 
     expect(assistantReducer(state, { type: GET_IS_LOGGED_FULFILLED, payload: true })).toBe(state);
-    expect(assistantReducer(state, { type: GET_IS_LOGGED_FULFILLED, payload: false })).toEqual(AssistantInitialState);
+    expect(assistantReducer(state, { type: GET_IS_LOGGED_FULFILLED, payload: false })).toEqual({ ...AssistantInitialState, revision: expect.any(Number) });
   });
 
   it("ignores a reply or an error that comes after logout", () => {
@@ -102,5 +119,144 @@ describe("onCourse Assistant reducer", () => {
 
     expect(assistantReducer(loggedOut, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }))).toBe(loggedOut);
     expect(assistantReducer(loggedOut, sendAssistantMessageRejected("Can't answer"))).toBe(loggedOut);
+  });
+
+  it("shows the conversation loaded from the server", () => {
+    const state = assistantReducer(AssistantInitialState, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello") }, AssistantInitialState.revision
+    ));
+
+    expect(state.conversationId).toBe("c1");
+    expect(state.messages.map(m => [m.role, m.text])).toEqual([["user", "hi"], ["assistant", "Hello"]]);
+  });
+
+  it("adds only the messages sent from another tab, keeping the ones shown", () => {
+    const state = withExchange();
+    const loaded = assistantReducer(state, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "more", "Sure") }, state.revision
+    ));
+
+    expect(loaded.messages.slice(0, 2)).toEqual(state.messages);
+    expect(loaded.messages.map(m => m.text)).toEqual(["hi", "Hello", "more", "Sure"]);
+    expect(assistantReducer(loaded, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "more", "Sure") }, loaded.revision
+    ))).toBe(loaded);
+  });
+
+  it("keeps a first message whose send failed and its error when the conversation is loaded", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const failed = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
+
+    // the server kept no conversation
+    expect(assistantReducer(failed, getAssistantConversationFulfilled({ messages: [] }, failed.revision))).toBe(failed);
+  });
+
+  it("keeps a message whose send failed after the messages loaded from another tab", () => {
+    const state = withExchange();
+    const failed = assistantReducer(assistantReducer(state, sendAssistantMessage("more")), sendAssistantMessageRejected("Can't answer"));
+
+    expect(assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello") }, failed.revision
+    ))).toBe(failed);
+
+    const loaded = assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "from the other tab", "Sure") }, failed.revision
+    ));
+    expect(loaded.messages.map(m => m.text)).toEqual(["hi", "Hello", "from the other tab", "Sure", "more"]);
+    expect(loaded.messages.at(-1)).toBe(failed.messages.at(-1));
+    expect(loaded.error).toBe("Can't answer");
+  });
+
+  it("clears the conversation restarted in another tab", () => {
+    const state = withExchange();
+    const loaded = assistantReducer(state, getAssistantConversationFulfilled({ messages: [] }, state.revision));
+
+    expect(loaded.conversationId).toBeNull();
+    expect(loaded.messages).toEqual([]);
+  });
+
+  it("drops a conversation loaded before the user went on with it", () => {
+    const state = withExchange();
+    const requestedAt = state.revision;
+    const waiting = assistantReducer(state, sendAssistantMessage("more"));
+    const stale = getAssistantConversationFulfilled({ conversationId: "c1", messages: exchanges("hi", "Hello") }, requestedAt);
+
+    // nor while a reply is on its way
+    expect(assistantReducer(waiting, getAssistantConversationFulfilled({ messages: [] }, waiting.revision))).toBe(waiting);
+    const answered = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Sure" }));
+    expect(assistantReducer(answered, stale)).toBe(answered);
+  });
+
+  it("marks the message as a new conversation when the server started one, keeping the history", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Sure" }));
+
+    expect(state.conversationId).toBe("c2");
+    expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello", "more", "Sure"]);
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, true, false]);
+  });
+
+  it("has no current conversation when the server didn't keep the new one", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+
+    expect(state.conversationId).toBeNull();
+    expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello"]);
+    expect(state.newConversationNext).toBe(true);
+    // a reload shows none, and nothing above is left to start a new conversation after
+    const loaded = assistantReducer(state, getAssistantConversationFulfilled({ messages: [] }, state.revision));
+    expect(loaded.messages).toEqual([]);
+    expect(loaded.newConversationNext).toBe(false);
+  });
+
+  it("starts afresh after a restart, without marking a new conversation", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));
+    expect(notRecorded.newConversationNext).toBe(true);
+
+    const restarted = assistantReducer(assistantReducer(notRecorded, restartAssistantConversation()), restartAssistantConversationFulfilled());
+    expect(restarted.newConversationNext).toBe(false);
+    expect(assistantReducer(restarted, { type: GET_IS_LOGGED_FULFILLED, payload: false }).newConversationNext).toBe(false);
+  });
+
+  it("restarts the conversation once it is cleared on the server", () => {
+    const state = withExchange();
+    const restarting = assistantReducer({ ...state, error: "Old error" }, restartAssistantConversation());
+
+    expect(restarting.restarting).toBe(true);
+    expect(restarting.messages).toEqual(state.messages);
+    expect(restarting.error).toBeNull();
+
+    const restarted = assistantReducer(restarting, restartAssistantConversationFulfilled());
+    expect(restarted).toEqual({ ...AssistantInitialState, open: true, revision: expect.any(Number) });
+    // a conversation loaded before the restart doesn't bring it back
+    expect(assistantReducer(restarted, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello") }, state.revision
+    ))).toBe(restarted);
+  });
+
+  it("drops a reply that comes after the restart", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const restarted = assistantReducer(assistantReducer(waiting, restartAssistantConversation()), restartAssistantConversationFulfilled());
+
+    expect(restarted.pending).toBe(false);
+    expect(assistantReducer(restarted, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Late" }))).toBe(restarted);
+  });
+
+  it("keeps the conversation and shows the error when the restart fails", () => {
+    const state = withExchange();
+    const failed = assistantReducer(assistantReducer(state, restartAssistantConversation()), restartAssistantConversationFailed("Can't clear"));
+
+    expect(failed.restarting).toBe(false);
+    expect(failed.error).toBe("Can't clear");
+    expect(failed.messages).toEqual(state.messages);
+  });
+
+  it("drops a conversation loaded before logout", () => {
+    const loggedOut = assistantReducer(AssistantInitialState, { type: GET_IS_LOGGED_FULFILLED, payload: false });
+
+    expect(assistantReducer(loggedOut, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello") }, AssistantInitialState.revision
+    ))).toBe(loggedOut);
   });
 });

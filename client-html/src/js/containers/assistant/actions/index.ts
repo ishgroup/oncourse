@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantReply } from "@api/model";
+import { AssistantConversation, AssistantReply } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
@@ -11,6 +11,14 @@ export const ASSISTANT_SET_OPEN = "assistant/setOpen";
 export const SEND_ASSISTANT_MESSAGE = _toRequestType("post/assistant/message");
 export const SEND_ASSISTANT_MESSAGE_FULFILLED = FULFILLED(SEND_ASSISTANT_MESSAGE);
 export const SEND_ASSISTANT_MESSAGE_REJECTED = REJECTED(SEND_ASSISTANT_MESSAGE);
+
+export const GET_ASSISTANT_CONVERSATION = _toRequestType("get/assistant/conversation");
+export const GET_ASSISTANT_CONVERSATION_FULFILLED = FULFILLED(GET_ASSISTANT_CONVERSATION);
+
+export const RESTART_ASSISTANT_CONVERSATION = _toRequestType("delete/assistant/conversation");
+export const RESTART_ASSISTANT_CONVERSATION_FULFILLED = FULFILLED(RESTART_ASSISTANT_CONVERSATION);
+// not REJECTED(...): EpicUtils dispatches that one itself in development, without a message
+export const RESTART_ASSISTANT_CONVERSATION_FAILED = "assistant/restartConversationFailed";
 
 export const setAssistantOpen = (open: boolean) => ({
   type: ASSISTANT_SET_OPEN,
@@ -29,5 +37,31 @@ export const sendAssistantMessageFulfilled = (reply: AssistantReply) => ({
 
 export const sendAssistantMessageRejected = (message: string) => ({
   type: SEND_ASSISTANT_MESSAGE_REJECTED,
+  payload: { message }
+});
+
+export const getAssistantConversation = () => ({
+  type: GET_ASSISTANT_CONVERSATION
+});
+
+/**
+ * @param revision the revision of the conversation in the state when it was requested: a conversation loaded
+ * while the user went on with it is out of date
+ */
+export const getAssistantConversationFulfilled = (conversation: AssistantConversation, revision: number) => ({
+  type: GET_ASSISTANT_CONVERSATION_FULFILLED,
+  payload: { conversation, revision }
+});
+
+export const restartAssistantConversation = () => ({
+  type: RESTART_ASSISTANT_CONVERSATION
+});
+
+export const restartAssistantConversationFulfilled = () => ({
+  type: RESTART_ASSISTANT_CONVERSATION_FULFILLED
+});
+
+export const restartAssistantConversationFailed = (message: string) => ({
+  type: RESTART_ASSISTANT_CONVERSATION_FAILED,
   payload: { message }
 });

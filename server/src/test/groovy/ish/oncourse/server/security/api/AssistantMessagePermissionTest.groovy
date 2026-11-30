@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify
 import static org.mockito.Mockito.when
 
 /**
- * The assistant message API is open to every logged-in user the onCourse Assistant is available to,
+ * The assistant message and conversation APIs are open to every logged-in user the onCourse Assistant is available to,
  * and the permission filter refuses everyone else with a JSON 403.
  */
 @CompileStatic
@@ -39,6 +39,11 @@ import static org.mockito.Mockito.when
 class AssistantMessagePermissionTest {
 
     private static final String MESSAGE_PATH = '/a/v1/assistant/message'
+    private static final String CONVERSATION_PATH = '/a/v1/assistant/conversation'
+    // every request of the assistant API
+    private static final List<List<String>> REQUESTS = [[MESSAGE_PATH, HttpMethod.POST],
+                                                        [CONVERSATION_PATH, HttpMethod.GET],
+                                                        [CONVERSATION_PATH, HttpMethod.DELETE]]
 
     private AssistantPreferencesPermissionTest.CurrentUserService userService = new AssistantPreferencesPermissionTest.CurrentUserService()
 
@@ -77,8 +82,7 @@ class AssistantMessagePermissionTest {
         preferences.setAssistantEnabled(true)
         userService.currentUser.setIsAdmin(true)
 
-        Assertions.assertTrue(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
-        Assertions.assertTrue(authorize())
+        assertAllowed()
     }
 
     @Test
@@ -87,8 +91,7 @@ class AssistantMessagePermissionTest {
         preferences.setAssistantAdminOnly(false)
         userService.currentUser.setIsAdmin(false)
 
-        Assertions.assertTrue(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
-        Assertions.assertTrue(authorize())
+        assertAllowed()
     }
 
     @Test
@@ -96,8 +99,7 @@ class AssistantMessagePermissionTest {
         preferences.setAssistantEnabled(true)
         userService.currentUser.setIsAdmin(false)
 
-        Assertions.assertFalse(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
-        Assertions.assertFalse(authorize())
+        assertRefused()
     }
 
     @Test
@@ -107,8 +109,7 @@ class AssistantMessagePermissionTest {
         [true, false].each { boolean isAdmin ->
             userService.currentUser.setIsAdmin(isAdmin)
 
-            Assertions.assertFalse(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
-            Assertions.assertFalse(authorize())
+            assertRefused()
         }
     }
 
@@ -132,10 +133,24 @@ class AssistantMessagePermissionTest {
         Assertions.assertSame(other, conversations.find(other.id, 8L))
     }
 
-    private boolean authorize() {
+    private void assertAllowed() {
+        REQUESTS.each { List<String> it ->
+            Assertions.assertTrue(permissionService.hasAccess(it[0], it[1]).isSuccessful(), it.toString())
+            Assertions.assertTrue(authorize(it[0], it[1]), it.toString())
+        }
+    }
+
+    private void assertRefused() {
+        REQUESTS.each { List<String> it ->
+            Assertions.assertFalse(permissionService.hasAccess(it[0], it[1]).isSuccessful(), it.toString())
+            Assertions.assertFalse(authorize(it[0], it[1]), it.toString())
+        }
+    }
+
+    private boolean authorize(String path, String method) {
         HttpServletRequest request = mock(HttpServletRequest)
-        when(request.getRequestURI()).thenReturn(MESSAGE_PATH)
-        when(request.getMethod()).thenReturn(HttpMethod.POST)
+        when(request.getRequestURI()).thenReturn(path)
+        when(request.getMethod()).thenReturn(method)
         HttpServletResponse response = mock(HttpServletResponse)
         StringWriter body = new StringWriter()
         when(response.getWriter()).thenReturn(new PrintWriter(body))

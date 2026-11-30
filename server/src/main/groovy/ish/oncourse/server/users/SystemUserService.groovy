@@ -56,4 +56,9 @@ class SystemUserService implements ISystemUserService {
 
         return sessionManager.currentUser
     }
+
+    @Override
+    String getCurrentSessionId() {
+        return sessionManager.currentSessionId
+    }
 }

@@ -1,0 +1,8 @@
+type: object
+properties:
+  role:
+    $ref: '../../enum/AssistantMessageRole.yaml'
+  text:
+    type: string
+    required: true
+    description: Text of the message.

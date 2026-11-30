@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantApi, AssistantMessageRequest, AssistantReply } from "@api/model";
+import { AssistantApi, AssistantConversation, AssistantMessageRequest, AssistantReply } from "@api/model";
 import { DefaultHttpService } from "../../../common/services/HttpService";
 
 class AssistantService {
@@ -11,6 +11,14 @@ class AssistantService {
 
   public sendMessage(request: AssistantMessageRequest): Promise<AssistantReply> {
     return this.assistantApi.sendMessage(request);
+  }
+
+  public getConversation(): Promise<AssistantConversation> {
+    return this.assistantApi.getConversation();
+  }
+
+  public clearConversation(): Promise<any> {
+    return this.assistantApi.clearConversation();
   }
 }
 

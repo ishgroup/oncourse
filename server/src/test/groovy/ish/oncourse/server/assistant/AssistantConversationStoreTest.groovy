@@ -87,6 +87,60 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void latestIsTheUsersConversationSavedLast() {
+        Assertions.assertNull(store.latest(1L))
+
+        AssistantConversationStore.Conversation first = saved(1L)
+        AssistantConversationStore.Conversation second = saved(1L)
+        // saved in the same millisecond, by another user
+        AssistantConversationStore.Conversation other = saved(2L)
+        Assertions.assertSame(second, store.latest(1L))
+        Assertions.assertSame(other, store.latest(2L))
+
+        // the user went back to the first conversation
+        Assertions.assertSame(first, store.find(first.id, 1L))
+        store.save(first)
+        Assertions.assertSame(first, store.latest(1L))
+        Assertions.assertNull(store.latest(3L))
+    }
+
+    @Test
+    void conversationBelongsToItsLoginSession() {
+        AssistantConversationStore.Conversation earlier = store.start(1L, 'session-1')
+        store.save(earlier)
+
+        // the user logged in again
+        Assertions.assertNull(store.find(earlier.id, 1L, 'session-2'))
+        Assertions.assertNull(store.find(earlier.id, 1L))
+        Assertions.assertNull(store.latest(1L, 'session-2'))
+
+        AssistantConversationStore.Conversation current = store.start(1L, 'session-2')
+        store.save(current)
+        Assertions.assertSame(current, store.find(current.id, 1L, 'session-2'))
+        Assertions.assertSame(current, store.latest(1L, 'session-2'))
+        Assertions.assertSame(earlier, store.latest(1L, 'session-1'))
+    }
+
+    @Test
+    void latestIsNotAConversationWaitingForItsFirstReply() {
+        AssistantConversationStore.Conversation kept = saved(1L)
+        store.start(1L)
+
+        Assertions.assertSame(kept, store.latest(1L))
+    }
+
+    @Test
+    void latestIsGoneAfterClearOrWhenIdle() {
+        saved(1L)
+        store.clearForUser(1L)
+        Assertions.assertNull(store.latest(1L))
+
+        saved(1L)
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS + 1
+        Assertions.assertNull(store.latest(1L))
+    }
+
+    @Test
     void clearForUserDropsOnlyTheirConversations() {
         saved(1L)
         saved(1L)
