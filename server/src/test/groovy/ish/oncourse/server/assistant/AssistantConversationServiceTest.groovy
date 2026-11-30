@@ -277,10 +277,19 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             }
         }
 
-        // the user may have lost access meanwhile: the reply is returned, but the conversation isn't kept
+        // the user may have lost access meanwhile: the reply is returned, but a new conversation isn't kept,
+        // so it has no id to continue with
         AssistantConversationService.Reply first = lookupFails.send(null, 'Create a course')
         Assertions.assertEquals('Hello from fake', first.text)
+        Assertions.assertNull(first.conversationId)
         Assertions.assertEquals(0, store.size())
+
+        // a kept conversation stays as it was, without the exchange, and can still be continued
+        AssistantConversationService.Reply kept = service.send(null, 'Create a course')
+        AssistantConversationService.Reply next = lookupFails.send(kept.conversationId, 'Called Pottery')
+        Assertions.assertEquals(kept.conversationId, next.conversationId)
+        Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake')],
+                store.find(kept.conversationId, ADMIN_ID).messages)
     }
 
     @Test
