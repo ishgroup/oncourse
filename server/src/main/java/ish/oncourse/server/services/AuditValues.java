@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Before/after values of an audit entry, stored in {@code Audit.beforeValues} and {@code Audit.afterValues}.
@@ -67,10 +68,11 @@ public final class AuditValues {
     // anywhere in the property name, ignoring case
     private static final List<String> SECRET_NAME_PARTS = List.of(
             "password", "passwd", "passphrase", "secret", "token", "credential", "sessionid");
-    // a key that unlocks something; not keyCode, uniqueKey, creatorKey or primaryKey, which are ordinary identifiers
+    // a key that unlocks something, matched on whole words of the name joined by "_" in lower case: apiKey, API_KEY,
+    // APIKey, apiKeys or accessKeyId, but not authKeyword; not keyCode, uniqueKey, creatorKey or primaryKey,
+    // which are ordinary identifiers
     private static final Pattern SECRET_KEY = Pattern.compile(
-            "(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?key",
-            Pattern.CASE_INSENSITIVE);
+            "(^|_)(api|access|private|secret|signing|encryption|security|licen[cs]e|auth|client|master|shared)_?keys?(_|$)");
     // whole words of a camelCase property name, ignoring case: too short to be matched anywhere in the name
     private static final Set<String> SECRET_NAME_WORDS = Set.of("pin", "otp", "salt");
     private static final Pattern WORD_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])|_");
@@ -160,9 +162,12 @@ public final class AuditValues {
      */
     static boolean isSecret(String entityName, String property) {
         String name = property.toLowerCase(Locale.ROOT);
+        List<String> words = Arrays.stream(WORD_BOUNDARY.split(property))
+                .map(word -> word.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toList());
         return SECRET_NAME_PARTS.stream().anyMatch(name::contains)
-                || SECRET_KEY.matcher(property).find()
-                || Arrays.stream(WORD_BOUNDARY.split(property)).anyMatch(word -> SECRET_NAME_WORDS.contains(word.toLowerCase(Locale.ROOT)))
+                || SECRET_KEY.matcher(String.join("_", words)).find()
+                || words.stream().anyMatch(SECRET_NAME_WORDS::contains)
                 || SECRET_PROPERTIES.getOrDefault(entityName, Set.of()).contains(property);
     }
 
