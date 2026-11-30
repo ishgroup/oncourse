@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
 class AssistantRateLimiter {
 
     static final long WINDOW_MILLIS = TimeUnit.MINUTES.toMillis(1)
+    static final long NOT_ACQUIRED = -1L
 
     private final int maxMessagesPerMinute
     // guarded by this: when each user's messages of the last minute were sent, oldest first
@@ -41,10 +42,20 @@ class AssistantRateLimiter {
      * @return false if the user can't send a message now
      */
     synchronized boolean tryAcquire(Long userId) {
-        if (maxMessagesPerMinute <= 0) {
-            return true
-        }
+        return acquire(userId) != NOT_ACQUIRED
+    }
+
+    /**
+     * Counts a message of the user if they haven't sent the most messages they can in the last minute.
+     *
+     * @return when the message was counted, to {@link #release} it with, or {@link #NOT_ACQUIRED} if the user
+     * can't send a message now
+     */
+    synchronized long acquire(Long userId) {
         long now = currentTimeMillis()
+        if (maxMessagesPerMinute <= 0) {
+            return now
+        }
         // users who sent nothing in the last minute are dropped, so the map holds only recent senders
         sent.values().each { ArrayDeque<Long> times ->
             while (!times.isEmpty() && now - times.peekFirst() >= WINDOW_MILLIS) {
@@ -55,10 +66,26 @@ class AssistantRateLimiter {
 
         ArrayDeque<Long> times = sent.computeIfAbsent(userId) { Long it -> new ArrayDeque<Long>() }
         if (times.size() >= maxMessagesPerMinute) {
-            return false
+            return NOT_ACQUIRED
         }
         times.addLast(now)
-        return true
+        return now
+    }
+
+    /**
+     * Takes back a counted message that got no reply, so a failed model call doesn't use up the user's limit.
+     * A message counted more than a minute ago no longer counts anyway.
+     *
+     * @param countedAt what {@link #acquire} returned for the message
+     */
+    synchronized void release(Long userId, long countedAt) {
+        ArrayDeque<Long> times = sent.get(userId)
+        if (times != null) {
+            times.removeLastOccurrence(countedAt)
+            if (times.isEmpty()) {
+                sent.remove(userId)
+            }
+        }
     }
 
     protected long currentTimeMillis() {

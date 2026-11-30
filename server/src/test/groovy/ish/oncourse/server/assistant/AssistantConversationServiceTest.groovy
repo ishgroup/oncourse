@@ -73,7 +73,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter) {
-        return new AssistantConversationService(preferences, users, provider, store, limiter)
+        return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService))
     }
 
     @Test
@@ -250,6 +250,92 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         Assertions.assertEquals('Late reply', service(turnsOff, new AssistantRateLimiter(100)).send(null, 'Create a course').text)
         Assertions.assertEquals(0, store.size())
+    }
+
+    @Test
+    void replyAfterTheAdminToggleWasTurnedOffIsNotKept() {
+        AssistantModelProvider turnsToggleOff = { ModelRequest request ->
+            SystemUser admin = getRecordWithId(cayenneContext, SystemUser, ADMIN_ID)
+            admin.setIsAdmin(false)
+            cayenneContext.commitChanges()
+            return new ModelReply('Late reply')
+        } as AssistantModelProvider
+
+        // the current user read before the model call still has the toggle on
+        Assertions.assertEquals('Late reply', service(turnsToggleOff, new AssistantRateLimiter(100)).send(null, 'Create a course').text)
+        Assertions.assertEquals(0, store.size())
+    }
+
+    @Test
+    void replyIsNotKeptWhenTheAdminToggleCantBeRead() {
+        AssistantConversationService lookupFails = new AssistantConversationService(preferences, users, fake, store,
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
+            @Override
+            protected boolean isAdminNow(Long userId) {
+                throw new IllegalStateException('database is down')
+            }
+        }
+
+        Assertions.assertEquals('Hello from fake', lookupFails.send(null, 'Create a course').text)
+        Assertions.assertEquals(0, store.size())
+
+        // the toggle isn't read when the assistant is open to all users
+        preferences.setAssistantAdminOnly(false)
+        lookupFails.send(null, 'Create a course')
+        Assertions.assertEquals(1, store.size())
+    }
+
+    @Test
+    void failedMessageDoesNotCountTowardsTheLimit() {
+        service = service(fake, new AssistantRateLimiter(1))
+        fake.failNext(new AssistantModelException('throttled'))
+
+        assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'Lost message') }
+        Assertions.assertEquals('Hello from fake', service.send(null, 'Try again').text)
+        assertError(429, AssistantConversationService.TOO_MANY_MESSAGES_MSG) { service.send(null, 'Too soon') }
+    }
+
+    @Test
+    void userCanWaitForTwoRepliesAtOnce() {
+        CountDownLatch answering = new CountDownLatch(AssistantConversationService.MAX_WAITING_MESSAGES_PER_USER)
+        CountDownLatch answer = new CountDownLatch(1)
+        // only the slow messages wait for the reply
+        AssistantModelProvider slow = { ModelRequest request ->
+            if (request.messages.last().text != 'Slow') {
+                return new ModelReply('Quick reply')
+            }
+            answering.countDown()
+            answer.await(10, TimeUnit.SECONDS)
+            return new ModelReply('Slow reply')
+        } as AssistantModelProvider
+        // no rate limit: the number of waiting messages is limited on its own
+        service = service(slow, new AssistantRateLimiter(0))
+
+        ExecutorService executor = Executors.newFixedThreadPool(AssistantConversationService.MAX_WAITING_MESSAGES_PER_USER)
+        try {
+            List<Future<AssistantConversationService.Reply>> waiting = (1..AssistantConversationService.MAX_WAITING_MESSAGES_PER_USER).collect {
+                executor.submit({ service.send(null, 'Slow') } as Callable<AssistantConversationService.Reply>)
+            }
+            Assertions.assertTrue(answering.await(10, TimeUnit.SECONDS))
+
+            // each message starts a new conversation, they can't wait for more replies at once either
+            assertError(409, AssistantConversationService.TOO_MANY_WAITING_MSG) { service.send(null, 'In a hurry') }
+            // other users aren't waiting
+            preferences.setAssistantAdminOnly(false)
+            loginAs(ANN_ID)
+            Assertions.assertEquals('Quick reply', service.send(null, 'Hello').text)
+
+            answer.countDown()
+            waiting.each { Future<AssistantConversationService.Reply> it ->
+                Assertions.assertEquals('Slow reply', it.get(10, TimeUnit.SECONDS).text)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+
+        // the user can send again once the replies arrived
+        loginAs(ADMIN_ID)
+        Assertions.assertEquals('Quick reply', service.send(null, 'Next').text)
     }
 
     @Test
