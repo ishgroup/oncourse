@@ -19,7 +19,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * The session store posts USER_LOGGED_OUT when a session is deleted (logout, kick out or expiry).
+ * The session store posts USER_LOGGED_OUT when a session is deleted (logout, kick out or expiry) and USER_LOGGED_IN
+ * when a user logs in.
  */
 @CompileStatic
 class AssistantLogoutListenerTest {
@@ -50,9 +51,18 @@ class AssistantLogoutListenerTest {
     }
 
     @Test
-    void otherEventsKeepConversations() {
+    void newLoginDropsTheConversationsOfTheUsersPreviousSession() {
+        // the previous session expired, but wasn't cleaned up before the user logged in again
         events.postEvent(SystemEvent.valueOf(SystemEventType.USER_LOGGED_IN, user(1L)))
+
+        Assertions.assertNull(store.find(annConversation.id, 1L))
+        Assertions.assertSame(bobConversation, store.find(bobConversation.id, 2L))
+    }
+
+    @Test
+    void otherEventsKeepConversations() {
         events.postEvent(SystemEvent.valueOf(SystemEventType.USER_LOGGED_OUT, null))
+        events.postEvent(SystemEvent.valueOf(SystemEventType.USER_LOGGED_IN, new ObjectId('Contact', 'id', 1L)))
         events.postEvent(SystemEvent.valueOf(SystemEventType.USER_LOGGED_OUT, new ObjectId('Contact', 'id', 1L)))
 
         Assertions.assertEquals(2, store.size())

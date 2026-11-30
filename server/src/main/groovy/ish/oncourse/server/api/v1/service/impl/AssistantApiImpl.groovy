@@ -13,10 +13,15 @@ package ish.oncourse.server.api.v1.service.impl
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantConversationDTO
+import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.AssistantConversationStore
+import ish.oncourse.server.assistant.model.ModelMessage
 
 @CompileStatic
 class AssistantApiImpl implements AssistantApi {
@@ -28,5 +33,27 @@ class AssistantApiImpl implements AssistantApi {
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text)
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text)
+    }
+
+    @Override
+    AssistantConversationDTO getConversation() {
+        AssistantConversationStore.Conversation conversation = conversationService.currentConversation()
+        if (conversation == null) {
+            return new AssistantConversationDTO(messages: [])
+        }
+        return new AssistantConversationDTO(
+                conversationId: conversation.id,
+                messages: conversation.messages.collect { ModelMessage message -> toDTO(message) }
+        )
+    }
+
+    @Override
+    void clearConversation() {
+        conversationService.clearConversations()
+    }
+
+    private static AssistantConversationMessageDTO toDTO(ModelMessage message) {
+        AssistantMessageRoleDTO role = message.role == ModelMessage.Role.USER ? AssistantMessageRoleDTO.USER : AssistantMessageRoleDTO.ASSISTANT
+        return new AssistantConversationMessageDTO(role: role, text: message.text)
     }
 }

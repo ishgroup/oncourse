@@ -1,0 +1,5 @@
+type: string
+description: Who wrote a message of a conversation with the onCourse Assistant
+enum:
+  - user
+  - assistant

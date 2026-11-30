@@ -41,6 +41,8 @@ class AssistantConversationStore {
         final Long userId
         // guarded by the store: the user's conversations were cleared while this one was in use
         private boolean cleared
+        // guarded by the store: when the conversation was saved last, in the order of all saves
+        private long savedOrder
         private final List<ModelMessage> messages = []
         private final AtomicBoolean sending = new AtomicBoolean()
         volatile long lastUsed
@@ -99,6 +101,8 @@ class AssistantConversationStore {
     // conversations also marks the ones in a request; the garbage collector drops those no longer used.
     // Conversation must keep Object's identity equals and hashCode: equal-by-value conversations would replace each other
     private final Set<Conversation> inUse = Collections.newSetFromMap(new WeakHashMap<Conversation, Boolean>())
+    // guarded by this: how many times conversations were saved, orders the saves within the same millisecond
+    private long saves
 
     /**
      * Returns the user's conversation with this id, or null when there is no id, the conversation is gone
@@ -114,6 +118,22 @@ class AssistantConversationStore {
         }
         conversation.lastUsed = now
         return conversation
+    }
+
+    /**
+     * Returns the user's conversation that was saved last, the one with the user's latest exchange,
+     * or null when the user has none kept. Only the user's own conversations are looked at.
+     */
+    synchronized Conversation latest(Long userId) {
+        evictIdle(currentTimeMillis())
+
+        Conversation latest = null
+        for (Conversation conversation : conversations.values()) {
+            if (conversation.userId == userId && (latest == null || conversation.savedOrder > latest.savedOrder)) {
+                latest = conversation
+            }
+        }
+        return latest
     }
 
     /**
@@ -139,6 +159,7 @@ class AssistantConversationStore {
         long now = currentTimeMillis()
         evictIdle(now)
         conversation.lastUsed = now
+        conversation.savedOrder = ++saves
         if (!conversations.containsKey(conversation.id)) {
             evictOldestOverLimit(MAX_CONVERSATIONS_PER_USER) { Conversation it -> it.userId == conversation.userId }
             evictOldestOverLimit(MAX_CONVERSATIONS) { Conversation it -> true }

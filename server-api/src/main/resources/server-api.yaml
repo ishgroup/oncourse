@@ -35,6 +35,8 @@ tags:
 paths:
   /access:
     $ref: './path/access/api.yml'
+  /assistant/conversation:
+    $ref: './path/assistant/conversation/api.yaml'
   /assistant/message:
     $ref: './path/assistant/message/api.yaml'
   /checkout/createSession:
