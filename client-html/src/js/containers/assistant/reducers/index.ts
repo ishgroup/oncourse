@@ -58,7 +58,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       }
       return {
         ...state,
-        conversationId: action.payload.conversationId,
+        // a reply that wasn't recorded has no conversation id: the next message starts a new conversation
+        conversationId: action.payload.conversationId ?? null,
         messages: [...state.messages, chatMessage("assistant", action.payload.text)],
         pending: false,
         error: null

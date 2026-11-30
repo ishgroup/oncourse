@@ -47,6 +47,14 @@ describe("onCourse Assistant reducer", () => {
     expect(state.pending).toBe(false);
   });
 
+  it("starts a new conversation after a reply that wasn't recorded", () => {
+    const waiting = assistantReducer({ ...AssistantInitialState, conversationId: "c1" }, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+
+    expect(state.conversationId).toBeNull();
+    expect(state.messages.map(m => m.text)).toEqual(["hi", "Hello"]);
+  });
+
   it("shows the error and lets the user try again", () => {
     const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));

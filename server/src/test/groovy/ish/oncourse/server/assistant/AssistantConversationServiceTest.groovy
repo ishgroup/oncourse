@@ -284,10 +284,11 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertNull(first.conversationId)
         Assertions.assertEquals(0, store.size())
 
-        // a kept conversation stays as it was, without the exchange, and can still be continued
+        // a kept conversation stays as it was, without the exchange; the reply has no id either, so the client
+        // starts a new conversation rather than showing a history the server doesn't have
         AssistantConversationService.Reply kept = service.send(null, 'Create a course')
         AssistantConversationService.Reply next = lookupFails.send(kept.conversationId, 'Called Pottery')
-        Assertions.assertEquals(kept.conversationId, next.conversationId)
+        Assertions.assertNull(next.conversationId)
         Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake')],
                 store.find(kept.conversationId, ADMIN_ID).messages)
     }
