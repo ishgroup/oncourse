@@ -37,7 +37,9 @@ const readPositions = (): StoredPositions => {
 };
 
 // positions that local storage refused to keep (private mode, full or blocked storage), until the page is reloaded,
-// so the button comes back where it was dragged to and the panel collapses into it there
+// so the button comes back where it was dragged to and the panel collapses into it there. Only a later drag of the same
+// element that storage keeps replaces one: a position stored meanwhile by another tab is not seen here, which is
+// accepted, as storage that refuses a write rarely starts keeping them again while the page is open
 const notStored: StoredPositions = {};
 
 export const getStoredPosition = (item: AssistantDraggable): AssistantPosition => {
@@ -48,6 +50,7 @@ export const getStoredPosition = (item: AssistantDraggable): AssistantPosition =
 
 export const storePosition = (item: AssistantDraggable, position: AssistantPosition) => {
   try {
+    // not LSSetItem: it swallows the error, and a refused position must be kept in notStored instead
     localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ ...readPositions(), [item]: position }));
     delete notStored[item];
   } catch {
