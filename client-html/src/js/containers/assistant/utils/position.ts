@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { LSGetItem, LSSetItem } from '../../../common/utils/storage';
+import { LSGetItem } from '../../../common/utils/storage';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
 import { ASSISTANT_BUTTON_SIZE, ASSISTANT_EDGE_MARGIN, ASSISTANT_POSITION_STORAGE_KEY } from '../constants';
 import { Box } from './motion';
@@ -36,13 +36,23 @@ const readPositions = (): StoredPositions => {
   }
 };
 
+// positions that local storage refused to keep (private mode, full or blocked storage), until the page is reloaded,
+// so the button comes back where it was dragged to and the panel collapses into it there
+const notStored: StoredPositions = {};
+
 export const getStoredPosition = (item: AssistantDraggable): AssistantPosition => {
-  const position = readPositions()[item];
+  // newer than what local storage still holds
+  const position = notStored[item] || readPositions()[item];
   return isPosition(position) ? { right: position.right, bottom: position.bottom } : null;
 };
 
 export const storePosition = (item: AssistantDraggable, position: AssistantPosition) => {
-  LSSetItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ ...readPositions(), [item]: position }));
+  try {
+    localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ ...readPositions(), [item]: position }));
+    delete notStored[item];
+  } catch {
+    notStored[item] = position;
+  }
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, Math.max(min, max)));

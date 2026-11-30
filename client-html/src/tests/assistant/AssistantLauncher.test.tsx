@@ -172,6 +172,17 @@ describe("Ask onCourse AI", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Ask onCourse AI" })).toHaveFocus());
   });
 
+  it("works in a browser without ResizeObserver", () => {
+    const { ResizeObserver } = global as any;
+    delete (global as any).ResizeObserver;
+    try {
+      const panel = openPanel();
+      expect(panel).toBeInTheDocument();
+    } finally {
+      (global as any).ResizeObserver = ResizeObserver;
+    }
+  });
+
   it("closes with the Close button", () => {
     openPanel();
 

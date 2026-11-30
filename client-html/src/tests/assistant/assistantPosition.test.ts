@@ -53,6 +53,25 @@ describe("assistant button and panel position", () => {
     expect(getStoredPosition("button")).toBeNull();
   });
 
+  it("remembers a position that local storage refused until it can be stored", () => {
+    // an older position local storage did keep
+    storePosition("button", { right: 1, bottom: 2 });
+    const refuse = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    try {
+      storePosition("button", { right: 10, bottom: 20 });
+      expect(getStoredPosition("button")).toEqual({ right: 10, bottom: 20 });
+    } finally {
+      refuse.mockRestore();
+    }
+
+    // stored again once local storage works, the remembered one is forgotten
+    storePosition("button", { right: 30, bottom: 40 });
+    localStorage.removeItem(ASSISTANT_POSITION_STORAGE_KEY);
+    expect(getStoredPosition("button")).toBeNull();
+  });
+
   describe("the button's square with the icon", () => {
     const { innerWidth, innerHeight } = window;
 
