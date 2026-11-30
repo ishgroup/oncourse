@@ -167,11 +167,16 @@ class TimetableClashServiceTest extends TestWithDatabase {
         Assertions.assertFalse(bookings.empty)
         Assertions.assertEquals(bookings,
                 SessionClashRules.getRoomBookings(cayenneContext, [1L] + unknown + [2L], from, to)*.id.sort())
+        // an id repeated in another chunk doesn't bring its rows twice
+        Assertions.assertEquals(bookings,
+                SessionClashRules.getRoomBookings(cayenneContext, [1L, 2L] + unknown + [1L, 2L], from, to)*.id.sort())
 
         List<Long> rosters = SessionClashRules.getTutorRosters(cayenneContext, [1L, 2L], from, to)*.id.sort()
         Assertions.assertFalse(rosters.empty)
         Assertions.assertEquals(rosters,
                 SessionClashRules.getTutorRosters(cayenneContext, [1L] + unknown + [2L], from, to)*.id.sort())
+        Assertions.assertEquals(rosters,
+                SessionClashRules.getTutorRosters(cayenneContext, [1L, 2L] + unknown + [1L, 2L], from, to)*.id.sort())
     }
 
     @Test

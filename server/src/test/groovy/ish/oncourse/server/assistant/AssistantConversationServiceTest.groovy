@@ -268,7 +268,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     @Test
-    void replyIsKeptWhenTheAdminToggleCantBeRead() {
+    void conversationIsNotKeptWhenTheAdminToggleCantBeRead() {
         AssistantConversationService lookupFails = new AssistantConversationService(preferences, users, fake, store,
                 new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
             @Override
@@ -277,13 +277,10 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             }
         }
 
-        // the user had the toggle on when they sent the message, so the history isn't lost
+        // the user may have lost access meanwhile: the reply is returned, but the conversation isn't kept
         AssistantConversationService.Reply first = lookupFails.send(null, 'Create a course')
         Assertions.assertEquals('Hello from fake', first.text)
-        Assertions.assertEquals(1, store.size())
-        Assertions.assertEquals(first.conversationId, lookupFails.send(first.conversationId, 'Called Pottery').conversationId)
-        Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake'),
-                                 ModelMessage.user('Called Pottery')], fake.requests[1].messages)
+        Assertions.assertEquals(0, store.size())
     }
 
     @Test

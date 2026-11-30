@@ -318,7 +318,7 @@ class TimetableClashService {
         }
 
         private void loadRules(ObjectContext context, Class<? extends UnavailableRuleRelation> type, Property relationOwner, Collection<? extends Persistent> owners) {
-            new ArrayList<Persistent>(owners).collate(SessionClashRules.MAX_IDS_PER_QUERY).each { List<Persistent> chunk ->
+            new ArrayList<Persistent>(new LinkedHashSet<Persistent>(owners)).collate(SessionClashRules.MAX_IDS_PER_QUERY).each { List<Persistent> chunk ->
                 ObjectSelect.query(type)
                         .where(relationOwner.in(chunk))
                         // a joint prefetch fails on these subclass entities
