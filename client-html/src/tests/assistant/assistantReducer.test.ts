@@ -47,8 +47,10 @@ describe("onCourse Assistant reducer", () => {
     expect(state.pending).toBe(false);
   });
 
-  it("starts a new conversation after a reply that wasn't recorded", () => {
-    const waiting = assistantReducer({ ...AssistantInitialState, conversationId: "c1" }, sendAssistantMessage("hi"));
+  it("starts a new conversation after a reply that wasn't recorded, keeping only that exchange", () => {
+    const first = assistantReducer(AssistantInitialState, sendAssistantMessage("earlier"));
+    const kept = assistantReducer(first, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Earlier reply" }));
+    const waiting = assistantReducer(kept, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
 
     expect(state.conversationId).toBeNull();

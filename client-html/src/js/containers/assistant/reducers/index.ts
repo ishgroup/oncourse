@@ -51,19 +51,23 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         error: null
       };
 
-    case SEND_ASSISTANT_MESSAGE_FULFILLED:
+    case SEND_ASSISTANT_MESSAGE_FULFILLED: {
       // nothing is waited for after logout, a late reply belongs to the previous user
       if (!state.pending) {
         return state;
       }
+      const messages = [...state.messages, chatMessage("assistant", action.payload.text)];
+      const recorded = Boolean(action.payload.conversationId);
       return {
         ...state,
-        // a reply that wasn't recorded has no conversation id: the next message starts a new conversation
-        conversationId: action.payload.conversationId ?? null,
-        messages: [...state.messages, chatMessage("assistant", action.payload.text)],
+        // a reply that wasn't recorded has no conversation id: the next message starts a new conversation, so only
+        // this exchange stays on screen, the earlier messages aren't in a conversation the server has
+        conversationId: recorded ? action.payload.conversationId : null,
+        messages: recorded ? messages : messages.slice(-2),
         pending: false,
         error: null
       };
+    }
 
     case SEND_ASSISTANT_MESSAGE_REJECTED:
       if (!state.pending) {
