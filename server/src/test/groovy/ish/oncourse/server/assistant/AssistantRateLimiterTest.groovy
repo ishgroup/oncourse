@@ -86,6 +86,38 @@ class AssistantRateLimiterTest {
     }
 
     @Test
+    void onlyAFewMessagesAMinuteAreTakenBack() {
+        ClockedLimiter limiter = new ClockedLimiter(10)
+        long first = limiter.now
+
+        (1..AssistantRateLimiter.MAX_RELEASES_PER_MINUTE).each {
+            Assertions.assertTrue(limiter.release(1L, limiter.acquire(1L)))
+            limiter.now += 1000
+        }
+        // this one keeps counting
+        Assertions.assertFalse(limiter.release(1L, limiter.acquire(1L)))
+        // other users have their own
+        Assertions.assertTrue(limiter.release(2L, limiter.acquire(2L)))
+
+        // a minute after the first was taken back, one more can be
+        limiter.now = first + AssistantRateLimiter.WINDOW_MILLIS
+        Assertions.assertTrue(limiter.release(1L, limiter.acquire(1L)))
+        Assertions.assertFalse(limiter.release(1L, limiter.acquire(1L)))
+    }
+
+    @Test
+    void unknownMessageIsNotTakenBack() {
+        ClockedLimiter limiter = new ClockedLimiter(5)
+        limiter.acquire(1L)
+
+        // doesn't use up the user's messages that can be taken back
+        (1..AssistantRateLimiter.MAX_RELEASES_PER_MINUTE + 1).each {
+            Assertions.assertFalse(limiter.release(1L, 42L))
+        }
+        Assertions.assertTrue(limiter.release(1L, limiter.acquire(1L)))
+    }
+
+    @Test
     void zeroIsNoLimit() {
         AssistantRateLimiter limiter = new AssistantRateLimiter(0)
 
