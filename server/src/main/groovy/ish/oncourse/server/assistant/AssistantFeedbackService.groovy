@@ -19,7 +19,6 @@ import ish.oncourse.server.api.validation.EntityValidator
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.ISystemUserService
-import org.apache.commons.lang3.StringUtils
 
 import javax.ws.rs.NotAuthorizedException
 import javax.ws.rs.core.Response
@@ -57,7 +56,8 @@ class AssistantFeedbackService {
      * Saves the current user's rating of one of their replies, replacing an earlier rating of it.
      *
      * @param helpful true for thumbs up, false for thumbs down, null is refused
-     * @param comment optional comment, at most 2000 characters
+     * @param comment optional comment, at most 2000 characters: null keeps the comment given before when the rating is
+     * the same and clears it when the rating changes, blank clears it, other text replaces it
      */
     void rate(Long replyId, Boolean helpful, String comment) {
         SystemUser user = systemUserService.currentUser
@@ -71,7 +71,8 @@ class AssistantFeedbackService {
         if (helpful == null) {
             EntityValidator.throwClientErrorException('rating', NO_RATING_MSG)
         }
-        String trimmed = StringUtils.trimToNull(comment)
+        // blank stays blank rather than null, as it clears the comment
+        String trimmed = comment?.trim()
         if (trimmed != null && trimmed.length() > MAX_COMMENT_LENGTH) {
             EntityValidator.throwClientErrorException('comment', TOO_LONG_COMMENT_MSG)
         }

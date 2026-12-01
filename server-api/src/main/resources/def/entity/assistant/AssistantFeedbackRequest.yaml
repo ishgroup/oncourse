@@ -10,4 +10,7 @@ properties:
     required: true
   comment:
     type: string
-    description: The user's comment, at most 2000 characters. Optional.
+    description: >
+      The user's comment, at most 2000 characters. Omitted (or null) with the same rating as before, it keeps the
+      comment given before; omitted with the other rating, it clears it, as it explained the old rating. Empty or
+      blank clears the comment. Other text replaces it.

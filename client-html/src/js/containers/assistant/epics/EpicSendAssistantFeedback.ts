@@ -6,9 +6,7 @@
 import $t from '@t';
 import { Epic, ofType } from "redux-observable";
 import { from, Observable, of } from "rxjs";
-import {
-  catchError, concatMap, groupBy, map, mergeMap
-} from "rxjs/operators";
+import { catchError, concatMap, map } from "rxjs/operators";
 import { getUserPreferences } from "../../../common/actions";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import { ASSISTANT_AVAILABLE_KEY } from "../../../constants/Config";
@@ -18,7 +16,8 @@ import AssistantService from "../services/AssistantService";
 const send = (payload: any): Observable<any> => from(AssistantService.sendFeedback({
   replyId: payload.replyId,
   rating: payload.rating,
-  comment: payload.comment || undefined
+  // omitted on a thumbs click: the server keeps the comment for the same rating and clears it for the other one
+  comment: payload.comment
 })).pipe(
   map(() => sendAssistantFeedbackFulfilled(payload.replyId)),
   catchError(response => {
@@ -36,10 +35,9 @@ const send = (payload: any): Observable<any> => from(AssistantService.sendFeedba
 );
 
 // Not EpicUtils.Create: rating a reply must not block the page with the global fetch progress.
-// The panel shows the error under the reply instead. The ratings of one reply are sent one after another, so the
-// server keeps the last one; different replies are rated at once.
+// The panel shows the error under the reply instead. Ratings are sent one after another, so the server keeps the
+// last rating of a reply; they are few and quick, so one queue is enough.
 export const EpicSendAssistantFeedback: Epic<any, any> = (action$: Observable<any>): Observable<any> => action$.pipe(
   ofType(SEND_ASSISTANT_FEEDBACK),
-  groupBy(({ payload }) => payload.replyId),
-  mergeMap(ratings => ratings.pipe(concatMap(({ payload }) => send(payload))))
+  concatMap(({ payload }) => send(payload))
 );

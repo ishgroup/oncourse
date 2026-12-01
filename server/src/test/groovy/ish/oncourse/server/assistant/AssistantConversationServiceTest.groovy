@@ -706,12 +706,18 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertEquals(ADMIN_ID, saved.systemUser.id)
         Assertions.assertEquals(reply.replyId, saved.usage.id)
 
-        // after a restart the texts are no longer known, the rating still changes and keeps the comment
+        // after a restart the texts are no longer known; the same rating without a comment keeps the comment
         service.clearConversations()
-        feedback.rate(reply.replyId, true, null)
+        feedback.rate(reply.replyId, false, null)
         saved = ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext)
-        Assertions.assertTrue(saved.helpful)
+        Assertions.assertFalse(saved.helpful)
         Assertions.assertEquals('Wrong count', saved.comment)
+        Assertions.assertEquals('Hello from fake', saved.reply)
+
+        // a blank comment clears it
+        feedback.rate(reply.replyId, false, '   ')
+        saved = ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext)
+        Assertions.assertNull(saved.comment)
         Assertions.assertEquals('Hello from fake', saved.reply)
     }
 

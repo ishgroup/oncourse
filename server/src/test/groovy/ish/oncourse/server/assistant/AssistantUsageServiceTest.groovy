@@ -240,7 +240,7 @@ class AssistantUsageServiceTest extends TestWithDatabase {
         Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, true, null, 'How many rooms?', 'There are 4 rooms.'))
         // rated again, without the texts after the conversation was cleared
         Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null))
-        // and again without a comment, which keeps the comment
+        // and again with the same rating without a comment, which keeps the comment
         Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, false, null, null, null))
         Assertions.assertTrue(service.saveFeedback(ANN_ID, otherId, true, null, null, null))
 
@@ -266,6 +266,70 @@ class AssistantUsageServiceTest extends TestWithDatabase {
         Assertions.assertEquals('onCourse Administrator', admins.userName)
         Assertions.assertNotNull(admins.createdOn)
         Assertions.assertEquals(1, service.latestFeedback(1).size())
+    }
+
+    @Test
+    void sameRatingWithoutCommentKeepsTheComment() {
+        Long replyId = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000').id
+        service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null)
+
+        service.saveFeedback(ADMIN_ID, replyId, false, null, null, null)
+
+        Assertions.assertEquals('Wrong count', savedComment())
+    }
+
+    @Test
+    void otherRatingWithoutCommentClearsTheComment() {
+        Long replyId = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000').id
+        service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null)
+
+        service.saveFeedback(ADMIN_ID, replyId, true, null, null, null)
+
+        Assertions.assertNull(savedComment())
+    }
+
+    @Test
+    void emptyOrBlankCommentClearsTheComment() {
+        Long replyId = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000').id
+        ['', '   '].each { String blank ->
+            service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null)
+
+            service.saveFeedback(ADMIN_ID, replyId, false, blank, null, null)
+
+            Assertions.assertNull(savedComment(), "'${blank}'".toString())
+        }
+    }
+
+    @Test
+    void textReplacesTheCommentTrimmed() {
+        Long replyId = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000').id
+        service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null)
+
+        // with the same rating and with the other one
+        service.saveFeedback(ADMIN_ID, replyId, false, '  Wrong room  ', null, null)
+        Assertions.assertEquals('Wrong room', savedComment())
+        service.saveFeedback(ADMIN_ID, replyId, true, 'Right after all', null, null)
+        Assertions.assertEquals('Right after all', savedComment())
+    }
+
+    private String savedComment() {
+        return ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext).comment
+    }
+
+    @Test
+    void rowWithoutTokensIsNotUnpriced() {
+        AssistantUsage empty = usageRow(ANN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, null, 0)
+        ObjectContext context = cayenneService.newContext
+        AssistantUsage local = context.localObject(empty)
+        local.modelCalls = 0
+        local.toolCalls = 0
+        local.outputTokens = 0
+        local.cacheReadTokens = 0
+        local.cacheWriteTokens = 0
+        context.commitChanges()
+        usageRow(ANN_ID, LocalDateTime.of(2026, 12, 2, 10, 0), true, null)
+
+        Assertions.assertEquals(1L, service.monthTotals(YearMonth.of(2026, 12)).unpricedReplies)
     }
 
     @Test

@@ -29,6 +29,7 @@ import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.exp.ExpressionFactory
 import org.apache.cayenne.exp.Property
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.commons.lang3.StringUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
@@ -65,6 +66,8 @@ class AssistantUsageService {
     private final ICayenneService cayenneService
     private final AssistantConfig config
     private final PreferenceController preferenceController
+    // the college's time zone and the preference it was resolved from
+    private volatile ResolvedZone resolvedZone
     // models without a price, warned about once
     private final Set<String> unpriced = Collections.synchronizedSet(new HashSet<String>())
 
@@ -178,7 +181,7 @@ class AssistantUsageService {
             cacheWriteTokens += (row[7] as Long) ?: 0L
             if (row[8] != null) {
                 cost = cost.add(row[8] as BigDecimal)
-            } else {
+            } else if (usedModel(row)) {
                 // the model had no price: the estimated cost is missing these tokens
                 unpricedReplies++
             }
@@ -191,6 +194,13 @@ class AssistantUsageService {
         totals.helpfulFeedback = feedbackCount(context, from, to, true)
         totals.unhelpfulFeedback = feedbackCount(context, from, to, false)
         return totals
+    }
+
+    /**
+     * @return true if the month totals' row has model calls or tokens, which cost something
+     */
+    private static boolean usedModel(Object[] row) {
+        return ((row[2] as Integer) ?: 0) > 0 || (4..7).any { int i -> ((row[i] as Long) ?: 0L) > 0L }
     }
 
     /**
@@ -232,7 +242,13 @@ class AssistantUsageService {
     }
 
     /**
-     * Saves the user's rating of their reply, replacing an earlier rating of it.
+     * Saves the user's rating of their reply, replacing an earlier rating of it. The comment:
+     * <ul>
+     *     <li>null with the same rating as before keeps the comment given before;</li>
+     *     <li>null with another rating clears it, as it explained the old rating;</li>
+     *     <li>empty or blank clears it;</li>
+     *     <li>any other text replaces it, trimmed.</li>
+     * </ul>
      *
      * @param question the user's message the reply answered, null when no longer known
      * @param reply the reply's text, null when no longer known
@@ -258,11 +274,12 @@ class AssistantUsageService {
             feedback.createdOn = now
         }
         feedback.modifiedOn = now
-        feedback.helpful = helpful
-        // a rating changed without a comment keeps the comment given before
         if (comment != null) {
-            feedback.comment = comment
+            feedback.comment = StringUtils.trimToNull(comment)
+        } else if (feedback.helpful != helpful) {
+            feedback.comment = null
         }
+        feedback.helpful = helpful
         // a later rating without the texts, after the conversation was cleared, keeps the ones saved before
         if (question != null) {
             feedback.question = question
@@ -311,6 +328,16 @@ class AssistantUsageService {
      */
     protected ZoneId zone() {
         String timezone = preferenceController?.oncourseServerDefaultTimezone
+        ResolvedZone resolved = resolvedZone
+        if (resolved == null || resolved.preference != timezone) {
+            // resolved again, and an invalid zone logged, only when the preference changes
+            resolved = new ResolvedZone(timezone, resolve(timezone))
+            resolvedZone = resolved
+        }
+        return resolved.zone
+    }
+
+    private static ZoneId resolve(String timezone) {
         if (timezone) {
             try {
                 return ZoneId.of(timezone)
@@ -319,6 +346,16 @@ class AssistantUsageService {
             }
         }
         return ZoneId.systemDefault()
+    }
+
+    private static class ResolvedZone {
+        final String preference
+        final ZoneId zone
+
+        ResolvedZone(String preference, ZoneId zone) {
+            this.preference = preference
+            this.zone = zone
+        }
     }
 
     private Date toDate(LocalDate day) {
