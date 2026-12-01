@@ -89,7 +89,11 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
     private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter) {
         return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService),
-                toolLoop(new FakeTool()), new AssistantUsageService(injector.getInstance(ICayenneService), new AssistantConfig()))
+                toolLoop(new FakeTool()), usageService())
+    }
+
+    private AssistantUsageService usageService() {
+        return new AssistantUsageService(injector.getInstance(ICayenneService), new AssistantConfig(), preferences)
     }
 
     /**
@@ -434,7 +438,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     @Test
     void conversationIsNotKeptWhenTheAdminToggleCantBeRead() {
         AssistantConversationService lookupFails = new AssistantConversationService(preferences, users, fake, store,
-                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop()) {
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop(), usageService()) {
             @Override
             protected boolean isAdminNow(Long userId) {
                 throw new IllegalStateException('database is down')
@@ -461,7 +465,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     void adminToggleIsReadAgainOnlyInAdminOnlyMode() {
         AtomicInteger lookups = new AtomicInteger()
         AssistantConversationService counting = new AssistantConversationService(preferences, users, fake, store,
-                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop()) {
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop(), usageService()) {
             @Override
             protected boolean isAdminNow(Long userId) {
                 lookups.incrementAndGet()
@@ -702,12 +706,12 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertEquals(ADMIN_ID, saved.systemUser.id)
         Assertions.assertEquals(reply.replyId, saved.usage.id)
 
-        // after a restart the texts are no longer known, the rating still changes
+        // after a restart the texts are no longer known, the rating still changes and keeps the comment
         service.clearConversations()
         feedback.rate(reply.replyId, true, null)
         saved = ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext)
         Assertions.assertTrue(saved.helpful)
-        Assertions.assertNull(saved.comment)
+        Assertions.assertEquals('Wrong count', saved.comment)
         Assertions.assertEquals('Hello from fake', saved.reply)
     }
 
@@ -736,7 +740,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
     private AssistantFeedbackService feedbackService() {
         return new AssistantFeedbackService(preferences, users, store,
-                new AssistantUsageService(injector.getInstance(ICayenneService), new AssistantConfig()))
+                usageService())
     }
 
     private void loginAs(Long id, String sessionId = "session-${id}".toString()) {

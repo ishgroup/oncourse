@@ -1,5 +1,5 @@
 type: object
-description: Usage of the onCourse Assistant in one calendar month of the server's time zone.
+description: Usage of the onCourse Assistant in one calendar month of the college's time zone.
 properties:
   month:
     type: string
@@ -42,8 +42,14 @@ properties:
   estimatedCost:
     type: number
     description: >
-      Estimated cost in US dollars, from the price table of the server configuration. Calls of models without a price
-      aren't included.
+      Estimated cost in US dollars, from the price table of the server configuration. Messages of models without a
+      price aren't included, see unpricedReplies.
+  unpricedReplies:
+    type: integer
+    format: int64
+    description: >
+      Messages, answered or failed, whose model had no price in the server configuration. Their tokens are in the
+      totals but not in the estimated cost, which is then too low.
   helpfulFeedback:
     type: integer
     format: int64

@@ -6,6 +6,8 @@
 // the test store first: the epic and the store import each other
 import { DefaultEpic } from '../common/Default.Epic';
 import { mockedAPI } from '../TestEntry';
+import { lastValueFrom, of } from 'rxjs';
+import { toArray } from 'rxjs/operators';
 import { GET_USER_PREFERENCES } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import { AssistantApiMock } from '../../dev/mock/api/assistant/AssistantApiMock';
@@ -48,6 +50,19 @@ describe("Rate a reply of the onCourse Assistant epic", () => {
     });
 
     expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ replyId: 7, rating: "up" });
+  });
+
+  it("sends the ratings of one reply one after another", async () => {
+    const output = await lastValueFrom(EpicSendAssistantFeedback(
+      of(sendAssistantFeedback(7, "up"), sendAssistantFeedback(7, "down", "Wrong room"), sendAssistantFeedback(8, "up")),
+      null,
+      {}
+    ).pipe(toArray()));
+
+    expect(output.filter(action => action.type === SEND_ASSISTANT_FEEDBACK_FULFILLED)).toHaveLength(3);
+    const posted = mockedAPI.api.history.post.map(request => JSON.parse(request.data));
+    const ofReply7 = posted.filter(request => request.replyId === 7);
+    expect(ofReply7.map(request => request.rating)).toEqual(["up", "down"]);
   });
 
   it("shows the server's message when the rating isn't saved", () => {

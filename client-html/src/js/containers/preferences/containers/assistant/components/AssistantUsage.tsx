@@ -43,6 +43,11 @@ const formatCost = (value: number) => {
   return `US$${cost.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: cost < 1 ? 4 : 2 })}`;
 };
 
+// a total without the messages of models that have no price is too low, so it says so
+const formatTotalCost = (totals: AssistantUsageTotals) => (totals.unpricedReplies
+  ? `${formatCost(totals.estimatedCost)} ${$t("assistant_usage_cost_not_known", [formatNumber(totals.unpricedReplies)])}`
+  : formatCost(totals.estimatedCost));
+
 interface UsageRow {
   label: Parameters<typeof $t>[0];
   value: (totals: AssistantUsageTotals) => string;
@@ -55,7 +60,7 @@ const rows: UsageRow[] = [
   { label: "assistant_usage_output_tokens", value: totals => formatNumber(totals.outputTokens) },
   { label: "assistant_usage_cache_read_tokens", value: totals => formatNumber(totals.cacheReadTokens) },
   { label: "assistant_usage_cache_write_tokens", value: totals => formatNumber(totals.cacheWriteTokens) },
-  { label: "assistant_usage_estimated_cost", value: totals => formatCost(totals.estimatedCost) },
+  { label: "assistant_usage_estimated_cost", value: formatTotalCost },
   { label: "assistant_usage_helpful", value: totals => formatNumber(totals.helpfulFeedback) },
   { label: "assistant_usage_not_helpful", value: totals => formatNumber(totals.unhelpfulFeedback) }
 ];

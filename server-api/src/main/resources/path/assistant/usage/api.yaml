@@ -4,7 +4,7 @@ get:
   description: >
     Returns the onCourse Assistant's usage of this college for this month and last month: replies, active users, model
     and tool calls, tokens, the estimated cost of the AI model and the feedback counts, and the weekly active users of
-    the last 8 weeks. Months and weeks are in the server's time zone. Admins only.
+    the last 8 weeks. Months and weeks are in the college's time zone (the server's when it isn't set). Admins only.
   tags:
     - Assistant
   responses:

@@ -6,34 +6,40 @@
 import $t from '@t';
 import { Epic, ofType } from "redux-observable";
 import { from, Observable, of } from "rxjs";
-import { catchError, mergeMap } from "rxjs/operators";
+import {
+  catchError, concatMap, groupBy, map, mergeMap
+} from "rxjs/operators";
 import { getUserPreferences } from "../../../common/actions";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import { ASSISTANT_AVAILABLE_KEY } from "../../../constants/Config";
 import { SEND_ASSISTANT_FEEDBACK, sendAssistantFeedbackFailed, sendAssistantFeedbackFulfilled } from "../actions";
 import AssistantService from "../services/AssistantService";
 
+const send = (payload: any): Observable<any> => from(AssistantService.sendFeedback({
+  replyId: payload.replyId,
+  rating: payload.rating,
+  comment: payload.comment || undefined
+})).pipe(
+  map(() => sendAssistantFeedbackFulfilled(payload.replyId)),
+  catchError(response => {
+    const failed = sendAssistantFeedbackFailed(payload.replyId, response?.data?.errorMessage || $t("assistant_feedback_failed"));
+    switch (response?.status) {
+      case 401:
+        return of(failed, ...FetchErrorHandler(response));
+      case 403:
+        // the assistant was turned off for the user: reloads the availability, which hides the button
+        return of(failed, getUserPreferences([ASSISTANT_AVAILABLE_KEY]));
+      default:
+        return of(failed);
+    }
+  })
+);
+
 // Not EpicUtils.Create: rating a reply must not block the page with the global fetch progress.
-// The panel shows the error under the reply instead.
+// The panel shows the error under the reply instead. The ratings of one reply are sent one after another, so the
+// server keeps the last one; different replies are rated at once.
 export const EpicSendAssistantFeedback: Epic<any, any> = (action$: Observable<any>): Observable<any> => action$.pipe(
   ofType(SEND_ASSISTANT_FEEDBACK),
-  mergeMap(({ payload }) => from(AssistantService.sendFeedback({
-    replyId: payload.replyId,
-    rating: payload.rating,
-    comment: payload.comment || undefined
-  })).pipe(
-    mergeMap(() => of(sendAssistantFeedbackFulfilled(payload.replyId))),
-    catchError(response => {
-      const failed = sendAssistantFeedbackFailed(payload.replyId, response?.data?.errorMessage || $t("assistant_feedback_failed"));
-      switch (response?.status) {
-        case 401:
-          return of(failed, ...FetchErrorHandler(response));
-        case 403:
-          // the assistant was turned off for the user: reloads the availability, which hides the button
-          return of(failed, getUserPreferences([ASSISTANT_AVAILABLE_KEY]));
-        default:
-          return of(failed);
-      }
-    })
-  ))
+  groupBy(({ payload }) => payload.replyId),
+  mergeMap(ratings => ratings.pipe(concatMap(({ payload }) => send(payload))))
 );

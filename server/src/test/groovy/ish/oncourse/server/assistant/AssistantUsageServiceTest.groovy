@@ -12,6 +12,7 @@ import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
 import ish.oncourse.server.api.v1.model.AssistantFeedbackRatingDTO
 import ish.oncourse.server.api.v1.model.AssistantUsageDTO
@@ -55,7 +56,7 @@ class AssistantUsageServiceTest extends TestWithDatabase {
     void createService() {
         config = new AssistantConfig()
         config.setPrices([(ScriptedModelProvider.MODEL_ID): new ModelPrice('1', '10', '0.1', '1.25')] as Map<String, ModelPrice>)
-        service = new AssistantUsageService(injector.getInstance(ICayenneService), config) {
+        service = new AssistantUsageService(injector.getInstance(ICayenneService), config, injector.getInstance(PreferenceController)) {
             @Override
             protected LocalDate today() {
                 return TODAY
@@ -166,12 +167,15 @@ class AssistantUsageServiceTest extends TestWithDatabase {
         Assertions.assertEquals(3000L, december.cacheReadTokens)
         Assertions.assertEquals(150L, december.cacheWriteTokens)
         Assertions.assertEquals(new BigDecimal('0.030000'), december.estimatedCost)
+        // the failed message had no price, so the cost is known to be too low
+        Assertions.assertEquals(1L, december.unpricedReplies)
 
         AssistantUsageTotalsDTO november = service.monthTotals(YearMonth.of(2026, 11))
         Assertions.assertEquals(1L, november.replies)
         Assertions.assertEquals(1L, november.activeUsers)
         Assertions.assertEquals(7L, november.inputTokens)
         Assertions.assertEquals(new BigDecimal('0.500000'), november.estimatedCost)
+        Assertions.assertEquals(0L, november.unpricedReplies)
     }
 
     @Test
@@ -200,6 +204,35 @@ class AssistantUsageServiceTest extends TestWithDatabase {
     }
 
     @Test
+    void equalRowsAreAllCounted() {
+        // equal values in every summed column
+        3.times { usageRow(ANN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000') }
+
+        AssistantUsageTotalsDTO december = service.monthTotals(YearMonth.of(2026, 12))
+
+        Assertions.assertEquals(3L, december.replies)
+        Assertions.assertEquals(300L, december.inputTokens)
+        Assertions.assertEquals(new BigDecimal('0.030000'), december.estimatedCost)
+    }
+
+    @Test
+    void repliesOfDeletedUsersCountButNotAsActiveUsers() {
+        usageRow(ANN_ID, LocalDateTime.of(2026, 12, 1, 9, 0), true, '0.010000')
+        AssistantUsage orphan = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 1, 10, 0), true, '0.020000')
+        // the user was deleted: the relationship is nullified
+        ObjectContext context = cayenneService.newContext
+        AssistantUsage local = context.localObject(orphan)
+        local.systemUser = null
+        context.commitChanges()
+
+        AssistantUsageTotalsDTO december = service.monthTotals(YearMonth.of(2026, 12))
+        Assertions.assertEquals(2L, december.replies)
+        Assertions.assertEquals(new BigDecimal('0.030000'), december.estimatedCost)
+        Assertions.assertEquals(1L, december.activeUsers)
+        Assertions.assertEquals(1L, service.usage().weeklyActiveUsers[7].activeUsers)
+    }
+
+    @Test
     void feedbackIsSavedOncePerReplyAndCounted() {
         Long replyId = usageRow(ADMIN_ID, LocalDateTime.of(2026, 12, 2, 9, 0), true, '0.010000').id
         Long otherId = usageRow(ANN_ID, LocalDateTime.of(2026, 12, 2, 9, 30), true, '0.010000').id
@@ -207,6 +240,8 @@ class AssistantUsageServiceTest extends TestWithDatabase {
         Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, true, null, 'How many rooms?', 'There are 4 rooms.'))
         // rated again, without the texts after the conversation was cleared
         Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, false, 'Wrong count', null, null))
+        // and again without a comment, which keeps the comment
+        Assertions.assertTrue(service.saveFeedback(ADMIN_ID, replyId, false, null, null, null))
         Assertions.assertTrue(service.saveFeedback(ANN_ID, otherId, true, null, null, null))
 
         List<AssistantFeedback> saved = ObjectSelect.query(AssistantFeedback).orderBy(AssistantFeedback.ID.asc()).select(cayenneService.newContext)

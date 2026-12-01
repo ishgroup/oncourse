@@ -25,7 +25,8 @@ SST-273 (AI-11). Ops steps for ish. Nothing here changes an instance by itself.
   - Preferences › onCourse Assistant, for admins: this month and last month (replies, active users, tokens, estimated cost, feedback counts) and active users this week.
   - `GET /a/v1/assistant/usage` (admins only): the same, plus weekly active users for the last 8 weeks.
   - `GET /a/v1/assistant/feedback?limit=100` (admins only): the latest feedback with comments, question, reply, user and model.
-  - Months and weeks (Monday start) use the server's time zone.
+  - Months and weeks (Monday start) use the college's time zone from its preferences (the server's when it isn't set).
+  - Messages whose model has no price are counted in `unpricedReplies`, and Preferences shows "(cost not known for N messages)" next to the cost.
 
 ## 2. Per-college cost attribution in ish's AWS account
 

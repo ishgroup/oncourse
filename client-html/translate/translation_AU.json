@@ -129,6 +129,7 @@
   "assistant_new_conversation": "New conversation: the messages above aren't part of it",
   "assistant_too_many_messages": "You've sent the onCourse Assistant a lot of messages in the last minute. Please wait a moment and try again.",
   "assistant_unavailable_try_again": "The onCourse Assistant can't answer right now. Please try again.",
+  "assistant_usage_cost_not_known": "(cost not known for {{count}} messages)",
   "assistant_feedback_send_comment": "Send comment",
   "assistant_rate_reply": "Rate this reply",
   "assistant_helpful": "Helpful",

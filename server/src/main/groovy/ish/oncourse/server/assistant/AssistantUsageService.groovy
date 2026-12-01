@@ -15,6 +15,7 @@ import com.google.inject.Inject
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
 import ish.oncourse.server.api.v1.model.AssistantFeedbackRatingDTO
 import ish.oncourse.server.api.v1.model.AssistantUsageDTO
@@ -25,6 +26,8 @@ import ish.oncourse.server.cayenne.AssistantUsage
 import ish.oncourse.server.cayenne.SystemUser
 import org.apache.cayenne.Cayenne
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.exp.ExpressionFactory
+import org.apache.cayenne.exp.Property
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
@@ -40,7 +43,7 @@ import java.time.temporal.TemporalAdjusters
 /**
  * Records the usage of the onCourse Assistant's AI model, one row per message, with its estimated cost from the price
  * table of the server configuration, and the users' feedback on replies. Totals are per calendar month and week of
- * the server's time zone; the instance is one college, so they are the college's usage.
+ * the college's time zone; the instance is one college, so they are the college's usage.
  */
 @Singleton
 @CompileStatic
@@ -55,15 +58,21 @@ class AssistantUsageService {
     static final int DEFAULT_FEEDBACK_LIMIT = 100
     static final int MAX_FEEDBACK_LIMIT = 1000
 
+    // the user's id read from the usage row itself: a join to the user would drop rows of deleted users, and Cayenne
+    // makes column queries with joins DISTINCT, which merges rows of equal values
+    private static final Property<Long> USER_ID = Property.create(ExpressionFactory.dbPathExp('systemUserId'), Long)
+
     private final ICayenneService cayenneService
     private final AssistantConfig config
+    private final PreferenceController preferenceController
     // models without a price, warned about once
     private final Set<String> unpriced = Collections.synchronizedSet(new HashSet<String>())
 
     @Inject
-    AssistantUsageService(ICayenneService cayenneService, AssistantConfig config) {
+    AssistantUsageService(ICayenneService cayenneService, AssistantConfig config, PreferenceController preferenceController) {
         this.cayenneService = cayenneService
         this.config = config
+        this.preferenceController = preferenceController
     }
 
     /**
@@ -139,14 +148,16 @@ class AssistantUsageService {
         Date to = toDate(month.plusMonths(1).atDay(1))
         ObjectContext context = cayenneService.newContext
         List<Object[]> rows = ObjectSelect.columnQuery(AssistantUsage,
-                AssistantUsage.SYSTEM_USER.dot(SystemUser.ID), AssistantUsage.ANSWERED, AssistantUsage.MODEL_CALLS,
+                USER_ID, AssistantUsage.ANSWERED, AssistantUsage.MODEL_CALLS,
                 AssistantUsage.TOOL_CALLS, AssistantUsage.INPUT_TOKENS, AssistantUsage.OUTPUT_TOKENS,
-                AssistantUsage.CACHE_READ_TOKENS, AssistantUsage.CACHE_WRITE_TOKENS, AssistantUsage.ESTIMATED_COST)
+                AssistantUsage.CACHE_READ_TOKENS, AssistantUsage.CACHE_WRITE_TOKENS, AssistantUsage.ESTIMATED_COST,
+                // makes every row distinct
+                AssistantUsage.ID)
                 .where(AssistantUsage.CREATED_ON.gte(from))
                 .and(AssistantUsage.CREATED_ON.lt(to))
                 .select(context)
 
-        long replies = 0, failedReplies = 0, modelCalls = 0, toolCalls = 0
+        long replies = 0, failedReplies = 0, unpricedReplies = 0, modelCalls = 0, toolCalls = 0
         long inputTokens = 0, outputTokens = 0, cacheReadTokens = 0, cacheWriteTokens = 0
         BigDecimal cost = BigDecimal.ZERO
         Set<Long> users = new HashSet<>()
@@ -167,38 +178,49 @@ class AssistantUsageService {
             cacheWriteTokens += (row[7] as Long) ?: 0L
             if (row[8] != null) {
                 cost = cost.add(row[8] as BigDecimal)
+            } else {
+                // the model had no price: the estimated cost is missing these tokens
+                unpricedReplies++
             }
         }
         AssistantUsageTotalsDTO totals = new AssistantUsageTotalsDTO(month: month.toString(), replies: replies,
-                failedReplies: failedReplies, activeUsers: (long) users.size(), modelCalls: modelCalls, toolCalls: toolCalls,
+                failedReplies: failedReplies, unpricedReplies: unpricedReplies, activeUsers: (long) users.size(), modelCalls: modelCalls, toolCalls: toolCalls,
                 inputTokens: inputTokens, outputTokens: outputTokens, cacheReadTokens: cacheReadTokens,
                 cacheWriteTokens: cacheWriteTokens, estimatedCost: cost.setScale(ModelPrice.COST_SCALE, RoundingMode.HALF_UP))
 
-        List<Boolean> ratings = ObjectSelect.columnQuery(AssistantFeedback, AssistantFeedback.HELPFUL)
-                .where(AssistantFeedback.USAGE.dot(AssistantUsage.CREATED_ON).gte(from))
-                .and(AssistantFeedback.USAGE.dot(AssistantUsage.CREATED_ON).lt(to))
-                .select(context)
-        long helpful = ratings.count { Boolean value -> Boolean.TRUE == value } as long
-        totals.helpfulFeedback = helpful
-        totals.unhelpfulFeedback = ratings.size() - helpful
+        totals.helpfulFeedback = feedbackCount(context, from, to, true)
+        totals.unhelpfulFeedback = feedbackCount(context, from, to, false)
         return totals
     }
 
     /**
-     * Weekly active users: users who got at least one reply in the week.
+     * @return how many replies created from the start to the end (exclusive) were rated helpful or not
+     */
+    private static long feedbackCount(ObjectContext context, Date from, Date to, boolean helpful) {
+        return ObjectSelect.query(AssistantFeedback)
+                .where(AssistantFeedback.USAGE.dot(AssistantUsage.CREATED_ON).gte(from))
+                .and(AssistantFeedback.USAGE.dot(AssistantUsage.CREATED_ON).lt(to))
+                .and(AssistantFeedback.HELPFUL.eq(helpful))
+                .selectCount(context)
+    }
+
+    /**
+     * Weekly active users: users who got at least one reply in the week. Replies of deleted users aren't counted.
      *
      * @param firstWeek the Monday of the first week
      * @return the weeks, oldest first
      */
     List<AssistantWeeklyUsersDTO> weeklyActiveUsers(LocalDate firstWeek, int weeks) {
-        List<Object[]> rows = ObjectSelect.columnQuery(AssistantUsage, AssistantUsage.CREATED_ON,
-                AssistantUsage.SYSTEM_USER.dot(SystemUser.ID))
+        List<Object[]> rows = ObjectSelect.columnQuery(AssistantUsage, AssistantUsage.CREATED_ON, USER_ID)
                 .where(AssistantUsage.CREATED_ON.gte(toDate(firstWeek)))
                 .and(AssistantUsage.CREATED_ON.lt(toDate(firstWeek.plusWeeks(weeks))))
                 .and(AssistantUsage.ANSWERED.isTrue())
                 .select(cayenneService.newContext)
         Map<LocalDate, Set<Long>> users = new HashMap<>()
         for (Object[] row : rows) {
+            if (row[1] == null) {
+                continue
+            }
             LocalDate day = (row[0] as Date).toInstant().atZone(zone()).toLocalDate()
             LocalDate week = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             users.computeIfAbsent(week, { LocalDate key -> new HashSet<Long>() }).add(row[1] as Long)
@@ -237,7 +259,10 @@ class AssistantUsageService {
         }
         feedback.modifiedOn = now
         feedback.helpful = helpful
-        feedback.comment = comment
+        // a rating changed without a comment keeps the comment given before
+        if (comment != null) {
+            feedback.comment = comment
+        }
         // a later rating without the texts, after the conversation was cleared, keeps the ones saved before
         if (question != null) {
             feedback.question = question
@@ -281,7 +306,18 @@ class AssistantUsageService {
         return LocalDate.now(zone())
     }
 
+    /**
+     * @return the college's time zone, from its preferences; the server's when it isn't set or isn't valid
+     */
     protected ZoneId zone() {
+        String timezone = preferenceController?.oncourseServerDefaultTimezone
+        if (timezone) {
+            try {
+                return ZoneId.of(timezone)
+            } catch (Exception e) {
+                logger.warn("onCourse Assistant can't use the college's time zone {}, the server's is used", timezone)
+            }
+        }
         return ZoneId.systemDefault()
     }
 
