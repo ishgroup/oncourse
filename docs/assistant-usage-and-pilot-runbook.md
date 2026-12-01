@@ -1,0 +1,152 @@
+# onCourse Assistant: usage, cost attribution and pilot switch-on (runbook)
+
+SST-273 (AI-11). Ops steps for ish. Nothing here changes an instance by itself.
+
+## 1. What onCourse records
+
+- **One usage row per message** the assistant answered, in the `AssistantUsage` table of the college's database (Liquibase `157.upgrade.yml`):
+  - time, user, model id;
+  - model calls and tool calls;
+  - input, output, cache-read and cache-write tokens, summed over every model call of the message, tool loop included;
+  - estimated cost in USD.
+- A message the model failed on, after it had already used tokens, is recorded with `answered = 0`. Its tokens are billed, so they count in the totals.
+- **Feedback** goes in the `AssistantFeedback` table: one row per rated reply, with the user, time, thumbs up/down, an optional comment, and the question and reply text while the user's conversation still had them.
+- **Estimated cost** comes from the price table in `onCourse.yml`. The defaults are Bedrock list prices for the `au.` profiles (SST-272, 24 Nov 2026, USD per 1M tokens):
+
+  | Model id | Input | Output | Cache read | Cache write (5 min) |
+  |---|---|---|---|---|
+  | `au.anthropic.claude-sonnet-5-5` | 2.20 | 11.00 | 0.11 | 2.75 |
+  | `au.anthropic.claude-haiku-5-5` | 0.11 | 0.55 | 0.011 | 0.1375 |
+  | `au.anthropic.claude-opus-5-5` | 4.40 | 22.00 | 0.22 | 5.50 |
+
+  The AWS bill is the real figure. The estimate excludes GST, AUD conversion and discounts. A model missing from the table has no cost (logged once).
+
+- **Where to see it**
+  - Preferences › onCourse Assistant, for admins: this month and last month (replies, active users, tokens, estimated cost, feedback counts) and active users this week.
+  - `GET /a/v1/assistant/usage` (admins only): the same, plus weekly active users for the last 8 weeks.
+  - `GET /a/v1/assistant/feedback?limit=100` (admins only): the latest feedback with comments, question, reply, user and model.
+  - Months and weeks (Monday start) use the server's time zone.
+
+## 2. Per-college cost attribution in ish's AWS account
+
+**Decision.** The SST-272 spike left open how billing per college works (§7.2 question 3). The PO then chose Claude Sonnet 5.5 through the `au.` profile in ish's AWS account (ap-southeast-2). On that basis, each college gets its own **Bedrock application inference profile**, copied from the `au.anthropic.claude-sonnet-5-5` system profile and tagged with **cost allocation tags**. Each instance calls Bedrock through its own profile. AWS documents application inference profiles as the way to track model-invocation cost per tenant. A profile copied from a geographic profile keeps that profile's routing (Sydney and Melbourne only). The usage table in each college's database (section 1) is a second, independent figure per college.
+
+Code side: set `assistant.inferenceProfileArn` in the instance's `onCourse.yml`. `BedrockModelProvider` then sends the ARN as the model id. `modelId` still names the model for the price table.
+
+### 2.1 Create a profile per college (once per instance)
+
+Run in ish's AWS account, region `ap-southeast-2`. Use one name and one tag value per college, e.g. the instance's host name.
+
+```bash
+ACCOUNT=<ish account id>
+COLLEGE=sttrinians            # short, stable instance name
+
+aws bedrock create-inference-profile --region ap-southeast-2 \
+  --inference-profile-name "oncourse-assistant-${COLLEGE}" \
+  --description "onCourse Assistant, ${COLLEGE}" \
+  --model-source copyFrom=arn:aws:bedrock:ap-southeast-2:${ACCOUNT}:inference-profile/au.anthropic.claude-sonnet-5-5 \
+  --tags key=oncourse:college,value=${COLLEGE} key=oncourse:app,value=assistant
+
+# note the returned inferenceProfileArn, then check that it routes to Sydney and Melbourne only
+aws bedrock get-inference-profile --region ap-southeast-2 \
+  --inference-profile-identifier <inferenceProfileArn> \
+  --query 'models[].modelArn'
+```
+
+The models must list only `ap-southeast-2` and `ap-southeast-4` foundation-model ARNs. If they list anything else, don't use the profile.
+
+### 2.2 IAM
+
+The instance's credentials (an instance role, or the access key from `onCourse.yml`) need to invoke through the profile. Scope the policy to that college's profile, so one instance can't bill another college's profile:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": [
+        "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>",
+        "arn:aws:bedrock:ap-southeast-2:<account>:inference-profile/au.anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:ap-southeast-2::foundation-model/anthropic.claude-sonnet-5-5*",
+        "arn:aws:bedrock:ap-southeast-4::foundation-model/anthropic.claude-sonnet-5-5*"
+      ]
+    }
+  ]
+}
+```
+
+To stop an instance from bypassing its profile, leave the `au.` profile out of the policy as a direct target. Then add the condition `"Condition": {"StringLike": {"bedrock:InferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>"}}` to the foundation-model statement. Test this in a non-pilot instance first.
+
+### 2.3 Instance configuration
+
+```yaml
+assistant:
+  provider: bedrock
+  region: ap-southeast-2
+  modelId: au.anthropic.claude-sonnet-5-5          # names the model and its price
+  inferenceProfileArn: arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>
+  # optional: prices in USD per 1M tokens, added to the defaults above
+  # prices:
+  #   au.anthropic.claude-sonnet-5-5: {input: 2.20, output: 11.00, cacheRead: 0.11, cacheWrite: 2.75}
+```
+
+Restart the instance, send one message and check the server log for `onCourse Assistant model ...: stop end_turn`. A `Bedrock call failed: ...` line means the ARN, IAM or region is wrong. The usage row and the Preferences totals should appear at once.
+
+### 2.4 Cost Explorer
+
+1. Billing and Cost Management › Cost allocation tags: activate `oncourse:college` and `oncourse:app`. Activation can take up to 24 hours and applies only to usage after it.
+2. Cost Explorer: filter Service = Amazon Bedrock and the Claude Marketplace line items, then group by Tag `oncourse:college`. Save it as a report, e.g. "Assistant cost per college, monthly".
+3. Check after the first full day:
+   - The tagged cost per college should roughly match that college's estimated cost on Preferences (excluding tax).
+   - Untagged Bedrock spend means some caller doesn't use a profile.
+   - If the Marketplace line items for Claude don't carry the tag, use the per-instance usage tables for the split until AWS does, and tell the PO.
+
+## 3. Pilot switch-on (Pilot 1: read-only and guidance)
+
+Pilot instances: Sttrinians, Testish and the TAFE, admin users only. For each instance:
+
+1. Do sections 2.1–2.3 for the instance. Make sure the instance runs a build with the SST-273 database upgrade.
+2. Preferences › onCourse Assistant, as an admin:
+   - **Enable onCourse Assistant**: on.
+   - **Available to**: on, users with the Admin toggle on (the pilot restriction, and the default).
+   - **Allow student data to be sent to the AI model**: off (default).
+3. **Data changes off.** This release has no setting for it. The assistant can't change records: its only tools read (count records), and the system prompt makes it explain how to make a change instead. Don't deploy a build with data-changing tools (A-0x, Sprint 7+) to a pilot instance before the go/no-go.
+4. Send a test message as an admin and rate the reply. Check that Preferences shows 1 reply and the feedback count.
+
+To switch off: turn **Enable onCourse Assistant** off. Conversations are cleared, and usage and feedback stay.
+
+## 4. Baseline capture
+
+**Weekly active users (WAU).** Users who got at least one reply in a Monday–Sunday week. Read it:
+
+- from `GET /a/v1/assistant/usage` → `weeklyActiveUsers` (last 8 weeks), as an admin, e.g.
+  `curl -u <admin login> https://<instance>/a/v1/assistant/usage`; or
+- from the database:
+
+  ```sql
+  SELECT DATE_SUB(DATE(createdOn), INTERVAL WEEKDAY(createdOn) DAY) AS weekStart,
+         COUNT(DISTINCT systemUserId) AS activeUsers,
+         COUNT(*) AS replies,
+         SUM(estimatedCost) AS estimatedCostUsd
+  FROM AssistantUsage
+  WHERE answered = 1
+  GROUP BY weekStart
+  ORDER BY weekStart;
+  ```
+
+Record each pilot instance's eligible users (admins) next to WAU, so adoption is WAU ÷ eligible users.
+
+**Setup time (course plus classes).** This is measured outside the assistant. Before switch-on, time 3–5 routine setups per pilot college: create a course and schedule its classes, from start to the last class saved. Record who did it and the minutes. Repeat the same tasks during the pilot with the assistant's guidance. The audit log (Audit, with `source` set since SST-276) gives the created/modified timestamps per record, if a stopwatch figure isn't available.
+
+**Feedback.** Read `GET /a/v1/assistant/feedback?limit=1000` weekly. Triage the thumbs-down comments into known issues for the go/no-go.
+
+## 5. Checklist for ops
+
+- [ ] Profile, tags and IAM per pilot instance (2.1, 2.2)
+- [ ] `inferenceProfileArn` in each pilot `onCourse.yml`, restart, test message (2.3)
+- [ ] Cost allocation tags activated and the Cost Explorer report saved (2.4)
+- [ ] Preferences set per pilot instance (3)
+- [ ] Baseline setup times recorded before switch-on (4)
+- [ ] Weekly: WAU, estimated cost vs Cost Explorer, feedback triage (4)
