@@ -243,6 +243,42 @@ class AssistantConfigTest {
         Assertions.assertFalse(limiter.tryAcquire(1L))
     }
 
+    @Test
+    void bedrockIsCalledThroughTheCollegesInferenceProfile() {
+        String arn = 'arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/college1'
+        AssistantConfig config = new AssistantConfig(inferenceProfileArn: " ${arn} ".toString())
+
+        MessageCreateParams params = BedrockModelProvider.buildParams(config, request())
+
+        Assertions.assertEquals(arn, params.model().asString())
+        // the model id still names the price
+        Assertions.assertEquals('au.anthropic.claude-sonnet-5-5', config.modelId)
+        Assertions.assertNotNull(config.priceOf(config.modelId))
+    }
+
+    @Test
+    void bedrockIsCalledWithTheModelIdWithoutAnInferenceProfile() {
+        [null, '', '  '].each { String arn ->
+            AssistantConfig config = new AssistantConfig(inferenceProfileArn: arn)
+
+            Assertions.assertEquals('au.anthropic.claude-sonnet-5-5', BedrockModelProvider.buildParams(config, request()).model().asString())
+        }
+    }
+
+    @Test
+    void pricesAndInferenceProfileAreRead() {
+        AssistantConfig config = fromYaml('assistant:\n  provider: fake\n' +
+                '  inferenceProfileArn: arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/college1\n' +
+                '  prices:\n' +
+                '    fake:\n      input: 1\n      output: 10\n      cacheRead: 0.1\n      cacheWrite: 1.25\n', AssistantConfig)
+
+        Assertions.assertEquals('arn:aws:bedrock:ap-southeast-2:123456789012:application-inference-profile/college1', config.invocationModelId)
+        Assertions.assertEquals(new BigDecimal('11.100000'), config.priceOf('fake').cost(1_000_000, 1_000_000, 1_000_000, 0))
+        Assertions.assertEquals(new BigDecimal('1.25'), config.priceOf('fake').cacheWrite)
+        // the defaults stay
+        Assertions.assertNotNull(config.priceOf('au.anthropic.claude-sonnet-5-5'))
+    }
+
     private static AssistantModelProvider provider(String name) {
         return new AssistantConfig(provider: name).createProvider()
     }

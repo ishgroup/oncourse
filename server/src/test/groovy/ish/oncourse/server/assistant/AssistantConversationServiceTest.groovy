@@ -30,6 +30,8 @@ import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.FakeTool
+import ish.oncourse.server.cayenne.AssistantFeedback
+import ish.oncourse.server.cayenne.AssistantUsage
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.integration.EventService
 import ish.oncourse.server.services.ISystemUserService
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
+import org.apache.cayenne.query.ObjectSelect
 
 import javax.ws.rs.NotAuthorizedException
 import javax.ws.rs.WebApplicationException
@@ -627,6 +630,115 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     /**
      * Makes the user current, in their login session.
      */
+    @Test
+    void usageOfAllModelCallsOfAMessageIsRecordedAsItsReply() {
+        fake = new ScriptedModelProvider(['tool:fake_tool {"entity": "Room"}', 'There are 4 rooms.'])
+        service = service(fake, new AssistantRateLimiter(100))
+
+        AssistantConversationService.Reply reply = service.send(null, 'How many rooms?')
+
+        Assertions.assertEquals('There are 4 rooms.', reply.text)
+        Assertions.assertNotNull(reply.replyId)
+        List<AssistantUsage> usage = ObjectSelect.query(AssistantUsage).select(cayenneService.newContext)
+        Assertions.assertEquals(1, usage.size())
+        Assertions.assertEquals(reply.replyId, usage[0].id)
+        Assertions.assertEquals(ADMIN_ID, usage[0].systemUser.id)
+        Assertions.assertTrue(usage[0].answered)
+        Assertions.assertEquals(2, usage[0].modelCalls)
+        Assertions.assertEquals(1, usage[0].toolCalls)
+        Assertions.assertEquals(2 * ScriptedModelProvider.FAKE_INPUT_TOKENS, usage[0].inputTokens)
+        Assertions.assertEquals(2 * ScriptedModelProvider.FAKE_OUTPUT_TOKENS, usage[0].outputTokens)
+        Assertions.assertEquals(2 * ScriptedModelProvider.FAKE_CACHE_READ_TOKENS, usage[0].cacheReadTokens)
+        Assertions.assertEquals(2 * ScriptedModelProvider.FAKE_CACHE_WRITE_TOKENS, usage[0].cacheWriteTokens)
+        Assertions.assertEquals(ScriptedModelProvider.MODEL_ID, usage[0].modelId)
+
+        // the conversation shown again has the reply's id to rate it by
+        AssistantConversationDTO conversation = api().getConversation()
+        Assertions.assertNull(conversation.messages[0].replyId)
+        Assertions.assertEquals(reply.replyId, conversation.messages[1].replyId)
+    }
+
+    @Test
+    void usageOfAFailedMessageIsRecordedWithoutAReply() {
+        fake = new ScriptedModelProvider(['tool:fake_tool {"entity": "Room"}', 'unused'])
+        AssistantModelProvider failingSecond = { ModelRequest request ->
+            if (fake.requests.size() == 1) {
+                fake.failNext(new AssistantModelException('throttled'))
+            }
+            return fake.reply(request)
+        } as AssistantModelProvider
+        service = service(failingSecond, new AssistantRateLimiter(100))
+
+        assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'How many rooms?') }
+
+        List<AssistantUsage> usage = ObjectSelect.query(AssistantUsage).select(cayenneService.newContext)
+        Assertions.assertEquals(1, usage.size())
+        Assertions.assertFalse(usage[0].answered)
+        Assertions.assertEquals(1, usage[0].modelCalls)
+        Assertions.assertEquals(ScriptedModelProvider.FAKE_INPUT_TOKENS, usage[0].inputTokens)
+    }
+
+    @Test
+    void nothingIsRecordedWhenTheFirstModelCallFails() {
+        fake.failNext(new AssistantModelException('boom'))
+
+        assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(null, 'Hi') }
+
+        Assertions.assertEquals(0, ObjectSelect.query(AssistantUsage).selectCount(cayenneService.newContext))
+    }
+
+    @Test
+    void feedbackKeepsTheReplyAndTheQuestionFromTheConversation() {
+        AssistantFeedbackService feedback = feedbackService()
+        AssistantConversationService.Reply reply = service.send(null, 'How many rooms?')
+
+        feedback.rate(reply.replyId, false, '  Wrong count  ')
+
+        AssistantFeedback saved = ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext)
+        Assertions.assertFalse(saved.helpful)
+        Assertions.assertEquals('Wrong count', saved.comment)
+        Assertions.assertEquals('How many rooms?', saved.question)
+        Assertions.assertEquals('Hello from fake', saved.reply)
+        Assertions.assertEquals(ADMIN_ID, saved.systemUser.id)
+        Assertions.assertEquals(reply.replyId, saved.usage.id)
+
+        // after a restart the texts are no longer known, the rating still changes
+        service.clearConversations()
+        feedback.rate(reply.replyId, true, null)
+        saved = ObjectSelect.query(AssistantFeedback).selectOne(cayenneService.newContext)
+        Assertions.assertTrue(saved.helpful)
+        Assertions.assertNull(saved.comment)
+        Assertions.assertEquals('Hello from fake', saved.reply)
+    }
+
+    @Test
+    void feedbackIsRefusedForSomeoneElsesReplyOrWithoutRating() {
+        AssistantFeedbackService feedback = feedbackService()
+        AssistantConversationService.Reply reply = service.send(null, 'How many rooms?')
+
+        assertError(400, AssistantFeedbackService.NO_RATING_MSG) { feedback.rate(reply.replyId, null, null) }
+        assertError(400, AssistantFeedbackService.TOO_LONG_COMMENT_MSG) { feedback.rate(reply.replyId, true, 'x' * 2001) }
+
+        preferences.setAssistantAdminOnly(false)
+        loginAs(ANN_ID)
+        assertError(400, AssistantFeedbackService.UNKNOWN_REPLY_MSG) { feedback.rate(reply.replyId, true, null) }
+        Assertions.assertEquals(0, ObjectSelect.query(AssistantFeedback).selectCount(cayenneService.newContext))
+    }
+
+    @Test
+    void feedbackIsRefusedWhenTheAssistantIsNotAvailable() {
+        AssistantFeedbackService feedback = feedbackService()
+        AssistantConversationService.Reply reply = service.send(null, 'How many rooms?')
+
+        loginAs(ANN_ID)
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { feedback.rate(reply.replyId, true, null) }
+    }
+
+    private AssistantFeedbackService feedbackService() {
+        return new AssistantFeedbackService(preferences, users, store,
+                new AssistantUsageService(injector.getInstance(ICayenneService), new AssistantConfig()))
+    }
+
     private void loginAs(Long id, String sessionId = "session-${id}".toString()) {
         SystemUser user = getRecordWithId(cayenneContext, SystemUser, id)
         when(users.getCurrentUser()).thenReturn(user)
