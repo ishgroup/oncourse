@@ -1,0 +1,36 @@
+type: object
+properties:
+  id:
+    type: integer
+    format: int64
+    description: Id of the feedback.
+  replyId:
+    type: integer
+    format: int64
+    description: Id of the rated reply.
+  rating:
+    $ref: '../../enum/AssistantFeedbackRating.yaml'
+  comment:
+    type: string
+    description: The user's comment, if any.
+  userName:
+    type: string
+    description: Name of the user who gave the feedback.
+  question:
+    type: string
+    description: >
+      The user's message the reply answered. Empty when the conversation was no longer kept when the feedback was given.
+  reply:
+    type: string
+    description: The rated reply. Empty when the conversation was no longer kept when the feedback was given.
+  modelId:
+    type: string
+    description: The AI model that wrote the reply.
+  createdOn:
+    type: string
+    format: date-time
+    description: When the reply was first rated.
+  modifiedOn:
+    type: string
+    format: date-time
+    description: When the rating or the comment last changed.

@@ -1,0 +1,13 @@
+type: object
+properties:
+  replyId:
+    type: integer
+    format: int64
+    required: true
+    description: Id of the rated reply, from the reply or the conversation.
+  rating:
+    $ref: '../../enum/AssistantFeedbackRating.yaml'
+    required: true
+  comment:
+    type: string
+    description: The user's comment, at most 2000 characters. Optional.

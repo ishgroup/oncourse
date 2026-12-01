@@ -10,3 +10,8 @@ properties:
     type: string
     required: true
     description: The assistant's reply.
+  replyId:
+    type: integer
+    format: int64
+    description: >
+      Id of the reply, to rate it with feedback. Absent when no usage of the AI model was recorded for it.
