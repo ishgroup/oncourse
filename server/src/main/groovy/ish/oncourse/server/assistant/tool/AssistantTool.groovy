@@ -57,6 +57,8 @@ interface AssistantTool {
     /**
      * Tells what data this valid input reads beyond the API operation, e.g. the records an AQL search goes through,
      * so the executor can refuse deny-listed data, data it can't check, and student data the college doesn't allow.
+     * Called only after the permission check of the API operation, as reading the input may look up records, e.g. the
+     * tags and custom fields an AQL search names.
      *
      * @return the data the call reads, or {@link ToolDataAccess#NONE}
      */
@@ -71,7 +73,8 @@ interface AssistantTool {
      * Checks the input before the permission checks, so the model can correct a wrong call (e.g. an unknown entity)
      * rather than take it for a refusal.
      *
-     * @return what is wrong with the input, for the model, or null if it is valid
+     * @return what is wrong with the input, for the model, or null if it is valid. It goes to the model as it is, so it
+     * must not quote the input
      */
     String invalidInput(Map<String, Object> input)
 

@@ -22,7 +22,6 @@ import ish.oncourse.server.api.v1.model.SearchErrorDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
 import ish.util.EntityUtil
 import org.apache.cayenne.ObjectContext
-import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.map.ObjEntity
 import org.apache.commons.lang3.StringUtils
 
@@ -115,14 +114,16 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
             return 'Give the entity to count, e.g. CourseClass.'
         }
         if (objEntity(entity, cayenneService.newReadonlyContext) == null) {
-            return "Unknown entity: '${entity}'. Count one of ${COUNTABLE.join(', ')}.".toString()
+            // the entity isn't quoted: it comes from the model, which may have read it in untrusted data
+            return "Unknown entity. Count one of ${COUNTABLE.join(', ')}.".toString()
         }
         return null
     }
 
     /**
      * The entity, and every entity the search reads through its paths. Compiled with the same compiler as the count,
-     * so it sees the same search. An invalid search reads nothing: the count only returns its errors.
+     * so it sees the same search. An invalid search still reads the entity: the count only returns its errors, but
+     * a count of a student-data entity must still be refused while the college doesn't allow student data.
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
@@ -133,15 +134,13 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
                     new TreeSet<String>())
         }
         String aql = aql(input)
-        Expression expression = null
         if (aql?.trim()) {
             CompilationResult compiled = aqlService.compile(aql, root.javaClass, context)
-            if (compiled.lexerErrors || compiled.errors || !compiled.cayenneExpression.present) {
-                return ToolDataAccess.NONE
+            if (!compiled.lexerErrors && !compiled.errors && compiled.cayenneExpression.present) {
+                return AqlDataAccess.of(root, compiled.cayenneExpression.get(), compiled.implicitReads, context.entityResolver)
             }
-            expression = compiled.cayenneExpression.get()
         }
-        return AqlDataAccess.of(root, expression, context.entityResolver)
+        return AqlDataAccess.of(root, null, context.entityResolver)
     }
 
     // the same lookup as /list/count: EntityUtil also resolves classes that aren't mapped Cayenne entities
@@ -176,7 +175,7 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
         } catch (WebApplicationException e) {
             // unknown entity, or a search is required for it
             ValidationErrorDTO error = e.response?.entity instanceof ValidationErrorDTO ? e.response.entity as ValidationErrorDTO : null
-            throw new AssistantToolException(error?.errorMessage ?: "Can't count ${entity} records".toString())
+            throw new AssistantToolException(error?.errorMessage ?: "Can't count these records")
         }
 
         Map<String, Object> result = [entity: entity] as Map<String, Object>

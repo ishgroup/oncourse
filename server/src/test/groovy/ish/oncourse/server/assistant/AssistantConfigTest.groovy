@@ -196,15 +196,25 @@ class AssistantConfigTest {
         AssistantConfig config = new AssistantConfig()
         List<ModelMessage> messages = [ModelMessage.user('hello')]
 
+        // one retry by default: each of the two attempts gets half the time left
+        Assertions.assertEquals(1, config.maxRetries)
         Timeout left = BedrockModelProvider.requestOptions(config,
-                new ModelRequest('system', messages, [], Duration.ofSeconds(5))).timeout().get()
+                new ModelRequest('system', messages, [], Duration.ofSeconds(10))).timeout().get()
         Assertions.assertEquals(Duration.ofSeconds(5), left.request())
         Assertions.assertEquals(Duration.ofSeconds(5), left.read())
         Assertions.assertEquals(Duration.ofSeconds(5), left.connect())
 
+        // without retries the only attempt gets all of it
+        Timeout single = BedrockModelProvider.requestOptions(new AssistantConfig(maxRetries: 0),
+                new ModelRequest('system', messages, [], Duration.ofSeconds(10))).timeout().get()
+        Assertions.assertEquals(Duration.ofSeconds(10), single.request())
+
         // the configured timeouts apply when they are shorter
         Assertions.assertFalse(BedrockModelProvider.requestOptions(config,
                 new ModelRequest('system', messages, [], Duration.ofSeconds(500))).timeout().present)
+        // 200 s left is more than the configured 120 s, but two attempts of 120 s would take longer
+        Assertions.assertEquals(Duration.ofSeconds(100), BedrockModelProvider.requestOptions(config,
+                new ModelRequest('system', messages, [], Duration.ofSeconds(200))).timeout().get().request())
         Assertions.assertFalse(BedrockModelProvider.requestOptions(config, new ModelRequest('system', messages)).timeout().present)
     }
 

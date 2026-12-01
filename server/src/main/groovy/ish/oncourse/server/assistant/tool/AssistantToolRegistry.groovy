@@ -50,18 +50,14 @@ class AssistantToolRegistry {
     }
 
     /**
-     * @param guidanceOnly true if only tools that don't change records may be used
-     * @return true if the model may use the tool
+     * The same tools in every request, in a fixed order, so the prompt cache holds: they come before the system prompt
+     * in the cached prefix. With Guidance only on, the tools that change records are still offered, and the executor
+     * refuses them, as a different list of tools would miss the cache whenever the user toggles it.
+     *
+     * @return definitions of the tools of the pilot
      */
-    static boolean isAvailable(AssistantTool tool, boolean guidanceOnly) {
-        return tool.pilotAllowed && (!guidanceOnly || tool.kind.allowedInGuidanceOnly)
-    }
-
-    /**
-     * @return definitions of the tools the model may use, in a fixed order, so the prompt cache holds
-     */
-    List<ModelTool> definitions(boolean guidanceOnly) {
-        return tools.values().findAll { AssistantTool it -> isAvailable(it, guidanceOnly) }.collect { AssistantTool it -> definition(it) }
+    List<ModelTool> definitions() {
+        return tools.values().findAll { AssistantTool it -> it.pilotAllowed }.collect { AssistantTool it -> definition(it) }
     }
 
     static ModelTool definition(AssistantTool tool) {

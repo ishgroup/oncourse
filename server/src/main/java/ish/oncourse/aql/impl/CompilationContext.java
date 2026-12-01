@@ -14,6 +14,7 @@ package ish.oncourse.aql.impl;
 import com.google.inject.Inject;
 import ish.oncourse.aql.CompilationError;
 import ish.oncourse.aql.CompilationResult;
+import ish.oncourse.aql.ImplicitRead;
 import ish.oncourse.aql.model.Entity;
 import ish.oncourse.aql.model.EntityFactory;
 import ish.oncourse.server.users.SystemUserService;
@@ -60,6 +61,11 @@ public class CompilationContext {
      * Counter of custom fields used in current query
      */
     private int customFieldsCounter;
+
+    /**
+     * tags, custom fields and synthetic attributes the query reads, see {@link CompilationResult#getImplicitReads()}
+     */
+    private final Set<ImplicitRead> implicitReads = new LinkedHashSet<>();
 
     private ObjectContext context;
 
@@ -183,11 +189,22 @@ public class CompilationContext {
         return customFieldsCounter++;
     }
 
+    /**
+     * Records a tag, custom field or synthetic attribute the query reads.
+     *
+     * @param entity the entity it belongs to
+     * @param attribute name of the custom field or synthetic attribute, or null for a tag
+     */
+    public void addImplicitRead(ImplicitRead.Kind kind, Entity entity, String attribute) {
+        implicitReads.add(new ImplicitRead(kind, entity.getName(), attribute));
+    }
+
     CompilationResult buildResult() {
         var expression = getCompiledExpression();
         return hasErrors()
                 ? new CompilationResult(Collections.unmodifiableList(errors), Collections.unmodifiableList(lexerErrors))
-                : new CompilationResult(expression, Collections.unmodifiableList(lexerErrors));
+                : new CompilationResult(expression, Collections.unmodifiableList(lexerErrors),
+                        Collections.unmodifiableSet(new LinkedHashSet<>(implicitReads)));
     }
 
     public ObjectContext getContext() {
