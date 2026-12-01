@@ -44,7 +44,7 @@ class AssistantToolLoopTest {
     private final List<Boolean> guidanceFlags = []
     private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
         @Override
-        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
             executed.add(call)
             guidanceFlags.add(guidanceOnly)
             return new ModelToolResult(call.id, "data of ${call.name}".toString(), false)

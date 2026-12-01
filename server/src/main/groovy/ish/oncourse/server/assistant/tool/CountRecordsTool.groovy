@@ -114,7 +114,8 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
             return 'Give the entity to count, e.g. CourseClass.'
         }
         if (objEntity(entity, cayenneService.newReadonlyContext) == null) {
-            return "Unknown entity: '${entity}'. Count one of ${COUNTABLE.join(', ')}.".toString()
+            // the entity isn't quoted: it comes from the model, which may have read it in untrusted data
+            return "Unknown entity. Count one of ${COUNTABLE.join(', ')}.".toString()
         }
         return null
     }
@@ -174,7 +175,7 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
         } catch (WebApplicationException e) {
             // unknown entity, or a search is required for it
             ValidationErrorDTO error = e.response?.entity instanceof ValidationErrorDTO ? e.response.entity as ValidationErrorDTO : null
-            throw new AssistantToolException(error?.errorMessage ?: "Can't count ${entity} records".toString())
+            throw new AssistantToolException(error?.errorMessage ?: "Can't count these records")
         }
 
         Map<String, Object> result = [entity: entity] as Map<String, Object>

@@ -73,6 +73,7 @@ class AssistantToolLoop {
         long deadline = nanoTime() + timeoutNanos
         List<ModelTool> tools = registry.definitions(guidanceOnly)
         List<ModelMessage> messages = new ArrayList<>(history)
+        AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
@@ -93,7 +94,7 @@ class AssistantToolLoop {
                 if (nanoTime() - deadline > 0) {
                     return timedOut()
                 }
-                results.add(executor.execute(call, guidanceOnly))
+                results.add(executor.execute(call, guidanceOnly, roles))
             }
             messages.add(ModelMessage.toolResults(results))
             if (nanoTime() - deadline > 0) {

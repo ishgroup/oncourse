@@ -73,7 +73,8 @@ interface AssistantTool {
      * Checks the input before the permission checks, so the model can correct a wrong call (e.g. an unknown entity)
      * rather than take it for a refusal.
      *
-     * @return what is wrong with the input, for the model, or null if it is valid
+     * @return what is wrong with the input, for the model, or null if it is valid. It goes to the model as it is, so it
+     * must not quote the input
      */
     String invalidInput(Map<String, Object> input)
 

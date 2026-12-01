@@ -27,6 +27,8 @@ class FakeTool implements AssistantTool {
     boolean returnsStudentData = false
     boolean pilotAllowed = true
     Object result = [count: 1]
+    // thrown by run as an AssistantToolException, if set
+    String failure = null
     int runs = 0
     int inputReads = 0
 
@@ -51,6 +53,9 @@ class FakeTool implements AssistantTool {
     @Override
     Object run(Map<String, Object> input) throws AssistantToolException {
         runs++
+        if (failure != null) {
+            throw new AssistantToolException(failure)
+        }
         return result
     }
 }
