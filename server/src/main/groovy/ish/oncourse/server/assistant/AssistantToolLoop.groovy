@@ -71,7 +71,9 @@ class AssistantToolLoop {
     ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly)
             throws AssistantModelException {
         long deadline = nanoTime() + timeoutNanos
-        List<ModelTool> tools = registry.definitions(guidanceOnly)
+        // the same tools whether or not Guidance only is on, so the prompt cache holds; the executor refuses the ones
+        // that change records
+        List<ModelTool> tools = registry.definitions()
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         for (int step = 1; ; step++) {
