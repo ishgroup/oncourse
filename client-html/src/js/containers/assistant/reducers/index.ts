@@ -65,6 +65,18 @@ const markStartsNewConversation = (messages: AssistantChatMessage[]): AssistantC
   : messages);
 
 /**
+ * @return true if a message after the last reply, whose send failed, already marks where a new conversation starts
+ */
+const markedSinceLastReply = (messages: AssistantChatMessage[]): boolean => {
+  for (let i = messages.length - 1; i >= 0 && messages[i].role === "user"; i--) {
+    if (messages[i].startsNewConversation) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
  * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
  */
 const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
@@ -82,25 +94,28 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         open: action.payload
       };
 
-    case SEND_ASSISTANT_MESSAGE:
+    case SEND_ASSISTANT_MESSAGE: {
       // a message sent while waiting for a reply is ignored, as by the epic
       if (state.pending) {
         return state;
       }
+      // the messages above stay on screen but aren't in the conversation this one starts,
+      // unless a failed message above already marks where it starts
+      const startsNewConversation = state.newConversationNext && state.messages.length > 0
+        && !markedSinceLastReply(state.messages);
       return {
         ...state,
         messages: [...state.messages, {
           ...chatMessage("user", action.payload.text),
-          // the messages above stay on screen but aren't in the conversation this one starts,
-          // unless a failed message just above already marks where it starts
-          startsNewConversation: state.newConversationNext && state.messages.length > 0
-            && !unansweredMessage(state)?.startsNewConversation
+          startsNewConversation
         }],
-        newConversationNext: false,
+        // still a new conversation until a reply comes, also when the mark is on a failed message above
+        newConversationNext: state.newConversationNext && !startsNewConversation,
         pending: true,
         error: null,
         revision: state.revision + 1
       };
+    }
 
     case SEND_ASSISTANT_MESSAGE_FULFILLED: {
       // nothing is waited for after logout or restart, a late reply belongs to the previous conversation

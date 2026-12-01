@@ -122,8 +122,9 @@ class AqlDataAccess {
     ].asImmutable()
 
     /**
-     * Entities whose records belong to a record of another entity, e.g. ContactCustomField to Contact: a path into
-     * them reads that entity's data, so they are classified as it.
+     * Entities whose records belong to a record of another entity, e.g. ContactCustomField to Contact: a path from
+     * that entity into them reads its data, so they are classified as it. A path into one of these bases itself, e.g.
+     * from a custom field type to its custom fields, reads records of any entity, so it can't be checked.
      */
     static final Set<String> OWNED_ENTITIES = ['CustomField', 'TagRelation'] as Set<String>
 
@@ -239,10 +240,10 @@ class AqlDataAccess {
     }
 
     /**
-     * @return true if records of the entity belong to a record of another entity, see {@link #OWNED_ENTITIES}
+     * @return true if the entity is one of {@link #OWNED_ENTITIES} for a single entity, e.g. ContactCustomField
      */
     private static boolean owned(ObjEntity entity) {
-        for (ObjEntity it = entity; it != null; it = it.superEntity) {
+        for (ObjEntity it = entity.superEntity; it != null; it = it.superEntity) {
             if (OWNED_ENTITIES.contains(it.name)) {
                 return true
             }
@@ -294,6 +295,9 @@ class AqlDataAccess {
                 if (entity == null) {
                     return false
                 }
+                if (OWNED_ENTITIES.contains(entity.name)) {
+                    return false
+                }
                 // a custom field or tag relation is classified as its record, which is already added
                 if (!owned(entity)) {
                     entities.add(entity.name)
@@ -322,7 +326,9 @@ class AqlDataAccess {
                 if (mapped.isEmpty()) {
                     return false
                 }
-                mapped.findAll { ObjEntity it -> !owned(it) }.each { ObjEntity it -> entities.add(it.name) }
+                // a table may hold the custom fields or tag relations of every entity, so they aren't classified
+                // as their record here: they are left to the lists, which refuse them
+                mapped.each { ObjEntity it -> entities.add(it.name) }
             } else if (entity?.getAttribute(segments[i]) != null) {
                 return i == segments.size() - 1
             } else {

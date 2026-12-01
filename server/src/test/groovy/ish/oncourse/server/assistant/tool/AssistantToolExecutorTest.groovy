@@ -275,7 +275,7 @@ class AssistantToolExecutorTest extends TestWithDatabase {
     void tagsAndCustomFieldsOfPersonalDataAreStudentData() {
         loginAs(ADMIN_ID)
 
-        ['enrolments.student.contact not #vip', 'enrolments not #paid', 'enrolments.student.contact #vip',
+        ['enrolments.student.contact #vip', 'enrolments #paid', 'not #vip and enrolments.student.contact #vip',
          "enrolments.student.contact.passportNumber is 'X1'", 'enrolments.student.contact.passportNumber is null'].each { String aql ->
             ModelToolResult result = count('CourseClass', aql)
             Assertions.assertTrue(result.error, aql)
@@ -284,8 +284,23 @@ class AssistantToolExecutorTest extends TestWithDatabase {
         }
 
         preferences.setAssistantStudentDataAllowed(true)
-        ModelToolResult allowed = count('CourseClass', 'enrolments.student.contact not #vip')
+        ModelToolResult allowed = count('CourseClass', 'enrolments.student.contact #vip')
         Assertions.assertFalse(allowed.error, allowed.content)
+    }
+
+    /**
+     * A negated tag of related records compiles into a query that fails (the AQL compiler queries the tagged entity
+     * with the path from the root): it is refused rather than failing the message.
+     */
+    @Test
+    void searchThatCantBeCompiledIsRefused() {
+        loginAs(ADMIN_ID)
+        preferences.setAssistantStudentDataAllowed(true)
+
+        ModelToolResult result = count('CourseClass', 'enrolments.student.contact not #vip')
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertEquals(AssistantToolExecutor.INPUT_UNCHECKED, result.content)
     }
 
     @Test
@@ -332,6 +347,11 @@ class AssistantToolExecutorTest extends TestWithDatabase {
         Assertions.assertNull(AqlDataAccess.of(room, ExpressionFactory.exp('name = "Main 1"'), resolver).unsupported)
         Assertions.assertNotNull(AqlDataAccess.of(room, ExpressionFactory.exp('upper(name) = "MAIN 1"'), resolver).unsupported)
         Assertions.assertNotNull(AqlDataAccess.of(room, new LazyPositiveTagNode('vip'), resolver).unsupported)
+        // the custom fields of a field type belong to records of any entity
+        Assertions.assertNotNull(AqlDataAccess.of(resolver.getObjEntity('Contact'),
+                ExpressionFactory.exp('customFields.customFieldType.customFields.value = "x"'), resolver).unsupported)
+        Assertions.assertNull(AqlDataAccess.of(resolver.getObjEntity('CourseClass'),
+                ExpressionFactory.exp('customFields.customFieldType.key = "deliveryNotes"'), resolver).unsupported)
         // an implicit read of a synthetic attribute the check doesn't know
         Assertions.assertNotNull(AqlDataAccess.of(room, null,
                 [new ImplicitRead(ImplicitRead.Kind.SYNTHETIC_ATTRIBUTE, 'Room', 'somethingNew')] as Set<ImplicitRead>, resolver).unsupported)

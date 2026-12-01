@@ -61,6 +61,8 @@ class AssistantToolExecutor {
     static final String GUIDANCE_ONLY_REFUSED = "Refused: Guidance only is on, so the onCourse Assistant can't use " +
             "this tool. Explain how the user can do it themselves instead."
     static final String ROLES_UNKNOWN = 'An administrator can tell which roles can do it.'
+    static final String INPUT_UNCHECKED = "Refused: the onCourse Assistant couldn't check which records this call " +
+            'reads. Try a simpler search.'
 
     private final IPermissionService permissionService
     private final PreferenceController preferenceController
@@ -129,7 +131,15 @@ class AssistantToolExecutor {
             return error(call, "Refused: the user's role doesn't allow this. ${rolesThatCan(apiPath, tool.httpMethod, roles)}")
         }
 
-        ToolDataAccess access = tool.dataAccess(call.input)
+        ToolDataAccess access
+        try {
+            access = tool.dataAccess(call.input)
+        } catch (Exception e) {
+            // e.g. a search that compiles into a query that fails: what it reads is unknown, so it is refused
+            log(tool.name, entity, "refused: input not checked, ${e.class.simpleName}".toString())
+            logger.debug("onCourse Assistant couldn't check the input of tool {}", tool.name, e)
+            return error(call, INPUT_UNCHECKED)
+        }
         if (access.denied) {
             log(tool.name, entity, "refused: deny-list in input, ${access.denied}".toString())
             String deniedRoles = access.deniedEntity

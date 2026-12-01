@@ -129,6 +129,13 @@ describe("onCourse Assistant reducer", () => {
     expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false]);
     const answered = assistantReducer(retry, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" }));
     expect(answered.newConversationNext).toBe(false);
+
+    // a retry that fails too keeps the new conversation, still marked once
+    const failedAgain = assistantReducer(retry, sendAssistantMessageRejected("Can't answer"));
+    expect(failedAgain.newConversationNext).toBe(true);
+    const third = assistantReducer(failedAgain, sendAssistantMessage("again"));
+    expect(third.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false, false]);
+    expect(assistantReducer(third, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" })).newConversationNext).toBe(false);
   });
 
   it("forgets that the next message starts a new conversation on logout", () => {
