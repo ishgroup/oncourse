@@ -31,6 +31,7 @@ public final class ModelMessage {
     private final List<ModelToolCall> toolCalls;
     private final List<ModelToolResult> toolResults;
     private final Object providerContent;
+    private final Long replyId;
 
     public ModelMessage(Role role, String text) {
         this(role, text, Collections.emptyList(), Collections.emptyList(), null);
@@ -38,11 +39,17 @@ public final class ModelMessage {
 
     private ModelMessage(Role role, String text, List<ModelToolCall> toolCalls, List<ModelToolResult> toolResults,
                          Object providerContent) {
+        this(role, text, toolCalls, toolResults, providerContent, null);
+    }
+
+    private ModelMessage(Role role, String text, List<ModelToolCall> toolCalls, List<ModelToolResult> toolResults,
+                         Object providerContent, Long replyId) {
         this.role = Objects.requireNonNull(role);
         this.text = Objects.requireNonNull(text);
         this.toolCalls = Collections.unmodifiableList(new ArrayList<>(toolCalls));
         this.toolResults = Collections.unmodifiableList(new ArrayList<>(toolResults));
         this.providerContent = providerContent;
+        this.replyId = replyId;
     }
 
     public static ModelMessage user(String text) {
@@ -51,6 +58,15 @@ public final class ModelMessage {
 
     public static ModelMessage assistant(String text) {
         return new ModelMessage(Role.ASSISTANT, text);
+    }
+
+    /**
+     * The assistant's answer with the id of its recorded usage, which users rate it by.
+     *
+     * @param replyId the reply's id, or null when its usage wasn't recorded
+     */
+    public static ModelMessage assistant(String text, Long replyId) {
+        return new ModelMessage(Role.ASSISTANT, text, Collections.emptyList(), Collections.emptyList(), null, replyId);
     }
 
     /**
@@ -90,6 +106,13 @@ public final class ModelMessage {
      */
     public Object getProviderContent() {
         return providerContent;
+    }
+
+    /**
+     * @return id of the assistant's answer to rate it by, or null; not part of the message's equality
+     */
+    public Long getReplyId() {
+        return replyId;
     }
 
     @Override

@@ -86,7 +86,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
     private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter) {
         return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService),
-                toolLoop(new FakeTool()))
+                toolLoop(new FakeTool()), new AssistantUsageService(injector.getInstance(ICayenneService), new AssistantConfig()))
     }
 
     /**
