@@ -1,4 +1,5 @@
 import {
+  AssistantUsage,
   ColumnWidth,
   ConcessionType,
   ContactRelationType,
@@ -17,6 +18,7 @@ import {
 } from '@api/model';
 
 export interface PreferencesState {
+  assistantUsage?: AssistantUsage;
   contact?: any;
   customFields?: CustomFieldType[];
   contactRelationTypes?: ContactRelationType[];

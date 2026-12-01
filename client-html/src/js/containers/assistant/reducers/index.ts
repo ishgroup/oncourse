@@ -12,6 +12,8 @@ import {
   RESTART_ASSISTANT_CONVERSATION,
   RESTART_ASSISTANT_CONVERSATION_FAILED,
   RESTART_ASSISTANT_CONVERSATION_FULFILLED,
+  SEND_ASSISTANT_FEEDBACK,
+  SEND_ASSISTANT_FEEDBACK_FAILED,
   SEND_ASSISTANT_MESSAGE,
   SEND_ASSISTANT_MESSAGE_FULFILLED,
   SEND_ASSISTANT_MESSAGE_REJECTED
@@ -31,11 +33,21 @@ export const AssistantInitialState: AssistantState = {
 
 let messageCounter = 0;
 
-const chatMessage = (role: AssistantChatMessage["role"], text: string): AssistantChatMessage => ({
+const chatMessage = (role: AssistantChatMessage["role"], text: string, replyId?: number): AssistantChatMessage => ({
   id: `assistant-message-${++messageCounter}`,
   role,
-  text
+  text,
+  ...replyId ? { replyId } : {}
 });
+
+/**
+ * @return the messages with the changes to the reply with the id
+ */
+const updateReply = (
+  messages: AssistantChatMessage[],
+  replyId: number,
+  changes: Partial<AssistantChatMessage>
+): AssistantChatMessage[] => messages.map(message => (message.replyId === replyId ? { ...message, ...changes } : message));
 
 /**
  * The loaded messages, keeping the ones already shown, so that only the new ones come in.
@@ -53,7 +65,7 @@ const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConver
   }
   return [
     ...current.slice(0, same),
-    ...loaded.slice(same).map(message => chatMessage(message.role === "user" ? "user" : "assistant", message.text))
+    ...loaded.slice(same).map(message => chatMessage(message.role === "user" ? "user" : "assistant", message.text, message.replyId))
   ];
 };
 
@@ -115,7 +127,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         conversationId: recorded ? action.payload.conversationId : null,
         newConversationNext: !recorded,
-        messages: [...(started ? markStartsNewConversation(state.messages) : state.messages), chatMessage("assistant", action.payload.text)],
+        messages: [...(started ? markStartsNewConversation(state.messages) : state.messages), chatMessage("assistant", action.payload.text, action.payload.replyId)],
         pending: false,
         error: null,
         revision: state.revision + 1
@@ -182,6 +194,19 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         restarting: false,
         error: action.payload.message
+      };
+
+    case SEND_ASSISTANT_FEEDBACK:
+      // shown at once; a failure shows its error under the reply
+      return {
+        ...state,
+        messages: updateReply(state.messages, action.payload.replyId, { feedback: action.payload.rating, feedbackError: null })
+      };
+
+    case SEND_ASSISTANT_FEEDBACK_FAILED:
+      return {
+        ...state,
+        messages: updateReply(state.messages, action.payload.replyId, { feedback: null, feedbackError: action.payload.message })
       };
 
     case GET_IS_LOGGED_FULFILLED:
