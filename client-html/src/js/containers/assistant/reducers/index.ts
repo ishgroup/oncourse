@@ -91,8 +91,10 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         messages: [...state.messages, {
           ...chatMessage("user", action.payload.text),
-          // the messages above stay on screen but aren't in the conversation this one starts
+          // the messages above stay on screen but aren't in the conversation this one starts,
+          // unless a failed message just above already marks where it starts
           startsNewConversation: state.newConversationNext && state.messages.length > 0
+            && !unansweredMessage(state)?.startsNewConversation
         }],
         newConversationNext: false,
         pending: true,
@@ -122,16 +124,20 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       };
     }
 
-    case SEND_ASSISTANT_MESSAGE_REJECTED:
+    case SEND_ASSISTANT_MESSAGE_REJECTED: {
       if (!state.pending) {
         return state;
       }
+      const failed = state.messages[state.messages.length - 1];
       return {
         ...state,
+        // the server didn't start the new conversation, so the next message still starts one
+        newConversationNext: state.newConversationNext || Boolean(failed?.startsNewConversation),
         pending: false,
         error: action.payload.message,
         revision: state.revision + 1
       };
+    }
 
     case GET_ASSISTANT_CONVERSATION_FULFILLED: {
       // the conversation changed in this tab since it was requested, or a reply it doesn't have yet is on its way
@@ -153,7 +159,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         conversationId,
         messages: failed ? [...loaded, failed] : loaded,
         newConversationNext: false,
-        error: failed ? state.error : null
+        // an error, e.g. of a restart, stays until the conversation is replaced
+        error: failed || conversationId === state.conversationId ? state.error : null
       };
     }
 

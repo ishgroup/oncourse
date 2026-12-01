@@ -105,6 +105,40 @@ describe("onCourse Assistant reducer", () => {
     expect(state.messages).toHaveLength(1);
   });
 
+  it("marks the second message after a first-ever reply that wasn't recorded", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Hello" }));
+    const state = assistantReducer(notRecorded, sendAssistantMessage("again"));
+
+    expect(state.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, true]);
+    expect(state.newConversationNext).toBe(false);
+  });
+
+  it("still marks a new conversation after its first message failed to send", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));
+    const sending = assistantReducer(notRecorded, sendAssistantMessage("again"));
+    expect(sending.newConversationNext).toBe(false);
+
+    const failed = assistantReducer(sending, sendAssistantMessageRejected("Can't answer"));
+    expect(failed.newConversationNext).toBe(true);
+    expect(failed.messages.at(-1).startsNewConversation).toBe(true);
+
+    // the failed message keeps the mark, so the retry below it isn't marked again
+    const retry = assistantReducer(failed, sendAssistantMessage("again"));
+    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false]);
+    const answered = assistantReducer(retry, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" }));
+    expect(answered.newConversationNext).toBe(false);
+  });
+
+  it("forgets that the next message starts a new conversation on logout", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));
+    expect(notRecorded.newConversationNext).toBe(true);
+
+    expect(assistantReducer(notRecorded, { type: GET_IS_LOGGED_FULFILLED, payload: false }).newConversationNext).toBe(false);
+  });
+
   it("forgets everything on logout", () => {
     const waiting = assistantReducer({ ...AssistantInitialState, open: true }, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello" }));
@@ -250,6 +284,23 @@ describe("onCourse Assistant reducer", () => {
     expect(failed.restarting).toBe(false);
     expect(failed.error).toBe("Can't clear");
     expect(failed.messages).toEqual(state.messages);
+  });
+
+  it("keeps an error when the conversation loaded meanwhile goes on, and clears it when it is replaced", () => {
+    const state = withExchange();
+    const failed = assistantReducer(assistantReducer(state, restartAssistantConversation()), restartAssistantConversationFailed("Can't clear"));
+
+    const continued = assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "more", "Sure") }, failed.revision
+    ));
+    expect(continued.messages.map(m => m.text)).toEqual(["hi", "Hello", "more", "Sure"]);
+    expect(continued.error).toBe("Can't clear");
+
+    const replaced = assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c2", messages: exchanges("other", "Reply") }, failed.revision
+    ));
+    expect(replaced.conversationId).toBe("c2");
+    expect(replaced.error).toBeNull();
   });
 
   it("drops a conversation loaded before logout", () => {
