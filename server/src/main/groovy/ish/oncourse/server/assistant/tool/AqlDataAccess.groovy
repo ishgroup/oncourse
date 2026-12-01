@@ -101,7 +101,7 @@ class AqlDataAccess {
             'Module', 'Qualification', 'TrainingPackage',
             'Assessment', 'AssessmentClass', 'AssessmentClassModule',
             'UnavailableRule', 'UnavailableRuleRelation',
-            'Tag', 'TagRelation', 'CustomFieldType', 'Country', 'Language', 'FundingSource',
+            'Tag', 'CustomFieldType', 'Country', 'Language', 'FundingSource',
     ] as Set<String>
 
     /**
@@ -326,8 +326,10 @@ class AqlDataAccess {
                 if (mapped.isEmpty()) {
                     return false
                 }
-                // a table may hold the custom fields or tag relations of every entity, so they aren't classified
-                // as their record here: they are left to the lists, which refuse them
+                // the table of custom fields or tag relations holds those of every entity, so it can't be checked
+                if (mapped.any { ObjEntity it -> OWNED_ENTITIES.contains(it.name) || owned(it) }) {
+                    return false
+                }
                 mapped.each { ObjEntity it -> entities.add(it.name) }
             } else if (entity?.getAttribute(segments[i]) != null) {
                 return i == segments.size() - 1

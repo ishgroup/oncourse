@@ -138,6 +138,17 @@ describe("onCourse Assistant reducer", () => {
     expect(assistantReducer(third, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" })).newConversationNext).toBe(false);
   });
 
+  it("marks nothing without an answered exchange above, also after a failed first send", () => {
+    const waiting = assistantReducer({ ...AssistantInitialState, newConversationNext: true }, sendAssistantMessage("hi"));
+    expect(waiting.messages[0].startsNewConversation).toBe(false);
+    expect(waiting.newConversationNext).toBe(false);
+
+    const failed = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
+    const retry = assistantReducer(failed, sendAssistantMessage("hi"));
+    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false]);
+    expect(retry.newConversationNext).toBe(false);
+  });
+
   it("forgets that the next message starts a new conversation on logout", () => {
     const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
     const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));

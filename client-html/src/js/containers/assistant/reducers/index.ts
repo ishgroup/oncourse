@@ -99,10 +99,11 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (state.pending) {
         return state;
       }
+      // only a message below an answered exchange can start a new conversation
+      const newConversation = state.newConversationNext && state.messages.some(message => message.role === "assistant");
       // the messages above stay on screen but aren't in the conversation this one starts,
       // unless a failed message above already marks where it starts
-      const startsNewConversation = state.newConversationNext && state.messages.length > 0
-        && !markedSinceLastReply(state.messages);
+      const startsNewConversation = newConversation && !markedSinceLastReply(state.messages);
       return {
         ...state,
         messages: [...state.messages, {
@@ -110,7 +111,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
           startsNewConversation
         }],
         // still a new conversation until a reply comes, also when the mark is on a failed message above
-        newConversationNext: state.newConversationNext && !startsNewConversation,
+        newConversationNext: newConversation && !startsNewConversation,
         pending: true,
         error: null,
         revision: state.revision + 1

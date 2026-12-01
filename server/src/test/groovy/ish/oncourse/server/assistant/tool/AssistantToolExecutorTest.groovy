@@ -283,6 +283,11 @@ class AssistantToolExecutorTest extends TestWithDatabase {
             Assertions.assertFalse(result.content.contains('X1'), result.content)
         }
 
+        // a negated tag of the searched contacts themselves
+        ModelToolResult negated = count('Contact', 'not #vip')
+        Assertions.assertTrue(negated.error)
+        Assertions.assertTrue(negated.content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED), negated.content)
+
         preferences.setAssistantStudentDataAllowed(true)
         ModelToolResult allowed = count('CourseClass', 'enrolments.student.contact #vip')
         Assertions.assertFalse(allowed.error, allowed.content)
@@ -352,6 +357,12 @@ class AssistantToolExecutorTest extends TestWithDatabase {
                 ExpressionFactory.exp('customFields.customFieldType.customFields.value = "x"'), resolver).unsupported)
         Assertions.assertNull(AqlDataAccess.of(resolver.getObjEntity('CourseClass'),
                 ExpressionFactory.exp('customFields.customFieldType.key = "deliveryNotes"'), resolver).unsupported)
+        // a DB path into the table of tag relations or custom fields, which holds those of contacts too
+        ToolDataAccess tagTable = AqlDataAccess.of(resolver.getObjEntity('CourseClass'),
+                ExpressionFactory.exp('db:taggingRelations.entityIdentifier = 1'), resolver)
+        Assertions.assertNotNull(tagTable.unsupported)
+        Assertions.assertNotNull(AqlDataAccess.of(resolver.getObjEntity('CourseClass'),
+                ExpressionFactory.exp('db:customFields.value = "x"'), resolver).unsupported)
         // an implicit read of a synthetic attribute the check doesn't know
         Assertions.assertNotNull(AqlDataAccess.of(room, null,
                 [new ImplicitRead(ImplicitRead.Kind.SYNTHETIC_ATTRIBUTE, 'Room', 'somethingNew')] as Set<ImplicitRead>, resolver).unsupported)
