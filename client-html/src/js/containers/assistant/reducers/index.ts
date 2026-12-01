@@ -77,6 +77,18 @@ const markStartsNewConversation = (messages: AssistantChatMessage[]): AssistantC
   : messages);
 
 /**
+ * @return true if a message after the last reply, whose send failed, already marks where a new conversation starts
+ */
+const markedSinceLastReply = (messages: AssistantChatMessage[]): boolean => {
+  for (let i = messages.length - 1; i >= 0 && messages[i].role === "user"; i--) {
+    if (messages[i].startsNewConversation) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
  * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
  */
 const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
@@ -94,23 +106,29 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         open: action.payload
       };
 
-    case SEND_ASSISTANT_MESSAGE:
+    case SEND_ASSISTANT_MESSAGE: {
       // a message sent while waiting for a reply is ignored, as by the epic
       if (state.pending) {
         return state;
       }
+      // only a message below an answered exchange can start a new conversation
+      const newConversation = state.newConversationNext && state.messages.some(message => message.role === "assistant");
+      // the messages above stay on screen but aren't in the conversation this one starts,
+      // unless a failed message above already marks where it starts
+      const startsNewConversation = newConversation && !markedSinceLastReply(state.messages);
       return {
         ...state,
         messages: [...state.messages, {
           ...chatMessage("user", action.payload.text),
-          // the messages above stay on screen but aren't in the conversation this one starts
-          startsNewConversation: state.newConversationNext && state.messages.length > 0
+          startsNewConversation
         }],
-        newConversationNext: false,
+        // still a new conversation until a reply comes, also when the mark is on a failed message above
+        newConversationNext: newConversation && !startsNewConversation,
         pending: true,
         error: null,
         revision: state.revision + 1
       };
+    }
 
     case SEND_ASSISTANT_MESSAGE_FULFILLED: {
       // nothing is waited for after logout or restart, a late reply belongs to the previous conversation
@@ -134,16 +152,20 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       };
     }
 
-    case SEND_ASSISTANT_MESSAGE_REJECTED:
+    case SEND_ASSISTANT_MESSAGE_REJECTED: {
       if (!state.pending) {
         return state;
       }
+      const failed = state.messages[state.messages.length - 1];
       return {
         ...state,
+        // the server didn't start the new conversation, so the next message still starts one
+        newConversationNext: state.newConversationNext || Boolean(failed?.startsNewConversation),
         pending: false,
         error: action.payload.message,
         revision: state.revision + 1
       };
+    }
 
     case GET_ASSISTANT_CONVERSATION_FULFILLED: {
       // the conversation changed in this tab since it was requested, or a reply it doesn't have yet is on its way
@@ -165,7 +187,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         conversationId,
         messages: failed ? [...loaded, failed] : loaded,
         newConversationNext: false,
-        error: failed ? state.error : null
+        // an error, e.g. of a restart, stays until the conversation is replaced
+        error: failed || conversationId === state.conversationId ? state.error : null
       };
     }
 

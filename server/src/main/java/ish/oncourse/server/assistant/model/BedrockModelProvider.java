@@ -98,16 +98,20 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
     }
 
     /**
-     * Limits the call to the time the request has left, when that is shorter than the configured timeouts.
-     * A retry gets the same limit, so with retries the call can take up to (maxRetries + 1) times it.
+     * Limits each attempt of the call to the time the request has left divided by the number of attempts
+     * (maxRetries + 1), when that is shorter than the configured timeouts. The SDK applies the timeouts to every
+     * attempt, so its retries together stay within the time left, but for the SDK's short backoff between them.
      */
     public static RequestOptions requestOptions(AssistantConfig config, ModelRequest request) {
-        Duration configured = Duration.ofSeconds(config.getRequestTimeoutSeconds());
-        if (request.getTimeout() == null || request.getTimeout().compareTo(configured) >= 0) {
+        if (request.getTimeout() == null) {
             return RequestOptions.none();
         }
-        Duration left = request.getTimeout().isNegative() || request.getTimeout().isZero()
-                ? Duration.ofMillis(1) : request.getTimeout();
+        Duration configured = Duration.ofSeconds(config.getRequestTimeoutSeconds());
+        Duration perAttempt = request.getTimeout().dividedBy(Math.max(0, config.getMaxRetries()) + 1L);
+        if (perAttempt.compareTo(configured) >= 0) {
+            return RequestOptions.none();
+        }
+        Duration left = perAttempt.isNegative() || perAttempt.isZero() ? Duration.ofMillis(1) : perAttempt;
         return RequestOptions.builder()
                 .timeout(Timeout.builder()
                         .connect(min(Duration.ofSeconds(config.getConnectTimeoutSeconds()), left))

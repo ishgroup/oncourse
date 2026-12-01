@@ -103,7 +103,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         AssistantToolRegistry registry = new AssistantToolRegistry(tools.toList())
         AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
             @Override
-            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
                 return new ModelToolResult(call.id, "result of ${call.name}, guidance only ${guidanceOnly}".toString(), false)
             }
         }

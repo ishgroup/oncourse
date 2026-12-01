@@ -325,6 +325,13 @@ const AssistantPanel = ({
     }
   }, [confirmingRestart]);
 
+  // the question goes when there is nothing left to restart or the panel closes, so it doesn't come back later
+  useEffect(() => {
+    if (!messages.length || collapsing) {
+      setConfirmingRestart(false);
+    }
+  }, [messages.length, collapsing]);
+
   useEffect(() => {
     if (bodyRef.current) {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
@@ -470,7 +477,6 @@ const AssistantPanel = ({
               {message.startsNewConversation && (
                 <div
                   role="separator"
-                  aria-label={$t("assistant_new_conversation")}
                   className={clsx(classes.newConversation, !shownMessages.current.has(message.id) && classes.appear)}
                 >
                   {$t("assistant_new_conversation")}

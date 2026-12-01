@@ -44,7 +44,7 @@ class AssistantToolLoopTest {
     private final List<Boolean> guidanceFlags = []
     private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
         @Override
-        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
             executed.add(call)
             guidanceFlags.add(guidanceOnly)
             return new ModelToolResult(call.id, "data of ${call.name}".toString(), false)
@@ -107,15 +107,22 @@ class AssistantToolLoopTest {
         Assertions.assertEquals(['entity'], fake.requests[0].tools[0].required)
     }
 
+    /**
+     * Guidance only doesn't change the tools, so toggling it doesn't miss the prompt cache: the executor refuses the
+     * tools that change records.
+     */
     @Test
-    void guidanceOnlyOffersNoToolsThatChangeRecords() {
+    void guidanceOnlyOffersTheSameTools() {
         ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
         fake.enqueueToolCall('change_tool', [entity: 'Room'] as Map<String, Object>)
 
         loop().reply(fake, 'system', QUESTION, true)
+        loop().reply(fake, 'system', QUESTION, false)
 
-        Assertions.assertEquals(['read_tool'], fake.requests[0].tools*.name)
-        // a call of a tool it wasn't offered still goes through the executor, which refuses it
+        Assertions.assertEquals(['read_tool', 'change_tool'], fake.requests[0].tools*.name)
+        Assertions.assertEquals(fake.requests[0].tools, fake.requests[2].tools)
+        // the call goes to the executor with Guidance only on, which refuses it
+        Assertions.assertEquals(['change_tool'], executed*.name)
         Assertions.assertEquals([true], guidanceFlags)
     }
 
