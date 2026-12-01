@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
-import { setAssistantOpen } from '../actions';
+import { getAssistantConversation, setAssistantOpen } from '../actions';
 import { MorphSource, morphSourceOf } from '../utils/motion';
 import { restingButtonBox } from '../utils/position';
 import AssistantButton from './AssistantButton';
@@ -43,6 +43,35 @@ const AssistantLauncher = () => {
       setPanelShown(true);
     }
   }, [open]);
+
+  // the conversation is kept on the server for the login session: it is loaded when the app starts and the panel
+  // opens, and again when the tab is shown, so a reload or another tab catches up
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    if (!available) {
+      loaded.current = false;
+      return;
+    }
+    // once when the assistant is shown, and whenever the panel opens, but not when it closes
+    if (open || !loaded.current) {
+      loaded.current = true;
+      dispatch(getAssistantConversation());
+    }
+  }, [available, open]);
+
+  useEffect(() => {
+    if (!available) {
+      return undefined;
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        dispatch(getAssistantConversation());
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [available]);
 
   // taken once when the panel starts to collapse, as the window may have been resized since it opened, and kept while
   // it collapses; the button shows only its icon when it comes back, in the colour it had when the panel opened

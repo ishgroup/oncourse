@@ -20,6 +20,10 @@ export interface AssistantState {
   newConversationNext: boolean;
   messages: AssistantChatMessage[];
   pending: boolean;
+  // the conversation is being cleared on the server
+  restarting: boolean;
   // the last error, shown in the panel
   error: string | null;
+  // goes up with every change of the conversation in this tab, so that a conversation loaded meanwhile is dropped
+  revision: number;
 }

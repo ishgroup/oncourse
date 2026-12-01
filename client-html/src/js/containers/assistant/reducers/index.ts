@@ -3,10 +3,15 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantConversationMessage } from "@api/model";
 import { IAction } from "../../../common/actions/IshAction";
 import { GET_IS_LOGGED_FULFILLED } from "../../preferences/actions";
 import {
   ASSISTANT_SET_OPEN,
+  GET_ASSISTANT_CONVERSATION_FULFILLED,
+  RESTART_ASSISTANT_CONVERSATION,
+  RESTART_ASSISTANT_CONVERSATION_FAILED,
+  RESTART_ASSISTANT_CONVERSATION_FULFILLED,
   SEND_ASSISTANT_MESSAGE,
   SEND_ASSISTANT_MESSAGE_FULFILLED,
   SEND_ASSISTANT_MESSAGE_REJECTED
@@ -19,7 +24,9 @@ export const AssistantInitialState: AssistantState = {
   newConversationNext: false,
   messages: [],
   pending: false,
-  error: null
+  restarting: false,
+  error: null,
+  revision: 0
 };
 
 let messageCounter = 0;
@@ -29,6 +36,41 @@ const chatMessage = (role: AssistantChatMessage["role"], text: string): Assistan
   role,
   text
 });
+
+/**
+ * The loaded messages, keeping the ones already shown, so that only the new ones come in.
+ *
+ * @return the current messages when nothing changed
+ */
+const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConversationMessage[]): AssistantChatMessage[] => {
+  let same = 0;
+  while (same < current.length && same < loaded.length
+  && current[same].role === loaded[same].role && current[same].text === loaded[same].text) {
+    same++;
+  }
+  if (same === current.length && same === loaded.length) {
+    return current;
+  }
+  return [
+    ...current.slice(0, same),
+    ...loaded.slice(same).map(message => chatMessage(message.role === "user" ? "user" : "assistant", message.text))
+  ];
+};
+
+/**
+ * Marks the user's message just sent as the first one of a new conversation, when there are messages above it.
+ */
+const markStartsNewConversation = (messages: AssistantChatMessage[]): AssistantChatMessage[] => (messages.length > 1
+  ? [...messages.slice(0, -1), { ...messages[messages.length - 1], startsNewConversation: true }]
+  : messages);
+
+/**
+ * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
+ */
+const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
+  const last = state.messages[state.messages.length - 1];
+  return state.error && last?.role === "user" ? last : null;
+};
 
 export const assistantReducer = (current: AssistantState | undefined, action: IAction<any>): AssistantState => {
   const state = current || AssistantInitialState;
@@ -54,24 +96,29 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         }],
         newConversationNext: false,
         pending: true,
-        error: null
+        error: null,
+        revision: state.revision + 1
       };
 
     case SEND_ASSISTANT_MESSAGE_FULFILLED: {
-      // nothing is waited for after logout, a late reply belongs to the previous user
+      // nothing is waited for after logout or restart, a late reply belongs to the previous conversation
       if (!state.pending) {
         return state;
       }
       // a reply that wasn't recorded has no conversation id: the server no longer has the exchange or the messages
       // before it in context, so the next message starts a new conversation
       const recorded = Boolean(action.payload.conversationId);
+      // the server started a new conversation with this message: the one shown is gone, restarted in another tab
+      // or dropped after a long break, so the messages above aren't in its context either
+      const started = recorded && state.conversationId && action.payload.conversationId !== state.conversationId;
       return {
         ...state,
         conversationId: recorded ? action.payload.conversationId : null,
         newConversationNext: !recorded,
-        messages: [...state.messages, chatMessage("assistant", action.payload.text)],
+        messages: [...(started ? markStartsNewConversation(state.messages) : state.messages), chatMessage("assistant", action.payload.text)],
         pending: false,
-        error: null
+        error: null,
+        revision: state.revision + 1
       };
     }
 
@@ -82,12 +129,64 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       return {
         ...state,
         pending: false,
+        error: action.payload.message,
+        revision: state.revision + 1
+      };
+
+    case GET_ASSISTANT_CONVERSATION_FULFILLED: {
+      // the conversation changed in this tab since it was requested, or a reply it doesn't have yet is on its way
+      if (action.payload.revision !== state.revision || state.pending || state.restarting) {
+        return state;
+      }
+      // the server keeps only answered messages: a message whose send failed stays after the loaded ones,
+      // with its error, so the user still sees what wasn't answered
+      const failed = unansweredMessage(state);
+      const answered = failed ? state.messages.slice(0, -1) : state.messages;
+      const conversationId = action.payload.conversation?.conversationId || null;
+      const loaded = loadedMessages(answered, action.payload.conversation?.messages || []);
+      if (conversationId === state.conversationId && loaded === answered) {
+        return state;
+      }
+      // continued or restarted in another tab
+      return {
+        ...state,
+        conversationId,
+        messages: failed ? [...loaded, failed] : loaded,
+        newConversationNext: false,
+        error: failed ? state.error : null
+      };
+    }
+
+    case RESTART_ASSISTANT_CONVERSATION:
+      return {
+        ...state,
+        restarting: true,
+        error: null
+      };
+
+    case RESTART_ASSISTANT_CONVERSATION_FULFILLED:
+      // the greeting and the suggestions show again
+      return {
+        ...state,
+        conversationId: null,
+        newConversationNext: false,
+        messages: [],
+        pending: false,
+        restarting: false,
+        error: null,
+        revision: state.revision + 1
+      };
+
+    case RESTART_ASSISTANT_CONVERSATION_FAILED:
+      return {
+        ...state,
+        restarting: false,
         error: action.payload.message
       };
 
     case GET_IS_LOGGED_FULFILLED:
-      // nothing is kept for the next user after logout
-      return action.payload === false ? AssistantInitialState : state;
+      // nothing is kept for the next user after logout, also not a conversation loaded meanwhile
+      return action.payload === false ? { ...AssistantInitialState, revision: state.revision + 1 } : state;
 
     default:
       return state;

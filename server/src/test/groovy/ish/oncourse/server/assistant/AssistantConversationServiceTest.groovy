@@ -8,12 +8,16 @@
 
 package ish.oncourse.server.assistant
 
+import groovy.transform.CompileDynamic
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.v1.model.AssistantConversationDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
+import ish.oncourse.server.api.v1.service.impl.AssistantApiImpl
 import ish.oncourse.server.assistant.model.AssistantModelException
 import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
+import javax.ws.rs.NotAuthorizedException
 import javax.ws.rs.WebApplicationException
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -108,6 +113,9 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertEquals(['fake_tool'], fake.requests[0].tools*.name)
         ModelMessage results = fake.requests[1].messages.last()
         Assertions.assertEquals('result of fake_tool, guidance only true', results.toolResults[0].content)
+        // the conversation shown again keeps only the user's message and the answer
+        Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake')],
+                service.currentConversation().messages)
 
         // the next message has the exchange without the tool calls
         service.send(first.conversationId, 'And sites?')
@@ -149,6 +157,121 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         Assertions.assertNotEquals(adminReply.conversationId, annReply.conversationId)
         Assertions.assertEquals([ModelMessage.user('What did I ask?')], fake.requests[1].messages)
+    }
+
+    @Test
+    void currentConversationHasTheLatestExchanges() {
+        Assertions.assertNull(service.currentConversation())
+
+        AssistantConversationService.Reply first = service.send(null, 'Create a course')
+        service.send(first.conversationId, 'Called Pottery')
+
+        AssistantConversationStore.Conversation current = service.currentConversation()
+        Assertions.assertEquals(first.conversationId, current.id)
+        Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake'),
+                                 ModelMessage.user('Called Pottery'), ModelMessage.assistant('Hello from fake')], current.messages)
+
+        // a new conversation is current once it has its first exchange
+        AssistantConversationService.Reply second = service.send(null, 'Another course')
+        Assertions.assertEquals(second.conversationId, service.currentConversation().id)
+    }
+
+    @Test
+    void conversationLastsForOneLoginSession() {
+        AssistantConversationService.Reply first = service.send(null, 'Create a course')
+
+        // the session expired and the user logged in again before the expired session was cleaned up
+        loginAs(ADMIN_ID, 'next-session')
+        Assertions.assertNull(service.currentConversation())
+        Assertions.assertNull(api().getConversation().conversationId)
+
+        // the earlier conversation isn't continued either
+        AssistantConversationService.Reply next = service.send(first.conversationId, 'Hello')
+        Assertions.assertNotEquals(first.conversationId, next.conversationId)
+        Assertions.assertEquals([ModelMessage.user('Hello')], fake.requests.last().messages)
+        // the conversation started right after the login is kept
+        Assertions.assertEquals(next.conversationId, service.currentConversation().id)
+    }
+
+    @Test
+    void anotherUserCantReadTheConversation() {
+        preferences.setAssistantAdminOnly(false)
+        AssistantConversationService.Reply adminReply = service.send(null, 'Enrol Jo Bloggs')
+
+        loginAs(ANN_ID)
+        Assertions.assertNull(service.currentConversation())
+        AssistantConversationDTO annView = api().getConversation()
+        Assertions.assertNull(annView.conversationId)
+        Assertions.assertEquals([], annView.messages)
+
+        // the admin's conversation id isn't honoured for Ann: her message starts her own conversation
+        AssistantConversationService.Reply annReply = service.send(adminReply.conversationId, 'What did I ask?')
+        Assertions.assertNotEquals(adminReply.conversationId, annReply.conversationId)
+        annView = api().getConversation()
+        Assertions.assertEquals(annReply.conversationId, annView.conversationId)
+        Assertions.assertEquals(['What did I ask?', 'Hello from fake'], annView.messages*.text)
+
+        // and the admin's conversation is as it was
+        loginAs(ADMIN_ID)
+        AssistantConversationDTO adminView = api().getConversation()
+        Assertions.assertEquals(adminReply.conversationId, adminView.conversationId)
+        Assertions.assertEquals([AssistantMessageRoleDTO.USER, AssistantMessageRoleDTO.ASSISTANT], adminView.messages*.role)
+        Assertions.assertEquals(['Enrol Jo Bloggs', 'Hello from fake'], adminView.messages*.text)
+    }
+
+    @Test
+    void restartClearsOnlyTheUsersConversations() {
+        preferences.setAssistantAdminOnly(false)
+        AssistantConversationService.Reply first = service.send(null, 'Create a course')
+        service.send(null, 'Another course')
+        loginAs(ANN_ID)
+        AssistantConversationService.Reply ann = service.send(null, 'Hello')
+
+        loginAs(ADMIN_ID)
+        api().clearConversation()
+
+        Assertions.assertNull(service.currentConversation())
+        Assertions.assertNull(api().getConversation().conversationId)
+        // the next message starts a new conversation, without the earlier messages
+        AssistantConversationService.Reply next = service.send(first.conversationId, 'Hello again')
+        Assertions.assertNotEquals(first.conversationId, next.conversationId)
+        Assertions.assertEquals([ModelMessage.user('Hello again')], fake.requests.last().messages)
+
+        loginAs(ANN_ID)
+        Assertions.assertEquals(ann.conversationId, service.currentConversation().id)
+    }
+
+    @Test
+    void replyThatArrivesAfterRestartIsNotKept() {
+        AssistantModelProvider restartsMeanwhile = { ModelRequest request ->
+            service.clearConversations()
+            return new ModelReply('Late reply')
+        } as AssistantModelProvider
+
+        Assertions.assertEquals('Late reply', service(restartsMeanwhile, new AssistantRateLimiter(100)).send(null, 'Create a course').text)
+        Assertions.assertNull(service.currentConversation())
+    }
+
+    @Test
+    void conversationIsRefusedWhenTheAssistantIsNotAvailable() {
+        AssistantConversationService.Reply reply = service.send(null, 'Create a course')
+
+        loginAs(ANN_ID)
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { service.currentConversation() }
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { service.clearConversations() }
+
+        loginAs(ADMIN_ID)
+        preferences.setAssistantEnabled(false)
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { service.currentConversation() }
+        Assertions.assertNull(store.find(reply.conversationId, ADMIN_ID, 'session-1'))
+    }
+
+    @Test
+    void conversationNeedsALoggedInUser() {
+        when(users.getCurrentUser()).thenReturn(null)
+
+        Assertions.assertEquals(401, Assertions.assertThrows(NotAuthorizedException, { service.currentConversation() } as Executable).response.status)
+        Assertions.assertEquals(401, Assertions.assertThrows(NotAuthorizedException, { service.clearConversations() } as Executable).response.status)
     }
 
     @Test
@@ -260,7 +383,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         preferences.setAssistantAdminOnly(true)
         Assertions.assertEquals(1, store.size())
-        Assertions.assertNotNull(store.find(admin.conversationId, ADMIN_ID))
+        Assertions.assertNotNull(store.find(admin.conversationId, ADMIN_ID, 'session-1'))
 
         preferences.setAssistantAdminOnly(false)
         Assertions.assertNotEquals(ann.conversationId, service.send(ann.conversationId, 'Hello again').conversationId)
@@ -277,7 +400,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         preferences.setAssistantAdminOnly(true)
 
-        Assertions.assertNotNull(store.find(ann.conversationId, ANN_ID))
+        Assertions.assertNotNull(store.find(ann.conversationId, ANN_ID, 'session-2'))
     }
 
     @Test
@@ -328,7 +451,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         AssistantConversationService.Reply next = lookupFails.send(kept.conversationId, 'Called Pottery')
         Assertions.assertNull(next.conversationId)
         Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake')],
-                store.find(kept.conversationId, ADMIN_ID).messages)
+                store.find(kept.conversationId, ADMIN_ID, 'session-1').messages)
     }
 
     @Test
@@ -491,9 +614,23 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertEquals(first.conversationId, service.send(first.conversationId, 'Try again').conversationId)
     }
 
-    private void loginAs(Long id) {
+    /**
+     * The REST API of the assistant, with the service under test.
+     */
+    @CompileDynamic
+    private AssistantApiImpl api() {
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@conversationService = service
+        return api
+    }
+
+    /**
+     * Makes the user current, in their login session.
+     */
+    private void loginAs(Long id, String sessionId = "session-${id}".toString()) {
         SystemUser user = getRecordWithId(cayenneContext, SystemUser, id)
         when(users.getCurrentUser()).thenReturn(user)
+        when(users.getCurrentSessionId()).thenReturn(sessionId)
     }
 
     private static void assertError(int status, String message, Closure call) {

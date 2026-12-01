@@ -4,6 +4,8 @@
  */
 
 import { combineEpics } from "redux-observable";
+import { EpicGetAssistantConversation } from "./EpicGetAssistantConversation";
+import { EpicRestartAssistantConversation } from "./EpicRestartAssistantConversation";
 import { EpicSendAssistantMessage } from "./EpicSendAssistantMessage";
 
-export const EpicAssistant = combineEpics(EpicSendAssistantMessage);
+export const EpicAssistant = combineEpics(EpicSendAssistantMessage, EpicGetAssistantConversation, EpicRestartAssistantConversation);

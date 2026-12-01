@@ -5,7 +5,7 @@
 
 import $t from '@t';
 import { Epic, ofType, StateObservable } from "redux-observable";
-import { from, Observable, of } from "rxjs";
+import { from, merge, Observable, of } from "rxjs";
 import { catchError, exhaustMap, filter, map, takeUntil } from "rxjs/operators";
 import { getUserPreferences } from "../../../common/actions";
 import { IAction } from "../../../common/actions/IshAction";
@@ -13,7 +13,12 @@ import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchEr
 import { ASSISTANT_AVAILABLE_KEY } from "../../../constants/Config";
 import { State } from "../../../reducers/state";
 import { GET_IS_LOGGED_FULFILLED } from "../../preferences/actions";
-import { SEND_ASSISTANT_MESSAGE, sendAssistantMessageFulfilled, sendAssistantMessageRejected } from "../actions";
+import {
+  RESTART_ASSISTANT_CONVERSATION_FULFILLED,
+  SEND_ASSISTANT_MESSAGE,
+  sendAssistantMessageFulfilled,
+  sendAssistantMessageRejected
+} from "../actions";
 import AssistantService from "../services/AssistantService";
 
 const fallbackErrorMessage = (status: number): string => {
@@ -45,8 +50,8 @@ export const assistantErrorActions = (response: any): IAction<any>[] => {
 
 // Not EpicUtils.Create: a reply can take half a minute, and the global fetch progress would block the page meanwhile.
 // The panel shows its own progress and errors instead. Messages sent while waiting for a reply are ignored.
-// The reply is dropped when the user is logged out meanwhile: it is not for the next user in the tab,
-// and the next user's messages are not ignored while it is waited for.
+// The reply is dropped when the user is logged out or restarts the conversation meanwhile: it is not for the next user
+// in the tab or the next conversation, and their messages are not ignored while it is waited for.
 export const EpicSendAssistantMessage: Epic<any, any> = (
   action$: Observable<any>,
   state$: StateObservable<State>
@@ -57,7 +62,10 @@ export const EpicSendAssistantMessage: Epic<any, any> = (
     text: payload.text
   })).pipe(
     // before catchError, which dispatches the logout of a 401 to this message itself
-    takeUntil(action$.pipe(ofType(GET_IS_LOGGED_FULFILLED), filter(action => action.payload === false))),
+    takeUntil(merge(
+      action$.pipe(ofType(GET_IS_LOGGED_FULFILLED), filter(action => action.payload === false)),
+      action$.pipe(ofType(RESTART_ASSISTANT_CONVERSATION_FULFILLED))
+    )),
     map(reply => sendAssistantMessageFulfilled(reply)),
     catchError(response => of(...assistantErrorActions(response)))
   ))
