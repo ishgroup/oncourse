@@ -23,7 +23,13 @@ import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelRequest
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.integration.EventService
 import ish.oncourse.server.services.ISystemUserService
@@ -79,7 +85,42 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter) {
-        return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService))
+        return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService),
+                toolLoop(new FakeTool()))
+    }
+
+    /**
+     * A tool loop with the tools, whose calls are answered by a stub executor that echoes the tool's name.
+     */
+    private static AssistantToolLoop toolLoop(AssistantTool... tools) {
+        AssistantToolRegistry registry = new AssistantToolRegistry(tools.toList())
+        AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+                return new ModelToolResult(call.id, "result of ${call.name}, guidance only ${guidanceOnly}".toString(), false)
+            }
+        }
+        return new AssistantToolLoop(new AssistantConfig(), registry, executor)
+    }
+
+    @Test
+    void toolCallsAreAnsweredButOnlyTheAnswerIsKept() {
+        fake.enqueueToolCall('fake_tool', [entity: 'Room'] as Map<String, Object>)
+        AssistantConversationService.Reply first = service.send(null, 'How many rooms?', true)
+
+        Assertions.assertEquals('Hello from fake', first.text)
+        Assertions.assertEquals(2, fake.requests.size())
+        Assertions.assertEquals(['fake_tool'], fake.requests[0].tools*.name)
+        ModelMessage results = fake.requests[1].messages.last()
+        Assertions.assertEquals('result of fake_tool, guidance only true', results.toolResults[0].content)
+        // the conversation shown again keeps only the user's message and the answer
+        Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake')],
+                service.currentConversation().messages)
+
+        // the next message has the exchange without the tool calls
+        service.send(first.conversationId, 'And sites?')
+        Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake'),
+                                 ModelMessage.user('And sites?')], fake.requests[2].messages)
     }
 
     @Test
@@ -390,7 +431,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     @Test
     void conversationIsNotKeptWhenTheAdminToggleCantBeRead() {
         AssistantConversationService lookupFails = new AssistantConversationService(preferences, users, fake, store,
-                new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop()) {
             @Override
             protected boolean isAdminNow(Long userId) {
                 throw new IllegalStateException('database is down')
@@ -417,7 +458,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     void adminToggleIsReadAgainOnlyInAdminOnlyMode() {
         AtomicInteger lookups = new AtomicInteger()
         AssistantConversationService counting = new AssistantConversationService(preferences, users, fake, store,
-                new AssistantRateLimiter(100), injector.getInstance(ICayenneService)) {
+                new AssistantRateLimiter(100), injector.getInstance(ICayenneService), toolLoop()) {
             @Override
             protected boolean isAdminNow(Long userId) {
                 lookups.incrementAndGet()

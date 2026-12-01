@@ -37,6 +37,9 @@ public class AssistantConfig {
     public static final String PROVIDER_FAKE = "fake";
     public static final String PROVIDER_NONE = "none";
 
+    public static final int MAX_TOOL_STEPS = 20;
+    public static final int MAX_TOOL_LOOP_TIMEOUT_SECONDS = 600;
+
     private String provider = PROVIDER_NONE;
     private String region = "ap-southeast-2";
     private String modelId = "au.anthropic.claude-sonnet-5-5";
@@ -49,6 +52,8 @@ public class AssistantConfig {
     private long requestTimeoutSeconds = 120;
     private int maxRetries = 1;
     private int maxMessagesPerMinute = 10;
+    private int maxToolSteps = 6;
+    private long toolLoopTimeoutSeconds = 90;
     private List<String> fakeReplies = new ArrayList<>();
 
     /**
@@ -178,6 +183,36 @@ public class AssistantConfig {
     @BQConfigProperty("Messages a user can send to the assistant in a minute, 10 by default, 0 for no limit")
     public void setMaxMessagesPerMinute(int maxMessagesPerMinute) {
         this.maxMessagesPerMinute = maxMessagesPerMinute;
+    }
+
+    public int getMaxToolSteps() {
+        return maxToolSteps;
+    }
+
+    @BQConfigProperty("Model calls for one message, tool calls in between, 6 by default, from 1 to 20. The last one must answer")
+    public void setMaxToolSteps(int maxToolSteps) {
+        this.maxToolSteps = clamp("maxToolSteps", maxToolSteps, 1, MAX_TOOL_STEPS);
+    }
+
+    public long getToolLoopTimeoutSeconds() {
+        return toolLoopTimeoutSeconds;
+    }
+
+    @BQConfigProperty("Time for one message in seconds, model and tool calls together, 90 by default, from 1 to 600. " +
+            "No new model or tool call starts after it, and a model call gets only the time left")
+    public void setToolLoopTimeoutSeconds(long toolLoopTimeoutSeconds) {
+        this.toolLoopTimeoutSeconds = clamp("toolLoopTimeoutSeconds", toolLoopTimeoutSeconds, 1, MAX_TOOL_LOOP_TIMEOUT_SECONDS);
+    }
+
+    /**
+     * A value out of range doesn't stop the server: the nearest allowed value is used.
+     */
+    private static int clamp(String name, long value, long min, long max) {
+        long clamped = Math.max(min, Math.min(max, value));
+        if (clamped != value) {
+            logger.warn("onCourse Assistant {} must be from {} to {}, {} is used instead of {}", name, min, max, clamped, value);
+        }
+        return (int) clamped;
     }
 
     public List<String> getFakeReplies() {

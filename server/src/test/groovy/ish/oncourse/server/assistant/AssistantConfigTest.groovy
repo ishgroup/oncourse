@@ -8,10 +8,16 @@
 
 package ish.oncourse.server.assistant
 
+import com.anthropic.core.JsonValue
+import com.anthropic.core.Timeout
+import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.MessageParam
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.TextBlockParam
+import com.anthropic.models.messages.Tool
+import com.anthropic.models.messages.ToolResultBlockParam
+import com.anthropic.models.messages.ToolUseBlockParam
 import com.google.inject.Binder
 import com.google.inject.Module
 import groovy.transform.CompileStatic
@@ -22,7 +28,11 @@ import ish.oncourse.server.assistant.model.AssistantModelException
 import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.BedrockModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelRequest
+import ish.oncourse.server.assistant.model.ModelTool
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.model.UnconfiguredModelProvider
 import org.junit.jupiter.api.Assertions
@@ -30,6 +40,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
 import java.nio.file.Files
+import java.time.Duration
 import java.nio.file.Path
 
 import static org.mockito.Mockito.mock
@@ -110,7 +121,7 @@ class AssistantConfigTest {
         Assertions.assertEquals('au.anthropic.claude-sonnet-5-5', params.model().asString())
         Assertions.assertEquals(4000L, params.maxTokens())
         Assertions.assertEquals(OutputConfig.Effort.LOW, params.outputConfig().get().effort().get())
-        // adaptive thinking is the default, no tools in this version
+        // adaptive thinking is the default, no tools when the request has none
         Assertions.assertFalse(params.thinking().isPresent())
         Assertions.assertFalse(params.tools().isPresent())
 
@@ -122,6 +133,87 @@ class AssistantConfigTest {
         List<MessageParam> messages = params.messages()
         Assertions.assertEquals([MessageParam.Role.USER, MessageParam.Role.ASSISTANT, MessageParam.Role.USER], messages*.role())
         Assertions.assertEquals(['first', 'reply', 'second'], messages.collect { MessageParam it -> it.content().asString() })
+    }
+
+    @Test
+    void bedrockRequestCarriesToolsAndTheirResults() {
+        ModelTool tool = new ModelTool('count_records', 'Counts records',
+                [entity: [type: 'string'] as Map<String, Object>, aql: [type: 'string'] as Map<String, Object>] as Map<String, Object>,
+                ['entity', 'aql'])
+        ModelToolCall call = new ModelToolCall('toolu_1', 'count_records', [entity: 'CourseClass', aql: ''] as Map<String, Object>)
+        ModelRequest request = new ModelRequest('system', [
+                ModelMessage.user('How many classes?'),
+                ModelMessage.assistantCallingTools(ModelReply.callingTools('Checking.', [call])),
+                ModelMessage.toolResults([new ModelToolResult('toolu_1', 'Refused', true)])], [tool])
+
+        MessageCreateParams params = BedrockModelProvider.buildParams(new AssistantConfig(), request)
+
+        Tool sent = params.tools().get()[0].asTool()
+        Assertions.assertEquals('count_records', sent.name())
+        Assertions.assertTrue(sent.strict().get(), 'strict input schema')
+        Assertions.assertEquals(['entity', 'aql'], sent.inputSchema().required().get())
+        Assertions.assertEquals(JsonValue.from(false), sent.inputSchema()._additionalProperties().get('additionalProperties'))
+
+        List<MessageParam> messages = params.messages()
+        Assertions.assertEquals([MessageParam.Role.USER, MessageParam.Role.ASSISTANT, MessageParam.Role.USER], messages*.role())
+        List<ContentBlockParam> calls = messages[1].content().asContentBlockParams()
+        Assertions.assertEquals('Checking.', calls[0].asText().text())
+        ToolUseBlockParam toolUse = calls[1].asToolUse()
+        Assertions.assertEquals('toolu_1', toolUse.id())
+        Assertions.assertEquals('count_records', toolUse.name())
+        ToolResultBlockParam result = messages[2].content().asContentBlockParams()[0].asToolResult()
+        Assertions.assertEquals('toolu_1', result.toolUseId())
+        Assertions.assertEquals('Refused', result.content().get().asString())
+        Assertions.assertTrue(result.isError().get())
+    }
+
+    @Test
+    void bedrockReplyIsSentBackAsTheModelSentIt() {
+        // e.g. with its thinking blocks
+        MessageParam original = MessageParam.ofAssistant('as the model sent it')
+        ModelReply reply = new ModelReply('', ModelReply.STOP_TOOL_USE, 0, 0, 0, 0,
+                [new ModelToolCall('toolu_1', 'count_records', [:])], original)
+        ModelRequest request = new ModelRequest('system', [ModelMessage.user('How many classes?'),
+                ModelMessage.assistantCallingTools(reply), ModelMessage.toolResults([new ModelToolResult('toolu_1', '3', false)])])
+
+        MessageCreateParams params = BedrockModelProvider.buildParams(new AssistantConfig(), request)
+
+        Assertions.assertSame(original, params.messages()[1])
+    }
+
+    @Test
+    void toolLoopLimitsAreKeptInRange() {
+        Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: 0).maxToolSteps)
+        Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: -5).maxToolSteps)
+        Assertions.assertEquals(AssistantConfig.MAX_TOOL_STEPS, new AssistantConfig(maxToolSteps: 1000).maxToolSteps)
+        Assertions.assertEquals(1L, new AssistantConfig(toolLoopTimeoutSeconds: 0).toolLoopTimeoutSeconds)
+        Assertions.assertEquals((long) AssistantConfig.MAX_TOOL_LOOP_TIMEOUT_SECONDS,
+                new AssistantConfig(toolLoopTimeoutSeconds: 100_000).toolLoopTimeoutSeconds)
+    }
+
+    @Test
+    void bedrockCallGetsOnlyTheTimeLeft() {
+        AssistantConfig config = new AssistantConfig()
+        List<ModelMessage> messages = [ModelMessage.user('hello')]
+
+        Timeout left = BedrockModelProvider.requestOptions(config,
+                new ModelRequest('system', messages, [], Duration.ofSeconds(5))).timeout().get()
+        Assertions.assertEquals(Duration.ofSeconds(5), left.request())
+        Assertions.assertEquals(Duration.ofSeconds(5), left.read())
+        Assertions.assertEquals(Duration.ofSeconds(5), left.connect())
+
+        // the configured timeouts apply when they are shorter
+        Assertions.assertFalse(BedrockModelProvider.requestOptions(config,
+                new ModelRequest('system', messages, [], Duration.ofSeconds(500))).timeout().present)
+        Assertions.assertFalse(BedrockModelProvider.requestOptions(config, new ModelRequest('system', messages)).timeout().present)
+    }
+
+    @Test
+    void toolLoopLimitsAreRead() {
+        AssistantConfig config = fromYaml('assistant:\n  provider: fake\n  maxToolSteps: 3\n  toolLoopTimeoutSeconds: 20\n', AssistantConfig)
+
+        Assertions.assertEquals(3, config.maxToolSteps)
+        Assertions.assertEquals(20L, config.toolLoopTimeoutSeconds)
     }
 
     @Test

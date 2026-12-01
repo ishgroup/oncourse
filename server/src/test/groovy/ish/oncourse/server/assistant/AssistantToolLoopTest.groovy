@@ -1,0 +1,196 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import groovy.transform.CompileStatic
+import ish.oncourse.server.assistant.model.AssistantModelException
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolKind
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.CountRecordsTool
+import ish.oncourse.server.assistant.tool.FakeTool
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.function.Executable
+
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/**
+ * The tool loop gives the model the results of the tools it calls until it answers, within a step limit and a timeout.
+ */
+@CompileStatic
+class AssistantToolLoopTest {
+
+    private static final List<ModelMessage> QUESTION = [ModelMessage.user('How many classes next week?')]
+
+    private final FakeTool read = new FakeTool(name: 'read_tool')
+    private final FakeTool change = new FakeTool(name: 'change_tool', kind: AssistantToolKind.CHANGE, httpMethod: 'POST')
+    private final FakeTool notInPilot = new FakeTool(name: 'later_tool', pilotAllowed: false)
+    private final AssistantToolRegistry registry = new AssistantToolRegistry([read, change, notInPilot] as List<AssistantTool>)
+    private final List<ModelToolCall> executed = []
+    private final List<Boolean> guidanceFlags = []
+    private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
+        @Override
+        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+            executed.add(call)
+            guidanceFlags.add(guidanceOnly)
+            return new ModelToolResult(call.id, "data of ${call.name}".toString(), false)
+        }
+    }
+
+    private AssistantToolLoop loop(AssistantConfig config = new AssistantConfig()) {
+        return new AssistantToolLoop(config, registry, executor)
+    }
+
+    @Test
+    void answerWithoutToolsTakesOneCall() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['No tools needed'])
+
+        ModelReply reply = loop().reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals('No tools needed', reply.text)
+        Assertions.assertEquals(1, fake.requests.size())
+        Assertions.assertEquals(QUESTION, fake.requests[0].messages)
+        Assertions.assertTrue(executed.isEmpty())
+        // the model call gets the time left of the loop's timeout
+        Duration timeout = fake.requests[0].timeout
+        Assertions.assertTrue(timeout > Duration.ZERO && timeout <= Duration.ofSeconds(new AssistantConfig().toolLoopTimeoutSeconds), String.valueOf(timeout))
+    }
+
+    @Test
+    void toolResultsGoBackToTheModel() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['There are 14 classes next week.'])
+        ModelReply calling = ModelReply.callingTools('Let me check.', [
+                new ModelToolCall('a', 'read_tool', [entity: 'CourseClass'] as Map<String, Object>),
+                new ModelToolCall('b', 'read_tool', [entity: 'Session'] as Map<String, Object>)])
+        fake.enqueue(calling)
+
+        ModelReply reply = loop().reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals('There are 14 classes next week.', reply.text)
+        Assertions.assertEquals(['a', 'b'], executed*.id)
+        Assertions.assertEquals(2, fake.requests.size())
+        List<ModelMessage> messages = fake.requests[1].messages
+        Assertions.assertEquals(QUESTION[0], messages[0])
+        Assertions.assertEquals(ModelMessage.assistantCallingTools(calling), messages[1])
+        // all results of one reply in one user turn
+        Assertions.assertEquals(ModelMessage.toolResults([new ModelToolResult('a', 'data of read_tool', false),
+                                                          new ModelToolResult('b', 'data of read_tool', false)]), messages[2])
+        Assertions.assertEquals(3, messages.size())
+        // the same system prompt and tools in every request
+        Assertions.assertEquals(['system', 'system'], fake.requests*.systemPrompt)
+        Assertions.assertEquals(fake.requests[0].tools, fake.requests[1].tools)
+        // the history isn't changed
+        Assertions.assertEquals(1, QUESTION.size())
+    }
+
+    @Test
+    void onlyPilotToolsAreOffered() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
+
+        loop().reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals(['read_tool', 'change_tool'], fake.requests[0].tools*.name)
+        Assertions.assertEquals(['entity'], fake.requests[0].tools[0].required)
+    }
+
+    @Test
+    void guidanceOnlyOffersNoToolsThatChangeRecords() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
+        fake.enqueueToolCall('change_tool', [entity: 'Room'] as Map<String, Object>)
+
+        loop().reply(fake, 'system', QUESTION, true)
+
+        Assertions.assertEquals(['read_tool'], fake.requests[0].tools*.name)
+        // a call of a tool it wasn't offered still goes through the executor, which refuses it
+        Assertions.assertEquals([true], guidanceFlags)
+    }
+
+    @Test
+    void stepLimitStopsTheLoop() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {"entity": "Room"}'])
+
+        ModelReply reply = loop(new AssistantConfig(maxToolSteps: 3)).reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals(AssistantToolLoop.STEP_LIMIT_MSG, reply.text)
+        Assertions.assertEquals(3, fake.requests.size())
+        Assertions.assertEquals(2, executed.size())
+    }
+
+    @Test
+    void timeoutStopsTheLoop() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {"entity": "Room"}'])
+        long[] now = [0L] as long[]
+        AssistantToolLoop slow = new AssistantToolLoop(new AssistantConfig(toolLoopTimeoutSeconds: 10), registry, executor) {
+            @Override
+            protected long nanoTime() {
+                // every check takes 3 seconds
+                now[0] += TimeUnit.SECONDS.toNanos(3)
+                return now[0]
+            }
+        }
+
+        ModelReply reply = slow.reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals(AssistantToolLoop.TIMEOUT_MSG, reply.text)
+        Assertions.assertTrue(fake.requests.size() < new AssistantConfig().maxToolSteps)
+        Assertions.assertFalse(executed.isEmpty())
+    }
+
+    @Test
+    void modelFailureIsThrown() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
+        AssistantModelException failure = new AssistantModelException('boom')
+        fake.failNext(failure)
+
+        AssistantModelException thrown = Assertions.assertThrows(AssistantModelException, {
+            loop().reply(fake, 'system', QUESTION, false)
+        } as Executable)
+        Assertions.assertSame(failure, thrown)
+    }
+
+    @Test
+    void defaultsAreSet() {
+        AssistantConfig config = new AssistantConfig()
+
+        Assertions.assertEquals(6, config.maxToolSteps)
+        Assertions.assertEquals(90L, config.toolLoopTimeoutSeconds)
+    }
+
+    @Test
+    void productionToolsOnlyRead() {
+        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null))
+
+        Assertions.assertEquals([CountRecordsTool.NAME], production.tools*.name)
+        production.tools.each { AssistantTool tool ->
+            Assertions.assertEquals(AssistantToolKind.READ, tool.kind, tool.name)
+            Assertions.assertEquals('GET', tool.httpMethod, tool.name)
+            Assertions.assertTrue(tool.pilotAllowed, tool.name)
+        }
+        CountRecordsTool countRecords = production.find(CountRecordsTool.NAME) as CountRecordsTool
+        // a count holds no personal data
+        Assertions.assertFalse(countRecords.returnsStudentData)
+        Assertions.assertEquals('/v1/list/count', countRecords.apiPath)
+        Assertions.assertEquals([entity: 'CourseClass'], countRecords.apiQuery([entity: ' CourseClass ', aql: 'x'] as Map<String, Object>))
+    }
+
+    @Test
+    void toolNamesAreUnique() {
+        Assertions.assertThrows(IllegalArgumentException, {
+            new AssistantToolRegistry([new FakeTool(), new FakeTool()] as List<AssistantTool>)
+        } as Executable)
+    }
+}

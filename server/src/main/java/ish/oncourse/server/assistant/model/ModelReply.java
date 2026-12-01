@@ -11,12 +11,17 @@
 
 package ish.oncourse.server.assistant.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * The AI model's reply with its token usage.
+ * The AI model's reply with its token usage: the answer, or tool calls the model waits the results of.
  */
 public final class ModelReply {
+
+    public static final String STOP_TOOL_USE = "tool_use";
 
     private final String text;
     private final String stopReason;
@@ -24,6 +29,8 @@ public final class ModelReply {
     private final long outputTokens;
     private final long cacheReadTokens;
     private final long cacheWriteTokens;
+    private final List<ModelToolCall> toolCalls;
+    private final Object providerContent;
 
     public ModelReply(String text) {
         this(text, null, 0, 0, 0, 0);
@@ -31,12 +38,30 @@ public final class ModelReply {
 
     public ModelReply(String text, String stopReason, long inputTokens, long outputTokens,
                       long cacheReadTokens, long cacheWriteTokens) {
+        this(text, stopReason, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, Collections.emptyList(), null);
+    }
+
+    /**
+     * @param toolCalls tools the model calls, empty when the reply is the answer
+     * @param providerContent the reply as the provider returned it, which it gets back with the tool results, or null
+     */
+    public ModelReply(String text, String stopReason, long inputTokens, long outputTokens,
+                      long cacheReadTokens, long cacheWriteTokens, List<ModelToolCall> toolCalls, Object providerContent) {
         this.text = Objects.requireNonNull(text);
         this.stopReason = stopReason;
         this.inputTokens = inputTokens;
         this.outputTokens = outputTokens;
         this.cacheReadTokens = cacheReadTokens;
         this.cacheWriteTokens = cacheWriteTokens;
+        this.toolCalls = Collections.unmodifiableList(new ArrayList<>(toolCalls));
+        this.providerContent = providerContent;
+    }
+
+    /**
+     * A reply that calls tools, with what the model said before the calls.
+     */
+    public static ModelReply callingTools(String text, List<ModelToolCall> toolCalls) {
+        return new ModelReply(text, STOP_TOOL_USE, 0, 0, 0, 0, toolCalls, null);
     }
 
     public String getText() {
@@ -61,5 +86,17 @@ public final class ModelReply {
 
     public long getCacheWriteTokens() {
         return cacheWriteTokens;
+    }
+
+    public List<ModelToolCall> getToolCalls() {
+        return toolCalls;
+    }
+
+    public boolean hasToolCalls() {
+        return !toolCalls.isEmpty();
+    }
+
+    public Object getProviderContent() {
+        return providerContent;
     }
 }

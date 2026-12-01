@@ -31,7 +31,8 @@ class AssistantApiImpl implements AssistantApi {
 
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
-        AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text)
+        AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
+                Boolean.TRUE == request?.isGuidanceOnly())
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text)
     }
 
@@ -43,7 +44,10 @@ class AssistantApiImpl implements AssistantApi {
         }
         return new AssistantConversationDTO(
                 conversationId: conversation.id,
-                messages: conversation.messages.collect { ModelMessage message -> toDTO(message) }
+                // only what the user typed and the assistant's answers: tool calls aren't kept, and never shown
+                messages: conversation.messages
+                        .findAll { ModelMessage message -> message.toolCalls.empty && message.toolResults.empty }
+                        .collect { ModelMessage message -> toDTO(message) }
         )
     }
 

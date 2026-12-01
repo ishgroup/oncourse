@@ -14,16 +14,24 @@ package ish.oncourse.server.assistant.model;
 import com.anthropic.bedrock.backends.BedrockBackend;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.core.JsonValue;
+import com.anthropic.core.RequestOptions;
 import com.anthropic.core.Timeout;
 import com.anthropic.core.http.StreamResponse;
 import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
+import com.anthropic.models.messages.ContentBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.MessageParam;
 import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.RawMessageStreamEvent;
+import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
+import com.anthropic.models.messages.Tool;
+import com.anthropic.models.messages.ToolResultBlockParam;
+import com.anthropic.models.messages.ToolUseBlockParam;
 import com.anthropic.models.messages.Usage;
 import ish.oncourse.server.assistant.AssistantConfig;
 import org.apache.commons.lang3.StringUtils;
@@ -37,12 +45,16 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Claude on Amazon Bedrock (bedrock-runtime) through the Anthropic Java SDK. The client is created on the first
  * message, so the server starts without touching AWS. The reply is streamed, so the read timeout limits the wait
- * between chunks rather than the whole answer, and returned whole.
+ * between chunks rather than the whole answer, and returned whole. A reply that calls tools keeps the message as
+ * the model sent it, thinking blocks included, to send back with the results of the tools.
  */
 public class BedrockModelProvider implements AssistantModelProvider, AutoCloseable {
 
@@ -61,7 +73,8 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
         Message message;
         try {
             MessageAccumulator accumulator = MessageAccumulator.create();
-            try (StreamResponse<RawMessageStreamEvent> stream = getClient().messages().createStreaming(buildParams(config, request))) {
+            try (StreamResponse<RawMessageStreamEvent> stream = getClient().messages().createStreaming(buildParams(config, request),
+                    requestOptions(config, request))) {
                 stream.stream().forEach(accumulator::accumulate);
             }
             message = accumulator.message();
@@ -70,33 +83,73 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             throw new AssistantModelException("Bedrock call failed: " + e.getClass().getSimpleName(), e);
         }
 
-        StringBuilder text = new StringBuilder();
-        for (ContentBlock block : message.content()) {
-            // thinking blocks are skipped
-            block.text().ifPresent(t -> text.append(t.text()));
-        }
-        Usage usage = message.usage();
-        ModelReply reply = new ModelReply(text.toString(),
-                message.stopReason().map(String::valueOf).orElse(null),
-                usage.inputTokens(),
-                usage.outputTokens(),
-                usage.cacheReadInputTokens().orElse(0L),
-                usage.cacheCreationInputTokens().orElse(0L));
+        ModelReply reply = toReply(message);
 
         // the prompt and the reply may contain student data, never log them
-        logger.info("onCourse Assistant model {}: stop {}, {} ms, input {}, output {}, cache read {}, cache write {} tokens",
+        logger.info("onCourse Assistant model {}: stop {}, {} ms, input {}, output {}, cache read {}, cache write {} tokens, {} tool calls",
                 config.getModelId(), reply.getStopReason(), (System.nanoTime() - start) / 1_000_000,
-                reply.getInputTokens(), reply.getOutputTokens(), reply.getCacheReadTokens(), reply.getCacheWriteTokens());
+                reply.getInputTokens(), reply.getOutputTokens(), reply.getCacheReadTokens(), reply.getCacheWriteTokens(),
+                reply.getToolCalls().size());
 
-        if (StringUtils.isBlank(reply.getText())) {
+        if (StringUtils.isBlank(reply.getText()) && !reply.hasToolCalls()) {
             throw new AssistantModelException("empty reply, stop reason " + reply.getStopReason());
         }
         return reply;
     }
 
     /**
-     * Builds the Messages API request: effort low, default (adaptive) thinking, no tools, and a cache breakpoint
-     * on the system prompt so that later messages read it from the prompt cache.
+     * Limits the call to the time the request has left, when that is shorter than the configured timeouts.
+     * A retry gets the same limit, so with retries the call can take up to (maxRetries + 1) times it.
+     */
+    public static RequestOptions requestOptions(AssistantConfig config, ModelRequest request) {
+        Duration configured = Duration.ofSeconds(config.getRequestTimeoutSeconds());
+        if (request.getTimeout() == null || request.getTimeout().compareTo(configured) >= 0) {
+            return RequestOptions.none();
+        }
+        Duration left = request.getTimeout().isNegative() || request.getTimeout().isZero()
+                ? Duration.ofMillis(1) : request.getTimeout();
+        return RequestOptions.builder()
+                .timeout(Timeout.builder()
+                        .connect(min(Duration.ofSeconds(config.getConnectTimeoutSeconds()), left))
+                        .read(min(Duration.ofSeconds(config.getReadTimeoutSeconds()), left))
+                        .request(left)
+                        .build())
+                .build();
+    }
+
+    private static Duration min(Duration a, Duration b) {
+        return a.compareTo(b) <= 0 ? a : b;
+    }
+
+    /**
+     * Reads the model's message: its text and, when it stopped to call tools, the tool calls.
+     */
+    static ModelReply toReply(Message message) {
+        StringBuilder text = new StringBuilder();
+        List<ModelToolCall> toolCalls = new ArrayList<>();
+        for (ContentBlock block : message.content()) {
+            // thinking blocks are skipped, they go back to the model with the whole message
+            block.text().ifPresent(t -> text.append(t.text()));
+            block.toolUse().ifPresent(t -> toolCalls.add(new ModelToolCall(t.id(), t.name(), toolInput(t._input()))));
+        }
+        // a reply cut short by max tokens may have an incomplete tool input, so only a tool_use stop runs tools
+        boolean callsTools = !toolCalls.isEmpty()
+                && message.stopReason().map(StopReason.TOOL_USE::equals).orElse(false);
+        Usage usage = message.usage();
+        return new ModelReply(text.toString(),
+                message.stopReason().map(String::valueOf).orElse(null),
+                usage.inputTokens(),
+                usage.outputTokens(),
+                usage.cacheReadInputTokens().orElse(0L),
+                usage.cacheCreationInputTokens().orElse(0L),
+                callsTools ? toolCalls : Collections.emptyList(),
+                callsTools ? message.toParam() : null);
+    }
+
+    /**
+     * Builds the Messages API request: effort low, default (adaptive) thinking, the request's tools with strict input
+     * schemas, and a cache breakpoint on the system prompt so that later messages read the tools and the system prompt
+     * from the prompt cache.
      */
     public static MessageCreateParams buildParams(AssistantConfig config, ModelRequest request) {
         MessageCreateParams.Builder builder = MessageCreateParams.builder()
@@ -107,14 +160,79 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
                         .cacheControl(CacheControlEphemeral.builder().build())
                         .build()))
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build());
+        for (ModelTool tool : request.getTools()) {
+            builder.addTool(toTool(tool));
+        }
         for (ModelMessage message : request.getMessages()) {
-            if (message.getRole() == ModelMessage.Role.USER) {
+            if (!message.getToolResults().isEmpty()) {
+                builder.addMessage(MessageParam.ofUserOfContentBlockParams(toolResults(message.getToolResults())));
+            } else if (message.getProviderContent() instanceof MessageParam) {
+                // the reply exactly as the model sent it: its thinking blocks must come back with the tool results
+                builder.addMessage((MessageParam) message.getProviderContent());
+            } else if (!message.getToolCalls().isEmpty()) {
+                builder.addMessage(MessageParam.ofAssistantOfContentBlockParams(toolCalls(message)));
+            } else if (message.getRole() == ModelMessage.Role.USER) {
                 builder.addUserMessage(message.getText());
             } else {
                 builder.addAssistantMessage(message.getText());
             }
         }
         return builder.build();
+    }
+
+    private static Tool toTool(ModelTool tool) {
+        Tool.InputSchema.Properties.Builder properties = Tool.InputSchema.Properties.builder();
+        tool.getProperties().forEach((name, schema) -> properties.putAdditionalProperty(name, JsonValue.from(schema)));
+        return Tool.builder()
+                .name(tool.getName())
+                .description(tool.getDescription())
+                .inputSchema(Tool.InputSchema.builder()
+                        .properties(properties.build())
+                        .required(tool.getRequired())
+                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                        .build())
+                .strict(true)
+                .build();
+    }
+
+    private static List<ContentBlockParam> toolResults(List<ModelToolResult> results) {
+        List<ContentBlockParam> blocks = new ArrayList<>();
+        for (ModelToolResult result : results) {
+            blocks.add(ContentBlockParam.ofToolResult(ToolResultBlockParam.builder()
+                    .toolUseId(result.getToolCallId())
+                    .content(result.getContent())
+                    .isError(result.isError())
+                    .build()));
+        }
+        return blocks;
+    }
+
+    private static List<ContentBlockParam> toolCalls(ModelMessage message) {
+        List<ContentBlockParam> blocks = new ArrayList<>();
+        if (StringUtils.isNotBlank(message.getText())) {
+            blocks.add(ContentBlockParam.ofText(TextBlockParam.builder().text(message.getText()).build()));
+        }
+        for (ModelToolCall call : message.getToolCalls()) {
+            ToolUseBlockParam.Input.Builder input = ToolUseBlockParam.Input.builder();
+            call.getInput().forEach((name, value) -> input.putAdditionalProperty(name, JsonValue.from(value)));
+            blocks.add(ContentBlockParam.ofToolUse(ToolUseBlockParam.builder()
+                    .id(call.getId())
+                    .name(call.getName())
+                    .input(input.build())
+                    .build()));
+        }
+        return blocks;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> toolInput(JsonValue input) {
+        try {
+            Map<String, Object> map = input.convert(Map.class);
+            return map == null ? Collections.emptyMap() : map;
+        } catch (RuntimeException e) {
+            // not an object: the tool refuses the call as its input is missing
+            return Collections.emptyMap();
+        }
     }
 
     private AnthropicClient getClient() {

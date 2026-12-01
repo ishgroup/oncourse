@@ -11,7 +11,10 @@ package ish.oncourse.server.assistant
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.AssistantModelException
 import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelRequest
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -70,6 +73,48 @@ class ScriptedModelProviderTest {
 
         Assertions.assertSame(failure, thrown)
         Assertions.assertEquals('ok', fake.reply(request('b')).text)
+    }
+
+    @Test
+    void scriptedToolCall() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:count_records {"entity": "CourseClass", "aql": "startDateTime next week"}', 'done'])
+
+        ModelReply call = fake.reply(request('a'))
+
+        Assertions.assertTrue(call.hasToolCalls())
+        Assertions.assertEquals(ModelReply.STOP_TOOL_USE, call.stopReason)
+        Assertions.assertEquals('count_records', call.toolCalls[0].name)
+        Assertions.assertEquals([entity: 'CourseClass', aql: 'startDateTime next week'], call.toolCalls[0].input)
+        Assertions.assertEquals('done', fake.reply(request('b')).text)
+        // a new id for every call
+        Assertions.assertNotEquals(call.toolCalls[0].id, fake.reply(request('c')).toolCalls[0].id)
+    }
+
+    @Test
+    void invalidScriptedToolInputFails() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:count_records {not json'])
+
+        Assertions.assertThrows(AssistantModelException, { fake.reply(request('a')) } as Executable)
+    }
+
+    @Test
+    void queuedRepliesComeFirst() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['scripted'])
+        fake.enqueue(new ModelReply('queued'))
+        fake.enqueueToolCall('count_records', [entity: 'Room'] as Map<String, Object>)
+
+        Assertions.assertEquals('queued', fake.reply(request('a')).text)
+        Assertions.assertEquals([entity: 'Room'], fake.reply(request('b')).toolCalls[0].input)
+        Assertions.assertEquals('scripted', fake.reply(request('c')).text)
+    }
+
+    @Test
+    void echoIgnoresToolResults() {
+        ModelRequest request = new ModelRequest('system', [ModelMessage.user('hello'),
+                ModelMessage.assistantCallingTools(ModelReply.callingTools('', [new ModelToolCall('1', 't', [:])])),
+                ModelMessage.toolResults([new ModelToolResult('1', 'data', false)])])
+
+        Assertions.assertEquals('You said: hello', new ScriptedModelProvider([]).reply(request).text)
     }
 
     private static ModelRequest request(String text) {
