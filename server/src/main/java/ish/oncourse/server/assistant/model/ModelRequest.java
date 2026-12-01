@@ -11,6 +11,7 @@
 
 package ish.oncourse.server.assistant.model;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -25,15 +26,31 @@ public final class ModelRequest {
     private final String systemPrompt;
     private final List<ModelMessage> messages;
     private final List<ModelTool> tools;
+    private final Duration timeout;
 
     public ModelRequest(String systemPrompt, List<ModelMessage> messages) {
         this(systemPrompt, messages, Collections.emptyList());
     }
 
     public ModelRequest(String systemPrompt, List<ModelMessage> messages, List<ModelTool> tools) {
+        this(systemPrompt, messages, tools, null);
+    }
+
+    /**
+     * @param timeout the longest the model may take to reply, or null for the provider's own timeout
+     */
+    public ModelRequest(String systemPrompt, List<ModelMessage> messages, List<ModelTool> tools, Duration timeout) {
         this.systemPrompt = Objects.requireNonNull(systemPrompt);
         this.messages = Collections.unmodifiableList(new ArrayList<>(messages));
         this.tools = Collections.unmodifiableList(new ArrayList<>(tools));
+        this.timeout = timeout;
+    }
+
+    /**
+     * @return the longest the model may take to reply, or null for the provider's own timeout
+     */
+    public Duration getTimeout() {
+        return timeout;
     }
 
     public String getSystemPrompt() {

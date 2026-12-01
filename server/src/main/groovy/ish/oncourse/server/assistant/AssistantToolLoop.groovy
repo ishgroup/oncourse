@@ -27,13 +27,15 @@ import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 /**
  * Answers one message of the user: asks the AI model, runs the tools it calls as the current user and gives it
  * the results, until it answers. Every request has the same system prompt and tools, so the model reads them from
  * the prompt cache and nothing a tool returns can change them. The loop has a step limit and a timeout: when the
- * model hasn't answered within them, the reply says so.
+ * model hasn't answered within them, the reply says so. Each model call gets only the time left; a model call that
+ * runs out of it fails like any model failure.
  */
 @Singleton
 @CompileStatic
@@ -72,7 +74,12 @@ class AssistantToolLoop {
         List<ModelTool> tools = registry.definitions(guidanceOnly)
         List<ModelMessage> messages = new ArrayList<>(history)
         for (int step = 1; ; step++) {
-            ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools))
+            // a model call gets only the time left, so it can't run long past the timeout
+            long left = deadline - nanoTime()
+            if (left <= 0) {
+                return timedOut()
+            }
+            ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
             if (!reply.hasToolCalls()) {
                 return reply
             }

@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 /**
@@ -64,6 +65,9 @@ class AssistantToolLoopTest {
         Assertions.assertEquals(1, fake.requests.size())
         Assertions.assertEquals(QUESTION, fake.requests[0].messages)
         Assertions.assertTrue(executed.isEmpty())
+        // the model call gets the time left of the loop's timeout
+        Duration timeout = fake.requests[0].timeout
+        Assertions.assertTrue(timeout > Duration.ZERO && timeout <= Duration.ofSeconds(new AssistantConfig().toolLoopTimeoutSeconds), String.valueOf(timeout))
     }
 
     @Test

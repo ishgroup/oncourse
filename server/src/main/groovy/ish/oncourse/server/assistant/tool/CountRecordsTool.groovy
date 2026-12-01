@@ -14,12 +14,16 @@ package ish.oncourse.server.assistant.tool
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.aql.AqlService
+import ish.oncourse.aql.CompilationResult
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.api.function.EntityFunctions
 import ish.oncourse.server.api.v1.model.SearchCountDTO
 import ish.oncourse.server.api.v1.model.SearchErrorDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
 import ish.util.EntityUtil
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.exp.Expression
+import org.apache.cayenne.map.ObjEntity
 import org.apache.commons.lang3.StringUtils
 
 import javax.ws.rs.HttpMethod
@@ -28,8 +32,9 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Counts the records of an entity that match an AQL search, like GET /list/count. A count holds no personal data,
- * whatever the entity.
+ * Counts the records of an entity that match an AQL search, like GET /list/count. It counts only the entities in
+ * {@link #COUNTABLE}. A count itself holds no personal data, but a search can filter on personal data or follow
+ * relations into other records, so {@link #dataAccess} reports every entity the search reads (see {@link AqlDataAccess}).
  */
 @CompileStatic
 class CountRecordsTool implements AssistantTool {
@@ -37,6 +42,14 @@ class CountRecordsTool implements AssistantTool {
     static final String NAME = 'count_records'
     static final String ENTITY = 'entity'
     static final String AQL = 'aql'
+
+    /**
+     * Entities the tool counts. Counts of the ones with personal data (see {@link AqlDataAccess#STUDENT_DATA}) are
+     * student data.
+     */
+    static final List<String> COUNTABLE = ['CourseClass', 'Course', 'Session', 'Room', 'Site', 'Module',
+                                           'Qualification', 'Faculty', 'Enrolment', 'Contact', 'Invoice',
+                                           'WaitingList', 'Lead', 'Application'].asImmutable()
 
     private final ICayenneService cayenneService
     private final AqlService aqlService
@@ -65,7 +78,7 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
     @Override
     Map<String, Object> getInputProperties() {
         return [
-                (ENTITY): [type: 'string', description: 'onCourse entity to count, e.g. CourseClass, Course, Session, Enrolment, Contact, Room, Site'] as Map<String, Object>,
+                (ENTITY): [type: 'string', description: "onCourse entity to count, one of ${COUNTABLE.join(', ')}".toString()] as Map<String, Object>,
                 (AQL)   : [type: 'string', description: 'AQL search the records must match, or an empty string for all records'] as Map<String, Object>,
         ] as Map<String, Object>
     }
@@ -101,22 +114,46 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
         if (!entity) {
             return 'Give the entity to count, e.g. CourseClass.'
         }
-        if (!isEntity(entity)) {
-            return "Unknown entity: '${entity}'. Use an onCourse entity name, e.g. CourseClass, Enrolment or Room.".toString()
+        if (objEntity(entity, cayenneService.newReadonlyContext) == null) {
+            return "Unknown entity: '${entity}'. Count one of ${COUNTABLE.join(', ')}.".toString()
         }
         return null
     }
 
+    /**
+     * The entity, and every entity the search reads through its paths. Compiled with the same compiler as the count,
+     * so it sees the same search. An invalid search reads nothing: the count only returns its errors.
+     */
+    @Override
+    ToolDataAccess dataAccess(Map<String, Object> input) {
+        ObjectContext context = cayenneService.newReadonlyContext
+        ObjEntity root = objEntity(entity(input), context)
+        if (!COUNTABLE.contains(root.name)) {
+            return new ToolDataAccess(null, null, "count_records can't count ${root.name} records. It counts ${COUNTABLE.join(', ')}.".toString(),
+                    new TreeSet<String>())
+        }
+        String aql = aql(input)
+        Expression expression = null
+        if (aql?.trim()) {
+            CompilationResult compiled = aqlService.compile(aql, root.javaClass, context)
+            if (compiled.lexerErrors || compiled.errors || !compiled.cayenneExpression.present) {
+                return ToolDataAccess.NONE
+            }
+            expression = compiled.cayenneExpression.get()
+        }
+        return AqlDataAccess.of(root, expression, context.entityResolver)
+    }
+
     // the same lookup as /list/count: EntityUtil also resolves classes that aren't mapped Cayenne entities
-    private boolean isEntity(String entity) {
+    private static ObjEntity objEntity(String entity, ObjectContext context) {
         if (!(entity ==~ /[A-Za-z]+/)) {
-            return false
+            return null
         }
         try {
             Class clzz = EntityUtil.entityClassForName(entity.capitalize())
-            return clzz != null && cayenneService.newReadonlyContext.entityResolver.getObjEntity(clzz) != null
+            return clzz == null ? null : context.entityResolver.getObjEntity(clzz)
         } catch (RuntimeException ignored) {
-            return false
+            return null
         }
     }
 
@@ -131,7 +168,7 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
         if (!entity) {
             throw new AssistantToolException('Give the entity to count, e.g. CourseClass')
         }
-        String aql = input.get(AQL) instanceof String ? (input.get(AQL) as String) : null
+        String aql = aql(input)
 
         SearchCountDTO count
         try {
@@ -153,6 +190,10 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
             }
         }
         return result
+    }
+
+    private static String aql(Map<String, Object> input) {
+        return input.get(AQL) instanceof String ? (input.get(AQL) as String) : null
     }
 
     private static String entity(Map<String, Object> input) {

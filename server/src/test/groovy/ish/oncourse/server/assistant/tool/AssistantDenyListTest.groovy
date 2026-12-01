@@ -65,6 +65,8 @@ class AssistantDenyListTest {
                 'Audit'        : AssistantDenyList.LOGS,
                 'PaymentIn'    : AssistantDenyList.PAYMENTS,
                 ' paymentOut ' : AssistantDenyList.PAYMENTS,
+                'AccountTransaction': AssistantDenyList.PAYMENTS,
+                'Account'      : AssistantDenyList.PAYMENTS,
                 'Certificate'  : AssistantDenyList.CERTIFICATES,
                 'Outcome'      : AssistantDenyList.CERTIFICATES,
                 'FundingUpload': AssistantDenyList.AVETMISS_EXPORT,

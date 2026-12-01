@@ -79,6 +79,9 @@ class AssistantDenyList {
             'paymentoutline'         : PAYMENTS,
             'voucherpaymentin'       : PAYMENTS,
             'banking'                : PAYMENTS,
+            // the ledger of payments, refunds and invoices
+            'accounttransaction'     : PAYMENTS,
+            'account'                : PAYMENTS,
             'certificate'            : CERTIFICATES,
             'certificateoutcome'     : CERTIFICATES,
             'outcome'                : CERTIFICATES,

@@ -55,6 +55,14 @@ interface AssistantTool {
     boolean isReturnsStudentData()
 
     /**
+     * Tells what data this valid input reads beyond the API operation, e.g. the records an AQL search goes through,
+     * so the executor can refuse deny-listed data, data it can't check, and student data the college doesn't allow.
+     *
+     * @return the data the call reads, or {@link ToolDataAccess#NONE}
+     */
+    ToolDataAccess dataAccess(Map<String, Object> input)
+
+    /**
      * @return true if the tool is available in the pilot
      */
     boolean isPilotAllowed()

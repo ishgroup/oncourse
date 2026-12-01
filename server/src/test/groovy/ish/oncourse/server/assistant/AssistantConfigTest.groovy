@@ -9,6 +9,7 @@
 package ish.oncourse.server.assistant
 
 import com.anthropic.core.JsonValue
+import com.anthropic.core.Timeout
 import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.MessageParam
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
 import java.nio.file.Files
+import java.time.Duration
 import java.nio.file.Path
 
 import static org.mockito.Mockito.mock
@@ -177,6 +179,33 @@ class AssistantConfigTest {
         MessageCreateParams params = BedrockModelProvider.buildParams(new AssistantConfig(), request)
 
         Assertions.assertSame(original, params.messages()[1])
+    }
+
+    @Test
+    void toolLoopLimitsAreKeptInRange() {
+        Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: 0).maxToolSteps)
+        Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: -5).maxToolSteps)
+        Assertions.assertEquals(AssistantConfig.MAX_TOOL_STEPS, new AssistantConfig(maxToolSteps: 1000).maxToolSteps)
+        Assertions.assertEquals(1L, new AssistantConfig(toolLoopTimeoutSeconds: 0).toolLoopTimeoutSeconds)
+        Assertions.assertEquals((long) AssistantConfig.MAX_TOOL_LOOP_TIMEOUT_SECONDS,
+                new AssistantConfig(toolLoopTimeoutSeconds: 100_000).toolLoopTimeoutSeconds)
+    }
+
+    @Test
+    void bedrockCallGetsOnlyTheTimeLeft() {
+        AssistantConfig config = new AssistantConfig()
+        List<ModelMessage> messages = [ModelMessage.user('hello')]
+
+        Timeout left = BedrockModelProvider.requestOptions(config,
+                new ModelRequest('system', messages, [], Duration.ofSeconds(5))).timeout().get()
+        Assertions.assertEquals(Duration.ofSeconds(5), left.request())
+        Assertions.assertEquals(Duration.ofSeconds(5), left.read())
+        Assertions.assertEquals(Duration.ofSeconds(5), left.connect())
+
+        // the configured timeouts apply when they are shorter
+        Assertions.assertFalse(BedrockModelProvider.requestOptions(config,
+                new ModelRequest('system', messages, [], Duration.ofSeconds(500))).timeout().present)
+        Assertions.assertFalse(BedrockModelProvider.requestOptions(config, new ModelRequest('system', messages)).timeout().present)
     }
 
     @Test

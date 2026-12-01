@@ -29,9 +29,16 @@ class FakeTool implements AssistantTool {
     Object result = [count: 1]
     int runs = 0
 
+    ToolDataAccess access = ToolDataAccess.NONE
+
     @Override
     String invalidInput(Map<String, Object> input) {
         return null
+    }
+
+    @Override
+    ToolDataAccess dataAccess(Map<String, Object> input) {
+        return access
     }
 
     @Override

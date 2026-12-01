@@ -15,6 +15,7 @@ import com.anthropic.bedrock.backends.BedrockBackend;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.core.JsonValue;
+import com.anthropic.core.RequestOptions;
 import com.anthropic.core.Timeout;
 import com.anthropic.core.http.StreamResponse;
 import com.anthropic.helpers.MessageAccumulator;
@@ -72,7 +73,8 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
         Message message;
         try {
             MessageAccumulator accumulator = MessageAccumulator.create();
-            try (StreamResponse<RawMessageStreamEvent> stream = getClient().messages().createStreaming(buildParams(config, request))) {
+            try (StreamResponse<RawMessageStreamEvent> stream = getClient().messages().createStreaming(buildParams(config, request),
+                    requestOptions(config, request))) {
                 stream.stream().forEach(accumulator::accumulate);
             }
             message = accumulator.message();
@@ -93,6 +95,30 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             throw new AssistantModelException("empty reply, stop reason " + reply.getStopReason());
         }
         return reply;
+    }
+
+    /**
+     * Limits the call to the time the request has left, when that is shorter than the configured timeouts.
+     * A retry gets the same limit, so with retries the call can take up to (maxRetries + 1) times it.
+     */
+    public static RequestOptions requestOptions(AssistantConfig config, ModelRequest request) {
+        Duration configured = Duration.ofSeconds(config.getRequestTimeoutSeconds());
+        if (request.getTimeout() == null || request.getTimeout().compareTo(configured) >= 0) {
+            return RequestOptions.none();
+        }
+        Duration left = request.getTimeout().isNegative() || request.getTimeout().isZero()
+                ? Duration.ofMillis(1) : request.getTimeout();
+        return RequestOptions.builder()
+                .timeout(Timeout.builder()
+                        .connect(min(Duration.ofSeconds(config.getConnectTimeoutSeconds()), left))
+                        .read(min(Duration.ofSeconds(config.getReadTimeoutSeconds()), left))
+                        .request(left)
+                        .build())
+                .build();
+    }
+
+    private static Duration min(Duration a, Duration b) {
+        return a.compareTo(b) <= 0 ? a : b;
     }
 
     /**

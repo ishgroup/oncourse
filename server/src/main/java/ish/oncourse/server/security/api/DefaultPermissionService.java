@@ -91,13 +91,14 @@ class DefaultPermissionService implements IPermissionService {
             injectReserveQuery(permission, pathPieces[1]);
         }
 
-        var result = permission.check();
-
-        // return reserve query string to null
-        if (hasQueryParams) {
-            injectReserveQuery(permission, null);
+        try {
+            return permission.check();
+        } finally {
+            // return reserve query string to null, also when the check fails: the thread serves other requests later
+            if (hasQueryParams) {
+                injectReserveQuery(permission, null);
+            }
         }
-        return result;
     }
 
     @Override

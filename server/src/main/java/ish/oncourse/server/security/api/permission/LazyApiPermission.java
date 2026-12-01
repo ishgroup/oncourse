@@ -130,6 +130,10 @@ public class LazyApiPermission extends ApiPermission {
         var pairs = query.split(QUERY_SPLITTER);
         for (var pair : pairs) {
             var idx = pair.indexOf(PAIR_CONCATENATOR);
+            if (idx < 0) {
+                // a parameter without a value, e.g. ?entity, gives no key code
+                continue;
+            }
             queryPairs.put(URLDecoder.decode(pair.substring(0, idx), UTF_8), URLDecoder.decode(pair.substring(idx + 1), UTF_8));
         }
         return queryPairs;

@@ -178,6 +178,81 @@ class AssistantToolExecutorTest extends TestWithDatabase {
     }
 
     @Test
+    void searchThroughRelationsStillCounts() {
+        loginAs(ADMIN_ID)
+
+        Assertions.assertEquals(3, data(count('Room', "site.name is 'Main campus'")).count)
+        Assertions.assertEquals(0, data(count('CourseClass', 'startDateTime next week and room.site.name is "City campus"')).count)
+    }
+
+    /**
+     * A count of contacts by email tells whether someone with that email is in onCourse.
+     */
+    @Test
+    void contactEmailOracleIsRefusedWithoutStudentData() {
+        loginAs(ADMIN_ID)
+
+        ModelToolResult byEmail = count('Contact', "email is 'ann@example.edu'")
+        ModelToolResult throughEnrolments = count('CourseClass', "enrolments.student.contact.email is 'ann@example.edu'")
+
+        [byEmail, throughEnrolments].each { ModelToolResult result ->
+            Assertions.assertTrue(result.error)
+            Assertions.assertTrue(result.content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED), result.content)
+            // says what it read, without the search's values
+            Assertions.assertTrue(result.content.contains('Contact'), result.content)
+            Assertions.assertFalse(result.content.contains('ann@example.edu'), result.content)
+        }
+        Assertions.assertTrue(throughEnrolments.content.contains('Contact, Enrolment, Student records'), throughEnrolments.content)
+        // a count of a personal-data entity is student data too
+        Assertions.assertTrue(count('Enrolment', '').content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED))
+    }
+
+    @Test
+    void personalDataSearchIsAllowedWithStudentData() {
+        loginAs(ADMIN_ID)
+        preferences.setAssistantStudentDataAllowed(true)
+
+        ModelToolResult byEmail = count('Contact', "email is 'ann@example.edu'")
+        ModelToolResult throughEnrolments = count('CourseClass', "enrolments.student.contact.email is 'ann@example.edu'")
+
+        Assertions.assertFalse(byEmail.error, byEmail.content)
+        Assertions.assertEquals(0, data(byEmail).count)
+        Assertions.assertFalse(throughEnrolments.error, throughEnrolments.content)
+        Assertions.assertEquals(0, data(throughEnrolments).count)
+    }
+
+    @Test
+    void searchIntoDenyListedRecordsIsRefusedToAdmins() {
+        loginAs(ADMIN_ID)
+        preferences.setAssistantStudentDataAllowed(true)
+
+        ModelToolResult payments = count('Contact', 'paymentsIn.amount > 100')
+        ModelToolResult accounts = count('CourseClass', "incomeAccount.accountCode is '41000'")
+
+        Assertions.assertTrue(payments.error)
+        Assertions.assertTrue(payments.content.contains('reads payments and refunds'), payments.content)
+        Assertions.assertTrue(payments.content.contains('admins included'), payments.content)
+        Assertions.assertFalse(payments.content.contains('100'), payments.content)
+        Assertions.assertTrue(accounts.error)
+        Assertions.assertTrue(accounts.content.contains('reads payments and refunds'), accounts.content)
+        Assertions.assertFalse(accounts.content.contains('41000'), accounts.content)
+    }
+
+    @Test
+    void onlyAllowedEntitiesAreCountedOrSearched() {
+        loginAs(ADMIN_ID)
+
+        ModelToolResult discounts = count('Discount', '')
+        ModelToolResult costs = count('CourseClass', "costs.description is 'Catering'")
+
+        Assertions.assertTrue(discounts.error)
+        Assertions.assertTrue(discounts.content.startsWith("Refused: count_records can't count Discount records."), discounts.content)
+        Assertions.assertTrue(costs.error)
+        Assertions.assertTrue(costs.content.contains('ClassCost records'), costs.content)
+        Assertions.assertFalse(costs.content.contains('Catering'), costs.content)
+    }
+
+    @Test
     void denyListedPathIsRefusedBeforeTheToolRuns() {
         loginAs(ADMIN_ID)
         FakeTool refund = new FakeTool(name: 'reverse_payment', apiPath: '/v1/list/entity/paymentIn/reverse',
