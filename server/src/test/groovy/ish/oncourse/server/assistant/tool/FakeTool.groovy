@@ -28,6 +28,7 @@ class FakeTool implements AssistantTool {
     boolean pilotAllowed = true
     Object result = [count: 1]
     int runs = 0
+    int inputReads = 0
 
     ToolDataAccess access = ToolDataAccess.NONE
 
@@ -38,6 +39,7 @@ class FakeTool implements AssistantTool {
 
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
+        inputReads++
         return access
     }
 

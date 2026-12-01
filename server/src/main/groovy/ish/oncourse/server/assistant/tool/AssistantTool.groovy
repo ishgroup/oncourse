@@ -57,6 +57,8 @@ interface AssistantTool {
     /**
      * Tells what data this valid input reads beyond the API operation, e.g. the records an AQL search goes through,
      * so the executor can refuse deny-listed data, data it can't check, and student data the college doesn't allow.
+     * Called only after the permission check of the API operation, as reading the input may look up records, e.g. the
+     * tags and custom fields an AQL search names.
      *
      * @return the data the call reads, or {@link ToolDataAccess#NONE}
      */

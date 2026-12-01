@@ -37,8 +37,8 @@ import java.nio.charset.StandardCharsets
  * <ul>
  *     <li>the tool is available: in the pilot and, with Guidance only on, of a kind that doesn't change records;</li>
  *     <li>the assistant's deny-list doesn't refuse its API operation, whoever the user is;</li>
- *     <li>the data its input reads (e.g. through an AQL search) is neither deny-listed nor data the tool can't check;</li>
  *     <li>the user's permissions allow its API operation, checked by the same permission service as the REST API;</li>
+ *     <li>the data its input reads (e.g. through an AQL search) is neither deny-listed nor data the tool can't check;</li>
  *     <li>it reads and returns no student data, or the college allows the assistant to read student data.</li>
  * </ul>
  * A refusal tells the model which roles can do it. A result goes back to the model as untrusted data.
@@ -108,6 +108,13 @@ class AssistantToolExecutor {
                     'They can do it themselves in onCourse.')
         }
 
+        // before the input is read: reading it, e.g. compiling an AQL search, may look up records
+        PermissionCheckingResult permission = permissionService.hasAccess(apiPath, tool.httpMethod)
+        if (!permission.successful) {
+            log(tool.name, entity, 'refused: no permission')
+            return error(call, "Refused: the user's role doesn't allow this. ${rolesThatCan(apiPath, tool.httpMethod)}")
+        }
+
         ToolDataAccess access = tool.dataAccess(call.input)
         if (access.denied) {
             log(tool.name, entity, "refused: deny-list in input, ${access.denied}".toString())
@@ -120,12 +127,6 @@ class AssistantToolExecutor {
         if (access.unsupported) {
             log(tool.name, entity, 'refused: unsupported input')
             return error(call, "Refused: ${access.unsupported}".toString())
-        }
-
-        PermissionCheckingResult permission = permissionService.hasAccess(apiPath, tool.httpMethod)
-        if (!permission.successful) {
-            log(tool.name, entity, 'refused: no permission')
-            return error(call, "Refused: the user's role doesn't allow this. ${rolesThatCan(apiPath, tool.httpMethod)}")
         }
 
         if ((tool.returnsStudentData || access.studentData) && !preferenceController.assistantStudentDataAllowed) {

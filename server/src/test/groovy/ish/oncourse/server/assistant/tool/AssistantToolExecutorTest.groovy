@@ -121,6 +121,25 @@ class AssistantToolExecutorTest extends TestWithDatabase {
         Assertions.assertNull(data.count)
     }
 
+    /**
+     * An invalid search still counts the entity: a count of contacts is student data, whether or not the search is valid.
+     */
+    @Test
+    void invalidAqlOnPersonalDataIsRefusedWithoutStudentData() {
+        loginAs(ADMIN_ID)
+
+        ModelToolResult refused = count('Contact', 'email is')
+
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED), refused.content)
+        Assertions.assertTrue(refused.content.contains('Contact records'), refused.content)
+
+        preferences.setAssistantStudentDataAllowed(true)
+        ModelToolResult allowed = count('Contact', 'email is')
+        Assertions.assertFalse(allowed.error, allowed.content)
+        Assertions.assertEquals(false, data(allowed).validAql)
+    }
+
     @Test
     void unknownEntityIsAnError() {
         loginAs(ADMIN_ID)
@@ -156,6 +175,25 @@ class AssistantToolExecutorTest extends TestWithDatabase {
         Assertions.assertTrue(result.content.contains('Roles that allow it: Enrolment officer, Registrar.'), result.content)
         Assertions.assertFalse(result.content.contains('Room booker'), result.content)
         Assertions.assertFalse(result.content.contains('Tutor'), result.content)
+    }
+
+    /**
+     * The input is read only after the permission check: reading it, e.g. compiling an AQL search, may look up records.
+     */
+    @Test
+    void inputIsReadOnlyAfterThePermissionCheck() {
+        loginAs(TINA_ID)
+        FakeTool enrolments = new FakeTool(name: 'enrolment_tool')
+
+        ModelToolResult refused = executor(enrolments).execute(new ModelToolCall('1', 'enrolment_tool', [entity: 'Enrolment'] as Map<String, Object>), false)
+
+        Assertions.assertTrue(refused.content.startsWith("Refused: the user's role doesn't allow this."), refused.content)
+        Assertions.assertEquals(0, enrolments.inputReads)
+        Assertions.assertEquals(0, enrolments.runs)
+
+        executor(enrolments).execute(new ModelToolCall('2', 'enrolment_tool', [entity: 'Room'] as Map<String, Object>), false)
+        Assertions.assertEquals(1, enrolments.inputReads)
+        Assertions.assertEquals(1, enrolments.runs)
     }
 
     @Test

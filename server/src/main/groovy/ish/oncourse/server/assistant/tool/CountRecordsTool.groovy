@@ -122,7 +122,8 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
 
     /**
      * The entity, and every entity the search reads through its paths. Compiled with the same compiler as the count,
-     * so it sees the same search. An invalid search reads nothing: the count only returns its errors.
+     * so it sees the same search. An invalid search still reads the entity: the count only returns its errors, but
+     * a count of a student-data entity must still be refused while the college doesn't allow student data.
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
@@ -137,7 +138,7 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
         if (aql?.trim()) {
             CompilationResult compiled = aqlService.compile(aql, root.javaClass, context)
             if (compiled.lexerErrors || compiled.errors || !compiled.cayenneExpression.present) {
-                return ToolDataAccess.NONE
+                return AqlDataAccess.of(root, null, context.entityResolver)
             }
             expression = compiled.cayenneExpression.get()
         }
