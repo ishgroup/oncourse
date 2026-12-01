@@ -18,6 +18,8 @@ import ish.TestWithDatabase
 import ish.common.types.KeyCode
 import ish.common.types.Mask
 import ish.oncourse.aql.AqlService
+import ish.oncourse.aql.ImplicitRead
+import ish.oncourse.aql.impl.converter.LazyPositiveTagNode
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.AssistantConfig
@@ -34,6 +36,9 @@ import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.security.api.permission.RequiredAccess
 import ish.oncourse.server.services.ISystemUserService
+import org.apache.cayenne.exp.ExpressionFactory
+import org.apache.cayenne.map.EntityResolver
+import org.apache.cayenne.map.ObjEntity
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -257,6 +262,76 @@ class AssistantToolExecutorTest extends TestWithDatabase {
         Assertions.assertEquals(0, data(byEmail).count)
         Assertions.assertFalse(throughEnrolments.error, throughEnrolments.content)
         Assertions.assertEquals(0, data(throughEnrolments).count)
+    }
+
+    /**
+     * Tags and custom fields belong to their record: those of contacts and enrolments are student data, also when
+     * they compile into a list of ids, as a negated tag does.
+     */
+    @Test
+    void tagsAndCustomFieldsOfPersonalDataAreStudentData() {
+        loginAs(ADMIN_ID)
+
+        ['enrolments.student.contact not #vip', 'enrolments not #paid', 'enrolments.student.contact #vip',
+         "enrolments.student.contact.passportNumber is 'X1'", 'enrolments.student.contact.passportNumber is null'].each { String aql ->
+            ModelToolResult result = count('CourseClass', aql)
+            Assertions.assertTrue(result.error, aql)
+            Assertions.assertTrue(result.content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED), "${aql}: ${result.content}")
+            Assertions.assertFalse(result.content.contains('X1'), result.content)
+        }
+
+        preferences.setAssistantStudentDataAllowed(true)
+        ModelToolResult allowed = count('CourseClass', 'enrolments.student.contact not #vip')
+        Assertions.assertFalse(allowed.error, allowed.content)
+    }
+
+    @Test
+    void tagsAndCustomFieldsOfOtherDataAreSearched() {
+        loginAs(ADMIN_ID)
+
+        ModelToolResult tagged = count('CourseClass', 'not #weekend')
+        ModelToolResult customField = count('CourseClass', "deliveryNotes is 'Online'")
+        ModelToolResult rooms = count('Room', '#accessible')
+
+        Assertions.assertFalse(tagged.error, tagged.content)
+        Assertions.assertFalse(customField.error, customField.content)
+        Assertions.assertEquals(0, data(customField).count)
+        Assertions.assertFalse(rooms.error, rooms.content)
+    }
+
+    @Test
+    void syntheticAttributesAreCheckedOrRefused() {
+        loginAs(ADMIN_ID)
+
+        // the enrolment count of a class reads enrolments
+        ModelToolResult enrolmentCount = count('CourseClass', 'enrolmentCount > 5')
+        Assertions.assertTrue(enrolmentCount.content.startsWith(AssistantToolExecutor.STUDENT_DATA_REFUSED), enrolmentCount.content)
+        Assertions.assertFalse(count('CourseClass', 'sessionsCount > 1').error)
+
+        // the queries of any other synthetic attribute aren't checked
+        ModelToolResult distant = count('CourseClass', 'isDistantLearningCourse is true')
+        Assertions.assertTrue(distant.error)
+        Assertions.assertTrue(distant.content.contains("can't check"), distant.content)
+
+        preferences.setAssistantStudentDataAllowed(true)
+        Assertions.assertFalse(count('CourseClass', 'enrolmentCount > 5').error)
+    }
+
+    /**
+     * A node of the compiled search the check doesn't know refuses the search, e.g. a lazy node left unresolved or
+     * a function.
+     */
+    @Test
+    void unknownNodesFailClosed() {
+        EntityResolver resolver = cayenneContext.entityResolver
+        ObjEntity room = resolver.getObjEntity('Room')
+
+        Assertions.assertNull(AqlDataAccess.of(room, ExpressionFactory.exp('name = "Main 1"'), resolver).unsupported)
+        Assertions.assertNotNull(AqlDataAccess.of(room, ExpressionFactory.exp('upper(name) = "MAIN 1"'), resolver).unsupported)
+        Assertions.assertNotNull(AqlDataAccess.of(room, new LazyPositiveTagNode('vip'), resolver).unsupported)
+        // an implicit read of a synthetic attribute the check doesn't know
+        Assertions.assertNotNull(AqlDataAccess.of(room, null,
+                [new ImplicitRead(ImplicitRead.Kind.SYNTHETIC_ATTRIBUTE, 'Room', 'somethingNew')] as Set<ImplicitRead>, resolver).unsupported)
     }
 
     @Test

@@ -22,7 +22,6 @@ import ish.oncourse.server.api.v1.model.SearchErrorDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
 import ish.util.EntityUtil
 import org.apache.cayenne.ObjectContext
-import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.map.ObjEntity
 import org.apache.commons.lang3.StringUtils
 
@@ -134,15 +133,13 @@ next month; dates are written 2026-12-01. Combine conditions with and / or. Use 
                     new TreeSet<String>())
         }
         String aql = aql(input)
-        Expression expression = null
         if (aql?.trim()) {
             CompilationResult compiled = aqlService.compile(aql, root.javaClass, context)
-            if (compiled.lexerErrors || compiled.errors || !compiled.cayenneExpression.present) {
-                return AqlDataAccess.of(root, null, context.entityResolver)
+            if (!compiled.lexerErrors && !compiled.errors && compiled.cayenneExpression.present) {
+                return AqlDataAccess.of(root, compiled.cayenneExpression.get(), compiled.implicitReads, context.entityResolver)
             }
-            expression = compiled.cayenneExpression.get()
         }
-        return AqlDataAccess.of(root, expression, context.entityResolver)
+        return AqlDataAccess.of(root, null, context.entityResolver)
     }
 
     // the same lookup as /list/count: EntityUtil also resolves classes that aren't mapped Cayenne entities

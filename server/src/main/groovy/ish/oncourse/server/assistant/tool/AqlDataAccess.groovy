@@ -12,10 +12,44 @@
 package ish.oncourse.server.assistant.tool
 
 import groovy.transform.CompileStatic
+import ish.oncourse.aql.ImplicitRead
 import org.apache.cayenne.exp.Expression
+import org.apache.cayenne.exp.parser.ASTAdd
+import org.apache.cayenne.exp.parser.ASTAnd
+import org.apache.cayenne.exp.parser.ASTBetween
+import org.apache.cayenne.exp.parser.ASTCurrentDate
+import org.apache.cayenne.exp.parser.ASTCurrentTime
+import org.apache.cayenne.exp.parser.ASTCurrentTimestamp
 import org.apache.cayenne.exp.parser.ASTDbPath
+import org.apache.cayenne.exp.parser.ASTDivide
+import org.apache.cayenne.exp.parser.ASTEnum
+import org.apache.cayenne.exp.parser.ASTEqual
+import org.apache.cayenne.exp.parser.ASTFalse
+import org.apache.cayenne.exp.parser.ASTGreater
+import org.apache.cayenne.exp.parser.ASTGreaterOrEqual
+import org.apache.cayenne.exp.parser.ASTIn
+import org.apache.cayenne.exp.parser.ASTLess
+import org.apache.cayenne.exp.parser.ASTLessOrEqual
+import org.apache.cayenne.exp.parser.ASTLike
+import org.apache.cayenne.exp.parser.ASTLikeIgnoreCase
+import org.apache.cayenne.exp.parser.ASTList
+import org.apache.cayenne.exp.parser.ASTMod
+import org.apache.cayenne.exp.parser.ASTMultiply
+import org.apache.cayenne.exp.parser.ASTNamedParameter
+import org.apache.cayenne.exp.parser.ASTNegate
+import org.apache.cayenne.exp.parser.ASTNot
+import org.apache.cayenne.exp.parser.ASTNotBetween
+import org.apache.cayenne.exp.parser.ASTNotEqual
+import org.apache.cayenne.exp.parser.ASTNotIn
+import org.apache.cayenne.exp.parser.ASTNotLike
+import org.apache.cayenne.exp.parser.ASTNotLikeIgnoreCase
 import org.apache.cayenne.exp.parser.ASTObjPath
+import org.apache.cayenne.exp.parser.ASTOr
 import org.apache.cayenne.exp.parser.ASTPath
+import org.apache.cayenne.exp.parser.ASTScalar
+import org.apache.cayenne.exp.parser.ASTSubtract
+import org.apache.cayenne.exp.parser.ASTTrue
+import org.apache.cayenne.exp.parser.SimpleNode
 import org.apache.cayenne.map.DbEntity
 import org.apache.cayenne.map.DbRelationship
 import org.apache.cayenne.map.EntityResolver
@@ -23,9 +57,13 @@ import org.apache.cayenne.map.ObjEntity
 import org.apache.cayenne.map.ObjRelationship
 
 /**
- * Which records an AQL search reads: its root entity and every entity its paths go through, from the compiled
- * Cayenne expression. An AQL search can filter on fields of related records, so a count of classes can still tell
- * whether a contact with some email is enrolled. Every entity is classified by explicit lists:
+ * Which records an AQL search reads: its root entity, every entity its paths go through, from the compiled
+ * Cayenne expression, and the entities of the tags, custom fields and synthetic attributes it names, which the compiler
+ * reports as {@link ImplicitRead}s as some of them compile into lists of ids. An AQL search can filter on fields of
+ * related records, so a count of classes can still tell whether a contact with some email is enrolled. Tags and custom
+ * fields belong to their entity: a tag of a contact is student data. The expression's nodes are checked against a list
+ * of the node types AQL builds, so a node the check doesn't know refuses the search. Every entity is classified by
+ * explicit lists:
  * <ul>
  *     <li>deny-listed ({@link AssistantDenyList#ENTITIES}): refused for every user;</li>
  *     <li>student data: personal data of students and other contacts, read only when the college allows it;</li>
@@ -63,18 +101,72 @@ class AqlDataAccess {
             'Module', 'Qualification', 'TrainingPackage',
             'Assessment', 'AssessmentClass', 'AssessmentClassModule',
             'UnavailableRule', 'UnavailableRuleRelation',
-            'Tag', 'TagRelation', 'Country', 'Language', 'FundingSource',
+            'Tag', 'TagRelation', 'CustomFieldType', 'Country', 'Language', 'FundingSource',
     ] as Set<String>
 
     /**
+     * Synthetic attributes of tags and checklists: they read the tags of their entity.
+     */
+    static final Set<String> TAGGING_ATTRIBUTES = ['tags', 'taggingRelations', 'checkedTasks', 'uncheckedTasks',
+                                                   'completedChecklists', 'notCompletedChecklists'] as Set<String>
+
+    /**
+     * Other synthetic attributes the assistant may search, by entity and name, with the entities they read beside their
+     * own. Any other synthetic attribute runs queries the check can't see, so it refuses the search.
+     */
+    static final Map<String, List<String>> SYNTHETIC_ATTRIBUTES = [
+            'CourseClass.enrolmentCount' : ['Enrolment'],
+            'CourseClass.isMaxEnrolments': ['Enrolment'],
+            'CourseClass.isMinEnrolments': ['Enrolment'],
+            'CourseClass.sessionsCount'  : ['Session'],
+    ].asImmutable()
+
+    /**
+     * Entities whose records belong to a record of another entity, e.g. ContactCustomField to Contact: a path into
+     * them reads that entity's data, so they are classified as it.
+     */
+    static final Set<String> OWNED_ENTITIES = ['CustomField', 'TagRelation'] as Set<String>
+
+    /**
+     * Node types of a compiled AQL search the check understands, beside paths: their children are other nodes.
+     */
+    private static final Set<Class> KNOWN_NODES = [
+            ASTAnd, ASTOr, ASTNot,
+            ASTEqual, ASTNotEqual, ASTLess, ASTLessOrEqual, ASTGreater, ASTGreaterOrEqual,
+            ASTIn, ASTNotIn, ASTBetween, ASTNotBetween,
+            ASTLike, ASTNotLike, ASTLikeIgnoreCase, ASTNotLikeIgnoreCase,
+            ASTAdd, ASTSubtract, ASTMultiply, ASTDivide, ASTMod, ASTNegate,
+            ASTTrue, ASTFalse, ASTCurrentDate, ASTCurrentTime, ASTCurrentTimestamp,
+    ] as Set<Class>
+
+    /**
+     * Value nodes: they hold values, which read no records.
+     */
+    private static final Set<Class> VALUE_NODES = [ASTScalar, ASTList, ASTEnum, ASTNamedParameter] as Set<Class>
+
+    /**
      * @param root the entity searched
-     * @param expression the compiled search, or null for all records
+     * @param expression the compiled search, or null for all records or an invalid search
      * @return what the search reads
      */
     static ToolDataAccess of(ObjEntity root, Expression expression, EntityResolver resolver) {
+        return of(root, expression, Collections.<ImplicitRead>emptySet(), resolver)
+    }
+
+    /**
+     * @param root the entity searched
+     * @param expression the compiled search, or null for all records or an invalid search
+     * @param implicitReads the tags, custom fields and synthetic attributes the search reads, from its compilation
+     * @return what the search reads
+     */
+    static ToolDataAccess of(ObjEntity root, Expression expression, Set<ImplicitRead> implicitReads, EntityResolver resolver) {
         Set<String> entities = new LinkedHashSet<>()
         entities.add(root.name)
         boolean resolved = expression == null || collect(expression, root, resolver, entities)
+        for (ImplicitRead read : implicitReads) {
+            boolean readResolved = addImplicitRead(read, entities)
+            resolved = resolved && readResolved
+        }
 
         SortedSet<String> studentData = new TreeSet<>()
         SortedSet<String> unknown = new TreeSet<>()
@@ -106,18 +198,56 @@ class AqlDataAccess {
      * @return false if a path can't be resolved
      */
     private static boolean collect(Expression expression, ObjEntity root, EntityResolver resolver, Set<String> entities) {
-        if (expression instanceof ASTPath) {
+        if (expression.class == ASTObjPath || expression.class == ASTDbPath) {
             return addPath(expression as ASTPath, root, resolver, entities)
         }
+        if (VALUE_NODES.contains(expression.class)) {
+            return true
+        }
+        // anything else, e.g. a lazy node left unresolved, a subquery or a function, can't be checked
+        if (!KNOWN_NODES.contains(expression.class)) {
+            return false
+        }
+        SimpleNode node = expression as SimpleNode
         boolean resolved = true
-        for (int i = 0; i < expression.operandCount; i++) {
-            Object operand = expression.getOperand(i)
-            if (operand instanceof Expression) {
-                boolean operandResolved = collect(operand as Expression, root, resolver, entities)
-                resolved = resolved && operandResolved
-            }
+        for (int i = 0; i < node.jjtGetNumChildren(); i++) {
+            Object child = node.jjtGetChild(i)
+            boolean childResolved = child instanceof Expression && collect(child as Expression, root, resolver, entities)
+            resolved = resolved && childResolved
         }
         return resolved
+    }
+
+    /**
+     * Adds the entity of a tag, custom field or synthetic attribute, and the entities the synthetic attribute reads.
+     *
+     * @return false if it reads data the check doesn't know
+     */
+    private static boolean addImplicitRead(ImplicitRead read, Set<String> entities) {
+        if (read.kind == ImplicitRead.Kind.TAG || read.kind == ImplicitRead.Kind.CUSTOM_FIELD
+                || TAGGING_ATTRIBUTES.contains(read.attribute)) {
+            entities.add(read.entity)
+            return true
+        }
+        List<String> reads = SYNTHETIC_ATTRIBUTES.get(read.entity + '.' + read.attribute)
+        if (reads == null) {
+            return false
+        }
+        entities.add(read.entity)
+        entities.addAll(reads)
+        return true
+    }
+
+    /**
+     * @return true if records of the entity belong to a record of another entity, see {@link #OWNED_ENTITIES}
+     */
+    private static boolean owned(ObjEntity entity) {
+        for (ObjEntity it = entity; it != null; it = it.superEntity) {
+            if (OWNED_ENTITIES.contains(it.name)) {
+                return true
+            }
+        }
+        return false
     }
 
     private static boolean addPath(ASTPath path, ObjEntity root, EntityResolver resolver, Set<String> entities) {
@@ -164,7 +294,10 @@ class AqlDataAccess {
                 if (entity == null) {
                     return false
                 }
-                entities.add(entity.name)
+                // a custom field or tag relation is classified as its record, which is already added
+                if (!owned(entity)) {
+                    entities.add(entity.name)
+                }
             } else if (entity.getAttribute(segments[i]) != null) {
                 // an attribute ends the path
                 return i == segments.size() - 1
@@ -189,7 +322,7 @@ class AqlDataAccess {
                 if (mapped.isEmpty()) {
                     return false
                 }
-                mapped.each { ObjEntity it -> entities.add(it.name) }
+                mapped.findAll { ObjEntity it -> !owned(it) }.each { ObjEntity it -> entities.add(it.name) }
             } else if (entity?.getAttribute(segments[i]) != null) {
                 return i == segments.size() - 1
             } else {
