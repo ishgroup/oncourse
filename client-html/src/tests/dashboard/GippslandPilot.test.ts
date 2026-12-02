@@ -23,8 +23,8 @@ it('keeps an ordinary search term inside its quoted AQL value', () => {
 });
 
 it('ignores late class search results after the user has entered another search', () => {
-  const first = getPilotClasses('animal');
-  const second = getPilotClasses('traffic');
+  const first = getPilotClasses('animal', [], 1);
+  const second = getPilotClasses('traffic', [], 1);
   const current = dashboardReducer(dashboardReducer(undefined, first), second);
 
   const stale = dashboardReducer(current, {

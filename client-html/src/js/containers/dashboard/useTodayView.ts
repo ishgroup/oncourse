@@ -5,31 +5,30 @@
 
 import { useCallback, useEffect, useMemo } from 'react';
 import { useAppDispatch, useAppSelector } from '../../common/utils/hooks';
-import { getSystemUserData } from '../login/actions';
 import { getTodayView } from './actions';
 import { isGippslandPilot } from './pilot';
 import { resolveTodayCategories } from './todayView';
 
 export const useTodayView = (showAll: boolean, enabled = true) => {
   const dispatch = useAppDispatch();
-  const ownerId = useAppSelector(state => state.systemUser.id);
+  const loggedIn = useAppSelector(state => state.preferences.isLogged === true);
+  const sessionEpoch = useAppSelector(state => state.dashboard.sessionEpoch);
   const savedView = useAppSelector(state => state.dashboard.todayView);
-  const view = savedView?.ownerId === ownerId ? savedView : undefined;
+  const available = enabled && loggedIn && isGippslandPilot();
+  const view = available && savedView?.sessionEpoch === sessionEpoch ? savedView : undefined;
 
   const retry = useCallback(() => {
-    if (!enabled || !isGippslandPilot()) return;
-    if (ownerId) dispatch(getTodayView(ownerId));
-    else dispatch(getSystemUserData());
-  }, [dispatch, enabled, ownerId]);
+    if (available) dispatch(getTodayView(sessionEpoch));
+  }, [available, dispatch, sessionEpoch]);
 
   useEffect(retry, [retry]);
 
   const scope = useMemo(() => {
-    if (showAll) return { ids: [], labels: [], missingIds: [] };
+    if (available && showAll) return { ids: [], labels: [], missingIds: [] };
     if (view?.status !== 'ready') return undefined;
     const resolved = resolveTodayCategories(view.categories, view.selectedIds);
     return view.selectedIds.length && !resolved.ids.length ? undefined : resolved;
-  }, [showAll, view]);
+  }, [available, showAll, view]);
 
-  return { ownerId, view, scope, retry };
+  return { available, sessionEpoch, view, scope, retry };
 };

@@ -17,21 +17,21 @@ export const TODAY_VIEW_RESULT = FULFILLED(GET_TODAY_VIEW);
 
 let pilotClassRequestId = 0;
 
-export const getPilotClasses = (query: string, categoryIds: number[] = [], ownerId?: number) => ({
+export const getPilotClasses = (query: string, categoryIds: number[], sessionEpoch: number) => ({
   type: GET_PILOT_CLASSES,
-  payload: { requestId: ++pilotClassRequestId, query, categoryIds, ownerId, scopeKey: categoryIds.join(',') }
+  payload: { requestId: ++pilotClassRequestId, query, categoryIds, sessionEpoch, scopeKey: categoryIds.join(',') }
 });
 
 let todayViewRequestId = 0;
 
-export const getTodayView = (ownerId: number) => ({
+export const getTodayView = (sessionEpoch: number) => ({
   type: GET_TODAY_VIEW,
-  payload: { ownerId, requestId: ++todayViewRequestId }
+  payload: { sessionEpoch, requestId: ++todayViewRequestId }
 });
 
-export const saveTodayView = (ownerId: number, selectedIds: number[]) => ({
+export const saveTodayView = (sessionEpoch: number, selectedIds: number[]) => ({
   type: SAVE_TODAY_VIEW,
-  payload: { ownerId, selectedIds, requestId: ++todayViewRequestId }
+  payload: { sessionEpoch, selectedIds, requestId: ++todayViewRequestId }
 });
 
 export const getDashboardBlogPosts = () => ({

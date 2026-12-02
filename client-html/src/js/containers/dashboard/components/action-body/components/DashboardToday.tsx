@@ -33,14 +33,17 @@ const DashboardToday = () => {
   const fundingAccess = useAppSelector(state => state.access[ENROLMENT_LIST_ACCESS]?.['GET'] === true);
   const ausReporting = useAppSelector(state => state.location.countryCode === 'AU');
   const list = useAppSelector(state => state.dashboard.pilotClasses);
+  const sessionEpoch = useAppSelector(state => state.dashboard.sessionEpoch);
   const [search, setSearch] = useState('');
-  const [showAll, setShowAll] = useState(false);
-  const [edit, setEdit] = useState<{ saveRequestId?: number }>();
+  const [allViewEpoch, setAllViewEpoch] = useState<number>();
+  const [editDialog, setEdit] = useState<{ sessionEpoch: number; saveRequestId?: number }>();
   const query = search.trim();
+  const showAll = allViewEpoch === sessionEpoch;
+  const edit = editDialog?.sessionEpoch === sessionEpoch ? editDialog : undefined;
   const showFunding = fundingAccess && ausReporting;
-  const { ownerId, view, scope, retry } = useTodayView(showAll, classAccess || showFunding);
+  const { available, view, scope, retry } = useTodayView(showAll, classAccess || showFunding);
   const scopeKey = scope?.ids.join(',');
-  const current = scope && list?.query === query && list?.scopeKey === scopeKey && list?.ownerId === ownerId ? list : undefined;
+  const current = scope && list?.query === query && list?.scopeKey === scopeKey && list?.sessionEpoch === sessionEpoch ? list : undefined;
   const hasUnavailableCategories = !showAll && (Boolean(scope?.missingIds.length) || (view?.status === 'ready' && !scope));
   const scopeError = !showAll && view?.status === 'error';
   const editingSave = edit?.saveRequestId && view?.requestId === edit.saveRequestId;
@@ -48,16 +51,16 @@ const DashboardToday = () => {
   const classListHref = classFilter ? `/class?${new URLSearchParams({ search: classFilter })}` : '/class';
 
   const save = (ids: number[]) => {
-    if (!ownerId || view?.status !== 'ready') return;
-    const action = saveTodayView(ownerId, ids);
-    setEdit({ saveRequestId: action.payload.requestId });
+    if (view?.status !== 'ready') return;
+    const action = saveTodayView(sessionEpoch, ids);
+    setEdit({ sessionEpoch, saveRequestId: action.payload.requestId });
     dispatch(action);
   };
 
   useEffect(() => {
     if (editingSave && view?.saveStatus === 'saved') {
       setEdit(undefined);
-      setShowAll(false);
+      setAllViewEpoch(undefined);
     }
   }, [editingSave, view?.saveStatus]);
 
@@ -68,11 +71,11 @@ const DashboardToday = () => {
   useEffect(() => {
     if (!classAccess || scopeKey === undefined) return undefined;
     const categoryIds = scopeKey ? scopeKey.split(',').map(Number) : [];
-    const timer = window.setTimeout(() => dispatch(getPilotClasses(query, categoryIds, ownerId)), query ? 280 : 0);
+    const timer = window.setTimeout(() => dispatch(getPilotClasses(query, categoryIds, sessionEpoch)), query ? 280 : 0);
     return () => window.clearTimeout(timer);
-  }, [dispatch, classAccess, ownerId, query, scopeKey]);
+  }, [dispatch, classAccess, query, scopeKey, sessionEpoch]);
 
-  if (!classAccess && !showFunding) {
+  if (!available) {
     return <Box sx={{ maxWidth: 330, ml: 'auto', mb: 1.5 }}><DashboardUpdates /></Box>;
   }
 
@@ -89,7 +92,7 @@ const DashboardToday = () => {
           </Typography>
           <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
             <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
-            <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({})}>
+            <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({ sessionEpoch })}>
               {$t('dashboard_today_view_edit')}
             </Button>
           </Stack>
@@ -108,7 +111,7 @@ const DashboardToday = () => {
           </>
         )}
         {(showAll || view?.selectedIds.length > 0 || scopeError) && (
-          <Button color="secondary" size="small" onClick={() => setShowAll(value => !value)}>
+          <Button color="secondary" size="small" onClick={() => setAllViewEpoch(showAll ? undefined : sessionEpoch)}>
             {$t(showAll ? 'dashboard_today_view_use_saved' : 'dashboard_today_view_show_all')}
           </Button>
         )}
@@ -158,7 +161,7 @@ const DashboardToday = () => {
               {current?.status === 'error' && (
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <Typography variant="body2">{$t('dashboard_pilot_classes_error')}</Typography>
-                  <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query, scope.ids, ownerId))}>{$t('dashboard_pilot_retry')}</Button>
+                  <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query, scope.ids, sessionEpoch))}>{$t('dashboard_pilot_retry')}</Button>
                 </Stack>
               )}
               {current?.status === 'ready' && (current.rows.length ? (

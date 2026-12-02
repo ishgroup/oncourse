@@ -8,6 +8,7 @@ import { PilotClassList } from '../pilot';
 import { TodayViewState } from '../todayView';
 
 export interface DashboardState {
+  sessionEpoch: number;
   statistics: {
     updating: boolean;
     data: StatisticData;

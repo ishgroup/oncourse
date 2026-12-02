@@ -31,11 +31,12 @@ import {
   getFundingInvoices
 } from './fundingWorkspaceRecords';
 
-function useFundingQuery<T>(load: () => Promise<FundingResult<T>>, enabled = true) {
+function useFundingQuery<T>(load: () => Promise<FundingResult<T>>, enabled = true, sessionEpoch?: number) {
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
     load: typeof load;
     attempt: number;
+    sessionEpoch: number | undefined;
     result: FundingResult<T>;
   }>();
 
@@ -44,16 +45,16 @@ function useFundingQuery<T>(load: () => Promise<FundingResult<T>>, enabled = tru
 
     let active = true;
     load().then(result => {
-      if (active) setResponse({ load, attempt, result });
+      if (active) setResponse({ load, attempt, sessionEpoch, result });
     });
 
     return () => {
       active = false;
     };
-  }, [load, enabled, attempt]);
+  }, [load, enabled, attempt, sessionEpoch]);
 
   return {
-    result: enabled && response?.load === load && response.attempt === attempt ? response.result : undefined,
+    result: enabled && response?.load === load && response.attempt === attempt && response.sessionEpoch === sessionEpoch ? response.result : undefined,
     retry: () => setAttempt(current => current + 1)
   };
 }
@@ -156,14 +157,14 @@ function FundingDetail({ record }: { record: FundingEnrolment }) {
 export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number }) {
   const { pathname, search } = useLocation();
   const showAll = new URLSearchParams(search).get('view') === 'all';
-  const { view, scope, retry: retryView } = useTodayView(showAll);
-  const savedViewPending = !showAll && (!view || view.status === 'loading');
+  const { available, sessionEpoch, view, scope, retry: retryView } = useTodayView(showAll);
+  const savedViewPending = available && !showAll && (!view || view.status === 'loading');
   const savedViewError = !showAll && view?.status === 'error';
   const missingCategories = !showAll && view?.status === 'ready' && (!scope || scope.missingIds.length > 0);
-  const canLoadRecords = showAll || (view?.status === 'ready' && !!scope && (!!scope.ids.length || !missingCategories));
+  const canLoadRecords = available && (showAll || (view?.status === 'ready' && !!scope && (!!scope.ids.length || !missingCategories)));
   const categoryIds = !showAll && scope?.ids.length ? scope.ids : undefined;
   const load = useCallback(() => getFundingEnrolments(enrolmentId, categoryIds), [enrolmentId, categoryIds]);
-  const { result, retry } = useFundingQuery(load, canLoadRecords);
+  const { result, retry } = useFundingQuery(load, canLoadRecords, sessionEpoch);
   const [selectedId, setSelectedId] = useState<number>();
   const records = result?.status === 'ready' ? result.records : undefined;
   const record = records?.length === 1 ? records[0] : records?.find(row => row.id === selectedId);

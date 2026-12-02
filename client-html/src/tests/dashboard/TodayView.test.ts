@@ -3,10 +3,18 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { getTodayView, saveTodayView, TODAY_VIEW_RESULT } from '../../js/containers/dashboard/actions';
+import {
+  GET_PILOT_CLASSES_FULFILLED,
+  getPilotClasses,
+  getTodayView,
+  saveTodayView,
+  TODAY_VIEW_RESULT
+} from '../../js/containers/dashboard/actions';
 import { pilotClassQuery } from '../../js/containers/dashboard/pilot';
 import { dashboardReducer } from '../../js/containers/dashboard/reducers';
 import { readTodayCategoryIds, resolveTodayCategories, todayCategoryPredicate } from '../../js/containers/dashboard/todayView';
+import { POST_AUTHENTICATION_FULFILLED } from '../../js/containers/login/actions';
+import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 
 const categories = [
   { id: 10, name: 'Trades', children: [{ id: 11, name: 'Introductory' }, { id: 12, name: 'Advanced' }] },
@@ -29,22 +37,46 @@ it('can distinguish a cleared preference from a malformed or unavailable respons
   expect(() => readTodayCategoryIds('["21"]')).toThrow();
 });
 
-it('ignores a saved view response from a previous user', () => {
-  const janice = getTodayView(51);
-  const otherUser = getTodayView(65);
-  const state = dashboardReducer(dashboardReducer(undefined, janice), otherUser);
-  expect(dashboardReducer(state, {
-    type: TODAY_VIEW_RESULT, payload: { ...janice.payload, status: 'ready', selectedIds: [11] }
-  })).toBe(state);
-  expect(state.todayView.ownerId).toBe(65);
+it('discards saved-view and class results from before an authentication change', () => {
+  const savedView = getTodayView(1);
+  const classes = getPilotClasses('animal', [11], 1);
+  const oldSession = dashboardReducer(dashboardReducer(undefined, savedView), classes);
+  const newSession = dashboardReducer(oldSession, { type: POST_AUTHENTICATION_FULFILLED, payload: true });
+  expect(newSession.sessionEpoch).toBe(2);
+  expect(newSession.todayView).toBeUndefined();
+  expect(newSession.pilotClasses).toBeUndefined();
+  expect(dashboardReducer(newSession, savedView)).toBe(newSession);
+  expect(dashboardReducer(newSession, classes)).toBe(newSession);
+
+  const freshView = getTodayView(newSession.sessionEpoch);
+  const freshClasses = getPilotClasses('animal', [11], newSession.sessionEpoch);
+  const current = dashboardReducer(dashboardReducer(newSession, freshView), freshClasses);
+  expect(dashboardReducer(current, {
+    type: TODAY_VIEW_RESULT, payload: { ...savedView.payload, status: 'ready', selectedIds: [11] }
+  })).toBe(current);
+  expect(dashboardReducer(current, {
+    type: GET_PILOT_CLASSES_FULFILLED, payload: { ...classes.payload, status: 'ready', rows: [] }
+  })).toBe(current);
+
+  expect(dashboardReducer(current, {
+    type: TODAY_VIEW_RESULT, payload: { ...freshView.payload, status: 'ready', categories, selectedIds: [21] }
+  }).todayView.selectedIds).toEqual([21]);
+});
+
+it('clears the session on logout and retains it after a successful login check', () => {
+  const state = dashboardReducer(undefined, getTodayView(1));
+  expect(dashboardReducer(state, { type: GET_IS_LOGGED_FULFILLED, payload: true })).toBe(state);
+  const expired = dashboardReducer(state, { type: GET_IS_LOGGED_FULFILLED, payload: false });
+  expect(expired.sessionEpoch).toBe(2);
+  expect(expired.todayView).toBeUndefined();
 });
 
 it('keeps the current selection active until a verified save result arrives', () => {
-  const load = getTodayView(51);
+  const load = getTodayView(1);
   const loaded = dashboardReducer(dashboardReducer(undefined, load), {
     type: TODAY_VIEW_RESULT, payload: { ...load.payload, status: 'ready', categories, selectedIds: [11] }
   });
-  const save = saveTodayView(51, [21]);
+  const save = saveTodayView(1, [21]);
   const pending = dashboardReducer(loaded, save);
   expect(pending.todayView.selectedIds).toEqual([11]);
   expect(dashboardReducer(pending, {

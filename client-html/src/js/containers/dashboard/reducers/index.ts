@@ -5,6 +5,8 @@
 
 import { GET_ON_DEMAND_SCRIPTS_FULFILLED } from "../../../common/actions";
 import { IAction } from "../../../common/actions/IshAction";
+import { POST_AUTHENTICATION_FULFILLED } from '../../login/actions';
+import { GET_IS_LOGGED_FULFILLED } from '../../preferences/actions';
 import {
   GET_BLOG_POSTS_FULFILLED,
   GET_DASHBOARD_SEARCH,
@@ -20,6 +22,8 @@ import {
 import { DashboardState } from "./state";
 
 class DashboardStateClass implements DashboardState {
+  sessionEpoch = 1;
+
   statistics = {
     updating: false,
     data: null
@@ -37,24 +41,33 @@ class DashboardStateClass implements DashboardState {
   blogPosts = [];
 }
 
-export const dashboardReducer = (state: DashboardState = new DashboardStateClass(), action: IAction<any>): any => {
+export const dashboardReducer = (previous: DashboardState | undefined, action: IAction<any>): DashboardState => {
+  const state: DashboardState = previous ?? new DashboardStateClass();
   switch (action.type) {
+    case POST_AUTHENTICATION_FULFILLED:
+    case GET_IS_LOGGED_FULFILLED:
+      if (action.type === GET_IS_LOGGED_FULFILLED && action.payload !== false) return state;
+      return { ...state, sessionEpoch: state.sessionEpoch + 1, todayView: undefined, pilotClasses: undefined };
+
     case GET_TODAY_VIEW:
-      return { ...state, todayView: { ...action.payload, status: 'loading', categories: [], selectedIds: [] } };
+      return state.sessionEpoch === action.payload.sessionEpoch
+        ? { ...state, todayView: { ...action.payload, status: 'loading', categories: [], selectedIds: [] } } : state;
 
     case SAVE_TODAY_VIEW:
-      return state.todayView?.ownerId === action.payload.ownerId && state.todayView.status === 'ready'
+      return state.sessionEpoch === action.payload.sessionEpoch && state.todayView?.status === 'ready'
         ? { ...state, todayView: { ...state.todayView, requestId: action.payload.requestId, saveStatus: 'saving' } } : state;
 
     case TODAY_VIEW_RESULT:
-      return state.todayView?.ownerId === action.payload.ownerId && state.todayView.requestId === action.payload.requestId
+      return state.sessionEpoch === action.payload.sessionEpoch && state.todayView?.requestId === action.payload.requestId
         ? { ...state, todayView: { ...state.todayView, ...action.payload } } : state;
 
     case GET_PILOT_CLASSES:
-      return { ...state, pilotClasses: { ...action.payload, status: 'loading', rows: [] } };
+      return state.sessionEpoch === action.payload.sessionEpoch
+        ? { ...state, pilotClasses: { ...action.payload, status: 'loading', rows: [] } } : state;
 
     case GET_PILOT_CLASSES_FULFILLED:
-      return state.pilotClasses?.requestId === action.payload.requestId ? { ...state, pilotClasses: action.payload } : state;
+      return state.sessionEpoch === action.payload.sessionEpoch && state.pilotClasses?.requestId === action.payload.requestId
+        ? { ...state, pilotClasses: action.payload } : state;
 
     case GET_DASHBOARD_SEARCH_FULFILLED:
     case GET_DASHBOARD_STATISTIC_FULFILLED:

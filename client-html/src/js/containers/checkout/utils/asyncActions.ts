@@ -5,8 +5,8 @@
 
 import { ProductType } from '@api/model';
 import { decimalPlus } from 'ish-ui';
+import { Dispatch } from 'redux';
 import { initialize } from 'redux-form';
-import InstantFetchErrorHandler from '../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import instantFetchErrorHandler from '../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import EntityService from '../../../common/services/EntityService';
 import { getCustomColumnsMap } from '../../../common/utils/common';
@@ -17,6 +17,7 @@ import {
   CheckoutContact,
   CheckoutCourse,
   CheckoutEnrolmentCustom,
+  CheckoutItem,
   CheckoutProductPurchase
 } from '../../../model/checkout';
 import { getProductAqlType } from '../../entities/sales/utils';
@@ -81,7 +82,7 @@ export const processCheckoutStripePaymentRedirect = async (
         clearStoredPaymentsState();
       })
       .catch(error => {
-        InstantFetchErrorHandler(dispatch, error);
+        instantFetchErrorHandler(dispatch, error);
         dispatch(checkoutSetPaymentProcessing(false));
       });
   }
@@ -530,43 +531,66 @@ export const mapPlainCourseFromUrlId = (plainCourse, plainClass): CheckoutCourse
   class: { ...plainClass }
 });
 
-export const processCheckoutCourseClassId = (
-  courseClassId,
-  onSelectHandler,
-  setSelectedCourse,
-  addSelectedItem,
-  updateSelectedClass,
-  getClassPaymentPlans,
-  openItem,
-  dispatch
-) => {
-  let plainClass;
-  return EntityService.getPlainRecords(
-    "CourseClass",
-    CHECKOUT_COURSE_CLASS_COLUMNS + ",course.id",
-    `id is ${courseClassId}`,
-    null,
-    0,
-    "startDateTime",
-    true
-  )
-    .then(res => {
-      plainClass = res.rows.map(checkoutCourseClassMap)[0];
-      return EntityService.getPlainRecords("Course", "code,name,isTraineeship", `id is ${res.rows[0].values[21]}`);
-    })
-    .then(res => {
-      const plainCourse = res.rows.map(getCustomColumnsMap("code,name,isTraineeship"))[0];
+interface CheckoutClassPrefill {
+  getItems: () => CheckoutItem[];
+  isCurrent: () => boolean;
+  onCourseSelected: (course: CheckoutCourse) => void;
+  addSelectedItem: (course: CheckoutCourse) => void;
+  updateSelectedClass: (course: CheckoutCourse) => void;
+  getClassPaymentPlans: (course: CheckoutCourse) => void;
+  openItem?: (course: CheckoutCourse) => void;
+  dispatch: Dispatch;
+}
 
-      onSelectHandler(plainCourse, "course", true);
+export const processCheckoutCourseClassId = async (courseClassId: string, {
+  getItems, isCurrent, onCourseSelected, addSelectedItem, updateSelectedClass, getClassPaymentPlans, openItem, dispatch
+}: CheckoutClassPrefill) => {
+  const findSelectedClass = () => getItems().find(item => item.type === 'course' && item.class?.id === Number(courseClassId));
+  if (!isCurrent()) return;
+  const selectedClass = findSelectedClass();
+  if (selectedClass) {
+    openItem?.(selectedClass);
+    return;
+  }
 
-      const updatedCourse = mapPlainCourseFromUrlId(plainCourse, plainClass);
+  const errorMessage = 'Failed to get related class';
+  try {
+    const { rows: classRows } = await EntityService.getPlainRecords(
+      'CourseClass', CHECKOUT_COURSE_CLASS_COLUMNS, `id is ${courseClassId}`, null, 0, 'startDateTime', true
+    );
+    if (!isCurrent()) return;
 
-      addSelectedItem(updatedCourse);
-      updateSelectedClass(updatedCourse);
-      getClassPaymentPlans(updatedCourse);
-      openItem(updatedCourse, "course");
-    })
-    .catch(res => instantFetchErrorHandler(dispatch, res, "Failed to get related class"));
+    const classRow = classRows[0];
+    if (!classRow?.id || !classRow.values) {
+      instantFetchErrorHandler(dispatch, null, errorMessage);
+      return;
+    }
+    const plainClass = checkoutCourseClassMap({ id: classRow.id, values: classRow.values });
+    const { rows: courseRows } = await EntityService.getPlainRecords('Course', 'code,name,isTraineeship', `id is ${plainClass.courseId}`);
+    if (!isCurrent()) return;
+
+    // Recheck the live cart after the lookups, before adding a new line with its own cart ID.
+    const existingClass = findSelectedClass();
+    if (existingClass) {
+      openItem?.(existingClass);
+      return;
+    }
+
+    const courseRow = courseRows[0];
+    if (!courseRow?.id || !courseRow.values) {
+      instantFetchErrorHandler(dispatch, null, errorMessage);
+      return;
+    }
+    const plainCourse = getCustomColumnsMap('code,name,isTraineeship')(courseRow);
+    onCourseSelected(plainCourse);
+    const item = mapPlainCourseFromUrlId(plainCourse, plainClass);
+    addSelectedItem(item);
+    updateSelectedClass(item);
+    getClassPaymentPlans(item);
+    openItem?.(item);
+  } catch (error) {
+    if (isCurrent()) instantFetchErrorHandler(dispatch, error, errorMessage);
+  }
 };
 
 export const processCheckoutInvoiceId = (invoiceId, onSelectHandler, onChangeStep, dispatch) => {

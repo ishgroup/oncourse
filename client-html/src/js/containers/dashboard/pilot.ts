@@ -23,8 +23,8 @@ export interface PilotClassRow {
 export interface PilotClassList {
   requestId: number;
   query: string;
-  ownerId?: number;
-  scopeKey?: string;
+  sessionEpoch: number;
+  scopeKey: string;
   status: 'loading' | 'ready' | 'error';
   rows: PilotClassRow[];
 }

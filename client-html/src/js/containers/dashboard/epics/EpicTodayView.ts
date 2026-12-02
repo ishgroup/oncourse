@@ -11,18 +11,18 @@ import { GET_TODAY_VIEW, SAVE_TODAY_VIEW, TODAY_VIEW_RESULT } from '../actions';
 import { isGippslandPilot } from '../pilot';
 import { courseCategories, normaliseCategoryIds, readTodayCategoryIds, resolveTodayCategories, TODAY_VIEW_KEY } from '../todayView';
 
-type RequestId = { ownerId: number; requestId: number };
+type RequestId = { sessionEpoch: number; requestId: number };
 type SaveRequest = RequestId & { selectedIds: number[] };
 
-const requireCurrentUser = (state: State, ownerId: number) => {
-  if (!isGippslandPilot() || !ownerId || !state.preferences.isLogged || state.systemUser.id !== ownerId) {
-    throw new Error('Today view account required');
+const requireSession = (state: State, sessionEpoch: number) => {
+  if (!isGippslandPilot() || state.preferences.isLogged !== true || state.dashboard.sessionEpoch !== sessionEpoch) {
+    throw new Error('Today view session required');
   }
 };
 
-const result = ({ ownerId, requestId }: RequestId, changes) => [{
+const result = ({ sessionEpoch, requestId }: RequestId, changes) => [{
   type: TODAY_VIEW_RESULT,
-  payload: { ownerId, requestId, ...changes }
+  payload: { sessionEpoch, requestId, ...changes }
 }];
 
 const readSaved = async () => {
@@ -33,8 +33,8 @@ const readSaved = async () => {
 export const EpicGetTodayView = EpicUtils.Create({
   type: GET_TODAY_VIEW,
   hideLoadIndicator: true,
-  getData: async ({ ownerId }: RequestId, state) => {
-    requireCurrentUser(state, ownerId);
+  getData: async ({ sessionEpoch }: RequestId, state) => {
+    requireSession(state, sessionEpoch);
     const [selectedIds, tags] = await Promise.all([readSaved(), TagsService.getTags('Course')]);
     return { selectedIds, categories: courseCategories(tags) };
   },
@@ -45,10 +45,10 @@ export const EpicGetTodayView = EpicUtils.Create({
 export const EpicSaveTodayView = EpicUtils.Create({
   type: SAVE_TODAY_VIEW,
   hideLoadIndicator: true,
-  getData: async ({ ownerId, selectedIds }: SaveRequest, state) => {
-    requireCurrentUser(state, ownerId);
+  getData: async ({ sessionEpoch, selectedIds }: SaveRequest, state) => {
+    requireSession(state, sessionEpoch);
     const view = state.dashboard.todayView;
-    if (view?.ownerId !== ownerId || view.status !== 'ready') throw new Error('Today view unavailable');
+    if (view?.sessionEpoch !== sessionEpoch || view.status !== 'ready') throw new Error('Today view unavailable');
     const ids = normaliseCategoryIds(selectedIds);
     if (resolveTodayCategories(view.categories, ids).missingIds.length) throw new Error('Today category unavailable');
     await UserPreferenceService.setUserPreferenceByKey({ key: TODAY_VIEW_KEY, value: JSON.stringify(ids) });

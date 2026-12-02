@@ -10,13 +10,14 @@ import { GET_PILOT_CLASSES, GET_PILOT_CLASSES_FULFILLED } from '../actions';
 import { CLASS_LIST_ACCESS, isGippslandPilot, pilotClassQuery } from '../pilot';
 import { todayCategoryPredicate } from '../todayView';
 
-type Query = { requestId: number; query: string; categoryIds: number[]; ownerId?: number; scopeKey: string };
+type Query = { requestId: number; query: string; categoryIds: number[]; sessionEpoch: number; scopeKey: string };
 
 const request: EpicUtils.Request<DataResponse, Query> = {
   type: GET_PILOT_CLASSES,
   hideLoadIndicator: true,
-  getData: async ({ query, categoryIds, ownerId }, state) => {
-    if (!isGippslandPilot() || state.access[CLASS_LIST_ACCESS]?.['GET'] !== true || ownerId !== state.systemUser.id) {
+  getData: async ({ query, categoryIds, sessionEpoch }, state) => {
+    if (!isGippslandPilot() || state.preferences.isLogged !== true
+      || state.access[CLASS_LIST_ACCESS]?.['GET'] !== true || sessionEpoch !== state.dashboard.sessionEpoch) {
       throw new Error('Class list access required');
     }
     const search = pilotClassQuery(query, new Date(), todayCategoryPredicate('course', categoryIds));

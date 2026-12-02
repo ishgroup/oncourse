@@ -14,7 +14,7 @@ import clsx from 'clsx';
 import { debounce } from 'es-toolkit/compat';
 import { AppTheme, NoArgFunction, ResizableWrapper, ShowConfirmCaller } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { connect } from 'react-redux';
+import { connect, useStore } from 'react-redux';
 import { Dispatch } from 'redux';
 import { change, getFormValues, initialize, isDirty, isInvalid, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -352,6 +352,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [useStandardCheckout, setUseStandardCheckout] = useState(false);
   const standardCheckoutSelected = useRef(false);
   const guided = launchGuided && !useStandardCheckout;
+  const checkoutStore = useStore<State>();
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [activeField, setActiveField] = useState<CheckoutPageType>(CheckoutPage.default);
   const [listContacts, setListContacts] = useState(contacts);
@@ -582,6 +583,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   };
 
   useEffect(() => {
+    let current = true;
     dispatch(setCommonPlainSearch("Course", "currentlyOffered is true"));
     dispatch(setCommonPlainSearch("ArticleProduct", "isOnSale is true"));
     dispatch(setCommonPlainSearch("VoucherProduct", "isOnSale is true"));
@@ -604,8 +606,9 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const onCourseSessionId = query.get("onCourseSessionId");
 
     const guidedSearch = launchGuided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}` : ''}` : '';
+    const hasOtherPrefill = invoiceId || enrolmentId || contactId || leadId || waitingListIds || cartId;
     if (prefilledClassId) dispatch(closeDrawer());
-    if (!transactionId && window.location.search && window.location.search !== guidedSearch) {
+    if (!transactionId && (!prefilledClassId || hasOtherPrefill) && window.location.search && window.location.search !== guidedSearch) {
       history.replace(`/checkout${guidedSearch}`);
     }
 
@@ -645,20 +648,22 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
       );
     }
     if (courseClassId && (!launchGuided || prefilledClassId)) {
-      const prefill = processCheckoutCourseClassId(
-        courseClassId,
-        (row, type, skipEditView) => {
-          if (!standardCheckoutSelected.current) onSelectHandler(row, type, skipEditView);
+      const prefill = processCheckoutCourseClassId(courseClassId, {
+        getItems: () => checkoutStore.getState().checkout.items,
+        isCurrent: () => current,
+        onCourseSelected: row => {
+          if (!standardCheckoutSelected.current) onSelectHandler(row, 'course', true);
         },
-        setSelectedCourse,
         addSelectedItem,
         updateSelectedClass,
         getClassPaymentPlans,
-        launchGuided ? () => { } : openItem,
+        openItem: launchGuided ? undefined : openItem,
         dispatch
-      );
+      });
       if (launchGuided) {
-        prefill.finally(() => setGuidedClassPending(false));
+        prefill.finally(() => {
+          if (current) setGuidedClassPending(false);
+        });
       }
     }
     if (contactId) {
@@ -679,6 +684,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         dispatch
       );
     }
+    return () => { current = false; };
   }, []);
 
   useEffect(() => {

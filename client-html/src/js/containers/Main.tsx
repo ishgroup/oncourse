@@ -54,6 +54,7 @@ import { AppMessage } from '../model/common/Message';
 import { State } from '../reducers/state';
 import { loginRoute, routes } from '../routes';
 import { getDashboardBlogPosts } from './dashboard/actions';
+import { isGippslandPilot } from './dashboard/pilot';
 import { getLocation, isLoggedIn } from './preferences/actions';
 import { ThemeContext } from './ThemeContext';
 
@@ -220,6 +221,8 @@ function MainBase(
       "/vetReporting",
     ].includes(r.url));
   }, [displayAUSReporting]);
+  // Resolve the pilot's routes by identity while Australian reporting routes are added on login.
+  const stableRouteKeys = isGippslandPilot();
   
   return (
     <ErrorBoundary showMessage={showMessage}>
@@ -237,7 +240,7 @@ function MainBase(
                 <BrowserWarning />
                 <Switch>
                   {isLogged ? (
-                    filteredRoutes.map((route, i) => <RouteRenderer key={i} {...route} />)
+                    filteredRoutes.map((route, i) => <RouteRenderer key={stableRouteKeys ? route.path ?? 'catch-all' : i} {...route} />)
                   ) : (
                     loginRoute.map((route, i) => <RouteRenderer key={i} {...route} />)
                   )}

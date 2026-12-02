@@ -14,7 +14,7 @@ export interface TodayCategory {
 }
 
 export interface TodayViewState {
-  ownerId: number;
+  sessionEpoch: number;
   requestId: number;
   status: 'loading' | 'ready' | 'error';
   categories: TodayCategory[];
