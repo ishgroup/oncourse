@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -50,6 +51,8 @@ class HelpDocsIngestion {
     static final int DEFAULT_DIMENSIONS = 512
     static final List<Integer> TITAN_DIMENSIONS = [256, 512, 1024].asImmutable()
     static final List<String> AUSTRALIAN_REGIONS = ['ap-southeast-2', 'ap-southeast-4'].asImmutable()
+    static final int MAX_EMBED_ATTEMPTS = 5
+    static final long FIRST_RETRY_PAUSE_MILLIS = 1000
 
     /**
      * Fetches a page of the docs.
@@ -115,7 +118,7 @@ class HelpDocsIngestion {
             embedded = new ArrayList<>()
             for (int i = 0; i < chunks.size(); i++) {
                 HelpDocsChunk chunk = chunks.get(i)
-                embedded.add(chunk.withEmbedding(embedder.embed(chunk.embeddingText, dimensions)))
+                embedded.add(chunk.withEmbedding(embedWithRetry(chunk.embeddingText)))
                 if ((i + 1) % 100 == 0 || i + 1 == chunks.size()) {
                     log.println("Embedded ${i + 1} of ${chunks.size()} passages")
                 }
@@ -123,6 +126,38 @@ class HelpDocsIngestion {
         }
         String createdAt = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         return new HelpDocsIndex(release, source, createdAt, embedder?.modelId, embedder == null ? 0 : dimensions, embedded)
+    }
+
+    /**
+     * Embeds a passage, trying again after a throttled (HTTP 429), failed (HTTP 5xx) or timed-out call, up to
+     * {@link #MAX_EMBED_ATTEMPTS} attempts with a doubling pause, so one passing failure doesn't lose the build.
+     */
+    float[] embedWithRetry(String text) throws HelpDocsEmbeddingException {
+        long delay = FIRST_RETRY_PAUSE_MILLIS
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return embedder.embed(text, dimensions)
+            } catch (HelpDocsEmbeddingException e) {
+                if (!e.retryable || attempt >= MAX_EMBED_ATTEMPTS) {
+                    throw e
+                }
+                log.println("${e.message}, trying again in ${delay} ms (attempt ${attempt + 1} of ${MAX_EMBED_ATTEMPTS})")
+                pause(delay)
+                delay *= 2
+            }
+        }
+    }
+
+    /**
+     * Waits before the next attempt of an embedding call.
+     */
+    protected void pause(long millis) {
+        try {
+            Thread.sleep(millis)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt()
+            throw new IllegalStateException('Interrupted', e)
+        }
     }
 
     /**
@@ -206,6 +241,12 @@ class HelpDocsIngestion {
         Path temp = Files.createTempFile(dir, 'help-docs-', '.tmp')
         try {
             Files.newOutputStream(temp).withCloseable { OutputStream out -> index.write(out) }
+            // a temporary file is readable by its owner only; the server may run as another user
+            try {
+                Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString('rw-r--r--'))
+            } catch (UnsupportedOperationException ignored) {
+                // not a POSIX file system: the file keeps the directory's defaults
+            }
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } finally {
             Files.deleteIfExists(temp)

@@ -45,7 +45,9 @@ class HelpDocsMarkdownChunker {
         boolean inFence = false
         String fence = null
         StringBuilder block = null
-        for (String line : body.split('\n', -1)) {
+        String[] lines = body.split('\n', -1)
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i]
             String trimmed = line.trim()
             if (block != null) {
                 block.append('\n').append(line)
@@ -74,10 +76,13 @@ class HelpDocsMarkdownChunker {
             if (trimmed.startsWith('[block:')) {
                 if (trimmed.contains('[/block]')) {
                     readmeBlock(trimmed, page)
-                } else {
-                    block = new StringBuilder(trimmed)
+                    continue
                 }
-                continue
+                if (closedLater(lines, i + 1)) {
+                    block = new StringBuilder(trimmed)
+                    continue
+                }
+                // a block that is never closed is text, so the rest of the page isn't lost in it
             }
             Matcher heading = trimmed =~ /^(#{1,3})\s+(.+?)\s*#*$/
             if (heading.matches()) {
@@ -110,6 +115,18 @@ class HelpDocsMarkdownChunker {
                 .replaceAll(/[^\p{L}\p{N}\s-]/, '')
                 .trim()
                 .replaceAll(/[\s-]+/, '-')
+    }
+
+    /**
+     * @return true if a line from the index on closes a readme block
+     */
+    private static boolean closedLater(String[] lines, int from) {
+        for (int i = from; i < lines.length; i++) {
+            if (lines[i].contains('[/block]')) {
+                return true
+            }
+        }
+        return false
     }
 
     private static String stripFrontMatter(String markdown) {

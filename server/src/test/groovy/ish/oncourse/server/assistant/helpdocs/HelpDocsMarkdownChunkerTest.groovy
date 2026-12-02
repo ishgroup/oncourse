@@ -107,6 +107,16 @@ class HelpDocsMarkdownChunkerTest {
     }
 
     @Test
+    void blockThatIsNeverClosedIsText() {
+        String markdown = '# Page\n\nIntro.\n\n[block:callout]\n{"title": "Broken"\n\n## Later heading\n\nLater text.\n'
+        List<HelpDocsChunk> chunks = HelpDocsMarkdownChunker.chunk(markdown, BASE + 'page', null)
+
+        Assertions.assertEquals([null, 'Later heading'], chunks*.section)
+        Assertions.assertEquals('Later text.', chunks[1].text)
+        Assertions.assertTrue(chunks[0].text.startsWith('Intro.'), chunks[0].text)
+    }
+
+    @Test
     void longSectionIsSplitBetweenParagraphs() {
         String paragraph = ('Classes are scheduled in sessions. ' * 20).trim()
         String markdown = "# Long\n\n## Part\n\n${([paragraph] * 6).join('\n\n')}".toString()

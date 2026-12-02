@@ -19,11 +19,30 @@ import groovy.transform.CompileStatic
 @CompileStatic
 class HelpDocsEmbeddingException extends Exception {
 
+    /**
+     * True if the same call may succeed later: the model was throttled (HTTP 429), failed on its side (HTTP 5xx), or
+     * didn't answer in time
+     */
+    final boolean retryable
+
     HelpDocsEmbeddingException(String message) {
-        super(message)
+        this(message, false, null)
     }
 
     HelpDocsEmbeddingException(String message, Throwable cause) {
+        this(message, false, cause)
+    }
+
+    HelpDocsEmbeddingException(String message, boolean retryable, Throwable cause) {
         super(message, cause)
+        this.retryable = retryable
+    }
+
+    /**
+     * @return the failure of a call the model answered with this HTTP status
+     */
+    static HelpDocsEmbeddingException ofStatus(int status) {
+        return new HelpDocsEmbeddingException("Bedrock embedding call failed with HTTP ${status}".toString(),
+                status == 429 || status >= 500, null)
     }
 }

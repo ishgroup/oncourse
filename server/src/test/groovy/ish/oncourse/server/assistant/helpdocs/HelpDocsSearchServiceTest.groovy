@@ -14,8 +14,11 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 
 import java.nio.file.Path
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * Searches indexes of the fixture pages, built with the fake embedder, and the precomputed fixture index
@@ -208,5 +211,77 @@ class HelpDocsSearchServiceTest {
         Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"embedding": [1, 2, 3]}', 2) })
         Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"message": "AccessDenied"}', 2) })
         Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('not json', 2) })
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"embedding": [1, null]}', 2) })
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"embedding": [1, "a"]}', 2) })
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"embedding": [1, {"x": 1}]}', 2) })
+    }
+
+    /**
+     * Answers every call with a fixed response body instead of calling Bedrock.
+     */
+    static class CannedBedrockEmbedder extends BedrockHelpDocsEmbedder {
+        final String response
+        int calls = 0
+
+        CannedBedrockEmbedder(String response) {
+            super('ap-southeast-2', TITAN_V2, null, Duration.ofSeconds(1), Duration.ofSeconds(1))
+            this.response = response
+        }
+
+        @Override
+        protected String invoke(String body) throws HelpDocsEmbeddingException {
+            calls++
+            return response
+        }
+    }
+
+    @Test
+    void malformedBedrockResponseRanksByKeywords() {
+        HelpDocsIndex titan = new HelpDocsIndex('124.9', 'fixture', null, BedrockHelpDocsEmbedder.TITAN_V2, 3, [
+                new HelpDocsChunk('Cancelling a Class', null, BASE + 'cancelling-a-class', 'Cancel the class.', [1f, 0f, 0f] as float[]),
+                new HelpDocsChunk('Refunds', null, BASE + 'refunds', 'Refund a student.', [0f, 1f, 0f] as float[]),
+        ])
+        HelpDocsIngestion.write(titan, dir)
+        CannedBedrockEmbedder malformed = new CannedBedrockEmbedder('{"embedding": [1, null, 0], "inputTextTokenCount": 3}')
+
+        HelpDocsSearchResult result = new HelpDocsSearchService('124.9', dir.toString(), malformed).search('cancel a class', 5)
+
+        Assertions.assertEquals(1, malformed.calls)
+        Assertions.assertTrue(result.docsAvailable)
+        Assertions.assertFalse(result.semantic)
+        Assertions.assertEquals(['Cancelling a Class'], result.hits*.chunk*.title)
+
+        // a well-formed response is compared with the passages
+        CannedBedrockEmbedder valid = new CannedBedrockEmbedder('{"embedding": [0, 1, 0], "inputTextTokenCount": 3}')
+        HelpDocsSearchResult semantic = new HelpDocsSearchService('124.9', dir.toString(), valid).search('cancel a class', 5)
+        Assertions.assertTrue(semantic.semantic)
+        Assertions.assertEquals(['Cancelling a Class', 'Refunds'] as Set, semantic.hits*.chunk*.title as Set)
+    }
+
+    @Test
+    void slowCredentialsGiveUpWithinTheTimeout() {
+        AwsCredentialsProvider slow = { ->
+            Thread.sleep(5000)
+            return null
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, slow,
+                Duration.ofMillis(200), Duration.ofMillis(200))
+
+        long start = System.nanoTime()
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { embedder.embed('cancel a class', 3) })
+
+        Assertions.assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3))
+        Assertions.assertTrue(e.retryable)
+        Assertions.assertEquals('AWS credentials for the Bedrock embedding call were not resolved in time', e.message)
+    }
+
+    @Test
+    void throttlingAndServerErrorsAreRetryable() {
+        Assertions.assertTrue(HelpDocsEmbeddingException.ofStatus(429).retryable)
+        Assertions.assertTrue(HelpDocsEmbeddingException.ofStatus(500).retryable)
+        Assertions.assertTrue(HelpDocsEmbeddingException.ofStatus(503).retryable)
+        Assertions.assertFalse(HelpDocsEmbeddingException.ofStatus(400).retryable)
+        Assertions.assertFalse(HelpDocsEmbeddingException.ofStatus(403).retryable)
+        Assertions.assertFalse(new HelpDocsEmbeddingException('no embedding model is configured').retryable)
     }
 }

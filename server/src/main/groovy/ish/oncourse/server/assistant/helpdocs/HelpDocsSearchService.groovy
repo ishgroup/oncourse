@@ -84,6 +84,10 @@ class HelpDocsSearchService {
                 // the keywords still find passages; the query isn't logged, it may hold personal data
                 logger.warn('onCourse Assistant help-docs search ranks by keywords only: {}', e.message)
                 logger.debug('onCourse Assistant help-docs query embedding failed', e)
+            } catch (RuntimeException e) {
+                // an embedder's bug must not cost the user the search either
+                logger.warn('onCourse Assistant help-docs search ranks by keywords only: {}', e.class.simpleName)
+                logger.debug('onCourse Assistant help-docs query embedding failed', e)
             }
         }
         List<HelpDocsHit> hits = index.search(query, queryEmbedding, limit)

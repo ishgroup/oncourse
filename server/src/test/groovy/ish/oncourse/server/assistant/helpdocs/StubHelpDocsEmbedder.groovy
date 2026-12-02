@@ -19,6 +19,8 @@ class StubHelpDocsEmbedder implements HelpDocsEmbedder {
     String modelId = 'test-model'
     float[] vector = [1f, 0f, 0f] as float[]
     boolean fails = false
+    // HTTP statuses the next calls fail with, in turn, before it answers again
+    List<Integer> failStatuses = []
     int calls = 0
     int lastDimensions = 0
 
@@ -26,6 +28,9 @@ class StubHelpDocsEmbedder implements HelpDocsEmbedder {
     float[] embed(String text, int dimensions) throws HelpDocsEmbeddingException {
         calls++
         lastDimensions = dimensions
+        if (!failStatuses.empty) {
+            throw HelpDocsEmbeddingException.ofStatus(failStatuses.remove(0))
+        }
         if (fails) {
             throw new HelpDocsEmbeddingException('Bedrock embedding call failed: SdkClientException')
         }

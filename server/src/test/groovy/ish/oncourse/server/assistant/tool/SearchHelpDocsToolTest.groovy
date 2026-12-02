@@ -161,9 +161,19 @@ class SearchHelpDocsToolTest {
         Assertions.assertTrue(tool.invalidInput(input(null, 3)).startsWith('Give the query'))
         Assertions.assertTrue(tool.invalidInput(input(42, 3)).startsWith('Give the query'))
         Assertions.assertTrue(tool.invalidInput(input('x' * 501, 3)).startsWith('The query is too long'))
-        Assertions.assertTrue(tool.invalidInput(input('cancel', null)).startsWith('Give the limit'))
-        Assertions.assertTrue(tool.invalidInput(input('cancel', 'three')).startsWith('Give the limit'))
+        Assertions.assertTrue(tool.invalidInput(input('cancel', 'three')).startsWith('The limit must be a number'))
         Assertions.assertThrows(AssistantToolException, { tool.run(input('', 3)) })
+    }
+
+    @Test
+    void limitIsOptional() {
+        SearchHelpDocsTool tool = tool()
+
+        Assertions.assertNull(tool.invalidInput(input('class', null)))
+        Assertions.assertNull(tool.invalidInput([query: 'class'] as Map<String, Object>))
+        Assertions.assertEquals(SearchHelpDocsTool.DEFAULT_LIMIT, SearchHelpDocsTool.limit([query: 'class'] as Map<String, Object>))
+        Map result = tool.run([query: 'class'] as Map<String, Object>) as Map
+        Assertions.assertEquals(SearchHelpDocsTool.DEFAULT_LIMIT, (result.passages as List).size())
     }
 
     /**

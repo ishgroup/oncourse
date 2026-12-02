@@ -17,6 +17,8 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 
 /**
  * Builds indexes from the fixture pages, read from disk or through a stub fetcher: nothing is downloaded and the
@@ -136,6 +138,74 @@ class HelpDocsIngestionTest {
         HelpDocsIndex read = Files.newInputStream(file).withCloseable { InputStream it -> HelpDocsIndex.read(it) }
         Assertions.assertEquals(7, read.chunks.size())
         Assertions.assertEquals(32, read.chunks[0].embedding.length)
+    }
+
+    /**
+     * Records the pauses between attempts instead of waiting.
+     */
+    static class NoWaitIngestion extends HelpDocsIngestion {
+        final List<Long> pauses = []
+
+        NoWaitIngestion(HelpDocsEmbedder embedder) {
+            super(new StubFetcher(), embedder, 3, HelpDocsIngestionTest.quiet())
+        }
+
+        @Override
+        protected void pause(long millis) {
+            pauses.add(millis)
+        }
+    }
+
+    @Test
+    void throttledEmbeddingIsTriedAgainWithBackoff() {
+        StubHelpDocsEmbedder embedder = new StubHelpDocsEmbedder(failStatuses: [429, 503, 500])
+        NoWaitIngestion ingestion = new NoWaitIngestion(embedder)
+
+        HelpDocsIndex index = ingestion.build('124.2', resource('pages').toString(), BASE)
+
+        Assertions.assertEquals(7, index.chunks.size())
+        Assertions.assertEquals(7 + 3, embedder.calls)
+        Assertions.assertEquals([1000L, 2000L, 4000L], ingestion.pauses)
+        index.chunks.each { HelpDocsChunk it -> Assertions.assertNotNull(it.embedding) }
+    }
+
+    @Test
+    void embeddingFailsAfterFiveAttempts() {
+        StubHelpDocsEmbedder embedder = new StubHelpDocsEmbedder(failStatuses: [503] * 5)
+        NoWaitIngestion ingestion = new NoWaitIngestion(embedder)
+
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, {
+            ingestion.build('124.2', resource('pages').toString(), BASE)
+        })
+
+        Assertions.assertTrue(e.retryable)
+        Assertions.assertEquals(HelpDocsIngestion.MAX_EMBED_ATTEMPTS, embedder.calls)
+        Assertions.assertEquals([1000L, 2000L, 4000L, 8000L], ingestion.pauses)
+    }
+
+    @Test
+    void embeddingIsNotTriedAgainAfterAClientError() {
+        StubHelpDocsEmbedder embedder = new StubHelpDocsEmbedder(failStatuses: [403])
+        NoWaitIngestion ingestion = new NoWaitIngestion(embedder)
+
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, {
+            ingestion.build('124.2', resource('pages').toString(), BASE)
+        })
+
+        Assertions.assertFalse(e.retryable)
+        Assertions.assertEquals('Bedrock embedding call failed with HTTP 403', e.message)
+        Assertions.assertEquals(1, embedder.calls)
+        Assertions.assertEquals([], ingestion.pauses)
+    }
+
+    @Test
+    void writtenIndexIsReadableByOtherUsers() {
+        HelpDocsIngestion ingestion = new HelpDocsIngestion(new StubFetcher(), null, 0, quiet())
+        Path file = HelpDocsIngestion.write(ingestion.build('124.2', resource('pages').toString(), BASE), temp)
+
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file)
+
+        Assertions.assertEquals(PosixFilePermissions.fromString('rw-r--r--'), permissions)
     }
 
     @Test

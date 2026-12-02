@@ -33,6 +33,14 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.function.Supplier
 
 /**
  * Amazon Titan Text Embeddings V2 (or another Bedrock model with the same request) through bedrock-runtime
@@ -49,6 +57,16 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
      * Titan V2 takes up to 50,000 characters; a passage or a query is far shorter, so this only guards the request.
      */
     static final int MAX_INPUT_CHARS = 40000
+
+    /**
+     * Resolves AWS credentials, which may wait for the instance metadata service, so that a call can give up on them
+     * after its timeout. Daemon threads: they never keep the server or the ingestion running.
+     */
+    private static final ExecutorService CREDENTIALS_EXECUTOR = Executors.newCachedThreadPool({ Runnable runnable ->
+        Thread thread = new Thread(runnable, 'help-docs-aws-credentials')
+        thread.daemon = true
+        return thread
+    } as ThreadFactory)
 
     private final String region
     private final String modelId
@@ -93,6 +111,18 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
     float[] embed(String text, int dimensions) throws HelpDocsEmbeddingException {
         String input = text.length() > MAX_INPUT_CHARS ? text.substring(0, MAX_INPUT_CHARS) : text
         String body = JsonOutput.toJson([inputText: input, dimensions: dimensions, normalize: true])
+        return parse(invoke(body), dimensions)
+    }
+
+    /**
+     * Sends the InvokeModel request. The whole call, resolving the AWS credentials included, takes at most the
+     * request timeout: resolving them may wait for the instance metadata service.
+     *
+     * @return the body of the model's response
+     */
+    protected String invoke(String body) throws HelpDocsEmbeddingException {
+        long deadline = System.nanoTime() + requestTimeout.toNanos()
+        AwsCredentialsIdentity identity = resolveCredentials()
         HttpResponse<String> response
         try {
             SdkHttpRequest request = SdkHttpRequest.builder()
@@ -101,7 +131,6 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
                     .putHeader('Content-Type', 'application/json')
                     .putHeader('Accept', 'application/json')
                     .build()
-            AwsCredentialsIdentity identity = credentials.resolveCredentials()
             SignedRequest signed = AwsV4HttpSigner.create().sign(SignRequest.builder(identity)
                     .request(request)
                     .payload(ContentStreamProvider.fromUtf8String(body))
@@ -109,8 +138,12 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
                     .putProperty(AwsV4HttpSigner.REGION_NAME, region)
                     .build())
 
+            Duration left = Duration.ofNanos(deadline - System.nanoTime())
+            if (left.isNegative() || left.isZero()) {
+                throw new HelpDocsEmbeddingException('Bedrock embedding call timed out', true, null)
+            }
             HttpRequest.Builder http = HttpRequest.newBuilder(signed.request().getUri())
-                    .timeout(requestTimeout)
+                    .timeout(left)
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
             signed.request().headers().each { String name, List<String> values ->
                 // the JDK client sets these itself, to the same values
@@ -119,17 +152,42 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
                 }
             }
             response = getClient().send(http.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        } catch (HelpDocsEmbeddingException e) {
+            throw e
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt()
             throw new HelpDocsEmbeddingException('Bedrock embedding call interrupted', e)
+        } catch (IOException e) {
+            // timeouts and connection errors, which may pass
+            throw new HelpDocsEmbeddingException("Bedrock embedding call failed: ${e.class.simpleName}".toString(), true, e)
         } catch (Exception e) {
-            // missing AWS credentials, timeouts, connection errors
             throw new HelpDocsEmbeddingException("Bedrock embedding call failed: ${e.class.simpleName}".toString(), e)
         }
         if (response.statusCode() != 200) {
-            throw new HelpDocsEmbeddingException("Bedrock embedding call failed with HTTP ${response.statusCode()}".toString())
+            throw HelpDocsEmbeddingException.ofStatus(response.statusCode())
         }
-        return parse(response.body(), dimensions)
+        return response.body()
+    }
+
+    /**
+     * @return the AWS credentials, resolved within the request timeout
+     */
+    private AwsCredentialsIdentity resolveCredentials() throws HelpDocsEmbeddingException {
+        CompletableFuture<AwsCredentialsIdentity> future = CompletableFuture.supplyAsync(
+                { -> credentials.resolveCredentials() as AwsCredentialsIdentity } as Supplier<AwsCredentialsIdentity>,
+                CREDENTIALS_EXECUTOR)
+        try {
+            return future.get(requestTimeout.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (TimeoutException e) {
+            future.cancel(true)
+            throw new HelpDocsEmbeddingException('AWS credentials for the Bedrock embedding call were not resolved in time', true, e)
+        } catch (ExecutionException e) {
+            // e.g. no credentials in the default chain
+            throw new HelpDocsEmbeddingException("AWS credentials for the Bedrock embedding call failed: ${e.cause?.class?.simpleName}".toString(), e.cause)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt()
+            throw new HelpDocsEmbeddingException('Bedrock embedding call interrupted', e)
+        }
     }
 
     URI endpoint() {
@@ -154,7 +212,12 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
         List values = embedding as List
         float[] vector = new float[values.size()]
         for (int i = 0; i < vector.length; i++) {
-            vector[i] = (values.get(i) as Number).floatValue()
+            Object value = values.get(i)
+            float number = value instanceof Number ? (value as Number).floatValue() : Float.NaN
+            if (Float.isNaN(number) || Float.isInfinite(number)) {
+                throw new HelpDocsEmbeddingException('Bedrock embedding response has a value that is not a number')
+            }
+            vector[i] = number
         }
         return HelpDocsVectors.normalize(vector)
     }

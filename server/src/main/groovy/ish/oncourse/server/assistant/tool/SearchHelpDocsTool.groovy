@@ -32,6 +32,7 @@ class SearchHelpDocsTool implements AssistantTool {
     static final String LIMIT = 'limit'
 
     static final int MAX_LIMIT = 5
+    static final int DEFAULT_LIMIT = 3
     static final int MAX_QUERY_CHARS = 500
 
     /**
@@ -67,7 +68,7 @@ help docs don't cover it rather than guess.'''
     Map<String, Object> getInputProperties() {
         return [
                 (QUERY): [type: 'string', description: 'What to look up in the help docs, a few words'] as Map<String, Object>,
-                (LIMIT): [type: 'integer', description: "How many passages to return, from 1 to ${MAX_LIMIT}".toString()] as Map<String, Object>,
+                (LIMIT): [type: 'integer', description: "How many passages to return, from 1 to ${MAX_LIMIT}, ${DEFAULT_LIMIT} if not given".toString()] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -110,8 +111,10 @@ help docs don't cover it rather than guess.'''
         if (query.length() > MAX_QUERY_CHARS) {
             return "The query is too long. Search with a few words, at most ${MAX_QUERY_CHARS} characters.".toString()
         }
-        if (!(input.get(LIMIT) instanceof Number)) {
-            return "Give the limit: how many passages to return, from 1 to ${MAX_LIMIT}.".toString()
+        // the limit is optional: without one the tool returns DEFAULT_LIMIT passages
+        Object limit = input.get(LIMIT)
+        if (limit != null && !(limit instanceof Number)) {
+            return "The limit must be a number of passages, from 1 to ${MAX_LIMIT}.".toString()
         }
         return null
     }
@@ -162,11 +165,12 @@ help docs don't cover it rather than guess.'''
     }
 
     /**
-     * @return the limit from 1 to {@link #MAX_LIMIT}: a model that asks for more gets the most allowed
+     * @return the limit from 1 to {@link #MAX_LIMIT}, {@link #DEFAULT_LIMIT} if not given: a model that asks for more
+     * gets the most allowed
      */
     static int limit(Map<String, Object> input) {
         Object limit = input.get(LIMIT)
-        int value = limit instanceof Number ? (limit as Number).intValue() : MAX_LIMIT
+        int value = limit instanceof Number ? (limit as Number).intValue() : DEFAULT_LIMIT
         return Math.max(1, Math.min(MAX_LIMIT, value))
     }
 
