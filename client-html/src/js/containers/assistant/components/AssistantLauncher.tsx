@@ -7,7 +7,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
-import { getAssistantConversation, setAssistantOpen } from '../actions';
+import history from '../../../constants/History';
+import { clearAssistantPrefill, getAssistantConversation, setAssistantOpen } from '../actions';
 import { MorphSource, morphSourceOf } from '../utils/motion';
 import { restingButtonBox } from '../utils/position';
 import AssistantButton from './AssistantButton';
@@ -19,6 +20,7 @@ const AssistantLauncher = () => {
 
   const available = useAppSelector(state => state.userPreferences[ASSISTANT_AVAILABLE_KEY] === "true");
   const open = useAppSelector(state => state.assistant.open);
+  const prefilledPath = useAppSelector(state => state.assistant.prefill?.pathname);
 
   const buttonRef = useRef<HTMLButtonElement>(null);
   // the panel grows out of the button and collapses back into it
@@ -72,6 +74,23 @@ const AssistantLauncher = () => {
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [available]);
+
+  // the fields a link prefilled are marked until the user leaves its screen; the panel and the conversation stay
+  useEffect(() => {
+    if (!prefilledPath) {
+      return undefined;
+    }
+    const left = (pathname: string) => pathname !== prefilledPath;
+    if (left(history.location.pathname)) {
+      dispatch(clearAssistantPrefill());
+      return undefined;
+    }
+    return history.listen(location => {
+      if (left(location.pathname)) {
+        dispatch(clearAssistantPrefill());
+      }
+    });
+  }, [prefilledPath]);
 
   // taken once when the panel starts to collapse, as the window may have been resized since it opened, and kept while
   // it collapses; the button shows only its icon when it comes back, in the colour it had when the panel opened

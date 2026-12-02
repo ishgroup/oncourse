@@ -29,6 +29,8 @@ import FormField from '../../../../common/components/form/formFields/FormField';
 import Uneditable from '../../../../common/components/form/formFields/Uneditable';
 import MinifiedEntitiesList from '../../../../common/components/form/minifiedEntitiesList/MinifiedEntitiesList';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
+import EntityService from '../../../../common/services/EntityService';
+import { getCustomColumnsMap } from '../../../../common/utils/common';
 import { validateSingleMandatoryField } from '../../../../common/utils/validation';
 import { ACCOUNT_DEFAULT_INVOICELINE_ID } from '../../../../constants/Config';
 import { EditViewProps } from '../../../../model/common/ListView';
@@ -36,6 +38,7 @@ import { AccountTypes } from '../../../../model/entities/Account';
 import { InvoiceLineWithTotal, InvoiceWithTotalLine } from '../../../../model/entities/Invoice';
 import { State } from '../../../../reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
+import { getDefaultRemoteColumns } from '../../common/entityConstants';
 import ContactSelectItemRenderer from '../../contacts/components/ContactSelectItemRenderer';
 import { getContactFullName } from '../../contacts/utils';
 import CustomFields from '../../customFieldTypes/components/CustomFieldsTypes';
@@ -263,6 +266,26 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
   useEffect(() => {
     if (values.type === "Quote" && isNew) dispatch(change(form, "sendEmail", false));
   }, []);
+
+  // a new invoice opened with ?contactId=, e.g. by a link of the onCourse Assistant, is to that contact: chosen as if
+  // the user picked them, with their billing address and invoice terms
+  useEffect(() => {
+    const params = new URLSearchParams(history.location.search);
+    const contactId = Number(params.get("contactId"));
+    if (!isNew || !contactId) {
+      return;
+    }
+    params.delete("contactId");
+    history.replace({ pathname: history.location.pathname, search: params.toString() });
+
+    const columns = getDefaultRemoteColumns("Contact");
+    EntityService.getPlainRecords("Contact", columns, `id is ${contactId}`, 1).then(({ rows }) => {
+      if (rows.length) {
+        dispatch(change(form, "contactId", contactId));
+        onContactChange(getCustomColumnsMap(columns)(rows[0]));
+      }
+    }).catch(() => undefined);
+  }, [isNew]);
 
   useEffect(() => {
     if (values.type === "Quote" && history.location.state?.type === "Invoice") dispatch(change(form, "type", "Invoice"));

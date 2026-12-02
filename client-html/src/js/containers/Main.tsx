@@ -101,6 +101,7 @@ interface Props {
   isAnyFormDirty: boolean;
   isLoggedIn: AnyArgFunction;
   displayAUSReporting: boolean;
+  assistantLinksOpened: number;
 }
 
 function MainBase(
@@ -114,7 +115,8 @@ function MainBase(
     isAnyFormDirty,
     isLoggedIn,
     displayAUSReporting,
-    getLogo
+    getLogo,
+    assistantLinksOpened
   }: Props) {
     const theme = getTheme();
     
@@ -238,7 +240,9 @@ function MainBase(
               <CssBaseline />
               <GlobalStylesProvider>
                 <BrowserWarning />
-                <Switch>
+                {/* a link of the onCourse Assistant shows its screen afresh, also when it is open already: the screen reads
+                    its prefill when it is shown */}
+                <Switch key={assistantLinksOpened}>
                   {isLogged ? (
                     filteredRoutes.map((route, i) => <RouteRenderer key={i} {...route} />)
                   ) : (
@@ -260,6 +264,7 @@ function MainBase(
 
 const mapStateToProps = (state: State) => ({
   isLogged: state.preferences.isLogged,
+  assistantLinksOpened: state.assistant.linksOpened,
   preferencesTheme: state.userPreferences[DASHBOARD_THEME_KEY],
   displayAUSReporting: state.location.countryCode === 'AU',
   isAnyFormDirty: getFormNames()(state).filter(name => !FORM_NAMES_ALLOWED_FOR_REFRESH.includes(name)).reduce((p, name) => isDirty(name)(state) || p, false)

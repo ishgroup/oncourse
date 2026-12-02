@@ -40,6 +40,7 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantLinkCard from './AssistantLinkCard';
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -143,6 +144,16 @@ const useStyles = makeAppStyles()(theme => ({
     color: theme.palette.primary.contrastText,
     backgroundColor: theme.palette.primary.main,
     fontWeight: 500
+  },
+  // links under a reply
+  cards: {
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(1)
+  },
+  // a card already there when the panel opened doesn't come in again
+  shown: {
+    animation: "none"
   },
   // a new message comes from its side of the conversation
   assistantAppear: assistantAppearStyle("bottom left"),
@@ -486,6 +497,17 @@ const AssistantPanel = ({
               >
                 {message.text}
               </div>
+              {message.cards?.length > 0 && (
+                <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
+                  {message.cards.map((card, index) => (
+                    <AssistantLinkCard
+                      key={`${card.route}-${index}`}
+                      card={card}
+                      className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                    />
+                  ))}
+                </div>
+              )}
             </React.Fragment>
           ))}
         </div>

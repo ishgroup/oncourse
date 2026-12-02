@@ -22,6 +22,7 @@ import { greaterThanNullValidation, validateSingleMandatoryField } from '../../.
 import { EditViewProps } from '../../../../model/common/ListView';
 import { NestedTableColumn } from '../../../../model/common/NestedTable';
 import { State } from '../../../../reducers/state';
+import { AssistantPrefilledMark } from '../../../assistant/components/AssistantPrefilled';
 import { defaultCurrencySymbol } from '../../common/bankingPaymentUtils';
 import { SiteState } from '../../sites/reducers/state';
 import { getAdminCenterLabel, openSiteLink } from '../../sites/utils';
@@ -294,9 +295,11 @@ const AddPaymentOutEditView: React.FunctionComponent<AddPaymentOutEditViewProps>
     <div className="p-3 h-100 flex-column">
       <Grid container columnSpacing={3} rowSpacing={2}>
         <Grid size={12}>
-          <Uneditable value={values.payeeName} label={$t('payment_to')} labelAdornment={
-            <ContactLinkAdornment id={values.payeeId} />
-          } />
+          <AssistantPrefilledMark field="payeeName">
+            <Uneditable value={values.payeeName} label={$t('payment_to')} labelAdornment={
+              <ContactLinkAdornment id={values.payeeId} />
+            } />
+          </AssistantPrefilledMark>
         </Grid>
 
         <Grid size={4}>
@@ -387,20 +390,22 @@ const AddPaymentOutEditView: React.FunctionComponent<AddPaymentOutEditViewProps>
         </Grid>
       </Grid>
 
-      <FieldArray
-        name="invoices"
-        goToLink="/invoice"
-        title={addPaymentOutTitle}
-        component={NestedTable}
-        columns={addPaymentOutColumns}
-        onRowDoubleClick={openRow}
-        rerenderOnEveryChange
-        hideHeader
-        validate={validateInvoices}
-        sortBy={(a, b) => b.invoiceNumber - a.invoiceNumber}
-        className="mt-2"
-        calculateHeight
-      />
+      <AssistantPrefilledMark field="invoices">
+        <FieldArray
+          name="invoices"
+          goToLink="/invoice"
+          title={addPaymentOutTitle}
+          component={NestedTable}
+          columns={addPaymentOutColumns}
+          onRowDoubleClick={openRow}
+          rerenderOnEveryChange
+          hideHeader
+          validate={validateInvoices}
+          sortBy={(a, b) => b.invoiceNumber - a.invoiceNumber}
+          className="mt-2"
+          calculateHeight
+        />
+      </AssistantPrefilledMark>
     </div>
 
   ) : null;

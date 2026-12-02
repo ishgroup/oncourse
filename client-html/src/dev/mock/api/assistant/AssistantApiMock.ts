@@ -3,10 +3,25 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantConversationMessage } from "@api/model";
+import { AssistantCard, AssistantConversationMessage } from "@api/model";
 import { parseJson, promiseResolve } from "../../MockAdapter";
 
 export const MOCK_CONVERSATION_ID = "mock-conversation";
+
+export const MOCK_REFUND_REPLY = "I can't issue refunds, but I've prefilled the refund screen for you to review.";
+
+/**
+ * The card the server sends for "Refund Invoice <number>", as in the SST-268 mock.
+ */
+export const mockRefundCard = (invoiceNumber: string): AssistantCard => ({
+  type: "link",
+  title: `Open refund for Invoice ${invoiceNumber}`,
+  route: `/paymentOut/new?invoiceId=${invoiceNumber}`,
+  screen: "refund",
+  entity: "Invoice",
+  entityId: Number(invoiceNumber),
+  prefilledFields: ["payeeName", "invoices", "amount"]
+});
 
 export function AssistantApiMock() {
   // the conversation of the logged in user, kept like on the server until it is restarted
@@ -20,10 +35,12 @@ export function AssistantApiMock() {
       messages = [];
     }
     conversationId = continued || MOCK_CONVERSATION_ID;
-    const reply = `Mock reply to: ${text}`;
-    messages = [...messages, { role: "user", text }, { role: "assistant", text: reply }];
+    const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
+    const reply = refund ? MOCK_REFUND_REPLY : `Mock reply to: ${text}`;
+    const cards = refund ? [mockRefundCard(refund[1])] : [];
+    messages = [...messages, { role: "user", text }, { role: "assistant", text: reply, ...cards.length ? { cards } : {} }];
 
-    return promiseResolve(config, { conversationId, text: reply });
+    return promiseResolve(config, { conversationId, text: reply, ...cards.length ? { cards } : {} });
   });
 
   this.api.onGet("/v1/assistant/conversation").reply(config => promiseResolve(

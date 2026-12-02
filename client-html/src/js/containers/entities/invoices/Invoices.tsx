@@ -185,6 +185,9 @@ const Invoices = React.memo<any>(({
       const lead = await LeadService.getLead(+leadId);
 
       onCreateNew("Quote", lead);
+    } else if (params.id === "new" && new URLSearchParams(window.location.search).get("contactId")) {
+      // an invoice to a contact, e.g. from a link of the onCourse Assistant: the edit view chooses the contact
+      onCreateNew("Invoice");
     } else {
       openCreateMenu();
     }
