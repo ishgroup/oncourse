@@ -1,0 +1,97 @@
+# onCourse Assistant: in-links and prefilled screens
+
+The onCourse Assistant can't change records itself. Instead it offers a **link card** under its reply: an IN-LINK
+card that opens a record, or a screen for a new record that is already prefilled. The user reviews the screen and
+saves it, and their own permissions apply. The panel stays open with the conversation.
+
+The model never writes URLs. It calls one of two tools of kind LINK, and the server builds the card:
+
+- `link_to_record` opens a record.
+- `prefill_screen` opens one of the screens below, prefilled from a record.
+
+The server code lives in `server/src/main/groovy/ish/oncourse/server/assistant/tool/`: `LinkToRecordTool`,
+`PrefillScreenTool`, `AssistantLinks` and `AssistantToolExecutor.executeLink`.
+
+## How a link is checked
+
+Before a card is made, `AssistantToolExecutor` checks the following, in order:
+
+1. **Allow-list.** The entity and the screen must be one of those listed below, and the reference must have the
+   right form. Anything else is an invalid input error.
+2. **At most 5 links per reply.**
+3. **Deny-list.** No operation of the link may be in a deny-listed area (`AssistantDenyList`). The only exception is
+   the new-record screens in `AssistantDenyList.LINKABLE_SCREENS`, described below. This applies to every user,
+   admins included.
+4. **Permissions.** The user's role must allow every operation of the link, checked with `IPermissionService`
+   against the REST API operation:
+   - viewing the record: `GET /v1/list/entity/<entity>/<id>`;
+   - for a prefilled screen, also creating its record: the `POST` operation in the table below.
+
+   If the role doesn't allow it, no card is shown. The model is told which roles can do it.
+5. **The record exists.** The reference is looked up in the database, and some screens also check the record's
+   state (see below). If the record isn't found, or isn't in the right state, the model gets an error and no card is
+   shown.
+
+A prefilled field is marked on the screen with "Prefilled by onCourse Assistant" until the user leaves the screen.
+Checkout has no fields to mark one by one, so it shows a notice the user can dismiss.
+
+## Records (`link_to_record`)
+
+| Entity | How the model refers to it | Route |
+|---|---|---|
+| Contact | record id | `/contact/<id>` |
+| Course | course code, e.g. `HLTAID011` | `/course/<id>` |
+| CourseClass | course code and class code, e.g. `HLTAID011-3` | `/class/<id>` |
+| Invoice | invoice number, e.g. `304` | `/invoice/<id>` |
+| Enrolment | record id | `/enrolment/<id>` |
+| Lead | record id | `/lead/<id>` |
+| Room | record id | `/room/<id>` |
+| Site | record id | `/site/<id>` |
+
+The permission needed is view, through `GET /v1/list/entity/<entity>/<id>`.
+
+## Prefilled screens (`prefill_screen`)
+
+| Screen | Prefilled from | Route | Prefilled fields | Permission (create) | Record must be |
+|---|---|---|---|---|---|
+| `refund` (Payment out) | Invoice | `/paymentOut/new?invoiceId=<id>` | payee, the credit note, amount | `POST /v1/list/entity/paymentOut` | a credit note (amount owing < 0) |
+| `checkout` | Contact | `/checkout?contactId=<id>` | contact | `POST /v1/checkout/submitPayment` | |
+| `checkout` | CourseClass | `/checkout?courseClassId=<id>` | class | `POST /v1/checkout/submitPayment` | |
+| `checkout` | Invoice | `/checkout?invoiceId=<id>` | contact, invoice | `POST /v1/checkout/submitPayment` | owing (amount owing > 0) |
+| `new_class` | Course | `/class/new?courseId=<id>` | course, class code | `POST /v1/list/entity/courseClass` | |
+| `new_lead` | Contact | `/lead/new?contactId=<id>&contactName=<name>` | contact | `POST /v1/list/entity/lead` | |
+| `new_prior_learning` | Contact | `/priorLearning/new?contactId=<id>` | contact | `POST /v1/list/entity/priorLearning` | |
+| `new_invoice` | Contact | `/invoice/new?contactId=<id>` | contact and billing address | `POST /v1/list/entity/invoice` | |
+
+Viewing the record the screen is prefilled from is also required.
+
+The refund screen leaves the **payment type empty**: the user picks how the money goes back. For example, "Refund
+Invoice 304" opens Payment out for the credit note #304, with its contact, the credit note and the amount filled in.
+To refund an invoice that has been paid, the user first credits it, and the model is told how.
+
+## Deny-list exception
+
+Payments and refunds (`/list/entity/paymentOut`, `/checkout`) and certificates and outcomes
+(`/list/entity/priorLearning`) are deny-listed: the assistant never does anything there. LINK tools may still open
+these new-record screens:
+
+- `POST /list/entity/paymentOut`: the refund screen;
+- `POST /checkout/submitPayment`: checkout;
+- `POST /list/entity/priorLearning`: new prior learning.
+
+Opening a screen changes no data. The user completes and saves it, and their own permissions apply. The link is only
+offered when their role allows creating the record. The assistant itself still never takes a payment, makes a
+refund or records an outcome, because the tools that change records stay refused in these areas. Records in
+deny-listed areas, such as an existing payment out, are never linked to. Any other deny-listed operation is refused
+to every user, admins included.
+
+## Not supported
+
+- **Links to records in deny-listed areas** (payments, certificates, outcomes, users, roles, settings, and so on).
+  Their areas are deny-listed, so `link_to_record` doesn't list them.
+- **Contacts, enrolments, leads, rooms and sites referred to by name.** A name can match several records, so the model
+  refers to these records by id, which it gets from a read tool.
+- **Screens that change several records at once**, such as cancelling or transferring an enrolment, or bulk edits.
+  Those flows start from a list selection and a dialog rather than a route.
+- **Prefilling free-text fields.** The model chooses the screen and the record. The fields are filled from the
+  record in the database, never from text the model writes.
