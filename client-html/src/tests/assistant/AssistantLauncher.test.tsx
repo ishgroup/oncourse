@@ -717,6 +717,22 @@ describe("Ask onCourse AI", () => {
       });
     });
 
+    it("opens nothing when the screen shown blocks leaving it", async () => {
+      const panel = await askForRefund();
+      const { linksOpened, prefill } = TestStore.getState().assistant;
+      // as a form with unsaved changes does
+      const unblock = history.block(() => false);
+      try {
+        fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+      } finally {
+        unblock();
+      }
+
+      expect(history.location.pathname).toBe("/class");
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
+      expect(TestStore.getState().assistant.prefill).toBe(prefill);
+    });
+
     it("stays open when the user moves to another page, and stops marking the prefilled fields", async () => {
       const panel = await askForRefund();
       fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));

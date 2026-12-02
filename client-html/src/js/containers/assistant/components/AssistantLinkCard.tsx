@@ -87,8 +87,12 @@ const AssistantLinkCard = ({ card, className }: Props) => {
     }
     e.preventDefault();
     // the route first, so that the screen shown afresh reads it
+    const before = history.location;
     history.push(card.route);
-    dispatch(assistantLinkOpened(card));
+    // a screen with unsaved changes may block leaving it: then nothing opened, and the screen isn't shown afresh
+    if (history.location !== before) {
+      dispatch(assistantLinkOpened(card));
+    }
   };
 
   return (
