@@ -25,6 +25,7 @@ import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
@@ -183,18 +184,25 @@ class AssistantToolLoopTest {
     }
 
     @Test
-    void productionToolsReadOrLink() {
+    void productionToolsChangeNoRecords() {
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
-                new LinkToRecordTool(null), new PrefillScreenTool(null))
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME], production.tools*.name)
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME],
+                production.tools*.name)
         production.tools.each { AssistantTool tool ->
-            Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK], tool.name)
+            Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
             Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)
+            Assertions.assertFalse(tool.returnsStudentData, tool.name)
             // links are checked by the operations they open, a link tool is never a plain tool
             Assertions.assertEquals(tool.kind == AssistantToolKind.LINK, tool instanceof AssistantLinkTool, tool.name)
         }
+        Assertions.assertEquals(AssistantToolKind.READ, production.find(CountRecordsTool.NAME).kind)
+        Assertions.assertEquals('GET', production.find(CountRecordsTool.NAME).httpMethod)
+        // the help docs aren't records: the tool uses the permission of messaging the assistant
+        Assertions.assertEquals(AssistantToolKind.GUIDANCE, production.find(SearchHelpDocsTool.NAME).kind)
+        Assertions.assertEquals('/v1/assistant/message', production.find(SearchHelpDocsTool.NAME).apiPath)
         CountRecordsTool countRecords = production.find(CountRecordsTool.NAME) as CountRecordsTool
         // a count holds no personal data
         Assertions.assertFalse(countRecords.returnsStudentData)
