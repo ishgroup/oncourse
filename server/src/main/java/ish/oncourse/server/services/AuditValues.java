@@ -90,6 +90,9 @@ public final class AuditValues {
             "Preference", Set.of("value", "valueString"),
             "Settings", Set.of("value"),
             "PaymentIn", Set.of("billingId"));
+    // properties whose names look like credentials but hold something else: counts of model tokens, not auth tokens
+    private static final Map<String, Set<String>> NOT_SECRET_PROPERTIES = Map.of(
+            "AssistantUsage", Set.of("inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"));
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -169,6 +172,9 @@ public final class AuditValues {
      * and the values of integration properties, preferences, settings and payment card tokens
      */
     static boolean isSecret(String entityName, String property) {
+        if (NOT_SECRET_PROPERTIES.getOrDefault(entityName, Set.of()).contains(property)) {
+            return false;
+        }
         String name = property.toLowerCase(Locale.ROOT);
         // a number at the end of a word doesn't change what it is: apiKey2, accessKey1, pin2, PIN_2; a number on its
         // own isn't a word, so the words around it stay next to each other: api_2_key
