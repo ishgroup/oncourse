@@ -42,6 +42,7 @@ import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.function.BiConsumer
 import java.util.function.Supplier
 
 /**
@@ -75,7 +76,7 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
     private final Object credentialsLock = new Object()
     // one daemon thread resolves the credentials, which may wait for the instance metadata service; guarded by credentialsLock
     private ExecutorService credentialsExecutor
-    // the resolution in progress or last done, at most one at a time; guarded by credentialsLock
+    // the resolution in progress, at most one at a time, or null; guarded by credentialsLock
     private CompletableFuture<AwsCredentialsIdentity> pendingCredentials
     private volatile AwsCredentialsIdentity cachedCredentials
     private final AtomicInteger resolutionCount = new AtomicInteger()
@@ -127,7 +128,7 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
      */
     protected String invoke(String body) throws HelpDocsEmbeddingException {
         long deadline = System.nanoTime() + requestTimeout.toNanos()
-        AwsCredentialsIdentity identity = resolveCredentials()
+        AwsCredentialsIdentity identity = credentialsBy(deadline)
         HttpResponse<String> response
         try {
             SdkHttpRequest request = SdkHttpRequest.builder()
@@ -175,47 +176,50 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
     }
 
     /**
-     * The AWS credentials, kept until shortly before they expire. They are resolved by one daemon thread, at most once
-     * at a time, and a call waits for them at most the request timeout. While a resolution is still in progress, e.g.
-     * the instance metadata service hangs, other calls fail at once rather than start another one, so the search
-     * ranks by keywords and no threads pile up.
-     *
-     * @return the credentials
-     * @throws HelpDocsEmbeddingException if they aren't resolved in time, are still being resolved, or fail
+     * @return the AWS credentials, waiting for them at most the request timeout
+     * @see #credentialsBy(long)
      */
     AwsCredentialsIdentity resolveCredentials() throws HelpDocsEmbeddingException {
+        return credentialsBy(System.nanoTime() + requestTimeout.toNanos())
+    }
+
+    /**
+     * The AWS credentials, kept until shortly before they expire. One daemon thread resolves them, at most once at a
+     * time: a call that finds a resolution in progress waits for that one, until its own deadline. The resolution is
+     * never cancelled; when it ends its credentials are kept, even if every caller has given up on it, and the next
+     * call starts another one only if it failed or the credentials expire. So a hanging instance metadata service
+     * makes the calls fail in time, the search ranks by keywords, and no threads pile up.
+     *
+     * @param deadline System.nanoTime() by which the call gives up
+     * @return the credentials
+     * @throws HelpDocsEmbeddingException if they aren't resolved in time, or the resolution fails
+     */
+    private AwsCredentialsIdentity credentialsBy(long deadline) throws HelpDocsEmbeddingException {
         AwsCredentialsIdentity cached = cachedCredentials
         if (cached != null && fresh(cached)) {
             return cached
         }
         CompletableFuture<AwsCredentialsIdentity> future
         synchronized (credentialsLock) {
-            if (pendingCredentials != null && !pendingCredentials.isDone()) {
-                throw new HelpDocsEmbeddingException('AWS credentials for the Bedrock embedding call are still being resolved', true, null)
+            cached = cachedCredentials
+            if (cached != null && fresh(cached)) {
+                return cached
             }
-            if (credentialsExecutor == null) {
-                credentialsExecutor = Executors.newSingleThreadExecutor({ Runnable runnable ->
-                    Thread thread = new Thread(runnable, 'help-docs-aws-credentials')
-                    // never keeps the server or the ingestion running
-                    thread.daemon = true
-                    return thread
-                } as ThreadFactory)
+            future = pendingCredentials
+            // a failed resolution whose callback hasn't cleared it yet is tried again too
+            if (future == null || failed(future)) {
+                future = startResolution()
             }
-            future = CompletableFuture.supplyAsync({ ->
-                resolutionCount.incrementAndGet()
-                return credentials.resolveCredentials() as AwsCredentialsIdentity
-            } as Supplier<AwsCredentialsIdentity>, credentialsExecutor)
-            pendingCredentials = future
         }
         try {
-            AwsCredentialsIdentity identity = future.get(requestTimeout.toMillis(), TimeUnit.MILLISECONDS)
+            long left = Math.max(0L, deadline - System.nanoTime())
+            AwsCredentialsIdentity identity = future.get(left, TimeUnit.NANOSECONDS)
             if (identity == null) {
                 throw new HelpDocsEmbeddingException('No AWS credentials for the Bedrock embedding call')
             }
-            cachedCredentials = identity
             return identity
         } catch (TimeoutException e) {
-            // the resolution goes on: the next calls fail at once until it ends
+            // the resolution goes on, and its credentials are kept when it ends
             throw new HelpDocsEmbeddingException('AWS credentials for the Bedrock embedding call were not resolved in time', true, e)
         } catch (ExecutionException e) {
             // e.g. no credentials in the default chain
@@ -227,10 +231,46 @@ class BedrockHelpDocsEmbedder implements HelpDocsEmbedder {
     }
 
     /**
+     * Starts resolving the credentials on the daemon thread. When the resolution ends, it keeps the credentials, and
+     * clears itself so that the next call after a failure or an expiry starts another. Called holding credentialsLock.
+     */
+    private CompletableFuture<AwsCredentialsIdentity> startResolution() {
+        if (credentialsExecutor == null) {
+            credentialsExecutor = Executors.newSingleThreadExecutor({ Runnable runnable ->
+                Thread thread = new Thread(runnable, 'help-docs-aws-credentials')
+                // never keeps the server or the ingestion running
+                thread.daemon = true
+                return thread
+            } as ThreadFactory)
+        }
+        CompletableFuture<AwsCredentialsIdentity> started = CompletableFuture.supplyAsync({ ->
+            resolutionCount.incrementAndGet()
+            return credentials.resolveCredentials() as AwsCredentialsIdentity
+        } as Supplier<AwsCredentialsIdentity>, credentialsExecutor)
+        // set before the callback is added: if the resolution has already ended, the callback runs here and clears it
+        pendingCredentials = started
+        started.whenComplete({ AwsCredentialsIdentity identity, Throwable error ->
+            synchronized (credentialsLock) {
+                if (error == null && identity != null) {
+                    cachedCredentials = identity
+                }
+                if (pendingCredentials != null && pendingCredentials.is(started)) {
+                    pendingCredentials = null
+                }
+            }
+        } as BiConsumer<AwsCredentialsIdentity, Throwable>)
+        return started
+    }
+
+    /**
      * @return how many times the credentials were resolved through the provider
      */
     int getCredentialsResolutions() {
         return resolutionCount.get()
+    }
+
+    private static boolean failed(CompletableFuture<AwsCredentialsIdentity> future) {
+        return future.isDone() && (future.isCompletedExceptionally() || future.getNow(null) == null)
     }
 
     private static boolean fresh(AwsCredentialsIdentity identity) {

@@ -289,23 +289,113 @@ class HelpDocsSearchServiceTest {
         } as AwsCredentialsProvider
         BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, hanging,
                 Duration.ofMillis(200), Duration.ofMillis(200))
+        List<HelpDocsEmbeddingException> errors = Collections.synchronizedList(new ArrayList<HelpDocsEmbeddingException>())
+        List<Long> elapsed = Collections.synchronizedList(new ArrayList<Long>())
+        CountDownLatch go = new CountDownLatch(1)
 
-        List<String> messages = []
-        (1..3).each {
-            long start = System.nanoTime()
-            HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { embedder.embed('cancel a class', 3) })
-            // within the timeout, with some leeway for a slow build machine
-            Assertions.assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(2))
-            Assertions.assertTrue(e.retryable)
-            messages.add(e.message)
+        // three concurrent calls, e.g. three users' searches
+        List<Thread> callers = (1..3).collect {
+            Thread caller = new Thread({ ->
+                go.await()
+                long start = System.nanoTime()
+                try {
+                    embedder.embed('cancel a class', 3)
+                } catch (HelpDocsEmbeddingException e) {
+                    errors.add(e)
+                }
+                elapsed.add(System.nanoTime() - start)
+            } as Runnable)
+            caller.start()
+            return caller
         }
+        go.countDown()
+        callers.each { Thread it -> it.join(5000) }
 
+        Assertions.assertEquals(3, errors.size())
+        errors.each { HelpDocsEmbeddingException e ->
+            Assertions.assertTrue(e.retryable)
+            Assertions.assertEquals('AWS credentials for the Bedrock embedding call were not resolved in time', e.message)
+        }
+        // each within its own timeout, with some leeway for a slow build machine
+        elapsed.each { Long it -> Assertions.assertTrue(it < TimeUnit.SECONDS.toNanos(2), "${it} ns") }
         Assertions.assertEquals(1, started.get())
         Assertions.assertEquals(1, embedder.credentialsResolutions)
-        Assertions.assertEquals(['AWS credentials for the Bedrock embedding call were not resolved in time',
-                                 'AWS credentials for the Bedrock embedding call are still being resolved',
-                                 'AWS credentials for the Bedrock embedding call are still being resolved'], messages)
         never.countDown()
+    }
+
+    @Test
+    void aCallerThatArrivesDuringResolutionGetsTheSameCredentials() {
+        CountDownLatch release = new CountDownLatch(1)
+        AtomicInteger started = new AtomicInteger()
+        AwsCredentialsProvider slow = { ->
+            started.incrementAndGet()
+            release.await()
+            return AwsBasicCredentials.create('AKIDEXAMPLE', 'secret')
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, slow,
+                Duration.ofSeconds(5), Duration.ofSeconds(5))
+        List<String> keys = Collections.synchronizedList(new ArrayList<String>())
+        Closure<Thread> caller = { ->
+            Thread thread = new Thread({ -> keys.add(embedder.resolveCredentials().accessKeyId()) } as Runnable)
+            thread.start()
+            return thread
+        }
+
+        Thread first = caller()
+        long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (started.get() == 0 && System.nanoTime() < waitUntil) {
+            Thread.sleep(10)
+        }
+        Thread second = caller()
+        // the second caller now waits on the same resolution
+        Thread.sleep(100)
+        release.countDown()
+        first.join(5000)
+        second.join(5000)
+
+        Assertions.assertEquals(['AKIDEXAMPLE', 'AKIDEXAMPLE'], keys)
+        Assertions.assertEquals(1, started.get())
+        Assertions.assertEquals(1, embedder.credentialsResolutions)
+    }
+
+    @Test
+    void lateResolutionIsCachedForTheNextCall() {
+        CountDownLatch release = new CountDownLatch(1)
+        AwsCredentialsProvider slow = { ->
+            release.await()
+            return AwsBasicCredentials.create('AKIDEXAMPLE', 'secret')
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, slow,
+                Duration.ofMillis(200), Duration.ofMillis(200))
+
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { embedder.resolveCredentials() })
+        Assertions.assertTrue(e.retryable)
+        // the resolution ends after its only caller gave up
+        release.countDown()
+        Thread.sleep(300)
+
+        Assertions.assertEquals('AKIDEXAMPLE', embedder.resolveCredentials().accessKeyId())
+        Assertions.assertEquals(1, embedder.credentialsResolutions)
+    }
+
+    @Test
+    void failedResolutionIsTriedAgain() {
+        AtomicInteger calls = new AtomicInteger()
+        AwsCredentialsProvider flaky = { ->
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException('Unable to load credentials')
+            }
+            return AwsBasicCredentials.create('AKIDEXAMPLE', 'secret')
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, flaky,
+                Duration.ofSeconds(1), Duration.ofSeconds(1))
+
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { embedder.resolveCredentials() })
+        Assertions.assertFalse(e.retryable)
+        Assertions.assertEquals('AWS credentials for the Bedrock embedding call failed: IllegalStateException', e.message)
+
+        Assertions.assertEquals('AKIDEXAMPLE', embedder.resolveCredentials().accessKeyId())
+        Assertions.assertEquals(2, embedder.credentialsResolutions)
     }
 
     @Test
