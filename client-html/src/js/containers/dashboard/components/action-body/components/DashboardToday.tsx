@@ -20,6 +20,7 @@ import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_W
 import { todayCategoryPredicate } from '../../../todayView';
 import { useTodayView } from '../../../useTodayView';
 import DashboardTodayViewDialog from './DashboardTodayViewDialog';
+import DashboardUpdates from './DashboardUpdates';
 
 const dateLabel = (value: string) => {
   const date = new Date(value);
@@ -71,24 +72,29 @@ const DashboardToday = () => {
     return () => window.clearTimeout(timer);
   }, [dispatch, classAccess, ownerId, query, scopeKey]);
 
-  if (!classAccess && !showFunding) return null;
+  if (!classAccess && !showFunding) {
+    return <Box sx={{ maxWidth: 330, ml: 'auto', mb: 1.5 }}><DashboardUpdates /></Box>;
+  }
 
   return (
     <Box component="section" aria-labelledby="dashboard-today" sx={{ mb: 3 }}>
-      <Box sx={theme => ({
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5,
-        mb: 1.5, borderRadius: 2.5, px: 2.5, py: 2,
-        backgroundColor: alpha(theme.palette.secondary.main, .08), border: `1px solid ${theme.palette.divider}`
-      })}>
-        <Typography id="dashboard-today" component="h2" sx={{ fontSize: '1.7rem', letterSpacing: '-.04em', fontWeight: 750 }}>
-          {$t('today')}
-        </Typography>
-        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-          <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
-          <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({})}>
-            {$t('dashboard_today_view_edit')}
-          </Button>
-        </Stack>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 1.5, '& > aside': { flex: '1 1 16rem', maxWidth: { md: 330 } } }}>
+        <Box sx={theme => ({
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, flex: '1 1 28rem',
+          minWidth: 0, borderRadius: 2.5, px: 2.5, py: 2,
+          backgroundColor: alpha(theme.palette.secondary.main, .08), border: `1px solid ${theme.palette.divider}`
+        })}>
+          <Typography id="dashboard-today" component="h2" sx={{ fontSize: '1.7rem', letterSpacing: '-.04em', fontWeight: 750 }}>
+            {$t('today')}
+          </Typography>
+          <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
+            <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({})}>
+              {$t('dashboard_today_view_edit')}
+            </Button>
+          </Stack>
+        </Box>
+        <DashboardUpdates />
       </Box>
       <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
         {scope && (

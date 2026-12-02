@@ -6,6 +6,7 @@
 import { formatInTimeZone } from 'date-fns-tz';
 
 export const isGippslandPilot = () => typeof window !== 'undefined' && window.location.hostname === 'tafevic.cloud.oncourse.cc';
+export const COMPACT_DASHBOARD_QUERY = '(max-width: 700px)';
 
 export const CLASS_LIST_ACCESS = '/a/v1/list/plain?entity=CourseClass';
 export const ENROLMENT_LIST_ACCESS = '/a/v1/list/plain?entity=Enrolment';

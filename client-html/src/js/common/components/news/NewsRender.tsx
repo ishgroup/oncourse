@@ -79,7 +79,7 @@ const styles = (theme: AppTheme) => ({
 
 const NewsItemRender = props => {
   const {
-    classes, post, setReadNews, twoColumn, lastLoginOn, setReadNewsLocal
+    classes, post, setReadNews, twoColumn, lastLoginOn, setReadNewsLocal, showHistory
   } = props;
 
   const isLatestItem = post.published && (!lastLoginOn || new Date(lastLoginOn).getTime() <= new Date(post.published).getTime());
@@ -155,7 +155,7 @@ const NewsItemRender = props => {
           )}
         />
       </div>
-      <CloseIcon className={classes.closeIcon} onClick={setIdOfReadNews}/>
+      {!showHistory && <CloseIcon className={classes.closeIcon} onClick={setIdOfReadNews}/>}
     </ListItem>
   );
 };
@@ -170,6 +170,7 @@ const NewsRender = props => {
     twoColumn,
     setReadNewsLocal,
     showPlaceholder,
+    showHistory,
     newsOffset,
     className
   } = props;
@@ -181,12 +182,12 @@ const NewsRender = props => {
     const readNews = preferences[READ_NEWS] && preferences[READ_NEWS].split(",");
 
     const filteredPosts = blogPosts.filter(post => (page ? post.page && window.location.pathname.includes(post.page) : !post.page)
-      && (!readNews || !readNews.includes(post.id))).reverse();
+      && (showHistory || !readNews || !readNews.includes(post.id))).reverse();
 
     const newsWithoutDate = filteredPosts.filter(post => !post.published);
     const newsWithDate = filteredPosts.filter(post => post.published);
     return newsWithoutDate.concat(newsWithDate);
-  }, [blogPosts, page, preferences]);
+  }, [blogPosts, page, preferences, showHistory]);
 
   return postsForRender.length ? (
     <Box className={className} sx={{ marginTop: newsOffset }}>
@@ -199,6 +200,7 @@ const NewsRender = props => {
           twoColumn={twoColumn}
           lastLoginOn={lastLoginOnWithTimeZone}
           setReadNewsLocal={setReadNewsLocal}
+          showHistory={showHistory}
         />
       ))}
     </Box>

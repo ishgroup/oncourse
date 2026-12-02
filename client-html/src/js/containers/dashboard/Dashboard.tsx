@@ -20,7 +20,7 @@ import { DASHBOARD_CATEGORY_WIDTH_KEY, DASHBOARD_THEME_KEY, SYSTEM_USER_TUTORIAL
 import { State } from '../../reducers/state';
 import ActionBody from './components/action-body/ActionBody';
 import DashboardHeader from './components/DashboardHeader';
-import { isGippslandPilot } from './pilot';
+import { COMPACT_DASHBOARD_QUERY, isGippslandPilot } from './pilot';
 
 const DASHBOARD_LAYOUT_STORAGE_KEY = "dashboard-layout-preview";
 
@@ -43,7 +43,8 @@ const styles = (theme: AppTheme) =>
     },
     previewContainer: {
       flexDirection: "column",
-      flexWrap: "nowrap"
+      flexWrap: "nowrap",
+      minWidth: 0
     },
     drawerOpenedContainer: {
       minWidth: `calc(1024px - ${SWIPEABLE_SIDEBAR_WIDTH}px)`,
@@ -52,6 +53,10 @@ const styles = (theme: AppTheme) =>
         easing: theme.transitions.easing.sharp,
         duration: theme.transitions.duration.leavingScreen
       })
+    },
+    previewDrawerOpenedContainer: {
+      minWidth: 0,
+      [`@media ${COMPACT_DASHBOARD_QUERY}`]: { width: '100%' }
     }
   });
 
@@ -64,7 +69,8 @@ export class Dashboard extends React.PureComponent<any, { layout: DashboardLayou
 
   componentDidMount() {
     this.props.getDashboardPreferences();
-    this.props.toggleSwipeableDrawer();
+    const compactPreview = this.hasLayoutPreview && this.state.layout === 'new' && window.matchMedia?.(COMPACT_DASHBOARD_QUERY)?.matches;
+    if (!compactPreview) this.props.toggleSwipeableDrawer();
     this.props.checkPermissions();
   }
 
@@ -97,7 +103,8 @@ export class Dashboard extends React.PureComponent<any, { layout: DashboardLayou
           classes.container,
           { [classes.previewContainer]: overviewLayout },
           {
-            [classes.drawerOpenedContainer]: drawerOpened
+            [classes.drawerOpenedContainer]: drawerOpened,
+            [classes.previewDrawerOpenedContainer]: overviewLayout && drawerOpened
           }
         )}
       >

@@ -7,6 +7,7 @@ import Menu from '@mui/material/Menu';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import $t from '@t';
 import { makeAppStyles, ShowConfirmCaller } from 'ish-ui';
 import React, { useEffect, useState } from 'react';
@@ -25,6 +26,7 @@ import {
 import { getSystemUserData } from '../../login/actions';
 import { ThemeContext } from '../../ThemeContext';
 import type { DashboardLayout } from '../Dashboard';
+import { COMPACT_DASHBOARD_QUERY } from '../pilot';
 import DashboardService from '../services/DashboardService';
 
 const useStyles = makeAppStyles()(theme => ({
@@ -81,6 +83,8 @@ const DashboardHeader = (
   }: Props
 ) => {
   const { classes } = useStyles();
+  const compactViewport = useMediaQuery(COMPACT_DASHBOARD_QUERY);
+  const compactPreview = onLayoutChange && layout === 'new' && compactViewport;
 
   const [themeMenu, setThemeMenu] = useState();
 
@@ -117,17 +121,17 @@ const DashboardHeader = (
     <header className={classes.appBar}>
       <div className={classes.toolBar}>
         {!drawerOpened && (
-          <HamburgerMenu variant={VARIANTS.persistent} />
+          <HamburgerMenu variant={compactPreview ? VARIANTS.temporary : VARIANTS.persistent} />
         )}
-        <Grid container sx={{ alignContent: 'center', justifyContent: 'end', flex: 1 }}>
-          <Grid size={6} container sx={{ justifyContent: 'start', alignContent: 'center' }}>
+        <Grid container sx={{ alignContent: 'center', justifyContent: 'end', flex: 1, minWidth: compactPreview ? 0 : undefined, flexWrap: compactPreview ? 'nowrap' : undefined }}>
+          <Grid size={compactPreview ? 'grow' : 6} container sx={{ justifyContent: 'start', alignContent: 'center', minWidth: compactPreview ? 0 : undefined }}>
             <Typography variant="subtitle2" color="textSecondary" noWrap>
               {$t('welcome_back')}
               {" "}
               {systemUser?.firstName}
             </Typography>
           </Grid>
-          <Grid size={6} container sx={{ justifyContent: 'end', alignContent: 'center' }}>
+          <Grid size={compactPreview ? 'auto' : 6} container sx={{ justifyContent: 'end', alignContent: 'center' }}>
             {upgradePlanLink && (
             <Button
               target="_blank"

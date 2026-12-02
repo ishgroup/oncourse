@@ -60,12 +60,6 @@ const styles = (theme: AppTheme) => ({
   overviewQuickActions: {
     maxWidth: 1280,
     margin: '0 auto'
-  },
-  overviewNews: {
-    maxWidth: 1280,
-    minWidth: 0,
-    margin: "0 auto",
-    padding: theme.spacing(3, 0, 0)
   }
 });
 
@@ -288,12 +282,11 @@ class ActionBody extends React.PureComponent<Props, any> {
             <Statistics setUpdateChart={this.setUpdateChart} hideChart={showTutorial} overviewLayout={overviewLayout} />
           </Grid>
         </ResizableWrapper>
-        <Grid
-          size="grow"
-          className={clsx(classes.rightSideBar, { [classes.overviewNews]: overviewLayout })}
-        >
-          <NewsRender showPlaceholder />
-        </Grid>
+        {!overviewLayout && (
+          <Grid size="grow" className={classes.rightSideBar}>
+            <NewsRender showPlaceholder />
+          </Grid>
+        )}
       </Grid>
     );
   }
