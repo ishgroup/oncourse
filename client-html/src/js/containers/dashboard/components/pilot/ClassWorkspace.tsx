@@ -8,21 +8,24 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import ArrowOutwardRounded from '@mui/icons-material/ArrowOutwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import {
-  Alert, Box, Button, Chip, Link, Paper, Stack, Tab, Tabs, Typography
+  Alert, Box, Button, Chip, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { format } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { DD_MMM_YYYY_MINUSED, formatCurrency } from 'ish-ui';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import { Link as RouterLink, useHistory, useLocation } from 'react-router-dom';
 import { checkPermissions } from '../../../../common/actions';
 import { useAppDispatch, useAppSelector } from '../../../../common/utils/hooks';
 import CourseClassTimetableService from '../../../entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../../entities/courseClasses/services/CourseClassService';
 import { classWorkspacePath, ENROLMENT_LIST_ACCESS } from '../../pilot';
+import { classCapacity, classSessionTimestamp, formatClassCapacityLabel, selectClassSession } from './classRecordActivity';
 
 type LoadStatus = 'loading' | 'missing' | 'forbidden' | 'error';
 
@@ -52,8 +55,9 @@ const failureStatus = (error: { status?: number; data?: ValidationError }, class
 
 const formatDate = (value: string | undefined, pattern: string, zone?: string) => {
   if (!value) return '';
-  const instant = new Date(/(?:z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value}Z`);
-  if (!Number.isFinite(instant.getTime())) return '';
+  const timestamp = classSessionTimestamp(value);
+  if (timestamp === undefined) return '';
+  const instant = new Date(timestamp);
   if (!zone) return format(instant, pattern);
 
   try {
@@ -125,13 +129,16 @@ type DetailSection = 'overview' | 'timetable' | 'enrolments' | 'pricing';
 interface RecordDetailsProps {
   courseClass: CourseClass;
   sessionResult?: LoadResult<Session[]>;
+  upcoming: ReturnType<typeof selectClassSession>;
   timetableHref: string;
   canViewEnrolments?: boolean;
   currencySymbol?: string;
 }
 
-const ClassRecordDetails = ({ courseClass, sessionResult, timetableHref, canViewEnrolments, currencySymbol }: RecordDetailsProps) => {
-  const [section, setSection] = useState<DetailSection>('overview');
+const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHref, canViewEnrolments, currencySymbol }: RecordDetailsProps) => {
+  const location = useLocation();
+  const history = useHistory();
+  const sectionId = useId();
   const tabs = {
     overview: $t('overview'),
     timetable: $t('timetable'),
@@ -139,92 +146,217 @@ const ClassRecordDetails = ({ courseClass, sessionResult, timetableHref, canView
     pricing: $t('class_workspace_record_pricing')
   };
   const unavailable = $t('class_workspace_not_recorded');
+  const sectionParam = new URLSearchParams(location.search).get('section');
+  const section = (Object.keys(tabs).find(key => key === sectionParam) || 'overview') as DetailSection;
+  const showSection = (next: DetailSection, focusTab = false) => {
+    if (next !== section) {
+      const search = new URLSearchParams(location.search);
+      if (next === 'overview') search.delete('section');
+      else search.set('section', next);
+      history.push({ ...location, search: search.toString() });
+    }
+    if (focusTab) document.getElementById(`${sectionId}-tab-${next}`)?.focus();
+  };
   const sessions = sessionResult?.status === 'ready' ? sessionResult.data : undefined;
-  const firstSession = sessions?.find(session => session.start);
-  const lastSession = sessions?.slice().reverse().find(session => session.end);
+  const firstSession = sessions?.find(session => classSessionTimestamp(session.start) !== undefined);
+  const lastSession = sessions?.slice().reverse().find(session => classSessionTimestamp(session.end) !== undefined);
+  const capacity = classCapacity(courseClass.successAndQueuedEnrolmentsCount, courseClass.maximumPlaces);
   const enrolmentsHref = `/enrolment?search=${encodeURIComponent(`courseClass.id is ${courseClass.id}`)}`;
   const amount = (value?: number) => Number.isFinite(value) && currencySymbol ? formatCurrency(value, currencySymbol) : unavailable;
+  const fee = amount(courseClass.feeExcludeGST);
+  const tasks = [
+    sessions && section !== 'timetable' && {
+      label: $t('class_workspace_open_timetable'), href: timetableHref, icon: <CalendarMonthOutlined fontSize="small" />
+    },
+    canViewEnrolments && section !== 'enrolments' && {
+      label: $t('class_workspace_view_enrolments'), href: enrolmentsHref, icon: <GroupsOutlined fontSize="small" />
+    }
+  ].filter(Boolean);
+  const capacityLabel = capacity.booked !== undefined && capacity.maximum !== undefined
+    ? formatClassCapacityLabel($t('class_workspace_places_booked'), capacity.booked, capacity.maximum)
+    : capacity.booked ?? unavailable;
+  const emptySessionKey = ({
+    ready: 'class_workspace_no_upcoming_sessions',
+    loading: 'loading',
+    forbidden: 'class_workspace_sessions_no_access',
+    missing: 'class_workspace_sessions_unavailable',
+    error: 'class_workspace_sessions_unavailable'
+  } as const)[sessionResult?.status ?? 'loading'];
 
   return (
-    <Paper elevation={0} variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
-      <Tabs
-        value={section}
-        onChange={(_event, nextSection: DetailSection) => setSection(nextSection)}
-        aria-label={$t('class_workspace_record_sections')}
-        indicatorColor="secondary"
-        textColor="secondary"
-        variant="scrollable"
-        allowScrollButtonsMobile
-        sx={{ borderBottom: 1, borderColor: 'divider', px: { xs: .5, sm: 1.5 }, '& .MuiTab-root': { textTransform: 'none' } }}
-      >
-        {Object.entries(tabs).map(([value, label]) => (
-          <Tab key={value} value={value} id={`class-record-tab-${value}`} aria-controls={`class-record-panel-${value}`} label={label} />
-        ))}
-      </Tabs>
-      {Object.entries(tabs).map(([value, label]) => (
-        <Box
-          key={value}
-          component="section"
-          role="tabpanel"
-          id={`class-record-panel-${value}`}
-          aria-labelledby={`class-record-tab-${value}`}
-          hidden={value !== section}
-          tabIndex={0}
-          sx={{ p: { xs: 2, md: 3 }, '&:focus-visible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -2 } }}
+    <Box sx={{
+      display: 'grid', gap: { xs: 2, md: 2.5 }, alignItems: 'start',
+      gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(235px, 288px)' }
+    }}>
+      <Paper elevation={0} variant="outlined" sx={{ borderRadius: 3, minWidth: 0, overflow: 'hidden' }}>
+        <Tabs
+          value={section}
+          onChange={(_event, nextSection: DetailSection) => showSection(nextSection)}
+          aria-label={$t('class_workspace_record_sections')}
+          indicatorColor="secondary"
+          textColor="secondary"
+          variant="scrollable"
+          allowScrollButtonsMobile
+          sx={{
+            borderBottom: 1, borderColor: 'divider', px: { xs: .5, sm: 1.5 },
+            '& .MuiTab-root': { textTransform: 'none', fontWeight: 650, minHeight: 48, minWidth: { xs: 72, sm: 96 } }
+          }}
         >
-          <Typography component="h2" variant="h6" sx={{ mb: 1.5, fontWeight: 650 }}>{label}</Typography>
-          {value === 'overview' && (
-            <ClassFacts compact facts={[
-              { label: $t('course'), value: courseClass.courseCode || unavailable },
-              { label: $t('delivery_mode'), value: courseClass.deliveryMode || unavailable },
-              { label: $t('class_workspace_sessions'), value: sessions?.length ?? unavailable },
-              { label: $t('class_start_date'), value: formatDate(courseClass.startDateTime ?? firstSession?.start, 'EEE d MMM yyyy', firstSession?.siteTimezone) || unavailable },
-              { label: $t('class_end_date'), value: formatDate(courseClass.endDateTime ?? lastSession?.end, 'EEE d MMM yyyy', lastSession?.siteTimezone) || unavailable },
-              { label: $t('location'), value: firstSession?.site || unavailable },
-            ]} />
-          )}
-          {value === 'timetable' && (
-            <>
-              <SessionSchedule result={sessionResult} />
-              {sessions && (
-                <Button href={timetableHref} color="secondary" startIcon={<CalendarMonthOutlined />} sx={{ mt: 1.5 }}>
-                  {$t('class_workspace_open_timetable')}
+          {Object.entries(tabs).map(([value, label]) => (
+            <Tab key={value} value={value} id={`${sectionId}-tab-${value}`} aria-controls={`${sectionId}-panel-${value}`} label={label} />
+          ))}
+        </Tabs>
+        {Object.entries(tabs).map(([value, label]) => (
+          <Box
+            key={value}
+            component="section"
+            role="tabpanel"
+            id={`${sectionId}-panel-${value}`}
+            aria-labelledby={`${sectionId}-tab-${value}`}
+            hidden={value !== section}
+            tabIndex={0}
+            sx={{ p: { xs: 2, md: 3 }, '&:focus-visible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -2 } }}
+          >
+            <Typography component="h2" variant="h6" sx={{ mb: 1.5, fontWeight: 650 }}>{label}</Typography>
+            {value === section && value === 'overview' && (
+              <Stack spacing={2.5}>
+                <Box component="section" aria-labelledby={`${sectionId}-next-session`} sx={theme => ({
+                  display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, flexWrap: 'wrap', gap: 1.5,
+                  justifyContent: 'space-between', borderRadius: 2.5, p: { xs: 1.75, sm: 2 },
+                  bgcolor: alpha(theme.palette.secondary.main, .075)
+                })}>
+                  <Stack direction="row" spacing={1.5} sx={{ minWidth: 0, alignItems: 'flex-start' }}>
+                    <CalendarMonthOutlined color="secondary" sx={{ mt: .25 }} />
+                    <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      <Typography id={`${sectionId}-next-session`} component="h3" variant="body2" sx={{ fontWeight: 750 }}>
+                        {$t(upcoming?.status === 'inProgress' ? 'class_workspace_in_progress_session' : 'class_workspace_next_session')}
+                      </Typography>
+                      {upcoming && (
+                        <>
+                          <Typography variant="body2">
+                            {formatDate(upcoming.session.start, 'EEE d MMM yyyy, h:mm a zzz', upcoming.session.siteTimezone) || unavailable}
+                          </Typography>
+                          {(upcoming.session.site || upcoming.session.room) && (
+                            <Typography variant="body2" color="text.secondary">
+                              {[upcoming.session.site, upcoming.session.room].filter(Boolean).join(' · ')}
+                            </Typography>
+                          )}
+                        </>
+                      )}
+                      {!upcoming && (
+                        <Typography variant="body2" color="text.secondary">
+                          {$t(emptySessionKey)}
+                        </Typography>
+                      )}
+                    </Box>
+                  </Stack>
+                  {sessions && (
+                    <Button color="secondary" endIcon={<ArrowOutwardRounded />} onClick={() => showSection('timetable', true)}>
+                      {$t('class_workspace_view_sessions')}
+                    </Button>
+                  )}
+                </Box>
+                <ClassFacts compact facts={[
+                  { label: $t('course'), value: courseClass.courseCode || unavailable },
+                  { label: $t('delivery_mode'), value: courseClass.deliveryMode || unavailable },
+                  { label: $t('class_workspace_sessions'), value: sessions?.length ?? unavailable },
+                  { label: $t('class_start_date'), value: formatDate(courseClass.startDateTime ?? firstSession?.start, 'EEE d MMM yyyy', firstSession?.siteTimezone) || unavailable },
+                  { label: $t('class_end_date'), value: formatDate(courseClass.endDateTime ?? lastSession?.end, 'EEE d MMM yyyy', lastSession?.siteTimezone) || unavailable },
+                  { label: $t('location'), value: firstSession?.site || unavailable },
+                ]} />
+              </Stack>
+            )}
+            {value === section && value === 'timetable' && (
+              <>
+                <SessionSchedule result={sessionResult} />
+                {sessions && (
+                  <Button component={RouterLink} to={timetableHref} color="secondary" startIcon={<CalendarMonthOutlined />} sx={{ mt: 1.5 }}>
+                    {$t('class_workspace_open_timetable')}
+                  </Button>
+                )}
+              </>
+            )}
+            {value === section && value === 'enrolments' && (
+              <>
+                <ClassFacts compact facts={[
+                  { label: $t('class_workspace_enrolments'), value: courseClass.successAndQueuedEnrolmentsCount ?? unavailable },
+                  { label: $t('maximum_places'), value: courseClass.maximumPlaces ?? unavailable },
+                  { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
+                  { label: $t('class_workspace_total_enrolments'), value: courseClass.allEnrolmentsCount ?? unavailable },
+                  { label: $t('class_workspace_cancelled_enrolments'), value: courseClass.canceledEnrolmentsCount ?? unavailable },
+                  { label: $t('class_workspace_failed_enrolments'), value: courseClass.failedEnrolmentsCount ?? unavailable },
+                ]} />
+                {canViewEnrolments && (
+                  <Button component={RouterLink} to={enrolmentsHref} color="secondary" endIcon={<ArrowOutwardRounded />} sx={{ mt: 1.5 }}>
+                    {$t('class_workspace_view_enrolments')}
+                  </Button>
+                )}
+                {canViewEnrolments === false && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{$t('class_workspace_enrolments_no_access')}</Typography>
+                )}
+              </>
+            )}
+            {value === section && value === 'pricing' && (
+              <>
+                <ClassFacts compact facts={[
+                  { label: $t('class_workspace_standard_fee'), value: amount(courseClass.feeExcludeGST) },
+                  { label: $t('class_workspace_deposit'), value: amount(courseClass.deposit) },
+                ]} />
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{$t('class_workspace_pricing_note')}</Typography>
+              </>
+            )}
+          </Box>
+        ))}
+      </Paper>
+      <Stack component="aside" spacing={2} sx={{ minWidth: 0, position: { md: 'sticky' }, top: { md: 16 } }}>
+        <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+          <Typography component="h2" variant="subtitle1" sx={{ mb: 1.75, fontWeight: 750 }}>
+            {$t('class_workspace_class_at_a_glance')}
+          </Typography>
+          <Stack spacing={2} divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
+            <Box>
+              <Typography component="h3" variant="body2" color="text.secondary">{$t('class_workspace_record_enrolments')}</Typography>
+              <Typography id={`${sectionId}-capacity`} variant="body2" sx={{ mt: .5, fontWeight: 700 }}>
+                {capacityLabel}
+              </Typography>
+              {capacity.percent !== undefined && (
+                <LinearProgress variant="determinate" value={capacity.percent} color="secondary"
+                  aria-labelledby={`${sectionId}-capacity`} sx={{ mt: 1, height: 6, borderRadius: 5 }} />
+              )}
+              {section !== 'enrolments' && (
+                <Button size="small" color="secondary" onClick={() => showSection('enrolments', true)} sx={{ mt: .5, p: 0 }}>
+                  {$t('class_workspace_capacity_details')}
                 </Button>
               )}
-            </>
-          )}
-          {value === 'enrolments' && (
-            <>
-              <ClassFacts compact facts={[
-                { label: $t('class_workspace_enrolments'), value: courseClass.successAndQueuedEnrolmentsCount ?? unavailable },
-                { label: $t('maximum_places'), value: courseClass.maximumPlaces ?? unavailable },
-                { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
-                { label: $t('class_workspace_total_enrolments'), value: courseClass.allEnrolmentsCount ?? unavailable },
-                { label: $t('class_workspace_cancelled_enrolments'), value: courseClass.canceledEnrolmentsCount ?? unavailable },
-                { label: $t('class_workspace_failed_enrolments'), value: courseClass.failedEnrolmentsCount ?? unavailable },
-              ]} />
-              {canViewEnrolments && (
-                <Button href={enrolmentsHref} color="secondary" endIcon={<ArrowOutwardRounded />} sx={{ mt: 1.5 }}>
-                  {$t('class_workspace_view_enrolments')}
+            </Box>
+            <Box>
+              <Typography component="h3" variant="body2" color="text.secondary">{$t('class_workspace_standard_fee')}</Typography>
+              <Typography variant="body2" sx={{ mt: .5, fontWeight: 700 }}>{fee}</Typography>
+              {section !== 'pricing' && (
+                <Button size="small" color="secondary" onClick={() => showSection('pricing', true)} sx={{ mt: .5, p: 0 }}>
+                  {$t('class_workspace_fee_details')}
                 </Button>
               )}
-              {canViewEnrolments === false && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{$t('class_workspace_enrolments_no_access')}</Typography>
-              )}
-            </>
-          )}
-          {value === 'pricing' && (
-            <>
-              <ClassFacts compact facts={[
-                { label: $t('class_workspace_standard_fee'), value: amount(courseClass.feeExcludeGST) },
-                { label: $t('class_workspace_deposit'), value: amount(courseClass.deposit) },
-              ]} />
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{$t('class_workspace_pricing_note')}</Typography>
-            </>
-          )}
-        </Box>
-      ))}
-    </Paper>
+            </Box>
+          </Stack>
+        </Paper>
+        {!!tasks.length && (
+          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+            <Typography component="h2" variant="subtitle1" sx={{ mb: .75, fontWeight: 750 }}>
+              {$t('class_workspace_related_tasks')}
+            </Typography>
+            <Stack sx={{ alignItems: 'flex-start' }}>
+              {tasks.map(task => (
+                <Button key={task.href} component={RouterLink} to={task.href} fullWidth color="secondary" startIcon={task.icon}
+                  sx={{ justifyContent: 'flex-start', textAlign: 'left' }}>
+                  {task.label}
+                </Button>
+              ))}
+            </Stack>
+          </Paper>
+        )}
+      </Stack>
+    </Box>
   );
 };
 
@@ -257,11 +389,6 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
       if (record.isActive === true && record.isCancelled === false) {
         dispatch(checkPermissions({ keyCode: 'ENROLMENT_CREATE' }));
       }
-      if (managesClass) {
-        dispatch(checkPermissions({ path: editPath, method: 'PUT' }));
-        dispatch(checkPermissions({ path: ENROLMENT_LIST_ACCESS, method: 'GET' }));
-      }
-
       CourseClassTimetableService.findTimetableSessionsForCourseClasses(classId).then(sessions => {
         if (current) {
           setDetails({
@@ -269,7 +396,7 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
             record: { status: 'ready', data: record },
             sessions: {
               status: 'ready',
-              data: [...sessions].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime())
+              data: [...sessions].sort((a, b) => (classSessionTimestamp(a.start) ?? Infinity) - (classSessionTimestamp(b.start) ?? Infinity))
             }
           });
         }
@@ -285,18 +412,30 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
     });
 
     return () => { current = false; };
-  }, [classId, dispatch, editPath, managesClass, validId]);
+  }, [classId, dispatch, validId]);
 
   const record = !validId ? { status: 'missing' as const } : details?.classId === classId ? details.record : undefined;
   const sessionResult = details?.classId === classId ? details.sessions : undefined;
   const courseClass = record?.status === 'ready' ? record.data : undefined;
+  useEffect(() => {
+    if (managesClass && courseClass) {
+      dispatch(checkPermissions({ path: editPath, method: 'PUT' }));
+      dispatch(checkPermissions({ path: ENROLMENT_LIST_ACCESS, method: 'GET' }));
+    }
+  }, [courseClass, dispatch, editPath, managesClass]);
   const sessions = sessionResult?.status === 'ready' ? sessionResult.data : undefined;
   const classCode = [courseClass?.courseCode, courseClass?.code].filter(Boolean).join('-');
   const allowsEnrolment = courseClass?.isActive === true && courseClass.isCancelled === false;
+  const showBookAction = canEnrol && allowsEnrolment;
   const showEditAction = managesClass && canEdit;
-  const firstSession = sessions?.find(session => session.start);
-  const timetableDate = formatDate(firstSession?.start, DD_MMM_YYYY_MINUSED, firstSession?.siteTimezone);
-  const timetableHref = timetableDate ? `/timetable?selectedDate=${encodeURIComponent(timetableDate)}` : '/timetable';
+  const firstSession = sessions?.find(session => classSessionTimestamp(session.start) !== undefined);
+  const upcoming = managesClass ? selectClassSession(sessions || []) : undefined;
+  const linkedSession = upcoming?.session || firstSession;
+  const timetableDate = formatDate(linkedSession?.start, DD_MMM_YYYY_MINUSED, linkedSession?.siteTimezone);
+  const timetableParams = new URLSearchParams();
+  if (timetableDate) timetableParams.set('selectedDate', timetableDate);
+  if (managesClass && validId) timetableParams.set('search', `courseClass.id is ${classId}`);
+  const timetableHref = timetableParams.size ? `/timetable?${timetableParams}` : '/timetable';
   const unavailable = $t('class_workspace_not_recorded');
   const classStatus = courseClass?.isCancelled ? $t('class_workspace_cancelled')
     : courseClass?.isActive === false ? $t('class_workspace_closed')
@@ -330,20 +469,21 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
       <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
-        <Link href={managesClass ? classWorkspacePath(classId) : '/'} color="secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
+        <Link component={RouterLink} to={managesClass ? classWorkspacePath(classId) : '/'} color="secondary"
+          sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
           <ArrowBackRounded fontSize="small" aria-hidden="true" />
           {$t(managesClass ? 'class_workspace_back_overview' : 'class_workspace_dashboard')}
         </Link>
         <Paper elevation={0} component="header" variant="outlined" sx={theme => ({
-          p: { xs: 2.5, md: 4 }, borderRadius: 3,
-          ...(managesClass ? { bgcolor: alpha(theme.palette.secondary.main, .07) } : {})
+          p: { xs: 2.5, md: managesClass ? 3 : 4 }, borderRadius: 3,
+          ...(managesClass ? { bgcolor: alpha(theme.palette.secondary.main, .075), borderInlineStart: `4px solid ${theme.palette.secondary.main}` } : {})
         })}>
           {courseClass && (
             <Typography color="text.secondary" variant="subtitle2" sx={{ mb: .75, letterSpacing: '.03em' }}>
               {$t(managesClass ? 'class_workspace_record' : 'class_workspace')}
             </Typography>
           )}
-          <Typography component="h1" sx={{ fontSize: { xs: 25, md: 36 }, fontWeight: 720, letterSpacing: '-.03em', lineHeight: 1.15 }}>
+          <Typography component="h1" sx={{ fontSize: { xs: 25, md: 36 }, fontWeight: 750, letterSpacing: '-.035em', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
             {courseClass?.courseName || $t(managesClass ? 'class_workspace_record' : 'class_workspace')}
           </Typography>
           {courseClass && (
@@ -353,26 +493,27 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
             </Stack>
           )}
           {courseClass && (
-            <Stack direction="row" spacing={1.25} useFlexGap sx={{ mt: 3, flexWrap: 'wrap' }}>
+            <Stack direction="row" spacing={1.25} useFlexGap sx={{
+              mt: 3, flexWrap: 'wrap', ...(managesClass && { '& .MuiButton-root': { textTransform: 'none', fontWeight: 650 } })
+            }}>
+              {showBookAction && (
+                <Button component={RouterLink} to={`/checkout?guided=1&courseClassId=${classId}`} variant="contained" color="secondary" startIcon={<ShoppingCartOutlined />}>
+                  {$t('class_workspace_book')}
+                </Button>
+              )}
               {managesClass && (
-                <Button href={`/class/${classId}`} variant={showEditAction ? 'contained' : 'outlined'} color="secondary"
+                <Button component={RouterLink} to={`/class/${classId}`} variant={showEditAction && !showBookAction ? 'contained' : 'outlined'} color="secondary"
                   startIcon={showEditAction ? <EditOutlined /> : <ArrowOutwardRounded />}>
                   {$t(showEditAction ? 'class_workspace_edit_native' : 'class_workspace_view_full')}
                 </Button>
               )}
-              {canEnrol && allowsEnrolment && (
-                <Button href={`/checkout?guided=1&courseClassId=${classId}`} variant={showEditAction ? 'outlined' : 'contained'} color="secondary"
-                  startIcon={<ShoppingCartOutlined />}>
-                  {$t('class_workspace_book')}
-                </Button>
-              )}
               {!managesClass && (
-                <Button href={`/workspace/class-record/${classId}`} variant="outlined" color="secondary" endIcon={<ArrowOutwardRounded />}>
+                <Button component={RouterLink} to={`/workspace/class-record/${classId}`} variant="outlined" color="secondary" endIcon={<ArrowOutwardRounded />}>
                   {$t('class_workspace_open_record')}
                 </Button>
               )}
               {!managesClass && sessions && (
-                <Button href={timetableHref} color="secondary" startIcon={<CalendarMonthOutlined />}>
+                <Button component={RouterLink} to={timetableHref} color="secondary" startIcon={<CalendarMonthOutlined />}>
                   {$t('class_workspace_open_timetable')}
                 </Button>
               )}
@@ -386,7 +527,7 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
           <Alert severity={record.status === 'error' ? 'error' : 'info'}>{classMessages[record.status]}</Alert>
         )}
         {courseClass && managesClass && (
-          <ClassRecordDetails key={classId} courseClass={courseClass} sessionResult={sessionResult} timetableHref={timetableHref}
+          <ClassRecordDetails key={classId} courseClass={courseClass} sessionResult={sessionResult} upcoming={upcoming} timetableHref={timetableHref}
             canViewEnrolments={canViewEnrolments} currencySymbol={currencySymbol} />
         )}
         {courseClass && !managesClass && (

@@ -4,7 +4,9 @@
  */
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createMemoryHistory } from 'history';
 import React from 'react';
+import { Router } from 'react-router-dom';
 import ClassWorkspace from '../../js/containers/dashboard/components/pilot/ClassWorkspace';
 import CourseClassTimetableService from '../../js/containers/entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../js/containers/entities/courseClasses/services/CourseClassService';
@@ -55,6 +57,14 @@ const classRecord = {
   feeExcludeGST: 0
 };
 
+const renderClass = ({ managesClass = false, search = '' } = {}) => {
+  const history = createMemoryHistory({
+    initialEntries: [`${managesClass ? '/workspace/class-record/42' : '/workspace/class/42'}${search}`]
+  });
+  render(<Router history={history}><ClassWorkspace classId={42} managesClass={managesClass} /></Router>);
+  return history;
+};
+
 beforeEach(() => {
   jest.resetAllMocks();
   mockCanEditClass = true;
@@ -72,7 +82,7 @@ it('shows the native class and timetable, preserving the selected class in Quick
     room: 'Demo training room'
   }]);
 
-  render(<ClassWorkspace classId={42} />);
+  renderClass();
 
   await screen.findByRole('heading', { name: 'Certificate II in Animal Care' });
   expect(screen.getByText('ACM20121-DEMO15')).toBeTruthy();
@@ -88,7 +98,7 @@ it('keeps a viewable class available when timetable access is denied and hides b
   getClass.mockResolvedValue({ ...classRecord, isCancelled: true });
   getSessions.mockRejectedValue({ status: 403 });
 
-  render(<ClassWorkspace classId={42} />);
+  renderClass();
 
   expect(await screen.findByText('Cancelled')).toBeTruthy();
   expect(await screen.findByText(/permission to view the timetable/)).toBeTruthy();
@@ -99,7 +109,7 @@ it('keeps a viewable class available when timetable access is denied and hides b
 it('distinguishes a missing record from a loading error and does not request its timetable', async () => {
   getClass.mockRejectedValue({ status: 400, data: { propertyName: 'id', id: '42' } });
 
-  render(<ClassWorkspace classId={42} />);
+  renderClass();
 
   expect((await screen.findByRole('alert')).textContent).toBe('This class could not be found.');
   expect(getSessions).not.toHaveBeenCalled();
@@ -109,7 +119,7 @@ it('organises the detailed record into navigable sections with permission-gated 
   getClass.mockResolvedValue({ ...classRecord, allEnrolmentsCount: 3, feeExcludeGST: 99, deposit: 10 });
   getSessions.mockResolvedValue([]);
 
-  render(<ClassWorkspace classId={42} managesClass />);
+  const history = renderClass({ managesClass: true });
 
   const tabs = await screen.findByRole('tablist', { name: 'Class record sections' });
   expect(screen.getByRole('link', { name: 'Back to class overview' }).getAttribute('href')).toBe('/workspace/class/42');
@@ -121,6 +131,7 @@ it('organises the detailed record into navigable sections with permission-gated 
   const enrolments = within(screen.getByRole('tabpanel', { name: 'Enrolments' }));
   expect(enrolments.getByText('3')).toBeTruthy();
   expect(enrolments.getByRole('link', { name: 'View class enrolments' }).getAttribute('href')).toBe('/enrolment?search=courseClass.id%20is%2042');
+  expect(new URLSearchParams(history.location.search).get('section')).toBe('enrolments');
 
   fireEvent.click(within(tabs).getByRole('tab', { name: 'Pricing' }));
   const pricing = within(screen.getByRole('tabpanel', { name: 'Pricing' }));
@@ -135,7 +146,7 @@ it('preserves access to the full class record for viewers without showing edit o
   mockCanEditClass = false;
   mockCanViewEnrolments = false;
 
-  render(<ClassWorkspace classId={42} managesClass />);
+  renderClass({ managesClass: true });
 
   const enrolmentsTab = await screen.findByRole('tab', { name: 'Enrolments' });
   expect(screen.queryByRole('link', { name: 'Edit class settings' })).toBeNull();
@@ -143,4 +154,41 @@ it('preserves access to the full class record for viewers without showing edit o
   fireEvent.click(enrolmentsTab);
   expect(screen.getByText(/permission to open the enrolment list/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'View class enrolments' })).toBeNull();
+});
+
+it('opens a shared section and retains the class context while moving between sections', async () => {
+  getClass.mockResolvedValue({ ...classRecord, successAndQueuedEnrolmentsCount: 7 });
+  getSessions.mockResolvedValue([]);
+
+  const history = renderClass({ managesClass: true, search: '?section=pricing&workspace=preview' });
+
+  expect(await screen.findByRole('tabpanel', { name: 'Pricing' })).toBeTruthy();
+  expect(screen.getByText('7 of 15 places booked')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'See enrolments' }));
+
+  expect(screen.getByRole('tabpanel', { name: 'Enrolments' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Enrolments' })).toBe(document.activeElement);
+  expect(new URLSearchParams(history.location.search).get('workspace')).toBe('preview');
+  expect(screen.getByText('7 of 15 places booked')).toBeTruthy();
+});
+
+it('links to the next session and scopes the native timetable to this class', async () => {
+  getClass.mockResolvedValue(classRecord);
+  getSessions.mockResolvedValue([
+    { id: 1, start: '2001-01-01T00:00:00Z', end: '2001-01-01T01:00:00Z', site: 'Past campus' },
+    { id: 2, start: '2099-01-28T00:00:00Z', end: '2099-01-28T01:00:00Z', site: 'Future campus', siteTimezone: 'Australia/Melbourne' }
+  ]);
+
+  renderClass({ managesClass: true });
+
+  const overview = await screen.findByRole('tabpanel', { name: 'Overview' });
+  const nextSession = within(overview).getByRole('region', { name: 'Next session' });
+  expect(await within(nextSession).findByText('Future campus')).toBeTruthy();
+  expect(within(nextSession).queryByText('Past campus')).toBeNull();
+  fireEvent.click(within(nextSession).getByRole('button', { name: 'View sessions' }));
+  const timetable = screen.getByRole('tabpanel', { name: 'Timetable' });
+  const timetableLink = within(timetable).getByRole('link', { name: 'Open timetable' });
+  const url = new URL(timetableLink.getAttribute('href'), 'https://example.test');
+  expect(url.searchParams.get('search')).toBe('courseClass.id is 42');
+  expect(url.searchParams.get('selectedDate')).toBe('28-Jan-2099');
 });
