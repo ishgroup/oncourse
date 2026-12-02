@@ -6,7 +6,9 @@
  *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
  */
 
+import { Box, Button, Paper, Typography } from '@mui/material';
 import Grid, { GridSize } from '@mui/material/Grid';
+import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { AnyArgFunction, makeAppStyles } from 'ish-ui';
 import React, { useEffect, useRef, useState } from 'react';
@@ -48,6 +50,11 @@ interface Props {
   classes?: any;
   itemProps?: EditViewProps & any;
   newsOffset?: string;
+  presentation?: {
+    header: React.ReactNode;
+    navigationLabel: string;
+    detailsLabel: string;
+  };
 }
 
 const TABLIST_LOCAL_STORAGE_KEY = "localstorage_key_tab_list";
@@ -61,7 +68,8 @@ const TabsList = React.memo<Props & RouteComponentProps>((
     history, 
     location,
     newsOffset,
-    onParentScroll
+    onParentScroll,
+    presentation
   }
 ) => {
   const { classes } = useStyles();
@@ -75,10 +83,17 @@ const TabsList = React.memo<Props & RouteComponentProps>((
   const scrollToSelected = (i: TabsListItem, index) => {
     setSelected(i.label);
     
-    const item = scrollNodes.current.find(sn => sn.id === i.label);
+    const item = scrollNodes.current.find(sn => sn?.id === i.label);
+    const container = scrollContainer.current;
 
-    scrollContainer.current.scrollTo({
-      top: item.offsetTop - APP_BAR_HEIGHT,
+    if (!item || !container) return;
+
+    const top = presentation
+      ? item.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+      : item.offsetTop - APP_BAR_HEIGHT;
+
+    container.scrollTo({
+      top,
       behavior: 'smooth'
     });
 
@@ -141,7 +156,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
   }, [items]);
 
   const onScroll = e => {
-    if (!itemProps.twoColumn) {
+    if (!itemProps.twoColumn && !presentation) {
       return;
     }
 
@@ -149,7 +164,19 @@ const TabsList = React.memo<Props & RouteComponentProps>((
       return;
     }
 
-    onParentScroll(e);
+    onParentScroll?.(e);
+
+    if (presentation) {
+      const container = scrollContainer.current;
+      const top = container.getBoundingClientRect().top + 16;
+      const atBottom = container.scrollHeight > container.clientHeight
+        && container.scrollHeight - container.clientHeight - container.scrollTop < 2;
+      const section = atBottom ? scrollNodes.current[items.length - 1]
+        : scrollNodes.current.slice().reverse().find(node => node && node.getBoundingClientRect().top <= top);
+
+      setSelected((section || scrollNodes.current[0])?.id);
+      return;
+    }
 
     const isScrollingDown = scrolledPX.current < e.target.scrollTop;
 
@@ -185,6 +212,142 @@ const TabsList = React.memo<Props & RouteComponentProps>((
     }
   };
 
+  const content = items.map((item, tabIndex) => {
+    const contentProps = {
+      id: item.label,
+      ref: (element: HTMLElement) => { scrollNodes.current[tabIndex] = element; },
+      className: tabIndex === items.length - 1 ? "saveButtonTableOffset" : undefined,
+    };
+    const controls = item.component({ ...itemProps, expanded, setExpanded, tabIndex });
+
+    return presentation ? (
+      <Paper key={tabIndex} {...contentProps} variant="outlined" component="section" sx={{ borderRadius: 3, minWidth: 0, p: { xs: 0.5, sm: 1 } }}>
+        {controls}
+      </Paper>
+    ) : <div key={tabIndex} {...contentProps}>{controls}</div>;
+  });
+
+  if (presentation) {
+    const narrowLayout = { columns: 'minmax(0, 1fr)', rows: 'auto minmax(0, 1fr)', areas: '"nav" "content"' };
+    const wideLayout = { columns: 'minmax(0, 1fr) 15rem', rows: 'minmax(0, 1fr)', areas: '"content nav"' };
+    const layout = (part: keyof typeof narrowLayout) => itemProps.twoColumn
+      ? { xs: narrowLayout[part], lg: wideLayout[part] }
+      : narrowLayout[part];
+    const buttonText = (item: TabsListItem) => {
+      if (item.type === 'VET' || item.type === 'DET export') return item.label;
+      return item.label.charAt(0) + item.label.slice(1).toLocaleLowerCase();
+    };
+    const currentSection = items.find(item => item.label === selected);
+
+    return (
+      <Box className={itemProps.twoColumn ? "h-100" : "fullHeightWithoutAppBar"} sx={{
+        display: 'grid',
+        bgcolor: 'background.default',
+        gridTemplateColumns: layout('columns'),
+        gridTemplateRows: layout('rows'),
+        gridTemplateAreas: layout('areas'),
+        overflow: 'hidden',
+        minWidth: 0
+      }}>
+        <Paper component="nav" square elevation={0} aria-label={presentation.navigationLabel} sx={{
+          gridArea: 'nav',
+          py: { xs: 0.75, lg: itemProps.twoColumn ? 2 : 0.75 },
+          px: { xs: 1, lg: itemProps.twoColumn ? 1.5 : 1 },
+          borderBottom: { xs: 1, lg: itemProps.twoColumn ? 0 : 1 },
+          borderLeft: { xs: 0, lg: itemProps.twoColumn ? 1 : 0 },
+          borderColor: 'divider',
+          overflowX: 'auto',
+          minWidth: 0
+        }}>
+          <Typography variant="body2" sx={{
+            fontWeight: 700, px: 1, mb: 1, display: { xs: 'none', lg: itemProps.twoColumn ? 'block' : 'none' }
+          }}>
+            {presentation.navigationLabel}
+          </Typography>
+          <Box sx={{
+            display: 'flex',
+            flexDirection: { xs: 'row', lg: itemProps.twoColumn ? 'column' : 'row' },
+            gap: 0.5
+          }}>
+            {items.map((item, index) => {
+              const active = selected === item.label;
+              return (
+                <Box key={item.type || item.label} sx={{ flex: '0 0 auto' }}>
+                  <Button
+                    type="button"
+                    fullWidth
+                    aria-current={active ? 'location' : undefined}
+                    onClick={() => scrollToSelected(item, index)}
+                    sx={theme => ({
+                      whiteSpace: 'nowrap',
+                      justifyContent: 'flex-start',
+                      textTransform: 'none',
+                      fontWeight: active ? 700 : 550,
+                      color: 'text.primary',
+                      borderRadius: 2,
+                      backgroundColor: active ? alpha(theme.palette.secondary.main, 0.14) : undefined
+                    })}
+                  >
+                    {buttonText(item)}
+                  </Button>
+                  {item.labelAdornment && (
+                    <Typography component="div" variant="caption" className="text-pre-wrap" sx={{
+                      display: { xs: 'none', lg: itemProps.twoColumn ? 'block' : 'none' },
+                      color: 'text.secondary',
+                      pl: 1.25,
+                      pr: 4
+                    }}>
+                      {item.labelAdornment}
+                    </Typography>
+                  )}
+                </Box>
+              );
+            })}
+          </Box>
+          {currentSection?.labelAdornment && (
+            <Box
+              key={currentSection.type || currentSection.label}
+              component="details"
+              sx={{
+                display: { xs: 'block', lg: itemProps.twoColumn ? 'none' : 'block' },
+                p: 1,
+                maxHeight: 'min(35vh, 12rem)',
+                overflowY: 'auto',
+                '& summary': { cursor: 'pointer', fontSize: '0.875rem', fontWeight: 650 }
+              }}
+            >
+              <summary>{buttonText(currentSection)} · {presentation.detailsLabel}</summary>
+              <Typography component="div" variant="body2" className="text-pre-wrap" sx={{ pt: 0.75, pr: 4 }}>
+                {currentSection.labelAdornment}
+              </Typography>
+            </Box>
+          )}
+        </Paper>
+        <Box id={TAB_LIST_SCROLL_TARGET_ID} ref={scrollContainer} onScroll={onScroll} sx={{
+          gridArea: 'content',
+          minWidth: 0,
+          minHeight: 0,
+          overflowY: 'auto',
+          overscrollBehavior: 'contain'
+        }}>
+          <NewsRender newsOffset={newsOffset} twoColumn={itemProps.twoColumn} page className="p-3" />
+          <Box sx={{
+            px: { xs: 1, sm: 2, lg: 3 },
+            pb: 3,
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            gap: { xs: 1.5, md: 2 },
+            maxWidth: 1440,
+            mx: 'auto'
+          }}>
+            {presentation.header}
+            {content}
+          </Box>
+        </Box>
+      </Box>
+    );
+  }
+
   const layoutArray = getLayoutArray(itemProps.twoColumn);
 
   return (
@@ -197,18 +360,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
         ref={scrollContainer}
       >
         <NewsRender newsOffset={newsOffset} twoColumn={itemProps.twoColumn} page className="p-3" />
-        {items.map((i, tabIndex) => (
-          <div
-            id={i.label}
-            key={tabIndex}
-            ref={el => scrollNodes.current[tabIndex] = el as any}
-            className={tabIndex === items.length - 1 ? "saveButtonTableOffset" : undefined}
-          >
-            {i.component({
-              ...itemProps, expanded, setExpanded, tabIndex
-            })}
-          </div>
-        ))}
+        {content}
       </Grid>
       {itemProps.twoColumn && (
         <Grid size={layoutArray[1].xs} className="d-flex h-100">

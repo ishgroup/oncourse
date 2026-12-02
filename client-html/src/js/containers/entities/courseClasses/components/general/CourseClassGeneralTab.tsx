@@ -43,6 +43,7 @@ interface Props extends Partial<EditViewProps<CourseClassExtended>> {
   tutorRoles?: any;
   netValues?: any;
   classCostTypes?: any;
+  pilotAppearance?: boolean;
 }
 
 const normalizeClassCode = (value: any, previousValue?: any, allValues?: any) => value.replace(new RegExp(`${allValues.courseCode}-?`), "");
@@ -60,7 +61,8 @@ const CourseClassGeneralTab = React.memo<Props>(
     toogleFullScreenEditView,
     tutorRoles,
     netValues,
-     classCostTypes
+    classCostTypes,
+    pilotAppearance
   }) => {
 
     const openBudget = useCallback(() => {
@@ -196,7 +198,25 @@ const CourseClassGeneralTab = React.memo<Props>(
             <FullScreenStickyHeader
               opened={isNew || Object.keys(syncErrors).some(k => ['courseId', 'courseCode', 'code'].includes(k))}
               twoColumn={twoColumn}
-              title={twoColumn ? (
+              isFixed={!pilotAppearance}
+              customStuck={pilotAppearance ? false : undefined}
+              title={pilotAppearance ? (
+                <div className="centeredFlex">
+                  {$t('class_editor_course_and_code')}
+                  <IconButton
+                    aria-label={$t('course')}
+                    disabled={!values.courseId}
+                    size="small"
+                    color="primary"
+                    onClick={event => {
+                      event.stopPropagation();
+                      openCourseLink(values.courseId);
+                    }}
+                  >
+                    <Launch fontSize="inherit" />
+                  </IconButton>
+                </div>
+              ) : twoColumn ? (
                 <div className="centeredFlex">
                   {values.courseName}
                   <IconButton disabled={!values.courseId} size="small" color="primary" onClick={() => openCourseLink(values.courseId)}>

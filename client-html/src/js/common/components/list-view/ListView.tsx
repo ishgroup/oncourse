@@ -172,6 +172,7 @@ interface Props {
     enableReinitialize?: boolean;
     keepDirtyOnReinitialize?: boolean;
     hideTitle?: EditViewContainerProps["hideTitle"];
+    pilotClassEditor?: EditViewContainerProps["pilotClassEditor"];
   };
   CogwheelAdornment?: any;
   alwaysFullScreenCreateView?: any;

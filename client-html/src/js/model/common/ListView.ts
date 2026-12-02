@@ -103,6 +103,7 @@ export interface EditViewContainerProps<E = any> extends Partial<InjectedFormPro
   syncErrors?: any;
   disabledSubmitCondition?: boolean;
   hideTitle?: boolean;
+  pilotClassEditor?: boolean;
 }
 
 export interface EditViewProps<V = any> extends Omit<Partial<InjectedFormProps<V>>, 'asyncValidate'> {

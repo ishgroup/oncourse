@@ -10,6 +10,7 @@ import AppBar from '@mui/material/AppBar';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import Slide from '@mui/material/Slide';
+import Typography from '@mui/material/Typography';
 import { TransitionProps } from '@mui/material/transitions';
 import $t from '@t';
 import clsx from 'clsx';
@@ -64,6 +65,21 @@ const styles = (theme, p, classes) => ({
   },
   actionsWrapper: {
     display: "inline-block"
+  },
+  pilotHeader: {
+    background: theme.palette.background.paper,
+    color: theme.palette.text.primary,
+    borderBottom: `1px solid ${theme.palette.divider}`,
+    padding: theme.spacing(0, 2),
+    gap: theme.spacing(1),
+    [theme.breakpoints.up('sm')]: {
+      padding: theme.spacing(0, 3)
+    }
+  },
+  pilotTitle: {
+    minWidth: 0,
+    fontWeight: 700,
+    letterSpacing: '-0.02em'
   },
   submitButtonAlternate: {
   },
@@ -167,6 +183,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
       asyncValidate,
       disabledSubmitCondition,
       hideTitle,
+      pilotClassEditor,
     } = this.props;
 
     const noTabList = document.getElementById(TAB_LIST_SCROLL_TARGET_ID) === null;
@@ -195,11 +212,17 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
             elevation={0}
             className={clsx(
               classes.header,
-              { [classes.headerAlternate]: hasScrolling }
+              { [classes.headerAlternate]: hasScrolling && !pilotClassEditor, [classes.pilotHeader]: pilotClassEditor }
             )}
           >
-            <div className={clsx("flex-fill", classes.titleWrapper)}>
-              {!hideTitle && (<FullScreenStickyHeader title={title} customStuck={hasScrolling} twoColumn disableInteraction />)}
+            <div className={clsx("flex-fill", classes.titleWrapper, pilotClassEditor && classes.pilotTitle)}>
+              {pilotClassEditor ? (
+                <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
+                  {$t(creatingNew ? 'class' : 'class_workspace_edit_native')}
+                </Typography>
+              ) : !hideTitle && (
+                <FullScreenStickyHeader title={title} customStuck={hasScrolling} twoColumn disableInteraction />
+              )}
             </div>
             <div>
               <div className={classes.actionsWrapper}>
@@ -214,7 +237,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               </div>
               <Button
                 onClick={this.onCloseClick}
-                className={clsx("closeAppBarButton", hasScrolling && classes.closeButtonAlternate)}
+                className={clsx("closeAppBarButton", hasScrolling && !pilotClassEditor && classes.closeButtonAlternate)}
               >
                 {$t('close')}
               </Button>

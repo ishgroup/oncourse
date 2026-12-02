@@ -54,6 +54,7 @@ import { CourseClassExtended } from '../../../model/entities/CourseClass';
 import { TimetableSession } from '../../../model/timetable';
 import { State } from '../../../reducers/state';
 import { getActiveFundingContracts } from '../../avetmiss-export/actions';
+import { isGippslandPilot } from '../../dashboard/pilot';
 import { getGradingTypes, getTutorRoles } from '../../preferences/actions';
 import PreferencesService from '../../preferences/services/PreferencesService';
 import { getEntitySpecialTags } from '../../tags/actions';
@@ -672,6 +673,7 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
             "notes[].message"
           ],
           hideTitle: true,
+          pilotClassEditor: isGippslandPilot(),
           enableReinitialize: true,
           keepDirtyOnReinitialize: true
         }}

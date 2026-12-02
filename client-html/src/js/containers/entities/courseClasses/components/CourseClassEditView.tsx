@@ -8,7 +8,8 @@
 
 import { ClassCost, CourseClassTutor, DefinedTutorRole, Tax } from '@api/model';
 import Edit from '@mui/icons-material/Edit';
-import { IconButton, Typography } from '@mui/material';
+import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import clsx from 'clsx';
 import { format } from 'date-fns';
@@ -37,6 +38,7 @@ import history from '../../../../constants/History';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { ClassCostExtended, CourseClassExtended, CourseClassRoom } from '../../../../model/entities/CourseClass';
 import { State } from '../../../../reducers/state';
+import { isGippslandPilot } from '../../../dashboard/pilot';
 import { setCourseClassBudgetModalOpened, setCourseClassLatestSession } from '../actions';
 import { COURSE_CLASS_COST_DIALOG_FORM } from '../constants';
 import { getClassCostTypes } from '../utils';
@@ -342,6 +344,7 @@ const CourseClassEditView: React.FC<Props> = ({
   const [sessionsData, setSessionsData] = useState<any>(null);
   const [expandedBudget, setExpandedBudget] = useState([]);
   const [items, setItems] = useState([...itemsBase]);
+  const pilotAppearance = isGippslandPilot();
 
   const hideAUSReporting = useAppSelector(state => state.location.countryCode !== 'AU');
 
@@ -548,10 +551,42 @@ const CourseClassEditView: React.FC<Props> = ({
     };
   }, [classCostTypes]);
 
+  const classStatus = isNew ? $t('draft') : values.isCancelled ? $t('class_workspace_cancelled')
+    : values.isActive === false ? $t('class_workspace_closed')
+      : values.isActive === true ? $t(values.isShownOnWeb ? 'class_workspace_online' : 'class_workspace_open') : undefined;
+
   return (
     <TabsList
       onParentScroll={onScroll}
       items={items}
+      presentation={pilotAppearance ? {
+        navigationLabel: $t('class_workspace_record_sections'),
+        detailsLabel: $t('details'),
+        header: (
+          <Paper component="header" variant="outlined" sx={theme => ({
+            borderRadius: 3,
+            p: { xs: 2, sm: 3 },
+            mt: { xs: 1, sm: 2 },
+            backgroundColor: alpha(theme.palette.secondary.main, 0.08)
+          })}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
+              alignItems: { xs: 'flex-start', sm: 'center' }, gap: 1.5, justifyContent: 'space-between'
+            }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography component="h1" variant="h4" sx={{ fontWeight: 750, letterSpacing: '-.035em', overflowWrap: 'anywhere' }}>
+                  {isNew ? $t('dashboard_create_class') : values.courseName || $t('class_workspace_record')}
+                </Typography>
+                {values.courseCode && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
+                    {[values.courseCode, values.code].filter(Boolean).join('-')}
+                  </Typography>
+                )}
+              </Box>
+              {classStatus && <Chip label={classStatus} variant="outlined" size="small" />}
+            </Stack>
+          </Paper>
+        )
+      } : undefined}
       itemProps={{
         isNew,
         isNested,
@@ -578,7 +613,8 @@ const CourseClassEditView: React.FC<Props> = ({
         addTutorWage,
         currentTax,
         classCostTypes,
-        netValues
+        netValues,
+        pilotAppearance
       }}
     />
   );
