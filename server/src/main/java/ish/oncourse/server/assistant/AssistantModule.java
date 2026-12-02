@@ -16,6 +16,8 @@ import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import io.bootique.ConfigModule;
 import io.bootique.config.ConfigurationFactory;
+import ish.oncourse.server.assistant.helpdocs.HelpDocsEmbedder;
+import ish.oncourse.server.assistant.helpdocs.HelpDocsEmbedders;
 import ish.oncourse.server.assistant.model.AssistantModelProvider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -51,6 +53,12 @@ public class AssistantModule extends ConfigModule {
     @Provides
     public AssistantModelProvider createModelProvider(AssistantConfig config) {
         return config.createProvider();
+    }
+
+    @Singleton
+    @Provides
+    public HelpDocsEmbedder createHelpDocsEmbedder(AssistantConfig config) {
+        return HelpDocsEmbedders.create(config);
     }
 
     @Singleton

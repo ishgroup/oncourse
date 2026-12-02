@@ -21,6 +21,7 @@ import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
+import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
@@ -179,14 +180,19 @@ class AssistantToolLoopTest {
 
     @Test
     void productionToolsOnlyRead() {
-        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null))
+        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null), new SearchHelpDocsTool(null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME], production.tools*.name)
+        Assertions.assertEquals([CountRecordsTool.NAME, SearchHelpDocsTool.NAME], production.tools*.name)
         production.tools.each { AssistantTool tool ->
-            Assertions.assertEquals(AssistantToolKind.READ, tool.kind, tool.name)
-            Assertions.assertEquals('GET', tool.httpMethod, tool.name)
+            Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)
+            Assertions.assertFalse(tool.returnsStudentData, tool.name)
         }
+        Assertions.assertEquals(AssistantToolKind.READ, production.find(CountRecordsTool.NAME).kind)
+        Assertions.assertEquals('GET', production.find(CountRecordsTool.NAME).httpMethod)
+        // the help docs aren't records: the tool uses the permission of messaging the assistant
+        Assertions.assertEquals(AssistantToolKind.GUIDANCE, production.find(SearchHelpDocsTool.NAME).kind)
+        Assertions.assertEquals('/v1/assistant/message', production.find(SearchHelpDocsTool.NAME).apiPath)
         CountRecordsTool countRecords = production.find(CountRecordsTool.NAME) as CountRecordsTool
         // a count holds no personal data
         Assertions.assertFalse(countRecords.returnsStudentData)
