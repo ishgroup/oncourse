@@ -1,0 +1,212 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.helpdocs
+
+import groovy.transform.CompileStatic
+import ish.oncourse.server.assistant.AssistantConfig
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+
+import java.nio.file.Path
+
+/**
+ * Searches indexes of the fixture pages, built with the fake embedder, and the precomputed fixture index
+ * help-docs-0.0-test.json among the test resources. Nothing calls Bedrock.
+ */
+@CompileStatic
+class HelpDocsSearchServiceTest {
+
+    static final String BASE = 'https://docs.example.test/docs/'
+
+    @TempDir
+    Path dir
+
+    FakeHelpDocsEmbedder embedder
+
+    @BeforeEach
+    void buildIndex() {
+        embedder = new FakeHelpDocsEmbedder()
+        HelpDocsIngestion ingestion = new HelpDocsIngestion(new HelpDocsIngestionTest.StubFetcher(), embedder, 64,
+                HelpDocsIngestionTest.quiet())
+        HelpDocsIngestion.write(ingestion.build('124.2', HelpDocsIngestionTest.resource('pages').toString(), BASE), dir)
+        embedder.calls = 0
+    }
+
+    @Test
+    void bestPassagesOfTheReleaseWithTitleAndUrl() {
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2.2', dir.toString(), embedder)
+
+        HelpDocsSearchResult result = service.search('How do I cancel a class?', 3)
+
+        Assertions.assertTrue(result.docsAvailable)
+        Assertions.assertEquals('124.2.2', result.release)
+        // the index of 124.2 covers 124.2.2
+        Assertions.assertEquals('124.2', result.indexRelease)
+        Assertions.assertTrue(result.semantic)
+        Assertions.assertEquals(1, embedder.calls)
+        Assertions.assertEquals(3, result.hits.size())
+        // both passages of the cancelling page come first, with the page title and URL
+        Assertions.assertEquals(['Cancelling a Class', 'Cancelling a Class'], result.hits.take(2)*.chunk*.title)
+        Assertions.assertEquals([BASE + 'cancelling-a-class', BASE + 'cancelling-a-class#reporting-on-cancelled-classes'] as Set,
+                result.hits.take(2)*.chunk*.url as Set)
+        Assertions.assertTrue(result.hits[0].similarity > 0d)
+        Assertions.assertTrue(result.hits[0].score >= result.hits[1].score)
+        Assertions.assertTrue(result.hits[1].score >= result.hits[2].score)
+    }
+
+    @Test
+    void headingOfThePassageIsInItsUrl() {
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2', dir.toString(), embedder)
+
+        HelpDocsHit best = service.search('transfer an enrolment to another class', 5).hits[0]
+
+        Assertions.assertEquals('Enrolling Students', best.chunk.title)
+        Assertions.assertEquals('Transferring an enrolment', best.chunk.section)
+        Assertions.assertEquals(BASE + 'enrolling-students#transferring-an-enrolment', best.chunk.url)
+    }
+
+    @Test
+    void limitCapsThePassages() {
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2', dir.toString(), embedder)
+
+        Assertions.assertEquals(1, service.search('class', 1).hits.size())
+        Assertions.assertEquals(5, service.search('class enrolment student role', 5).hits.size())
+    }
+
+    @Test
+    void releaseWithoutIndexHasNoDocs() {
+        HelpDocsSearchService service = new HelpDocsSearchService('125.0.1', dir.toString(), embedder)
+
+        HelpDocsSearchResult result = service.search('cancel a class', 5)
+
+        Assertions.assertFalse(result.docsAvailable)
+        Assertions.assertEquals('125.0.1', result.release)
+        Assertions.assertNull(result.indexRelease)
+        Assertions.assertEquals([], result.hits)
+        Assertions.assertEquals(0, embedder.calls)
+        Assertions.assertFalse(new HelpDocsSearchService('development', null, embedder).search('cancel', 5).docsAvailable)
+        Assertions.assertFalse(new HelpDocsSearchService(null, null, embedder).search('cancel', 5).docsAvailable)
+    }
+
+    @Test
+    void indexIsLoadedOnceAndKept() {
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2', dir.toString(), embedder)
+
+        HelpDocsIndex first = service.index()
+        dir.resolve(HelpDocsSearchService.fileName('124.2')).toFile().delete()
+
+        Assertions.assertSame(first, service.index())
+        Assertions.assertTrue(service.search('cancel', 1).docsAvailable)
+    }
+
+    @Test
+    void failedQueryEmbeddingRanksByKeywords() {
+        StubHelpDocsEmbedder failing = new StubHelpDocsEmbedder(modelId: FakeHelpDocsEmbedder.MODEL_ID, fails: true)
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2', dir.toString(), failing)
+
+        HelpDocsSearchResult result = service.search('cancel a class', 2)
+
+        Assertions.assertEquals(1, failing.calls)
+        Assertions.assertFalse(result.semantic)
+        Assertions.assertEquals('Cancelling a Class', result.hits[0].chunk.title)
+    }
+
+    @Test
+    void embedderOfAnotherModelIsNotCalled() {
+        StubHelpDocsEmbedder other = new StubHelpDocsEmbedder(modelId: 'amazon.titan-embed-text-v2:0')
+        HelpDocsSearchService service = new HelpDocsSearchService('124.2', dir.toString(), other)
+
+        HelpDocsSearchResult result = service.search('cancel a class', 2)
+
+        Assertions.assertEquals(0, other.calls)
+        Assertions.assertFalse(result.semantic)
+        Assertions.assertEquals('Cancelling a Class', result.hits[0].chunk.title)
+        Assertions.assertFalse(new HelpDocsSearchService('124.2', dir.toString(), new UnconfiguredHelpDocsEmbedder())
+                .search('cancel a class', 2).semantic)
+    }
+
+    @Test
+    void precomputedIndexIsReadFromResources() {
+        StubHelpDocsEmbedder stub = new StubHelpDocsEmbedder(vector: [1f, 0f, 0f] as float[])
+        HelpDocsSearchService service = new HelpDocsSearchService('0.0-test', null, stub)
+
+        HelpDocsSearchResult result = service.search('stop a course from running', 5)
+
+        Assertions.assertTrue(result.docsAvailable)
+        Assertions.assertEquals('0.0-test', result.indexRelease)
+        Assertions.assertTrue(result.semantic)
+        Assertions.assertEquals(3, stub.lastDimensions)
+        Assertions.assertEquals(['Cancelling a Class', 'Refunds'], result.hits*.chunk*.title)
+        Assertions.assertEquals('https://docs.example.test/docs/cancelling-a-class', result.hits[0].chunk.url)
+    }
+
+    @Test
+    void directoryComesBeforeResources() {
+        HelpDocsIngestion ingestion = new HelpDocsIngestion(new HelpDocsIngestionTest.StubFetcher(), null, 0,
+                HelpDocsIngestionTest.quiet())
+        HelpDocsIngestion.write(ingestion.build('0.0-test', HelpDocsIngestionTest.resource('pages').toString(), BASE), dir)
+
+        HelpDocsIndex index = new HelpDocsSearchService('0.0-test', dir.toString(), embedder).index()
+
+        Assertions.assertEquals(7, index.chunks.size())
+    }
+
+    @Test
+    void configuredReleaseAndDirectoryAreUsed() {
+        AssistantConfig config = new AssistantConfig()
+        config.helpDocsRelease = '124.2'
+        config.helpDocsIndexDir = dir.toString()
+
+        HelpDocsSearchService service = new HelpDocsSearchService(config, embedder)
+
+        Assertions.assertEquals('124.2', service.release)
+        Assertions.assertTrue(service.search('cancel', 1).docsAvailable)
+    }
+
+    @Test
+    void candidateReleasesGoFromPatchToMajor() {
+        Assertions.assertEquals(['124.2.2', '124.2', '124'], HelpDocsSearchService.candidateReleases('124.2.2'))
+        Assertions.assertEquals(['development'], HelpDocsSearchService.candidateReleases('development'))
+        Assertions.assertEquals([], HelpDocsSearchService.candidateReleases('../etc/passwd'))
+        Assertions.assertEquals([], HelpDocsSearchService.candidateReleases('124/2'))
+        Assertions.assertEquals([], HelpDocsSearchService.candidateReleases(''))
+        Assertions.assertEquals('help-docs-124.2.json.gz', HelpDocsSearchService.fileName('124.2'))
+    }
+
+    @Test
+    void embedderFollowsTheModelProvider() {
+        AssistantConfig config = new AssistantConfig()
+        Assertions.assertTrue(HelpDocsEmbedders.create(config) instanceof UnconfiguredHelpDocsEmbedder)
+
+        config.provider = AssistantConfig.PROVIDER_FAKE
+        Assertions.assertTrue(HelpDocsEmbedders.create(config) instanceof FakeHelpDocsEmbedder)
+
+        config.provider = AssistantConfig.PROVIDER_BEDROCK
+        config.accessKeyId = 'AKIDEXAMPLE'
+        config.secretAccessKey = 'secret'
+        HelpDocsEmbedder bedrock = HelpDocsEmbedders.create(config)
+        Assertions.assertTrue(bedrock instanceof BedrockHelpDocsEmbedder)
+        Assertions.assertEquals('amazon.titan-embed-text-v2:0', bedrock.modelId)
+        Assertions.assertEquals('ap-southeast-2', (bedrock as BedrockHelpDocsEmbedder).region)
+        Assertions.assertEquals('https://bedrock-runtime.ap-southeast-2.amazonaws.com/model/amazon.titan-embed-text-v2%3A0/invoke',
+                (bedrock as BedrockHelpDocsEmbedder).endpoint().toString())
+    }
+
+    @Test
+    void titanResponseIsReadAndNormalized() {
+        float[] vector = BedrockHelpDocsEmbedder.parse('{"embedding": [3, 4], "inputTextTokenCount": 5}', 2)
+
+        Assertions.assertArrayEquals([0.6f, 0.8f] as float[], vector, 1e-6f)
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"embedding": [1, 2, 3]}', 2) })
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('{"message": "AccessDenied"}', 2) })
+        Assertions.assertThrows(HelpDocsEmbeddingException, { BedrockHelpDocsEmbedder.parse('not json', 2) })
+    }
+}
