@@ -171,6 +171,19 @@ const styles = (theme: AppTheme) => ({
     minWidth: 0,
     overflow: 'hidden',
     '& > .root': { height: '100%' }
+  },
+  guidedPanel: {
+    position: 'relative',
+    flex: '1 1 0',
+    height: '100%',
+    minWidth: 0,
+    '& > *, & .root, & .appFrame': {
+      height: '100%',
+      minHeight: 0
+    },
+    '& .appBarContainer': {
+      height: `calc(100% - ${theme.spacing(8)})`
+    }
   }
 });
 
@@ -1189,7 +1202,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         </Drawer>
       </ResizableWrapper>
 
-      <div style={{ width: `calc(100% - ${sidebarWidth}px)` }}>
+      <div className={guided ? classes.guidedPanel : undefined}
+        style={guided ? undefined : { width: `calc(100% - ${sidebarWidth}px)` }}>
         <div className={clsx({ "d-none": checkoutStep !== getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart) })}>
           <div className="appFrame flex-fill root">
             <LoadingIndicator
