@@ -35,7 +35,7 @@ const DashboardQuickActions = ({ access, dispatch }: Props) => {
   const actions = [
     {
       available: access[ENROLMENT_PERMISSION] === true,
-      href: '/checkout',
+      href: '/checkout?guided=1',
       title: $t('dashboard_quick_enrol'),
       detail: $t('dashboard_quick_enrol_detail'),
       Icon: ShoppingCartOutlined,

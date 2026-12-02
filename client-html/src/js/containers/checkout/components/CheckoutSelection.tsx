@@ -12,12 +12,12 @@ import $t from '@t';
 import clsx from 'clsx';
 import { debounce } from 'es-toolkit/compat';
 import { AppTheme, NoArgFunction, ResizableWrapper, ShowConfirmCaller } from 'ish-ui';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
 import { Dispatch } from 'redux';
 import { change, getFormValues, initialize, isDirty, isInvalid, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
-import { FETCH_FINISH, openDrawer, showConfirm } from '../../../common/actions';
+import { closeDrawer, FETCH_FINISH, openDrawer, showConfirm } from '../../../common/actions';
 import {
   clearCommonPlainRecords,
   getCommonPlainRecords,
@@ -106,6 +106,7 @@ import EnrolContactListView from './contact/EnrolContactListView';
 import CheckoutFundingInvoiceForm from './fundingInvoice/CheckoutFundingInvoiceForm';
 import { CHECKOUT_FUNDING_INVOICE_SUMMARY_LIST_FORM } from './fundingInvoice/CheckoutFundingInvoiceSummaryList';
 import CheckoutFundingThisInvoice from './fundingInvoice/CheckoutFundingThisInvoice';
+import { GuidedBookingPrompt, GuidedCheckoutHeader } from './GuidedCheckout';
 import HeaderField from './HeaderField';
 import CheckoutItemView from './items/components/CheckoutItemView';
 import { CHECKOUT_ITEM_EDIT_VIEW_FORM } from './items/components/CkecoutItemViewForm';
@@ -154,6 +155,22 @@ const styles = (theme: AppTheme) => ({
     "&:last-child": {
       padding: 0
     }
+  },
+  guidedWorkspace: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100vh',
+    flex: '1 1 0',
+    minHeight: 0,
+    minWidth: 0,
+    overflow: 'hidden'
+  },
+  guidedBody: {
+    flex: '1 1 0',
+    minHeight: 0,
+    minWidth: 0,
+    overflow: 'hidden',
+    '& > .root': { height: '100%' }
   }
 });
 
@@ -213,6 +230,9 @@ interface Props extends Partial<EditViewProps> {
     fundingInvoices: CheckoutFundingInvoice[];
   };
   salesRelations?: CheckoutSaleRelation[];
+  guided?: boolean;
+  hasEnrolmentPermission?: boolean;
+  paymentBusy?: boolean;
 }
 
 const createConfirmMessage = "Please first save or cancel the new contact you are creating.";
@@ -303,7 +323,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     invalid,
     fundingInvoiceValues,
     fundingInvoiceInvalid,
-    salesRelations
+    salesRelations,
+    guided,
+    hasEnrolmentPermission,
+    paymentBusy
   } = props;
 
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
@@ -323,6 +346,9 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [customLoading, setCustomLoading] = useState(false);
   const [disablePayment, setDisablePayment] = useState(false);
   const [itemsSearch, setItemsSearch] = useState<string>(null);
+  const guideFocusTimer = useRef<number>(undefined);
+
+  useEffect(() => () => window.clearTimeout(guideFocusTimer.current), []);
 
   const hideAUSReporting = useAppSelector(state => state.location.countryCode !== 'AU');
 
@@ -546,8 +572,9 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const transactionId = query.get("payment_intent");
     const onCourseSessionId = query.get("onCourseSessionId");
 
-    if (!transactionId && window.location.search) {
-      history.replace("/checkout");
+    const guidedSearch = guided ? "?guided=1" : "";
+    if (!transactionId && window.location.search && window.location.search !== guidedSearch) {
+      history.replace(`/checkout${guidedSearch}`);
     }
 
     if (transactionId && onCourseSessionId) {
@@ -954,9 +981,13 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
       addSelectedItem(updatedCourse);
     }
 
-    setSelectedCourse(updatedCourse);
+    if (guided) {
+      onCloseClassList();
+    } else {
+      setSelectedCourse(updatedCourse);
+      openSidebarDrawer();
+    }
     getClassPaymentPlans(updatedCourse);
-    openSidebarDrawer();
     setTimeout(() => {
       checkoutUpdateSummaryClassesDiscounts();
     }, 500);
@@ -982,6 +1013,34 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     && !summary.previousOwing.invoices.length
     && !selectedItems.some(i => i.type !== "course" || i.class),
     [selectedItems, selectedContacts, summary.previousOwing.invoices.length]);
+
+  const paymentComplete = paymentProcessStatus === "success";
+  const paymentStepDisabled = paymentComplete || hasErrors || summarryInvalid || fundingInvoiceInvalid
+    || (!summary.list.some(l => l.items.some(li => li.checked))
+      && !summary.voucherItems.some(i => i.checked)
+      && !summary.previousOwing.invoices.length);
+  const guideNavigationDisabled = !hasEnrolmentPermission || paymentBusy || paymentComplete
+    || isContactEditViewDirty || createNewContact;
+  const isBookingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart);
+  const isFundingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice);
+  const isPaymentStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment);
+
+  const focusGuidedSearch = (field: "contacts" | "items") => {
+    if (guideNavigationDisabled) return;
+
+    openSidebarDrawer();
+    window.clearTimeout(guideFocusTimer.current);
+    const focusVisibleInput = () => {
+      const inputs = document.querySelectorAll<HTMLInputElement>(`form[data-guided-checkout] input[name="${field}"]`);
+      const input = [...inputs].find(element => element.getClientRects().length > 0 && !element.disabled);
+      if (input) input.focus();
+      return Boolean(input);
+    };
+
+    if (!focusVisibleInput()) {
+      guideFocusTimer.current = window.setTimeout(focusVisibleInput, 250);
+    }
+  };
   
   const createLeadButton = useMemo(() => (
     <div className="centeredFlex justify-content-center mt-3 mb-3">
@@ -1000,7 +1059,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     ),
   [selectedItems, selectedContacts]);
 
-  return (
+  const checkoutContent = (
     <div className={clsx("root", classes.root)}>
       <ResizableWrapper
         maxWidth="60%"
@@ -1013,7 +1072,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         }}
       >
         <Drawer classes={{ drawerPaper: classes.drawerPaper }}>
-          <form onSubmit={handleSubmit(onSubmit)} autoComplete="off">
+          <form onSubmit={handleSubmit(onSubmit)} autoComplete="off" data-guided-checkout={guided ? "true" : undefined}>
             <div className="pl-2 pr-2 pt-3">
               <CheckoutSectionExpandableRenderer
                 title={$t('shopping_cart')}
@@ -1034,6 +1093,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                   selectedContact={selectedContact}
                   openContactRow={openContactRow}
                   summary={summary}
+                  guided={guided}
                 />
 
                 <HeaderField
@@ -1057,6 +1117,12 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                   onClearSearch={onClearItemsSearchField}
                   value={value}
                 />
+                {guided && (value?.contacts || value?.items) && (
+                  <Button type="button" variant="contained" color="secondary" size="small"
+                    sx={{ display: { xs: 'inline-flex', md: 'none' }, m: 1 }} onClick={() => dispatch(closeDrawer())}>
+                    {$t('guided_checkout_show_results')}
+                  </Button>
+                )}
               </CheckoutSectionExpandableRenderer>
 
               {isCreateLeadAvailable && createLeadButton}
@@ -1103,16 +1169,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     title={$t('Payment')}
                     expanded={checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment)}
                     onExpanded={handlePaymentClick}
-                    disabled={
-                    paymentProcessStatus === "success"
-                    || hasErrors
-                    || summarryInvalid
-                    || fundingInvoiceInvalid
-                    || (
-                      !summary.list.some(l => l.items.some(li => li.checked))
-                      && !summary.voucherItems.some(i => i.checked)
-                      && !summary.previousOwing.invoices.length)
-                  }
+                    disabled={paymentStepDisabled}
                   >
                     <CheckoutPaymentHeaderField
                       form={form}
@@ -1157,19 +1214,34 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                             ? noContactMsg
                             : activeField === CheckoutPage.items && noItemMsg !== null
                               ? noItemMsg
-                              : titles[activeField]
+                              : guided && activeField === CheckoutPage.default
+                                ? $t('guided_checkout_booking')
+                                : titles[activeField]
                         }
                       />
                     )}
                   >
                     <div className="w-100">
+                      {guided && activeField === CheckoutPage.default && (
+                        <GuidedBookingPrompt
+                          hasContact={selectedContacts.length > 0}
+                          readyToReview={isSummaryAvailable}
+                          disabled={guideNavigationDisabled}
+                          onFindContact={() => focusGuidedSearch("contacts")}
+                          onFindClass={() => focusGuidedSearch("items")}
+                        />
+                      )}
                       {!openContactEditView && activeField === CheckoutPage.contacts && (
                         <div>
                           <EnrolContactListView
                             title={`${listContacts.length > 1 ? "Contacts" : "Contact"}`}
                             contacts={listContacts}
                             relatedContacts={relatedContacts}
-                            onChangeHandler={onSelectHandler}
+                            onChangeHandler={(row, type) => {
+                              const useInBooking = guided && row.type !== "create";
+                              onSelectHandler(row, type, useInBooking);
+                              if (useInBooking) setActiveField(CheckoutPage.default);
+                            }}
                             disabledHandler={onSelectDisabledHandler}
                             searchString={value && value.contacts}
                             selectedContacts={selectedContacts}
@@ -1251,6 +1323,22 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     </div>
 
   );
+
+  if (!guided) return checkoutContent;
+
+  return (
+    <div className={classes.guidedWorkspace}>
+      <GuidedCheckoutHeader
+        stage={isBookingStep ? 'booking' : isPaymentStep ? 'payment' : 'review'}
+        funding={isFundingStep}
+        onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
+        onContinue={isPaymentStep ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
+        navigationDisabled={guideNavigationDisabled}
+        continueDisabled={isBookingStep ? !isSummaryAvailable : !isSummaryAvailable || paymentStepDisabled}
+      />
+      <div className={classes.guidedBody}>{checkoutContent}</div>
+    </div>
+  );
 });
 
 const mapStateToProps = (state: State) => ({
@@ -1272,6 +1360,8 @@ const mapStateToProps = (state: State) => ({
   selectedItems: state.checkout.items,
   relatedContacts: state.checkout.relatedContacts,
   paymentProcessStatus: state.checkout.payment.process.status,
+  paymentBusy: Boolean(state.checkout.payment.isProcessing || state.checkout.payment.isFetchingDetails),
+  hasEnrolmentPermission: state.access.ENROLMENT_CREATE === true,
   summary: state.checkout.summary,
   hasErrors: state.checkout.hasErrors,
   summarryInvalid: isInvalid(SUMMARRY_FORM)(state),

@@ -29,6 +29,7 @@ export interface Props {
   selectedContact: any;
   openContactRow: (item: any) => void;
   summary: CheckoutSummary;
+  guided?: boolean;
 }
 
 const CheckoutContactSearch = React.memo<Props>(props => {
@@ -45,7 +46,8 @@ const CheckoutContactSearch = React.memo<Props>(props => {
     selectedItems,
     selectedContact,
     openContactRow,
-    summary
+    summary,
+    guided
   } = props;
 
   const onSetContactsSearch = React.useCallback<any>(debounce((name, value) => {
@@ -66,7 +68,7 @@ const CheckoutContactSearch = React.memo<Props>(props => {
       heading="Contacts"
       name={CheckoutPage.contacts}
       placeholder={$t('find_contact')}
-      onFocus={onFocus}
+      onFocus={guided ? handleFocusCallback : onFocus}
       SelectedItemView={(
         <SelectedContactRenderer
           cartSelectedItems={selectedItems}

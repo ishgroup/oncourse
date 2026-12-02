@@ -45,6 +45,10 @@ const Checkout = React.memo<Props>(props => {
   } = props;
 
   const [paymentStatus, setPaymentStatus] = React.useState("");
+  const [guided] = React.useState(() => (
+    window.location.hostname === "tafevic.cloud.oncourse.cc"
+    && new URLSearchParams(window.location.search).get("guided") === "1"
+  ));
 
   React.useEffect(() => {
 
@@ -66,7 +70,7 @@ const Checkout = React.memo<Props>(props => {
 
   return (
     <>
-      {!paymentStatus && <CheckoutSelection onChangeStep={onChangeStep} checkoutStep={checkoutStep} />}
+      {!paymentStatus && <CheckoutSelection onChangeStep={onChangeStep} checkoutStep={checkoutStep} guided={guided} />}
     </>
   );
 });

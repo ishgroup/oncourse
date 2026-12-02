@@ -27,7 +27,7 @@ it('opens the three existing workflows for an administrator with access', () => 
     }}
   />);
 
-  expect(screen.getByRole('link', { name: /quick enrol/i }).getAttribute('href')).toBe('/checkout');
+  expect(screen.getByRole('link', { name: /quick enrol/i }).getAttribute('href')).toBe('/checkout?guided=1');
   expect(screen.getByRole('link', { name: /create a class/i }).getAttribute('href')).toBe('/class/new');
   expect(screen.getByRole('link', { name: /find a contact/i }).getAttribute('href')).toBe('/contact');
 });
