@@ -43,6 +43,11 @@ import java.nio.charset.StandardCharsets
  * </ul>
  * A refusal tells the model which roles can do it. A result, and an error of a tool that may quote the input, go back
  * to the model as untrusted data; other errors are fixed texts that don't quote the input.
+ * <p>
+ * A link tool ({@link AssistantLinkTool}) runs only when the deny-list (with its exception for
+ * {@link AssistantDenyList#LINKABLE_SCREENS}) and the user's permissions allow every operation the link needs: opening
+ * the screen or record, and viewing the records it is prefilled from. Its card goes to the client; the model gets only
+ * a description of it.
  */
 @Singleton
 @CompileStatic
@@ -63,6 +68,10 @@ class AssistantToolExecutor {
     static final String ROLES_UNKNOWN = 'An administrator can tell which roles can do it.'
     static final String INPUT_UNCHECKED = "Refused: the onCourse Assistant couldn't check which records this call " +
             'reads. Try a simpler search.'
+
+    // links under one reply
+    static final int MAX_CARDS = 5
+    static final String TOO_MANY_LINKS = "Refused: this reply already has ${MAX_CARDS} links, the most one reply can have.".toString()
 
     private final IPermissionService permissionService
     private final PreferenceController preferenceController
@@ -96,6 +105,18 @@ class AssistantToolExecutor {
      * @return the result for the model, or why the call was refused or failed
      */
     ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, RoleCache roles) {
+        return execute(call, guidanceOnly, roles, new ArrayList<AssistantCard>())
+    }
+
+    /**
+     * Runs the tool call as the current user, if it is allowed.
+     *
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param roles the roles read for the refusals of this message, shared by its tool calls
+     * @param cards the cards of the reply so far, which a link tool adds its card to
+     * @return the result for the model, or why the call was refused or failed
+     */
+    ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, RoleCache roles, List<AssistantCard> cards) {
         AssistantTool tool = registry.find(call.name)
         if (tool == null || !tool.pilotAllowed) {
             log(call.name, null, 'unknown tool')
@@ -111,6 +132,9 @@ class AssistantToolExecutor {
         if (invalid) {
             log(tool.name, null, 'invalid input')
             return error(call, invalid)
+        }
+        if (tool instanceof AssistantLinkTool) {
+            return executeLink(tool as AssistantLinkTool, call, roles, cards)
         }
         Map<String, String> query = tool.apiQuery(call.input)
         String entity = query.get(AssistantDenyList.ENTITY_PARAM)
@@ -174,6 +198,51 @@ class AssistantToolExecutor {
         }
         log(tool.name, entity, 'allowed')
         return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * Builds the link of a link tool, if the deny-list and the user's permissions allow every operation it needs.
+     * The permissions are checked before any record is looked up.
+     */
+    private ModelToolResult executeLink(AssistantLinkTool tool, ModelToolCall call, RoleCache roles, List<AssistantCard> cards) {
+        if (cards.size() >= MAX_CARDS) {
+            log(tool.name, null, 'refused: too many links')
+            return error(call, TOO_MANY_LINKS)
+        }
+        List<LinkOperation> operations = tool.operations(call.input)
+        for (LinkOperation operation : operations) {
+            String denied = AssistantDenyList.deniedLink(operation.path, operation.method)
+            if (denied) {
+                log(tool.name, null, "refused: deny-list, ${denied}".toString())
+                return error(call, "Refused: the onCourse Assistant never links to ${denied}, for any user, admins " +
+                        "included. ${rolesThatCan(PermissionServiceFactory.ROOT_API + operation.path, operation.method, roles)} " +
+                        'They can open it themselves in onCourse.')
+            }
+        }
+        for (LinkOperation operation : operations) {
+            String apiPath = PermissionServiceFactory.ROOT_API + operation.path
+            if (!permissionService.hasAccess(apiPath, operation.method).successful) {
+                log(tool.name, null, 'refused: no permission')
+                return error(call, "Refused: the user's role doesn't allow opening this, so no link is shown. " +
+                        rolesThatCan(apiPath, operation.method, roles))
+            }
+        }
+
+        AssistantLink link
+        try {
+            link = tool.link(call.input)
+        } catch (AssistantToolException e) {
+            log(tool.name, null, 'invalid input')
+            // the message may quote the input or the record's data
+            return error(call, untrusted("Error of ${tool.name}".toString(), [error: e.message]))
+        } catch (Exception e) {
+            log(tool.name, null, "failed: ${e.class.simpleName}".toString())
+            logger.debug("onCourse Assistant tool {} failed", tool.name, e)
+            return error(call, "The ${tool.name} tool failed. Tell the user you couldn't make the link.".toString())
+        }
+        cards.add(link.card)
+        log(tool.name, link.card.entity, 'allowed')
+        return new ModelToolResult(call.id, untrustedData(tool.name, link.result), false)
     }
 
     /**

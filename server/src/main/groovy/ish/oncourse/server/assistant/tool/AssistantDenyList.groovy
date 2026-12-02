@@ -18,7 +18,8 @@ import javax.ws.rs.HttpMethod
 /**
  * REST API operations the onCourse Assistant never does, for any user, admins included: settings, integrations,
  * users, roles, API tokens, logs, payments and refunds, certificates and outcomes, AVETMISS export, deletions
- * and script execution. Users whose role allows them can still do these themselves in onCourse.
+ * and script execution. Users whose role allows them can still do these themselves in onCourse. Links of the assistant
+ * never open these areas either, except the new-record screens of {@link #LINKABLE_SCREENS}.
  */
 @CompileStatic
 class AssistantDenyList {
@@ -93,6 +94,24 @@ class AssistantDenyList {
     static final String API_VERSION = '/v1'
 
     /**
+     * New-record screens in deny-listed areas that a link of the assistant (a tool of kind LINK) may still open
+     * prefilled, by the REST API operation that creates the record. Opening a screen changes no data: the user reviews
+     * it, completes it and saves it themselves, checked by their own permissions, and the user's role must allow
+     * creating the record for the link to be offered at all. The assistant still never does these operations itself:
+     * tools that change records stay refused, and records in these areas are never linked to.
+     * <ul>
+     *     <li>Payment out: the refund screen for a credit note, which the SST-268 mock asks for;</li>
+     *     <li>checkout, which takes payments;</li>
+     *     <li>prior learning, in the certificates and outcomes area.</li>
+     * </ul>
+     */
+    static final Set<String> LINKABLE_SCREENS = [
+            'POST /list/entity/paymentOut',
+            'POST /checkout/submitPayment',
+            'POST /list/entity/priorLearning',
+    ].asImmutable() as Set<String>
+
+    /**
      * @param path API path, e.g. /v1/list/count
      * @param method HTTP method
      * @param query query parameters the permission of the operation depends on
@@ -110,5 +129,21 @@ class AssistantDenyList {
         }
         String entity = query?.get(ENTITY_PARAM)
         return entity ? ENTITIES.get(entity.trim().toLowerCase()) : null
+    }
+
+    /**
+     * Whether a link of the assistant may open the screen or record of an API operation: the deny-list applies, except
+     * for the screens in {@link #LINKABLE_SCREENS}.
+     *
+     * @param path API path, e.g. /v1/list/entity/paymentOut
+     * @return what the denied operation is, or null if a link may open it
+     */
+    static String deniedLink(String path, String method) {
+        String relative = path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path
+        String operation = "${method?.toUpperCase()} ${relative}".toString()
+        if (LINKABLE_SCREENS.any { String it -> it.equalsIgnoreCase(operation) }) {
+            return null
+        }
+        return denied(path, method, [:])
     }
 }

@@ -10,3 +10,10 @@ properties:
     type: string
     required: true
     description: The assistant's reply.
+  cards:
+    type: array
+    description: >
+      Cards under the reply, e.g. links to records and prefilled screens, in the order the assistant made them.
+      Empty when there are none.
+    items:
+      $ref: './AssistantCard.yaml'

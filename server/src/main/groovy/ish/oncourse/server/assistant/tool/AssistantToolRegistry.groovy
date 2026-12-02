@@ -26,8 +26,8 @@ class AssistantToolRegistry {
     private final Map<String, AssistantTool> tools = new LinkedHashMap<>()
 
     @Inject
-    AssistantToolRegistry(CountRecordsTool countRecords) {
-        this([countRecords as AssistantTool])
+    AssistantToolRegistry(CountRecordsTool countRecords, LinkToRecordTool linkToRecord, PrefillScreenTool prefillScreen) {
+        this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {

@@ -26,6 +26,7 @@ import ish.oncourse.server.assistant.model.ModelRequest
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
@@ -96,7 +97,8 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         AssistantToolRegistry registry = new AssistantToolRegistry(tools.toList())
         AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
             @Override
-            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards) {
                 return new ModelToolResult(call.id, "result of ${call.name}, guidance only ${guidanceOnly}".toString(), false)
             }
         }

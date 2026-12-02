@@ -14,6 +14,7 @@ package ish.oncourse.server.assistant
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.tool.AssistantCard
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -47,6 +48,8 @@ class AssistantConversationStore {
         // guarded by the store: when the conversation was saved last, in the order of all saves
         private long savedOrder
         private final List<ModelMessage> messages = []
+        // the cards under the assistant's replies that have any, by the reply itself: equal replies keep their own
+        private final Map<ModelMessage, List<AssistantCard>> cards = new IdentityHashMap<>()
         private final AtomicBoolean sending = new AtomicBoolean()
         volatile long lastUsed
 
@@ -69,12 +72,30 @@ class AssistantConversationStore {
          * so the conversation still starts with a user message.
          */
         synchronized void addExchange(ModelMessage user, ModelMessage assistant) {
+            addExchange(user, assistant, [])
+        }
+
+        /**
+         * Adds a user message and the assistant's reply with the cards under it, dropping the oldest exchanges over
+         * the limits, so the conversation still starts with a user message.
+         */
+        synchronized void addExchange(ModelMessage user, ModelMessage assistant, List<AssistantCard> replyCards) {
             messages.add(user)
             messages.add(assistant)
-            while (messages.size() > MAX_MESSAGES || (messages.size() > 2 && characters() > MAX_CHARACTERS)) {
-                messages.remove(0)
-                messages.remove(0)
+            if (replyCards) {
+                cards.put(assistant, Collections.unmodifiableList(new ArrayList<AssistantCard>(replyCards)))
             }
+            while (messages.size() > MAX_MESSAGES || (messages.size() > 2 && characters() > MAX_CHARACTERS)) {
+                cards.remove(messages.remove(0))
+                cards.remove(messages.remove(0))
+            }
+        }
+
+        /**
+         * @return the cards under the message, one of {@link #getMessages}, empty if it has none
+         */
+        synchronized List<AssistantCard> cardsOf(ModelMessage message) {
+            return cards.get(message) ?: Collections.<AssistantCard>emptyList()
         }
 
         /**
