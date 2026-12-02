@@ -4,6 +4,8 @@ import { Grid, MenuItem, Typography } from '@mui/material';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import $t from '@t';
 import { makeAppStyles, ShowConfirmCaller } from 'ish-ui';
@@ -22,6 +24,7 @@ import {
 } from '../../../constants/Config';
 import { getSystemUserData } from '../../login/actions';
 import { ThemeContext } from '../../ThemeContext';
+import type { DashboardLayout } from '../Dashboard';
 import DashboardService from '../services/DashboardService';
 
 const useStyles = makeAppStyles()(theme => ({
@@ -49,6 +52,10 @@ const useStyles = makeAppStyles()(theme => ({
     color: theme.palette.primary.contrastText,
     borderColor: theme.palette.primary.contrastText,
     margin: theme.spacing(0, 2)
+  },
+  layoutToggle: {
+    alignSelf: "center",
+    marginRight: theme.spacing(1)
   }
 }));
 
@@ -58,6 +65,8 @@ interface Props {
   openConfirm: ShowConfirmCaller;
   dispatch: Dispatch<IAction>
   drawerOpened: boolean;
+  layout: DashboardLayout;
+  onLayoutChange?: (layout: DashboardLayout) => void;
 }
 
 const DashboardHeader = (
@@ -67,6 +76,8 @@ const DashboardHeader = (
     openConfirm,
     dispatch,
     drawerOpened,
+    layout,
+    onLayoutChange,
   }: Props
 ) => {
   const { classes } = useStyles();
@@ -130,6 +141,22 @@ const DashboardHeader = (
               {$t('upgrade_to_oncourse_pro')}
             </Button>
                 )}
+
+            {onLayoutChange && (
+              <ToggleButtonGroup
+                aria-label={$t('dashboard_layout')}
+                className={classes.layoutToggle}
+                exclusive
+                size="small"
+                value={layout}
+                onChange={(_, value: DashboardLayout | null) => {
+                  if (value) onLayoutChange(value);
+                }}
+              >
+                <ToggleButton value="current">{$t('dashboard_current_layout')}</ToggleButton>
+                <ToggleButton value="new">{$t('dashboard_new_layout')}</ToggleButton>
+              </ToggleButtonGroup>
+            )}
 
             <Tooltip title={$t('change_theme')} disableFocusListener>
               <IconButton

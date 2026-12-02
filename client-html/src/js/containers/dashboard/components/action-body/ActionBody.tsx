@@ -5,6 +5,7 @@
 
 import { PreferenceEnum } from '@api/model';
 import Grid from '@mui/material/Grid';
+import clsx from 'clsx';
 import { AppTheme, ResizableWrapper } from 'ish-ui';
 import React from 'react';
 import { Dispatch } from 'redux';
@@ -31,6 +32,32 @@ const styles = (theme: AppTheme) => ({
     overflowY: "auto",
     minWidth: 370,
     padding: theme.spacing(3)
+  },
+  overview: {
+    display: "block",
+    overflowY: "auto",
+    backgroundColor: theme.palette.background.default,
+    padding: theme.spacing(3)
+  },
+  overviewStatistics: {
+    width: "100% !important",
+    height: "auto !important",
+    margin: "0 auto",
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: theme.spacing(2),
+    backgroundColor: theme.palette.background.paper,
+    "& > div:first-of-type": {
+      overflow: "visible"
+    }
+  },
+  overviewResizeHandle: {
+    display: "none"
+  },
+  overviewNews: {
+    maxWidth: 1280,
+    minWidth: 0,
+    margin: "0 auto",
+    padding: theme.spacing(3, 0, 0)
   }
 });
 
@@ -43,6 +70,7 @@ interface Props {
   skipSystemUser?: boolean;
   dispatch?: Dispatch<IAction>;
   access?: AccessState;
+  overviewLayout?: boolean;
 }
 
 const dashboardFeedWidth = 370;
@@ -216,19 +244,21 @@ class ActionBody extends React.PureComponent<Props, any> {
   };
 
   render() {
-    const { classes, skipSystemUser } = this.props;
+    const { classes, skipSystemUser, overviewLayout } = this.props;
     const { statisticsColumnWidth, tutorialKey, customLink } = this.state;
 
     const showTutorial = skipSystemUser && tutorialKey === "systemuser" ? false : Boolean(tutorialKey);
 
     return (
-      <Grid container wrap="nowrap" className={classes.root}>
+      <Grid container wrap="nowrap" className={clsx(classes.root, { [classes.overview]: overviewLayout })}>
         <ResizableWrapper
-          minWidth="20%"
-          maxWidth="60%"
-          onResizeStop={this.handleStatisticsResizeStop}
-          onResize={this.handleStatisticsResize}
+          minWidth={overviewLayout ? "0px" : "20%"}
+          maxWidth={overviewLayout ? 1280 : "60%"}
+          onResizeStop={overviewLayout ? undefined : this.handleStatisticsResizeStop}
+          onResize={overviewLayout ? undefined : this.handleStatisticsResize}
           sidebarWidth={statisticsColumnWidth}
+          className={overviewLayout ? classes.overviewStatistics : undefined}
+          classes={overviewLayout ? { resizeLine: classes.overviewResizeHandle } : undefined}
           ignoreScreenWidth
         >
           <Grid size="grow">
@@ -238,12 +268,12 @@ class ActionBody extends React.PureComponent<Props, any> {
                 customLink={customLink}
               />
             )}
-            <Statistics setUpdateChart={this.setUpdateChart} hideChart={showTutorial} />
+            <Statistics setUpdateChart={this.setUpdateChart} hideChart={showTutorial} overviewLayout={overviewLayout} />
           </Grid>
         </ResizableWrapper>
         <Grid
           size="grow"
-          className={classes.rightSideBar}
+          className={clsx(classes.rightSideBar, { [classes.overviewNews]: overviewLayout })}
         >
           <NewsRender showPlaceholder />
         </Grid>

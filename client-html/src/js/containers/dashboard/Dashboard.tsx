@@ -15,10 +15,16 @@ import { checkPermissions, getUserPreferences, setUserPreference, showConfirm } 
 import { toggleSwipeableDrawer } from '../../common/components/layout/swipeable-sidebar/actions';
 import { SWIPEABLE_SIDEBAR_WIDTH } from '../../common/components/layout/swipeable-sidebar/SwipeableSidebar';
 import { VARIANTS } from '../../common/components/layout/swipeable-sidebar/utils';
+import { LSGetItem, LSSetItem } from '../../common/utils/storage';
 import { DASHBOARD_CATEGORY_WIDTH_KEY, DASHBOARD_THEME_KEY, SYSTEM_USER_TUTORIAL_SKIP, } from '../../constants/Config';
 import { State } from '../../reducers/state';
 import ActionBody from './components/action-body/ActionBody';
 import DashboardHeader from './components/DashboardHeader';
+
+const DASHBOARD_PREVIEW_HOST = "tafevic.cloud.oncourse.cc";
+const DASHBOARD_LAYOUT_STORAGE_KEY = "dashboard-layout-preview";
+
+export type DashboardLayout = "current" | "new";
 
 const styles = (theme: AppTheme) =>
   ({
@@ -35,6 +41,10 @@ const styles = (theme: AppTheme) =>
     containerHeight: {
       height: "100vh"
     },
+    previewContainer: {
+      flexDirection: "column",
+      flexWrap: "nowrap"
+    },
     drawerOpenedContainer: {
       minWidth: `calc(1024px - ${SWIPEABLE_SIDEBAR_WIDTH}px)`,
       width: `calc(100% - ${SWIPEABLE_SIDEBAR_WIDTH}px)`,
@@ -45,12 +55,25 @@ const styles = (theme: AppTheme) =>
     }
   });
 
-class Dashboard extends React.PureComponent<any, any> {
+export class Dashboard extends React.PureComponent<any, { layout: DashboardLayout }> {
+  private readonly hasLayoutPreview = window.location.hostname === DASHBOARD_PREVIEW_HOST;
+
+  state: { layout: DashboardLayout } = {
+    layout: this.hasLayoutPreview && LSGetItem(DASHBOARD_LAYOUT_STORAGE_KEY) === "new" ? "new" : "current"
+  };
+
   componentDidMount() {
     this.props.getDashboardPreferences();
     this.props.toggleSwipeableDrawer();
     this.props.checkPermissions();
   }
+
+  handleLayoutChange = (layout: DashboardLayout) => {
+    if (this.hasLayoutPreview) {
+      this.setState({ layout });
+      LSSetItem(DASHBOARD_LAYOUT_STORAGE_KEY, layout);
+    }
+  };
 
   render() {
     const {
@@ -64,12 +87,15 @@ class Dashboard extends React.PureComponent<any, any> {
       dispatch,
       access
     } = this.props;
+    const { layout } = this.state;
+    const overviewLayout = this.hasLayoutPreview && layout === "new";
 
     return (
       <Grid
         container
         className={clsx(
           classes.container,
+          { [classes.previewContainer]: overviewLayout },
           {
             [classes.drawerOpenedContainer]: drawerOpened
           }
@@ -82,6 +108,8 @@ class Dashboard extends React.PureComponent<any, any> {
             setPreferencesTheme={setPreferencesTheme}
             openConfirm={openConfirm}
             drawerOpened={drawerOpened}
+            layout={layout}
+            onLayoutChange={this.hasLayoutPreview ? this.handleLayoutChange : undefined}
           />
         </Grid>
 
@@ -93,6 +121,7 @@ class Dashboard extends React.PureComponent<any, any> {
             setDashboardColumnWidth={setDashboardColumnWidth}
             drawerOpened={drawerOpened}
             skipSystemUser={Boolean(preferences[SYSTEM_USER_TUTORIAL_SKIP])}
+            overviewLayout={overviewLayout}
           />
         </Grid>
       </Grid>

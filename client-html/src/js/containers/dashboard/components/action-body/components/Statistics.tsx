@@ -28,6 +28,15 @@ const styles = theme => ({
       padding: theme.spacing(3),
       alignContent: "flex-start"
     },
+    overviewHeading: {
+      fontSize: "1.125rem",
+      fontWeight: 600
+    },
+    overviewSection: {
+      minWidth: 0,
+      padding: theme.spacing(2),
+      borderTop: `1px solid ${theme.palette.divider}`
+    },
     totalText: {
       color: alpha(theme.palette.text.primary, 0.5),
       display: "flex",
@@ -187,6 +196,7 @@ interface Props {
   currency?: Currency;
   isUpdating?: boolean;
   hideChart?: boolean;
+  overviewLayout?: boolean;
   hasAuditPermissions?: boolean;
   dispatch?: Dispatch<IAction>;
   getAuditPermissions?: () => void;
@@ -247,7 +257,7 @@ class Statistics extends React.Component<Props, any> {
 
   render() {
     const {
-      classes, hasAuditPermissions, statisticData, currency, hideChart, dispatch
+      classes, hasAuditPermissions, statisticData, currency, hideChart, dispatch, overviewLayout
     } = this.props;
 
     const { chartData } = this.state;
@@ -257,7 +267,9 @@ class Statistics extends React.Component<Props, any> {
         {statisticData && !hideChart ? (
           <Grid container className={classes.root}>
             <Grid className="w-100 d-flex">
-              <Typography className="heading flex-fill">{statisticData.moneyCount !== null ? 'Enrolments & Revenue' : 'Enrolments'}</Typography>
+              <Typography className={clsx("heading flex-fill", { [classes.overviewHeading]: overviewLayout })}>
+                {statisticData.moneyCount !== null ? 'Enrolments & Revenue' : 'Enrolments'}
+              </Typography>
               <Typography variant="caption">{$t('past_4_weeks')}</Typography>
             </Grid>
             <Grid size={12}>
@@ -271,7 +283,10 @@ class Statistics extends React.Component<Props, any> {
                 currency={currency}
               />
             </Grid>
-            {Boolean(statisticData.latestEnrolments?.length) && <Grid size={12} className="mt-2">
+            {Boolean(statisticData.latestEnrolments?.length) && <Grid
+              size={overviewLayout && statisticData.latestWaitingLists?.length ? 6 : 12}
+              className={clsx("mt-2", { [classes.overviewSection]: overviewLayout })}
+            >
               <Typography className={clsx(classes.coloredHeaderText, classes.marginBottom, classes.smallText)}>
                 {$t('last_enrolments')}
               </Typography>
@@ -293,7 +308,10 @@ class Statistics extends React.Component<Props, any> {
               </List>
             </Grid>}
             {Boolean(statisticData.latestWaitingLists?.length)
-              && <Grid size={12} className="mt-2">
+              && <Grid
+                size={overviewLayout && statisticData.latestEnrolments?.length ? 6 : 12}
+                className={clsx("mt-2", { [classes.overviewSection]: overviewLayout })}
+              >
                 <Typography className={clsx(classes.coloredHeaderText, classes.marginBottom, classes.smallText)}>
                   {$t('largest_waiting_lists')}
                 </Typography>
@@ -313,7 +331,7 @@ class Statistics extends React.Component<Props, any> {
                   ))}
                 </List>
               </Grid>}
-            <Grid size={12} className="mt-2">
+            <Grid size={12} className={clsx("mt-2", { [classes.overviewSection]: overviewLayout })}>
               <Typography className={clsx(classes.coloredHeaderText, classes.marginBottom, classes.smallText)}>
                 {statisticData.openedClasses}
                 {$t('classes_open_for_enrolment')}
