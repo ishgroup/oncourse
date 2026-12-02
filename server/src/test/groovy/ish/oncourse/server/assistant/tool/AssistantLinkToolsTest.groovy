@@ -241,7 +241,8 @@ class AssistantLinkToolsTest extends TestWithDatabase {
                 ['checkout', 'CourseClass', 'ATT1-123', '/checkout?courseClassId=1', ['class'], 'Open checkout for class ATT1-123'],
                 ['checkout', 'Invoice', '306', '/checkout?invoiceId=13', ['contact', 'invoice'], 'Open checkout to pay Invoice 306'],
                 ['new_class', 'Course', 'ATT1', '/class/new?courseId=1', ['courseId', 'code'], 'Open a new class of ATT1 Basic computer skills'],
-                ['new_lead', 'Contact', '1', '/lead/new?contactId=1&contactName=Jane+Smith', ['contactId'], 'Open a new lead for Jane Smith'],
+                // the name stays out of the URL: the lead screen looks it up
+                ['new_lead', 'Contact', '1', '/lead/new?contactId=1', ['contactId'], 'Open a new lead for Jane Smith'],
                 ['new_prior_learning', 'Contact', '1', '/priorLearning/new?contactId=1', ['contactId'], 'Open new prior learning for Jane Smith'],
                 ['new_invoice', 'Contact', '1', '/invoice/new?contactId=1', ['contactId'], 'Open a new invoice to Jane Smith'],
         ].each { List it ->

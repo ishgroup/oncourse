@@ -60,11 +60,18 @@ The permission needed is view, through `GET /v1/list/entity/<entity>/<id>`.
 | `checkout` | CourseClass | `/checkout?courseClassId=<id>` | class | `POST /v1/checkout/submitPayment` | |
 | `checkout` | Invoice | `/checkout?invoiceId=<id>` | contact, invoice | `POST /v1/checkout/submitPayment` | owing (amount owing > 0) |
 | `new_class` | Course | `/class/new?courseId=<id>` | course, class code | `POST /v1/list/entity/courseClass` | |
-| `new_lead` | Contact | `/lead/new?contactId=<id>&contactName=<name>` | contact | `POST /v1/list/entity/lead` | |
+| `new_lead` | Contact | `/lead/new?contactId=<id>` | contact | `POST /v1/list/entity/lead` | |
 | `new_prior_learning` | Contact | `/priorLearning/new?contactId=<id>` | contact | `POST /v1/list/entity/priorLearning` | |
 | `new_invoice` | Contact | `/invoice/new?contactId=<id>` | contact and billing address | `POST /v1/list/entity/invoice` | |
 
 Viewing the record the screen is prefilled from is also required.
+
+Routes carry only record ids, never names or other personal data, which would end up in browser history, logs and
+referrers. The screen looks the record up.
+
+If the edit view on screen has unsaved changes, following a link first asks the user to discard them (onCourse's
+usual unsaved-changes confirm). Screens that guard leaving themselves (`RouteChangeConfirm`, e.g. preferences) ask
+with their own confirm.
 
 The refund screen leaves the **payment type empty**: the user picks how the money goes back. For example, "Refund
 Invoice 304" opens Payment out for the credit note #304, with its contact, the credit note and the amount filled in.

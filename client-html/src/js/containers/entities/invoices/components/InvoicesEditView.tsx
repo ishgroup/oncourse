@@ -31,8 +31,6 @@ import FormField from '../../../../common/components/form/formFields/FormField';
 import Uneditable from '../../../../common/components/form/formFields/Uneditable';
 import MinifiedEntitiesList from '../../../../common/components/form/minifiedEntitiesList/MinifiedEntitiesList';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
-import EntityService from '../../../../common/services/EntityService';
-import { getCustomColumnsMap } from '../../../../common/utils/common';
 import { validateSingleMandatoryField } from '../../../../common/utils/validation';
 import { ACCOUNT_DEFAULT_INVOICELINE_ID } from '../../../../constants/Config';
 import { EditViewProps } from '../../../../model/common/ListView';
@@ -40,7 +38,6 @@ import { AccountTypes } from '../../../../model/entities/Account';
 import { InvoiceLineWithTotal, InvoiceWithTotalLine } from '../../../../model/entities/Invoice';
 import { State } from '../../../../reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
-import { getDefaultRemoteColumns } from '../../common/entityConstants';
 import ContactSelectItemRenderer from '../../contacts/components/ContactSelectItemRenderer';
 import { getContactFullName } from '../../contacts/utils';
 import CustomFields from '../../customFieldTypes/components/CustomFieldsTypes';
@@ -48,6 +45,7 @@ import LeadSelectItemRenderer from '../../leads/components/LeadSelectItemRendere
 import { leadLabelCondition, openLeadLink } from '../../leads/utils';
 import { setSelectedContact } from '../actions';
 import { getInvoiceClosestPaymentDueDate } from '../utils';
+import { prefillInvoiceContact } from '../utils/prefillContact';
 import { HeaderContent, InvoiceLines } from './InvoiceLines';
 import InvoicePaymentPlans from './InvoicePaymentPlans';
 
@@ -276,31 +274,26 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
     const params = new URLSearchParams(search);
     const contactId = Number(params.get("contactId"));
     if (!isNew || !contactId) {
-      return;
+      return undefined;
     }
-    // done, also when there is no such contact, so the error doesn't come again; if the user is still on it. Another
-    // failure keeps it, so a refresh tries again
-    const dropContactId = () => {
-      if (history.location.pathname === pathname && history.location.search === search) {
+    // this new invoice, still shown on its route
+    let shown = true;
+    prefillInvoiceContact(contactId, {
+      isCurrent: () => shown && history.location.pathname === pathname && history.location.search === search,
+      apply: contact => {
+        dispatch(change(form, "contactId", contactId));
+        onContactChange(contact);
+      },
+      done: () => {
         params.delete("contactId");
         history.replace({ pathname, search: params.toString() });
-      }
-    };
-    const columns = getDefaultRemoteColumns("Contact");
-    EntityService.getPlainRecords("Contact", columns, `id is ${contactId}`, 1).then(({ rows }) => {
-      dropContactId();
-      if (!rows.length) {
-        dispatch(showMessage({ message: $t("invoice_contact_not_found") }));
-        return;
-      }
-      dispatch(change(form, "contactId", contactId));
-      onContactChange(getCustomColumnsMap(columns)(rows[0]));
-    }).catch(e => {
-      if (e?.status === 404) {
-        dropContactId();
-      }
-      instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"));
+      },
+      notFound: () => dispatch(showMessage({ message: $t("invoice_contact_not_found") })),
+      failed: e => instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"))
     });
+    return () => {
+      shown = false;
+    };
   }, [isNew]);
 
   useEffect(() => {

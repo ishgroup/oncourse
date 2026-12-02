@@ -115,6 +115,8 @@ const LeadGeneral = (props: Props) => {
   };
 
   useEffect(() => {
+    // the lead is still shown when a lookup ends
+    let shown = true;
     if (history.location.search) {
       const params = new URLSearchParams(history.location.search);
 
@@ -137,6 +139,15 @@ const LeadGeneral = (props: Props) => {
       if (contactName) {
         dispatch(change(form, "contactName", contactName));
         params.delete('contactName');
+      } else if (contactId) {
+        // e.g. a link of the onCourse Assistant, which keeps the name out of the URL
+        EntityService.getPlainRecords('Contact', 'fullName', `id is ${Number(contactId)}`, 1)
+          .then(({ rows }) => {
+            if (shown && rows.length) {
+              dispatch(change(form, "contactName", rows[0].values[0]));
+            }
+          })
+          .catch(res => instantFetchErrorHandler(dispatch, res));
       }
 
       if (courseIds) {
@@ -158,6 +169,9 @@ const LeadGeneral = (props: Props) => {
         clearParams();
       }
     }
+    return () => {
+      shown = false;
+    };
   }, []);
 
   return (

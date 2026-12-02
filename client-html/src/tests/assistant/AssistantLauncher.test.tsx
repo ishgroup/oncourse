@@ -7,9 +7,12 @@ import {
   act, fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
 import * as React from 'react';
+import { change, destroy, initialize, isDirty } from 'redux-form';
 import { AssistantApiMock, MOCK_REFUND_REPLY } from '../../dev/mock/api/assistant/AssistantApiMock';
+import ConfirmProvider from '../../js/common/components/dialog/ConfirmProvider';
 import FullScreenEditView from '../../js/common/components/list-view/components/full-screen-edit-view/FullScreenEditView';
-import { GET_USER_PREFERENCES_FULFILLED, setNextLocation } from '../../js/common/actions';
+import { LIST_EDIT_VIEW_FORM_NAME } from '../../js/common/components/list-view/constants';
+import { closeConfirm, GET_USER_PREFERENCES_FULFILLED, setNextLocation } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import history from '../../js/constants/History';
 import TestStore from '../../js/constants/Store';
@@ -855,6 +858,86 @@ describe("Ask onCourse AI", () => {
       changes.leave(REFUND_ROUTE);
 
       expect(linksOpened()).toBe(opened + 1);
+    });
+
+    describe("from an edit view with unsaved changes", () => {
+      const editViewChanged = () => act(() => {
+        TestStore.dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, { privateNotes: "Paid by card" }));
+        TestStore.dispatch(change(LIST_EDIT_VIEW_FORM_NAME, "privateNotes", "Paid by card, receipt sent"));
+      });
+
+      const askedToDiscard = () => screen.queryByRole("button", { name: "DISCARD CHANGES" });
+
+      const openWithConfirm = async () => {
+        const panel = await askForRefund();
+        render(
+          <TestEntry>
+            <ConfirmProvider />
+          </TestEntry>
+        );
+        return panel;
+      };
+
+      afterEach(() => {
+        act(() => {
+          TestStore.dispatch(destroy(LIST_EDIT_VIEW_FORM_NAME));
+          TestStore.dispatch(closeConfirm());
+        });
+      });
+
+      it("asks first, and opens nothing when the user keeps the changes", async () => {
+        const panel = await openWithConfirm();
+        const opened = linksOpened();
+        editViewChanged();
+
+        followRefundLink(panel);
+
+        expect(askedToDiscard()).toBeInTheDocument();
+        expect(screen.getByText("You have unsaved changes. Do you want to discard them and proceed?")).toBeInTheDocument();
+        expect(history.location.pathname).toBe("/class");
+
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(TestStore.getState().confirm.open).toBe(false);
+        expect(history.location.pathname).toBe("/class");
+        expect(linksOpened()).toBe(opened);
+        expect(isDirty(LIST_EDIT_VIEW_FORM_NAME)(TestStore.getState())).toBe(true);
+        // nor later
+        act(() => {
+          history.push(REFUND_ROUTE);
+        });
+        expect(linksOpened()).toBe(opened);
+      });
+
+      it("opens the prefilled screen when the user discards the changes", async () => {
+        const panel = await openWithConfirm();
+        const opened = linksOpened();
+        editViewChanged();
+
+        followRefundLink(panel);
+        fireEvent.click(askedToDiscard());
+
+        expect(history.location.pathname).toBe("/paymentOut/new");
+        expect(history.location.search).toBe("?invoiceId=304");
+        expect(isDirty(LIST_EDIT_VIEW_FORM_NAME)(TestStore.getState())).toBe(false);
+        expect(linksOpened()).toBe(opened + 1);
+        expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
+      });
+
+      it("doesn't ask when the edit view has no changes", async () => {
+        const panel = await openWithConfirm();
+        const opened = linksOpened();
+        act(() => {
+          TestStore.dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, { privateNotes: "Paid by card" }));
+        });
+
+        followRefundLink(panel);
+
+        expect(askedToDiscard()).not.toBeInTheDocument();
+        expect(TestStore.getState().confirm.open).toBe(false);
+        expect(history.location.search).toBe("?invoiceId=304");
+        expect(linksOpened()).toBe(opened + 1);
+      });
     });
 
     it("stops waiting after a while", async () => {

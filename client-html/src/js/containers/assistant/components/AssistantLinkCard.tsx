@@ -10,6 +10,9 @@ import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { useStore } from 'react-redux';
+import { isDirty, reset } from 'redux-form';
+import { showConfirm } from '../../../common/actions';
+import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import history from '../../../constants/History';
 import { State } from '../../../reducers/state';
@@ -90,15 +93,38 @@ const AssistantLinkCard = ({ card, className }: Props) => {
       return;
     }
     e.preventDefault();
-    // the route first, so that the screen shown afresh reads it; nothing opens while the user stays on the screen
-    onceLinkShown(card.route, () => dispatch(assistantLinkOpened(card)));
-    const before = history.location;
-    history.push(card.route);
-    // a screen with unsaved changes refused to be left without asking the user, as RouteChangeConfirm does for the
-    // same path with another query: the link doesn't open, also not later
-    if (history.location === before && !store.getState().nextLocation) {
-      stopWaitingForLink();
+    // a link followed before stops waiting to open
+    stopWaitingForLink();
+
+    const open = () => {
+      // the route first, so that the screen shown afresh reads it; nothing opens while the user stays on the screen
+      onceLinkShown(card.route, () => dispatch(assistantLinkOpened(card)));
+      const before = history.location;
+      history.push(card.route);
+      // a screen with unsaved changes refused to be left without asking the user, as RouteChangeConfirm does for the
+      // same path with another query: the link doesn't open, also not later
+      if (history.location === before && !store.getState().nextLocation) {
+        stopWaitingForLink();
+      }
+    };
+
+    // the edit views of records don't guard leaving them, and the screen a link opens is shown afresh: their unsaved
+    // changes would be lost without a word, so the user is asked first, as the list views ask. Other screens with
+    // forms guard leaving them themselves (RouteChangeConfirm), which asks then
+    if (isDirty(LIST_EDIT_VIEW_FORM_NAME)(store.getState())) {
+      dispatch(showConfirm({
+        cancelButtonText: "DISCARD CHANGES",
+        onCancelCustom: () => {
+          dispatch(reset(LIST_EDIT_VIEW_FORM_NAME));
+          open();
+        },
+        confirmButtonText: $t("cancel"),
+        // the user stays with their changes, and nothing opens
+        onConfirm: () => undefined
+      }));
+      return;
     }
+    open();
   };
 
   return (

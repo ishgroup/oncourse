@@ -15,12 +15,10 @@ import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.math.Money
 import ish.oncourse.server.ICayenneService
-import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.server.cayenne.Invoice
 import org.apache.cayenne.Persistent
 
 import javax.ws.rs.HttpMethod
-import java.nio.charset.StandardCharsets
 
 /**
  * Opens an onCourse screen for a new record, prefilled from a record, as a card under the reply: e.g. the refund
@@ -199,11 +197,9 @@ References: ${AssistantLinks.REFERENCES}""".toString()
         checkPrefillable(screen, record)
 
         Long id = AssistantLinks.id(record)
+        // ids only: names and other personal data stay out of browser history, logs and referrers, and the screen
+        // looks the record up
         String route = "${screen.path}?${screen.params[entity]}=${id}".toString()
-        if (screen.name == NEW_LEAD) {
-            // the lead screen shows the contact's name without looking it up
-            route += '&contactName=' + URLEncoder.encode((record as Contact).fullName ?: '', StandardCharsets.UTF_8.name())
-        }
         List<String> fields = screen.fields[entity]
         AssistantCard card = new AssistantCard(title(screen, record), route, screen.name, entity, id, fields)
         return new AssistantLink(card, [
