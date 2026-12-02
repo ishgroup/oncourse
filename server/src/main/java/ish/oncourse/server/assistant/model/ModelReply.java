@@ -25,6 +25,7 @@ public final class ModelReply {
 
     private final String text;
     private final String stopReason;
+    private final String modelId;
     private final long inputTokens;
     private final long outputTokens;
     private final long cacheReadTokens;
@@ -47,8 +48,19 @@ public final class ModelReply {
      */
     public ModelReply(String text, String stopReason, long inputTokens, long outputTokens,
                       long cacheReadTokens, long cacheWriteTokens, List<ModelToolCall> toolCalls, Object providerContent) {
+        this(text, stopReason, null, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, toolCalls, providerContent);
+    }
+
+    /**
+     * @param modelId the model that wrote the reply, its usage is priced by; null when unknown
+     * @param toolCalls tools the model calls, empty when the reply is the answer
+     * @param providerContent the reply as the provider returned it, which it gets back with the tool results, or null
+     */
+    public ModelReply(String text, String stopReason, String modelId, long inputTokens, long outputTokens,
+                      long cacheReadTokens, long cacheWriteTokens, List<ModelToolCall> toolCalls, Object providerContent) {
         this.text = Objects.requireNonNull(text);
         this.stopReason = stopReason;
+        this.modelId = modelId;
         this.inputTokens = inputTokens;
         this.outputTokens = outputTokens;
         this.cacheReadTokens = cacheReadTokens;
@@ -72,6 +84,16 @@ public final class ModelReply {
         return stopReason;
     }
 
+    /**
+     * @return the model that wrote the reply, or null when unknown
+     */
+    public String getModelId() {
+        return modelId;
+    }
+
+    /**
+     * @return input tokens neither read from nor written to the prompt cache
+     */
     public long getInputTokens() {
         return inputTokens;
     }

@@ -3,6 +3,8 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantFeedbackRating } from "@api/model";
+
 export type AssistantRole = "user" | "assistant";
 
 export interface AssistantChatMessage {
@@ -11,6 +13,12 @@ export interface AssistantChatMessage {
   text: string;
   // the first message of a new conversation, after earlier messages the server no longer has in context
   startsNewConversation?: boolean;
+  // id of an assistant's reply to rate it by, missing when it can't be rated
+  replyId?: number;
+  // the user's rating of the reply in this tab
+  feedback?: AssistantFeedbackRating;
+  // the rating couldn't be saved
+  feedbackError?: string;
 }
 
 export interface AssistantState {

@@ -42,7 +42,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
     processData: () => [
       {
         type: SEND_ASSISTANT_MESSAGE_FULFILLED,
-        payload: { conversationId: MOCK_CONVERSATION_ID, text: "Mock reply to: Create a course" }
+        payload: { conversationId: MOCK_CONVERSATION_ID, text: "Mock reply to: Create a course", replyId: expect.any(Number) }
       }
     ]
   }));
@@ -55,7 +55,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
       processData: () => [
         {
           type: SEND_ASSISTANT_MESSAGE_FULFILLED,
-          payload: { conversationId: "c1", text: "Mock reply to: hi" }
+          payload: { conversationId: "c1", text: "Mock reply to: hi", replyId: expect.any(Number) }
         }
       ]
     });
