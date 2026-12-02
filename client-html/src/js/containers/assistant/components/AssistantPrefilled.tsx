@@ -30,6 +30,9 @@ const useStyles = makeAppStyles()(theme => ({
     backgroundColor: alpha(theme.palette.primary.main, 0.06),
     boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.primary.main, 0.45)}`
   },
+  unmarked: {
+    display: "contents"
+  },
   hint: {
     display: "block",
     marginTop: theme.spacing(0.25),
@@ -84,19 +87,18 @@ interface MarkProps {
 }
 
 /**
- * Highlights its content with a hint while the field is prefilled.
+ * Highlights its content with a hint while the field is prefilled. The same element wraps the content either way, so
+ * the content isn't mounted afresh when the mark comes or goes, and an input being typed in keeps its focus and state.
+ * Unmarked, it takes no box of its own, so the layout stays as without it.
  */
 export const AssistantPrefilledMark = ({ field, children }: MarkProps) => {
   const { classes } = useStyles();
   const prefilled = useAssistantPrefilled(field);
 
-  if (!prefilled) {
-    return <>{children}</>;
-  }
   return (
-    <div className={classes.mark} data-assistant-prefilled={field}>
+    <div className={prefilled ? classes.mark : classes.unmarked} data-assistant-prefilled={prefilled ? field : undefined}>
       {children}
-      <AssistantPrefilledHint />
+      {prefilled && <AssistantPrefilledHint />}
     </div>
   );
 };

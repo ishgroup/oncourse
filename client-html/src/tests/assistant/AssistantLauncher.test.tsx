@@ -717,10 +717,10 @@ describe("Ask onCourse AI", () => {
       });
     });
 
-    it("opens nothing when the screen shown blocks leaving it", async () => {
+    it("opens nothing when the user stays on a screen with unsaved changes", async () => {
       const panel = await askForRefund();
       const { linksOpened, prefill } = TestStore.getState().assistant;
-      // as a form with unsaved changes does
+      // as a form with unsaved changes does, asking the user first
       const unblock = history.block(() => false);
       try {
         fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
@@ -731,6 +731,35 @@ describe("Ask onCourse AI", () => {
       expect(history.location.pathname).toBe("/class");
       expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
       expect(TestStore.getState().assistant.prefill).toBe(prefill);
+
+      // the user stayed, and goes elsewhere later
+      act(() => {
+        history.push("/contact");
+      });
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
+      expect(TestStore.getState().assistant.prefill).toBeNull();
+    });
+
+    it("opens the prefilled screen once the user confirms leaving a screen with unsaved changes", async () => {
+      const panel = await askForRefund();
+      const { linksOpened } = TestStore.getState().assistant;
+      const unblock = history.block(() => false);
+      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+
+      expect(history.location.pathname).toBe("/class");
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
+
+      // the user confirms: the unsaved changes are discarded and the route is shown, as RouteChangeConfirm does
+      act(() => {
+        unblock();
+        history.push("/paymentOut/new?invoiceId=304");
+      });
+
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened + 1);
+      expect(TestStore.getState().assistant.prefill).toEqual({
+        pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"]
+      });
+      expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
     });
 
     it("stays open when the user moves to another page, and stops marking the prefilled fields", async () => {

@@ -90,6 +90,30 @@ describe("Fields prefilled by the onCourse Assistant", () => {
     expect(screen.getAllByText(HINT)).toHaveLength(1);
   });
 
+  it("keeps the input of a field, and its focus, when the mark comes and goes", () => {
+    const { container } = render(
+      <TestEntry>
+        <EditViewForm />
+      </TestEntry>
+    );
+    const amount = () => container.querySelector("[data-assistant-prefilled]")?.querySelector("input");
+    const input = container.querySelector("input");
+    act(() => {
+      input.focus();
+    });
+
+    openLink(refundCard);
+    expect(amount()).toBe(input);
+    expect(document.activeElement).toBe(input);
+
+    act(() => {
+      TestStore.dispatch(clearAssistantPrefill());
+    });
+    expect(container.querySelector("[data-assistant-prefilled]")).toBeNull();
+    expect(container.querySelector("input")).toBe(input);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("marks nothing in other forms, or when nothing was prefilled", () => {
     openLink(refundCard);
     const { container, unmount } = render(

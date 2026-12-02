@@ -24,6 +24,8 @@ import { connect } from 'react-redux';
 import { RouteComponentProps, withRouter } from 'react-router';
 import { Dispatch } from 'redux';
 import { arrayInsert, arrayRemove, change, initialize } from 'redux-form';
+import { showMessage } from '../../../../common/actions';
+import instantFetchErrorHandler from '../../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import { ContactLinkAdornment } from '../../../../common/components/form/formFields/FieldAdornments';
 import FormField from '../../../../common/components/form/formFields/FormField';
 import Uneditable from '../../../../common/components/form/formFields/Uneditable';
@@ -270,21 +272,26 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
   // a new invoice opened with ?contactId=, e.g. by a link of the onCourse Assistant, is to that contact: chosen as if
   // the user picked them, with their billing address and invoice terms
   useEffect(() => {
-    const params = new URLSearchParams(history.location.search);
+    const { pathname, search } = history.location;
+    const params = new URLSearchParams(search);
     const contactId = Number(params.get("contactId"));
     if (!isNew || !contactId) {
       return;
     }
-    params.delete("contactId");
-    history.replace({ pathname: history.location.pathname, search: params.toString() });
-
     const columns = getDefaultRemoteColumns("Contact");
     EntityService.getPlainRecords("Contact", columns, `id is ${contactId}`, 1).then(({ rows }) => {
-      if (rows.length) {
-        dispatch(change(form, "contactId", contactId));
-        onContactChange(getCustomColumnsMap(columns)(rows[0]));
+      if (!rows.length) {
+        dispatch(showMessage({ message: $t("invoice_contact_not_found") }));
+        return;
       }
-    }).catch(() => undefined);
+      dispatch(change(form, "contactId", contactId));
+      onContactChange(getCustomColumnsMap(columns)(rows[0]));
+      // done: the route no longer prefills, if the user is still on it
+      if (history.location.pathname === pathname && history.location.search === search) {
+        params.delete("contactId");
+        history.replace({ pathname, search: params.toString() });
+      }
+    }).catch(e => instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded")));
   }, [isNew]);
 
   useEffect(() => {

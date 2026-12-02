@@ -666,6 +666,8 @@
   "internal_options": "Internal options",
   "international_student": "International student",
   "invoice": "invoice",
+  "invoice_contact_not_found": "The contact to prefill the invoice with wasn't found",
+  "invoice_contact_not_loaded": "Couldn't load the contact to prefill the invoice with",
   "invoice_date": "Invoice date",
   "invoice_line_title": "Invoice line title",
   "invoice_number": "Invoice number",
