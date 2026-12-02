@@ -9,10 +9,12 @@ import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
+import { useStore } from 'react-redux';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import history from '../../../constants/History';
+import { State } from '../../../reducers/state';
 import { assistantLinkOpened } from '../actions';
-import { onceLinkShown } from '../utils/links';
+import { onceLinkShown, stopWaitingForLink } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
 
 // the look follows the SST-268 mock: an outlined card with an IN-LINK label, the title with an arrow, and a note
@@ -76,6 +78,7 @@ interface Props {
 const AssistantLinkCard = ({ card, className }: Props) => {
   const { classes } = useStyles();
   const dispatch = useAppDispatch();
+  const store = useStore<State>();
 
   if (!isAppRoute(card.route)) {
     return null;
@@ -89,7 +92,13 @@ const AssistantLinkCard = ({ card, className }: Props) => {
     e.preventDefault();
     // the route first, so that the screen shown afresh reads it; nothing opens while the user stays on the screen
     onceLinkShown(card.route, () => dispatch(assistantLinkOpened(card)));
+    const before = history.location;
     history.push(card.route);
+    // a screen with unsaved changes refused to be left without asking the user, as RouteChangeConfirm does for the
+    // same path with another query: the link doesn't open, also not later
+    if (history.location === before && !store.getState().nextLocation) {
+      stopWaitingForLink();
+    }
   };
 
   return (

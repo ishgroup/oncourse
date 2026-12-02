@@ -278,7 +278,8 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
     if (!isNew || !contactId) {
       return;
     }
-    // done, also when it failed: the route no longer prefills, so the error doesn't come again; if the user is still on it
+    // done, also when there is no such contact, so the error doesn't come again; if the user is still on it. Another
+    // failure keeps it, so a refresh tries again
     const dropContactId = () => {
       if (history.location.pathname === pathname && history.location.search === search) {
         params.delete("contactId");
@@ -295,7 +296,9 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
       dispatch(change(form, "contactId", contactId));
       onContactChange(getCustomColumnsMap(columns)(rows[0]));
     }).catch(e => {
-      dropContactId();
+      if (e?.status === 404) {
+        dropContactId();
+      }
       instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"));
     });
   }, [isNew]);

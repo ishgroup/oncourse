@@ -39,6 +39,11 @@ export const showsRoute = (location: Pick<Location, "pathname" | "search">, rout
   return shown.length === wanted.length && shown.every((pair, index) => pair === wanted[index]);
 };
 
+/**
+ * How long a link waits to open, from the click: the user confirms leaving a screen with unsaved changes in that time
+ */
+export const LINK_WAIT_MS = 15000;
+
 // stops waiting for the link the user followed last to open
 let stopWaiting: () => void = null;
 
@@ -51,23 +56,36 @@ export const stopWaitingForLink = () => {
 
 /**
  * Calls back once the app shows the route of a link the user followed. A screen with unsaved changes may block leaving
- * it and ask the user first: the route is then shown only once the user confirms. The wait ends at the next location
- * shown, whatever it is, when the user stays (see {@link stopWaitingForLink}), and when they follow another link.
+ * it, and ask the user first: the route is then shown only once the user confirms. The wait ends, whichever comes first:
+ * <ul>
+ *   <li>when the route is shown, which calls back;</li>
+ *   <li>when the user goes anywhere else (a push or pop; the app replacing the location, e.g. to drop a query
+ *   parameter it has read, doesn't count);</li>
+ *   <li>with {@link stopWaitingForLink}: when the user chooses to stay, or the screen refuses to be left at once;</li>
+ *   <li>after {@link LINK_WAIT_MS}, which also ends a refusal nothing tells of;</li>
+ *   <li>when the user follows another link.</li>
+ * </ul>
  */
 export const onceLinkShown = (route: string, callback: () => void) => {
   stopWaitingForLink();
   let unlisten: () => void = null;
+  let timeout: ReturnType<typeof setTimeout> = null;
   const stop = () => {
     unlisten?.();
+    clearTimeout(timeout);
     if (stopWaiting === stop) {
       stopWaiting = null;
     }
   };
-  unlisten = history.listen(location => {
+  unlisten = history.listen((location, action) => {
+    if (action === "REPLACE") {
+      return;
+    }
     stop();
     if (showsRoute(location, route)) {
       callback();
     }
   });
+  timeout = setTimeout(stop, LINK_WAIT_MS);
   stopWaiting = stop;
 };

@@ -22,6 +22,7 @@ import {
   ASSISTANT_PANEL_ID,
   ASSISTANT_POSITION_STORAGE_KEY
 } from '../../js/containers/assistant/constants';
+import { LINK_WAIT_MS } from '../../js/containers/assistant/utils/links';
 import { DEFAULT_ASSISTANT_POSITION } from '../../js/containers/assistant/utils/position';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { mockedAPI, TestEntry } from '../TestEntry';
@@ -717,45 +718,53 @@ describe("Ask onCourse AI", () => {
       });
     });
 
-    it("opens nothing when the user stays on a screen with unsaved changes", async () => {
-      const panel = await askForRefund();
-      const { linksOpened, prefill } = TestStore.getState().assistant;
-      // as a form with unsaved changes does, asking the user first
-      const unblock = history.block(() => false);
-      try {
-        fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
-      } finally {
-        unblock();
-      }
+    const REFUND_ROUTE = "/paymentOut/new?invoiceId=304";
 
-      expect(history.location.pathname).toBe("/class");
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
-      expect(TestStore.getState().assistant.prefill).toBe(prefill);
+    const followRefundLink = (panel: HTMLElement) => fireEvent.click(
+      within(panel).getByRole("link", { name: /Open refund for Invoice 304/ })
+    );
 
-      // the user stayed, and goes elsewhere later
-      act(() => {
-        history.push("/contact");
+    /**
+     * Blocks leaving the screen as RouteChangeConfirm does for unsaved changes: it asks the user about leaving for
+     * another path, and refuses another query of the same path without asking.
+     *
+     * @return what the user chooses
+     */
+    const unsavedChanges = () => {
+      const unblock = history.block(next => {
+        if (next.pathname !== history.location.pathname) {
+          TestStore.dispatch(setNextLocation(`${next.pathname}${next.search}`));
+        }
+        return false;
       });
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
-      expect(TestStore.getState().assistant.prefill).toBeNull();
-    });
+      return {
+        leave: (path: string) => act(() => {
+          unblock();
+          history.push(path);
+          TestStore.dispatch(setNextLocation(""));
+        }),
+        stay: () => act(() => {
+          unblock();
+          TestStore.dispatch(setNextLocation(""));
+        }),
+        unblock
+      };
+    };
+
+    const linksOpened = () => TestStore.getState().assistant.linksOpened;
 
     it("opens the prefilled screen once the user confirms leaving a screen with unsaved changes", async () => {
       const panel = await askForRefund();
-      const { linksOpened } = TestStore.getState().assistant;
-      const unblock = history.block(() => false);
-      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
 
       expect(history.location.pathname).toBe("/class");
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
+      expect(linksOpened()).toBe(opened);
 
-      // the user confirms: the unsaved changes are discarded and the route is shown, as RouteChangeConfirm does
-      act(() => {
-        unblock();
-        history.push("/paymentOut/new?invoiceId=304");
-      });
+      changes.leave(REFUND_ROUTE);
 
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened + 1);
+      expect(linksOpened()).toBe(opened + 1);
       expect(TestStore.getState().assistant.prefill).toEqual({
         pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"]
       });
@@ -764,41 +773,107 @@ describe("Ask onCourse AI", () => {
 
     it("opens the prefilled screen shown with its route written another way", async () => {
       const panel = await askForRefund();
-      const { linksOpened } = TestStore.getState().assistant;
-      const unblock = history.block(() => false);
-      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
 
-      // a trailing slash, an encoded value, another parameter order and a hash
-      act(() => {
-        unblock();
-        history.push("/paymentOut/new/?invoiceId=%33%30%34#top");
-      });
+      // a trailing slash, an encoded value and a hash
+      changes.leave("/paymentOut/new/?invoiceId=%33%30%34#top");
 
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened + 1);
+      expect(linksOpened()).toBe(opened + 1);
       expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
     });
 
-    it("stops waiting for the link when the user chooses to stay on a screen with unsaved changes", async () => {
+    it("opens nothing when the user stays on a screen with unsaved changes, also when they go there later", async () => {
       const panel = await askForRefund();
-      const { linksOpened } = TestStore.getState().assistant;
-      const unblock = history.block(() => {
-        // as RouteChangeConfirm does while it asks the user
-        TestStore.dispatch(setNextLocation("/paymentOut/new?invoiceId=304"));
-        return false;
-      });
-      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
-      unblock();
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
 
-      // the user stays
+      changes.stay();
+      act(() => {
+        history.push(REFUND_ROUTE);
+      });
+
+      expect(linksOpened()).toBe(opened);
+      expect(TestStore.getState().assistant.prefill).toBeNull();
+    });
+
+    it("opens nothing when a screen with unsaved changes refuses to be left without asking", async () => {
+      act(() => {
+        history.push("/paymentOut/new");
+      });
+      const panel = await askForRefund();
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
+      changes.unblock();
+
+      // no dialog: the same path with another query is refused at once
+      expect(TestStore.getState().nextLocation).toBeFalsy();
+      expect(history.location.search).toBe("");
+
+      // a later visit isn't the link
+      act(() => {
+        history.push(REFUND_ROUTE);
+      });
+      expect(linksOpened()).toBe(opened);
+      expect(TestStore.getState().assistant.prefill).toBeNull();
+    });
+
+    it("opens nothing when the user goes elsewhere first", async () => {
+      const panel = await askForRefund();
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
+      changes.unblock();
+
+      act(() => {
+        history.push("/contact");
+      });
+      act(() => {
+        history.push(REFUND_ROUTE);
+      });
+
+      expect(linksOpened()).toBe(opened);
       act(() => {
         TestStore.dispatch(setNextLocation(""));
       });
-      // and later opens the screen in another way
-      act(() => {
-        history.push("/paymentOut/new?invoiceId=304");
-      });
+    });
 
-      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
+    it("keeps waiting while the app replaces the location", async () => {
+      const panel = await askForRefund();
+      const opened = linksOpened();
+      const changes = unsavedChanges();
+      followRefundLink(panel);
+      changes.unblock();
+
+      // e.g. a screen dropping a query parameter it has read
+      act(() => {
+        history.replace("/class?tab=1");
+      });
+      changes.leave(REFUND_ROUTE);
+
+      expect(linksOpened()).toBe(opened + 1);
+    });
+
+    it("stops waiting after a while", async () => {
+      const panel = await askForRefund();
+      const opened = linksOpened();
+      jest.useFakeTimers();
+      try {
+        const changes = unsavedChanges();
+        followRefundLink(panel);
+
+        act(() => {
+          jest.advanceTimersByTime(LINK_WAIT_MS);
+        });
+        changes.leave(REFUND_ROUTE);
+
+        expect(linksOpened()).toBe(opened);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it("stays open when the user moves to another page, and stops marking the prefilled fields", async () => {
