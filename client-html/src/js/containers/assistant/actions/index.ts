@@ -3,10 +3,14 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantConversation, AssistantFeedbackRating, AssistantReply } from "@api/model";
+import { AssistantCard, AssistantConversation, AssistantFeedbackRating, AssistantReply } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
+
+export const ASSISTANT_LINK_OPENED = "assistant/linkOpened";
+
+export const CLEAR_ASSISTANT_PREFILL = "assistant/clearPrefill";
 
 export const SEND_ASSISTANT_MESSAGE = _toRequestType("post/assistant/message");
 export const SEND_ASSISTANT_MESSAGE_FULFILLED = FULFILLED(SEND_ASSISTANT_MESSAGE);
@@ -64,6 +68,18 @@ export const restartAssistantConversationFulfilled = () => ({
 export const restartAssistantConversationFailed = (message: string) => ({
   type: RESTART_ASSISTANT_CONVERSATION_FAILED,
   payload: { message }
+});
+
+/**
+ * The user followed a link card: the screen it opened marks its prefilled fields.
+ */
+export const assistantLinkOpened = (card: AssistantCard) => ({
+  type: ASSISTANT_LINK_OPENED,
+  payload: card
+});
+
+export const clearAssistantPrefill = () => ({
+  type: CLEAR_ASSISTANT_PREFILL
 });
 
 export const SEND_ASSISTANT_FEEDBACK = _toRequestType("post/assistant/feedback");

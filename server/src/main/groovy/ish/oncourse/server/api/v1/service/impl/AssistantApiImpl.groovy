@@ -13,6 +13,8 @@ package ish.oncourse.server.api.v1.service.impl
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantCardDTO
+import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
 import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
@@ -28,6 +30,7 @@ import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.AssistantFeedbackService
 import ish.oncourse.server.assistant.AssistantUsageService
 import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.tool.AssistantCard
 
 @CompileStatic
 class AssistantApiImpl implements AssistantApi {
@@ -45,7 +48,8 @@ class AssistantApiImpl implements AssistantApi {
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
                 Boolean.TRUE == request?.isGuidanceOnly())
-        return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId)
+        return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
+                cards: toDTO(reply.cards))
     }
 
     @Override
@@ -59,7 +63,7 @@ class AssistantApiImpl implements AssistantApi {
                 // only what the user typed and the assistant's answers: tool calls aren't kept, and never shown
                 messages: conversation.messages
                         .findAll { ModelMessage message -> message.toolCalls.empty && message.toolResults.empty }
-                        .collect { ModelMessage message -> toDTO(message) }
+                        .collect { ModelMessage message -> toDTO(message, conversation.cardsOf(message)) }
         )
     }
 
@@ -84,8 +88,16 @@ class AssistantApiImpl implements AssistantApi {
         return usageService.usage()
     }
 
-    private static AssistantConversationMessageDTO toDTO(ModelMessage message) {
+    private static AssistantConversationMessageDTO toDTO(ModelMessage message, List<AssistantCard> cards) {
         AssistantMessageRoleDTO role = message.role == ModelMessage.Role.USER ? AssistantMessageRoleDTO.USER : AssistantMessageRoleDTO.ASSISTANT
-        return new AssistantConversationMessageDTO(role: role, text: message.text, replyId: message.replyId)
+        return new AssistantConversationMessageDTO(role: role, text: message.text, replyId: message.replyId,
+                cards: toDTO(cards))
+    }
+
+    private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
+        return cards.collect { AssistantCard card ->
+            new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
+                    entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
+        }
     }
 }

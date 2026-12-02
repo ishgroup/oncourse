@@ -6,6 +6,13 @@ properties:
     type: string
     required: true
     description: Text of the message.
+  cards:
+    type: array
+    description: >
+      Cards under an assistant's reply, e.g. links to records and prefilled screens. Empty for the user's messages
+      and replies without cards.
+    items:
+      $ref: './AssistantCard.yaml'
   replyId:
     type: integer
     format: int64

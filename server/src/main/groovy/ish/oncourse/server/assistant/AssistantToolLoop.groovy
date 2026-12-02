@@ -22,6 +22,7 @@ import ish.oncourse.server.assistant.model.ModelRequest
 import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import org.apache.logging.log4j.LogManager
@@ -35,7 +36,7 @@ import java.util.concurrent.TimeUnit
  * the results, until it answers. Every request has the same system prompt and tools, so the model reads them from
  * the prompt cache and nothing a tool returns can change them. The loop has a step limit and a timeout: when the
  * model hasn't answered within them, the reply says so. Each model call gets only the time left; a model call that
- * runs out of it fails like any model failure.
+ * runs out of it fails like any model failure. Link tools add cards for the client, which come with the answer.
  */
 @Singleton
 @CompileStatic
@@ -70,12 +71,28 @@ class AssistantToolLoop {
      */
     ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly)
             throws AssistantModelException {
+        return reply(model, systemPrompt, history, guidanceOnly, new ArrayList<AssistantCard>())
+    }
+
+    /**
+     * Asks the model and runs the tools it calls, until it answers.
+     *
+     * @param history the conversation so far, ending with the user's message
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param cards gets the cards the link tools made, once the model has answered; none when the step limit or the
+     * timeout is reached, as the reply then doesn't mention them
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     * @throws AssistantModelException if the model fails
+     */
+    ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
+                     List<AssistantCard> cards) throws AssistantModelException {
         long deadline = nanoTime() + timeoutNanos
         // the same tools whether or not Guidance only is on, so the prompt cache holds; the executor refuses the ones
         // that change records
         List<ModelTool> tools = registry.definitions()
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
+        List<AssistantCard> made = []
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
@@ -84,6 +101,7 @@ class AssistantToolLoop {
             }
             ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
             if (!reply.hasToolCalls()) {
+                cards.addAll(made)
                 return reply
             }
             if (step >= maxSteps) {
@@ -96,7 +114,7 @@ class AssistantToolLoop {
                 if (nanoTime() - deadline > 0) {
                     return timedOut()
                 }
-                results.add(executor.execute(call, guidanceOnly, roles))
+                results.add(executor.execute(call, guidanceOnly, roles, made))
             }
             messages.add(ModelMessage.toolResults(results))
             if (nanoTime() - deadline > 0) {

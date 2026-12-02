@@ -3,11 +3,13 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantConversationMessage } from "@api/model";
+import { AssistantCard, AssistantConversationMessage } from "@api/model";
 import { IAction } from "../../../common/actions/IshAction";
 import { GET_IS_LOGGED_FULFILLED } from "../../preferences/actions";
 import {
+  ASSISTANT_LINK_OPENED,
   ASSISTANT_SET_OPEN,
+  CLEAR_ASSISTANT_PREFILL,
   GET_ASSISTANT_CONVERSATION_FULFILLED,
   RESTART_ASSISTANT_CONVERSATION,
   RESTART_ASSISTANT_CONVERSATION_FAILED,
@@ -28,17 +30,30 @@ export const AssistantInitialState: AssistantState = {
   pending: false,
   restarting: false,
   error: null,
-  revision: 0
+  revision: 0,
+  prefill: null,
+  linksOpened: 0
 };
 
 let messageCounter = 0;
 
-const chatMessage = (role: AssistantChatMessage["role"], text: string, replyId?: number): AssistantChatMessage => ({
+const chatMessage = (
+  role: AssistantChatMessage["role"],
+  text: string,
+  replyId?: number,
+  cards?: AssistantCard[]
+): AssistantChatMessage => ({
   id: `assistant-message-${++messageCounter}`,
   role,
   text,
-  ...replyId ? { replyId } : {}
+  ...replyId ? { replyId } : {},
+  ...cards?.length ? { cards } : {}
 });
+
+/**
+ * @return the path of the card's route, without its query, e.g. /paymentOut/new
+ */
+export const assistantRoutePath = (route: string): string => route.split(/[?#]/)[0];
 
 /**
  * @return the messages with the changes to the reply with the id
@@ -65,7 +80,12 @@ const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConver
   }
   return [
     ...current.slice(0, same),
-    ...loaded.slice(same).map(message => chatMessage(message.role === "user" ? "user" : "assistant", message.text, message.replyId))
+    ...loaded.slice(same).map(message => chatMessage(
+      message.role === "user" ? "user" : "assistant",
+      message.text,
+      message.replyId,
+      message.cards
+    ))
   ];
 };
 
@@ -145,7 +165,10 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         conversationId: recorded ? action.payload.conversationId : null,
         newConversationNext: !recorded,
-        messages: [...(started ? markStartsNewConversation(state.messages) : state.messages), chatMessage("assistant", action.payload.text, action.payload.replyId)],
+        messages: [
+          ...(started ? markStartsNewConversation(state.messages) : state.messages),
+          chatMessage("assistant", action.payload.text, action.payload.replyId, action.payload.cards)
+        ],
         pending: false,
         error: null,
         revision: state.revision + 1
@@ -234,7 +257,24 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
 
     case GET_IS_LOGGED_FULFILLED:
       // nothing is kept for the next user after logout, also not a conversation loaded meanwhile
-      return action.payload === false ? { ...AssistantInitialState, revision: state.revision + 1 } : state;
+      return action.payload === false
+        ? { ...AssistantInitialState, revision: state.revision + 1, linksOpened: state.linksOpened }
+        : state;
+
+    case ASSISTANT_LINK_OPENED: {
+      const card: AssistantCard = action.payload;
+      return {
+        ...state,
+        // a link to a record prefills nothing
+        prefill: card.screen && card.prefilledFields?.length
+          ? { pathname: assistantRoutePath(card.route), screen: card.screen, fields: card.prefilledFields }
+          : null,
+        linksOpened: state.linksOpened + 1
+      };
+    }
+
+    case CLEAR_ASSISTANT_PREFILL:
+      return state.prefill ? { ...state, prefill: null } : state;
 
     default:
       return state;

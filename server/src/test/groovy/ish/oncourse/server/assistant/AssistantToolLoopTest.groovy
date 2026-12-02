@@ -15,12 +15,16 @@ import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantLinkTool
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
+import ish.oncourse.server.assistant.tool.LinkToRecordTool
+import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -45,7 +49,8 @@ class AssistantToolLoopTest {
     private final List<Boolean> guidanceFlags = []
     private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
         @Override
-        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
+        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards) {
             executed.add(call)
             guidanceFlags.add(guidanceOnly)
             return new ModelToolResult(call.id, "data of ${call.name}".toString(), false)
@@ -179,14 +184,19 @@ class AssistantToolLoopTest {
     }
 
     @Test
-    void productionToolsOnlyRead() {
-        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null), new SearchHelpDocsTool(null))
+    void productionToolsChangeNoRecords() {
+        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME, SearchHelpDocsTool.NAME], production.tools*.name)
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME],
+                production.tools*.name)
         production.tools.each { AssistantTool tool ->
+            Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
             Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)
             Assertions.assertFalse(tool.returnsStudentData, tool.name)
+            // links are checked by the operations they open, a link tool is never a plain tool
+            Assertions.assertEquals(tool.kind == AssistantToolKind.LINK, tool instanceof AssistantLinkTool, tool.name)
         }
         Assertions.assertEquals(AssistantToolKind.READ, production.find(CountRecordsTool.NAME).kind)
         Assertions.assertEquals('GET', production.find(CountRecordsTool.NAME).httpMethod)
@@ -196,6 +206,7 @@ class AssistantToolLoopTest {
         CountRecordsTool countRecords = production.find(CountRecordsTool.NAME) as CountRecordsTool
         // a count holds no personal data
         Assertions.assertFalse(countRecords.returnsStudentData)
+        Assertions.assertEquals('GET', countRecords.httpMethod)
         Assertions.assertEquals('/v1/list/count', countRecords.apiPath)
         Assertions.assertEquals([entity: 'CourseClass'], countRecords.apiQuery([entity: ' CourseClass ', aql: 'x'] as Map<String, Object>))
     }

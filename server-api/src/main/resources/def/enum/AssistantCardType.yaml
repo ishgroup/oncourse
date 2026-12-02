@@ -1,0 +1,6 @@
+type: string
+description: >
+  Kind of a card under a reply of the onCourse Assistant. link: opens a record or a screen of onCourse, prefilled for
+  the user to review and save themselves.
+enum:
+  - link
