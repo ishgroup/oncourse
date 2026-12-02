@@ -40,7 +40,7 @@ class AssistantUsageMeterTest {
     private final AssistantToolRegistry registry = new AssistantToolRegistry([new FakeTool()] as List<AssistantTool>)
     private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
         @Override
-        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly) {
+        ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles) {
             return new ModelToolResult(call.id, 'data', false)
         }
     }
