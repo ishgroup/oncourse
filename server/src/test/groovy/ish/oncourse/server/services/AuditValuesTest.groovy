@@ -89,6 +89,16 @@ class AuditValuesTest {
     }
 
     @Test
+    void testModelTokenCountsAreNotMasked() {
+        ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'].each { String property ->
+            assertFalse(AuditValues.isSecret('AssistantUsage', property), property)
+            // the exception is for the counts of AssistantUsage only: the same names elsewhere stay masked
+            assertTrue(AuditValues.isSecret('Contact', property), property)
+        }
+        assertTrue(AuditValues.isSecret('AssistantUsage', 'token'))
+    }
+
+    @Test
     void testSecretValuesAreWrittenMasked() {
         Map<String, Object> values = AuditValues.parse(AuditValues.toJson('IntegrationProperty',
                 [keyCode: 'apiKey', value: 'abc', accessKey: 'AKIA', privateKey: 'pk', name: 'Xero', pin: null]))
