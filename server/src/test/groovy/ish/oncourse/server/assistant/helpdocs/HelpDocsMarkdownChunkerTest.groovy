@@ -117,6 +117,52 @@ class HelpDocsMarkdownChunkerTest {
     }
 
     @Test
+    void blockIsClosedOnlyBeforeTheNextBlockOpens() {
+        // the first block is never closed: the [/block] after it closes the second one
+        String markdown = '''\
+# Page
+
+[block:callout]
+{"title": "Broken"
+
+## Later heading
+
+[block:callout]
+{"title": "Kept", "body": "Second block."}
+[/block]
+'''
+        List<HelpDocsChunk> chunks = HelpDocsMarkdownChunker.chunk(markdown, BASE + 'page', null)
+
+        Assertions.assertEquals([null, 'Later heading'], chunks*.section)
+        Assertions.assertEquals('Kept\nSecond block.', chunks[1].text)
+    }
+
+    @Test
+    void blockIsNotClosedInsideCode() {
+        String markdown = '''\
+# Page
+
+[block:callout]
+{"title": "Broken"
+
+```
+[/block] in code
+```
+
+## Later heading
+
+Later text.
+'''
+        List<HelpDocsChunk> chunks = HelpDocsMarkdownChunker.chunk(markdown, BASE + 'page', null)
+
+        Assertions.assertEquals([null, 'Later heading'], chunks*.section)
+        Assertions.assertTrue(chunks[0].text.contains('[/block] in code'), chunks[0].text)
+        Assertions.assertEquals('Later text.', chunks[1].text)
+        Assertions.assertEquals(-1, HelpDocsMarkdownChunker.closingLine(markdown.split('\n'), 3))
+        Assertions.assertEquals(4, HelpDocsMarkdownChunker.closingLine(['{"x": 1}', '```', '[/block]', '```', '[/block]'] as String[], 0))
+    }
+
+    @Test
     void longSectionIsSplitBetweenParagraphs() {
         String paragraph = ('Classes are scheduled in sessions. ' * 20).trim()
         String markdown = "# Long\n\n## Part\n\n${([paragraph] * 6).join('\n\n')}".toString()

@@ -44,19 +44,10 @@ class HelpDocsMarkdownChunker {
         Page page = new Page()
         boolean inFence = false
         String fence = null
-        StringBuilder block = null
         String[] lines = body.split('\n', -1)
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i]
             String trimmed = line.trim()
-            if (block != null) {
-                block.append('\n').append(line)
-                if (trimmed.contains('[/block]')) {
-                    readmeBlock(block.toString(), page)
-                    block = null
-                }
-                continue
-            }
             if (inFence) {
                 if (trimmed.startsWith(fence)) {
                     inFence = false
@@ -78,8 +69,10 @@ class HelpDocsMarkdownChunker {
                     readmeBlock(trimmed, page)
                     continue
                 }
-                if (closedLater(lines, i + 1)) {
-                    block = new StringBuilder(trimmed)
+                int end = closingLine(lines, i + 1)
+                if (end >= 0) {
+                    readmeBlock(lines[i..end].join('\n').trim(), page)
+                    i = end
                     continue
                 }
                 // a block that is never closed is text, so the rest of the page isn't lost in it
@@ -118,15 +111,33 @@ class HelpDocsMarkdownChunker {
     }
 
     /**
-     * @return true if a line from the index on closes a readme block
+     * Finds the line that closes the readme block opened just before the index: the next [/block] before another
+     * block opens, outside code fences.
+     *
+     * @return index of the closing line, or -1 if the block is never closed
      */
-    private static boolean closedLater(String[] lines, int from) {
+    static int closingLine(String[] lines, int from) {
+        String fence = null
         for (int i = from; i < lines.length; i++) {
-            if (lines[i].contains('[/block]')) {
-                return true
+            String trimmed = lines[i].trim()
+            if (fence != null) {
+                if (trimmed.startsWith(fence)) {
+                    fence = null
+                }
+                continue
+            }
+            if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+                fence = trimmed.substring(0, 3)
+                continue
+            }
+            if (trimmed.contains('[/block]')) {
+                return i
+            }
+            if (trimmed.startsWith('[block:')) {
+                return -1
             }
         }
-        return false
+        return -1
     }
 
     private static String stripFrontMatter(String markdown) {

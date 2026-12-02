@@ -14,11 +14,14 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
 
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Searches indexes of the fixture pages, built with the fake embedder, and the precomputed fixture index
@@ -273,6 +276,52 @@ class HelpDocsSearchServiceTest {
         Assertions.assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3))
         Assertions.assertTrue(e.retryable)
         Assertions.assertEquals('AWS credentials for the Bedrock embedding call were not resolved in time', e.message)
+    }
+
+    @Test
+    void hangingCredentialsStartOneResolutionOnly() {
+        CountDownLatch never = new CountDownLatch(1)
+        AtomicInteger started = new AtomicInteger()
+        AwsCredentialsProvider hanging = { ->
+            started.incrementAndGet()
+            never.await()
+            return null
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, hanging,
+                Duration.ofMillis(200), Duration.ofMillis(200))
+
+        List<String> messages = []
+        (1..3).each {
+            long start = System.nanoTime()
+            HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { embedder.embed('cancel a class', 3) })
+            // within the timeout, with some leeway for a slow build machine
+            Assertions.assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(2))
+            Assertions.assertTrue(e.retryable)
+            messages.add(e.message)
+        }
+
+        Assertions.assertEquals(1, started.get())
+        Assertions.assertEquals(1, embedder.credentialsResolutions)
+        Assertions.assertEquals(['AWS credentials for the Bedrock embedding call were not resolved in time',
+                                 'AWS credentials for the Bedrock embedding call are still being resolved',
+                                 'AWS credentials for the Bedrock embedding call are still being resolved'], messages)
+        never.countDown()
+    }
+
+    @Test
+    void credentialsAreResolvedOnceAndKept() {
+        AtomicInteger resolved = new AtomicInteger()
+        AwsCredentialsProvider counting = { ->
+            resolved.incrementAndGet()
+            return AwsBasicCredentials.create('AKIDEXAMPLE', 'secret')
+        } as AwsCredentialsProvider
+        BedrockHelpDocsEmbedder embedder = new BedrockHelpDocsEmbedder('ap-southeast-2', null, counting,
+                Duration.ofSeconds(1), Duration.ofSeconds(1))
+
+        Assertions.assertEquals('AKIDEXAMPLE', embedder.resolveCredentials().accessKeyId())
+        Assertions.assertEquals('AKIDEXAMPLE', embedder.resolveCredentials().accessKeyId())
+
+        Assertions.assertEquals(1, resolved.get())
     }
 
     @Test

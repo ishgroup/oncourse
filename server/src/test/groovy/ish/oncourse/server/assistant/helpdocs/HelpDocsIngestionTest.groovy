@@ -199,6 +199,19 @@ class HelpDocsIngestionTest {
     }
 
     @Test
+    void interruptedPauseStopsTheIngestion() {
+        HelpDocsIngestion ingestion = new HelpDocsIngestion(new StubFetcher(), null, 0, quiet())
+
+        Thread.currentThread().interrupt()
+        HelpDocsEmbeddingException e = Assertions.assertThrows(HelpDocsEmbeddingException, { ingestion.pause(60000) })
+
+        // the interrupt is kept for the caller; Thread.interrupted() also clears it for the next tests
+        Assertions.assertTrue(Thread.interrupted())
+        Assertions.assertFalse(e.retryable)
+        Assertions.assertTrue(e.cause instanceof InterruptedException)
+    }
+
+    @Test
     void writtenIndexIsReadableByOtherUsers() {
         HelpDocsIngestion ingestion = new HelpDocsIngestion(new StubFetcher(), null, 0, quiet())
         Path file = HelpDocsIngestion.write(ingestion.build('124.2', resource('pages').toString(), BASE), temp)

@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.Duration
 import java.time.ZoneOffset
@@ -151,12 +152,12 @@ class HelpDocsIngestion {
     /**
      * Waits before the next attempt of an embedding call.
      */
-    protected void pause(long millis) {
+    protected void pause(long millis) throws HelpDocsEmbeddingException {
         try {
             Thread.sleep(millis)
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt()
-            throw new IllegalStateException('Interrupted', e)
+            throw new HelpDocsEmbeddingException('Interrupted while waiting to try the Bedrock embedding call again', false, e)
         }
     }
 
@@ -238,15 +239,18 @@ class HelpDocsIngestion {
     static Path write(HelpDocsIndex index, Path dir) {
         Files.createDirectories(dir)
         Path file = dir.resolve(HelpDocsSearchService.fileName(index.release))
-        Path temp = Files.createTempFile(dir, 'help-docs-', '.tmp')
+        // a temporary file is readable by its owner only, and the server may run as another user: the index is created
+        // readable by all, and set so again in case the umask took the permission away
+        boolean posix = dir.fileSystem.supportedFileAttributeViews().contains('posix')
+        Set<PosixFilePermission> readable = PosixFilePermissions.fromString('rw-r--r--')
+        Path temp = posix
+                ? Files.createTempFile(dir, 'help-docs-', '.tmp', PosixFilePermissions.asFileAttribute(readable))
+                : Files.createTempFile(dir, 'help-docs-', '.tmp')
         try {
-            Files.newOutputStream(temp).withCloseable { OutputStream out -> index.write(out) }
-            // a temporary file is readable by its owner only; the server may run as another user
-            try {
-                Files.setPosixFilePermissions(temp, PosixFilePermissions.fromString('rw-r--r--'))
-            } catch (UnsupportedOperationException ignored) {
-                // not a POSIX file system: the file keeps the directory's defaults
+            if (posix) {
+                Files.setPosixFilePermissions(temp, readable)
             }
+            Files.newOutputStream(temp).withCloseable { OutputStream out -> index.write(out) }
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } finally {
             Files.deleteIfExists(temp)
