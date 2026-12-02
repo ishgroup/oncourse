@@ -72,13 +72,17 @@ jobs:
       id-token: write
     env:
       PREVIEW_BUILD_ID: ${{ needs.dashboard.outputs.build_id }}
-      DEPLOYED_ANGEL: 196650981908.dkr.ecr.ap-southeast-2.amazonaws.com/angel@sha256:2851e66bf5d723ae18f6e43454f2d3845469aef4f102be347b34c4aaeed07f6d
+      DEPLOYED_JDK: eclipse-temurin:11-jdk-alpine@sha256:1caccc9ade9b6962a76733013084e807279c7d8b4cf396f9a9e19b1639d3779f
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: tafevic-dashboard-assets
           path: .github/tafevic-preview/assets
+      - name: Restore official Angel release and its plugins
+        env:
+          PAT: ${{ secrets.ONCOURSE_SECRET_PAT }}
+        run: bash .github/tafevic-preview/download-release.sh
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -89,12 +93,12 @@ jobs:
         id: preview
         uses: docker/build-push-action@v5
         with:
-          context: .github/tafevic-preview
+          context: .
           file: .github/tafevic-preview/Dockerfile
           platforms: linux/amd64
           push: true
           build-args: |
-            DEPLOYED_ANGEL=${{ env.DEPLOYED_ANGEL }}
+            DEPLOYED_JDK=${{ env.DEPLOYED_JDK }}
             PREVIEW_BUILD_ID=${{ env.PREVIEW_BUILD_ID }}
           tags: 196650981908.dkr.ecr.ap-southeast-2.amazonaws.com/angel:${{ env.PREVIEW_BUILD_ID }}
       - name: Record preview image
