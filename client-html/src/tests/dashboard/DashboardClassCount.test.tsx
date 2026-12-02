@@ -7,6 +7,13 @@ import { render, screen } from '@testing-library/react';
 import React from 'react';
 import DashboardClassCount from '../../js/containers/dashboard/components/action-body/components/DashboardClassCount';
 
+beforeEach(() => {
+  jest.useFakeTimers().setSystemTime(new Date('2026-12-02T09:25:00Z'));
+});
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 it.each([
   { active: true, count: 80, label: ' classes open for enrolment' },
   { active: false, count: 0, label: ' preparing' }
@@ -16,7 +23,7 @@ it.each([
   const url = new URL(screen.getByRole('link').getAttribute('href'), 'https://tafevic.cloud.oncourse.cc');
   expect(url.pathname).toBe('/class');
   expect(url.searchParams.get('search')).toBe(
-    `isCancelled is false and endDateTime > now and isActive is ${active}`
+    `isCancelled is false and endDateTime > 2026-12-02 20:25 and isActive is ${active}`
   );
   expect(url.searchParams.has('filter')).toBe(false);
 });

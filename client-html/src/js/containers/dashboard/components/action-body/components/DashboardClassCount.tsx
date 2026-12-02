@@ -5,6 +5,7 @@
 
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
+import { formatInTimeZone } from 'date-fns-tz';
 import React from 'react';
 
 interface Props {
@@ -17,8 +18,9 @@ interface Props {
 
 const DashboardClassCount = ({ count, label, active, showLink, className }: Props) => {
   const text = `${count} ${label.trim()}`;
-  // Match the eligibility/date conditions used by DashboardApiImpl for these two counts.
-  const search = `isCancelled is false and endDateTime > now and isActive is ${active}`;
+  // The dashboard compares in the app's Sydney time. AQL 'now' uses the database clock.
+  const cutoff = formatInTimeZone(new Date(), 'Australia/Sydney', 'yyyy-MM-dd HH:mm');
+  const search = `isCancelled is false and endDateTime > ${cutoff} and isActive is ${active}`;
 
   return (
     <Typography className={className}>
