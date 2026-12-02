@@ -122,6 +122,7 @@ const ContactsTutor: React.FC<EditViewProps<Contact>> = props => {
               fieldName="tutor.customFields"
               entityValues={values}
               form={form}
+              showRequiredHints
               gridItemProps={{ size: { xs: twoColumn ? 6 : 12 } }}
             />
           </>

@@ -12,11 +12,12 @@ import { FormFieldWrapperProps } from "../../../../model/common/Fields";
 import { validateSingleMandatoryField, validateTagsList } from "../../../utils/validation";
 import FormFieldBase from "./FormFieldBase";
 
-const FormField = React.forwardRef<any, FormFieldWrapperProps>((props, ref) => {
+const FormField = React.forwardRef<any, FormFieldWrapperProps & { missingValueMessage?: string }>((props, ref) => {
   const {
     name,
     validate,
     type,
+    missingValueMessage,
     ...rest
   } = props;
 
@@ -26,7 +27,9 @@ const FormField = React.forwardRef<any, FormFieldWrapperProps>((props, ref) => {
   const validateResolver = useMemo(() => {
     const result = [];
     if (required) {
-      result.push(validateSingleMandatoryField);
+      result.push(missingValueMessage
+        ? value => validateSingleMandatoryField(value) && missingValueMessage
+        : validateSingleMandatoryField);
     }
     if (validate) {
       result.push(validate);
@@ -40,7 +43,7 @@ const FormField = React.forwardRef<any, FormFieldWrapperProps>((props, ref) => {
       );
     }
     return result.length > 1 ? result : result.length ? result[0] : undefined;
-  }, [validate, required, type, tags, type === "tags" && props.validateEntity]);
+  }, [validate, required, missingValueMessage, type, tags, type === "tags" && props.validateEntity]);
 
   return (
     <Field

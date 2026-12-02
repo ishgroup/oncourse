@@ -58,7 +58,7 @@ const items: TabsListItem[] = [
   },
   {
     label: "Contact",
-    component: props => <ContactsDetails {...props} />,
+    component: props => <ContactsDetails {...props} showRequiredHints />,
     expandable: true
   },
   {

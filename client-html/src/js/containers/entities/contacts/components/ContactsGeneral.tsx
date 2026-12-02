@@ -22,6 +22,7 @@ import FormField from '../../../../common/components/form/formFields/FormField';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { State } from '../../../../reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
+import RequiredCustomFieldsNotice from '../../customFieldTypes/components/RequiredCustomFieldsNotice';
 import { getContactFullName } from '../utils';
 import ProfileHeading from './ProfileHeading';
 
@@ -188,6 +189,13 @@ const ContactsGeneral: React.FC<ContactsGeneralProps> = ({
         usiLocked={usiLocked}
         syncErrors={syncErrors}
         sidebarWidth={sidebarWidth}
+      />
+      <RequiredCustomFieldsNotice
+        groups={[
+          { entity: "Contact", values: values.customFields, section: $t('contact_section') },
+          { entity: "Student", values: values.student?.customFields, section: $t('contact_section') },
+          { entity: "Tutor", values: isTutor ? values.tutor?.customFields : undefined, section: $t('tutor') }
+        ]}
       />
       <Grid container columnSpacing={3} className="mt-3">
         <Grid size={{ xs: 12, md: twoColumn ? 7 : 12 }}>

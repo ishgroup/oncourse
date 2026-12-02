@@ -49,6 +49,7 @@ interface ContactDetailsProps extends EditViewProps<Contact> {
   usiLocked?: boolean;
   fullScreenEditView?: boolean;
   namePrefix?: string;
+  showRequiredHints?: boolean;
 }
 
 const ContactDetails: React.FC<ContactDetailsProps> = props => {
@@ -65,7 +66,8 @@ const ContactDetails: React.FC<ContactDetailsProps> = props => {
     usiLocked,
     isCompany,
     namePrefix,
-    noCustomFields
+    noCustomFields,
+    showRequiredHints
   } = props;
 
   const getName = (name: string) => namePrefix ? `${namePrefix}.${name}` : name;
@@ -328,6 +330,7 @@ const ContactDetails: React.FC<ContactDetailsProps> = props => {
                 fieldName="customFields"
                 entityValues={values}
                 form={form}
+                showRequiredHints={showRequiredHints}
                 gridItemProps={gridItemProps}
               />
             )}
@@ -338,6 +341,7 @@ const ContactDetails: React.FC<ContactDetailsProps> = props => {
                 fieldName="student.customFields"
                 entityValues={values}
                 form={form}
+                showRequiredHints={showRequiredHints}
                 gridItemProps={gridItemProps}
               />
             )}

@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { connect } from "react-redux";
 import { change } from "redux-form";
 import FormField from "../../../../common/components/form/formFields/FormField";
+import { requiredFieldProps } from "../../../../common/components/form/formFields/requiredFieldProps";
 import { getDeepValue } from "../../../../common/utils/common";
 import { validateEmail, validatePattern, validateURL } from "../../../../common/utils/validation";
 import { FormFieldWrapperProps } from "../../../../model/common/Fields";
@@ -131,6 +132,7 @@ interface CustomFieldProps {
   dispatch?: any;
   form?: string;
   fieldName?: string;
+  showRequiredHints?: boolean;
 }
 
 export const CustomField: React.FC<CustomFieldProps> = ({
@@ -138,7 +140,8 @@ export const CustomField: React.FC<CustomFieldProps> = ({
  value,
  dispatch,
  form,
- fieldName
+ fieldName,
+ showRequiredHints
 }) => {
   const [items, setItems] = useState([]);
 
@@ -184,13 +187,22 @@ export const CustomField: React.FC<CustomFieldProps> = ({
   };
 
   const componentProps = useMemo(() => customFieldComponentResolver(type, onCreate, items), [type, items]);
+  const requiredHint = showRequiredHints && type.mandatory ? requiredFieldProps(type.name) : null;
   
   return (
     componentProps.type === "checkbox"
     ? (
       <FormControlLabel
-        control={<FormField type={componentProps.type} name={`${fieldName}.${type.fieldKey}`} color="primary" {...componentProps} />}
-        label={type.name}
+        control={(
+          <FormField
+            type={componentProps.type}
+            name={`${fieldName}.${type.fieldKey}`}
+            color="primary"
+            {...componentProps}
+            missingValueMessage={requiredHint?.missingValueMessage}
+          />
+        )}
+        label={requiredHint?.label || type.name}
       />
       )
       : (
@@ -199,6 +211,7 @@ export const CustomField: React.FC<CustomFieldProps> = ({
           name={`${fieldName}.${type.fieldKey}`}
           label={type.name}
           {...componentProps}
+          {...requiredHint}
         />
       )
   );
@@ -212,6 +225,7 @@ interface CustomFieldsProps {
   dispatch?: any;
   form?: string;
   gridItemProps: GridProps;
+  showRequiredHints?: boolean;
 }
 
 const CustomFieldsTypes = React.memo<CustomFieldsProps>(
@@ -223,6 +237,7 @@ const CustomFieldsTypes = React.memo<CustomFieldsProps>(
      entityValues,
      dispatch,
      form,
+     showRequiredHints
   }) => {
     const value = getDeepValue(entityValues, fieldName);
     
@@ -235,6 +250,7 @@ const CustomFieldsTypes = React.memo<CustomFieldsProps>(
             fieldName={fieldName}
             dispatch={dispatch}
             form={form}
+            showRequiredHints={showRequiredHints}
           />
         </Grid>))
       : null}</>;

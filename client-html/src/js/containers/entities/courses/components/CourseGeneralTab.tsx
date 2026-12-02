@@ -11,6 +11,7 @@ import React, { useCallback, useMemo } from 'react';
 import { connect } from 'react-redux';
 import { change } from 'redux-form';
 import FormField from '../../../../common/components/form/formFields/FormField';
+import { requiredFieldProps } from '../../../../common/components/form/formFields/requiredFieldProps';
 import NestedEntity from '../../../../common/components/form/nestedEntity/NestedEntity';
 import FullScreenStickyHeader
   from '../../../../common/components/list-view/components/full-screen-edit-view/FullScreenStickyHeader';
@@ -21,6 +22,7 @@ import { PreferencesState } from '../../../preferences/reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
 import { useTagGroups } from '../../../tags/utils/useTagGroups';
 import CustomFields from '../../customFieldTypes/components/CustomFieldsTypes';
+import RequiredCustomFieldsNotice from '../../customFieldTypes/components/RequiredCustomFieldsNotice';
 import { openFacultyLink } from '../../faculties/utils';
 import { courseFilterCondition } from '../utils';
 import CourseAvailableClassChart from './CourseAvailableClassChart';
@@ -108,24 +110,23 @@ const CourseGeneralTab = React.memo<CourseGeneralTabProps>(
                 <Grid size={twoColumn ? 2 : 12}>
                   <FormField
                     type="text"
-                    label={$t('code')}
                     name="code"
                     placeholder={twoColumn ? "Code" : undefined}
-                    required
+                    {...requiredFieldProps($t('code'))}
                   />
                 </Grid>
                 <Grid size={twoColumn ? 4 : 12}>
                   <FormField
                     type="text"
-                    label={$t('name')}
                     name="name"
                     placeholder={twoColumn ? "Name" : undefined}
-                    required
+                    {...requiredFieldProps($t('name'))}
                   />
                 </Grid>
               </Grid>
             )}
           />
+          <RequiredCustomFieldsNotice groups={[{ entity: "Course", values: values.customFields }]} />
         </Grid>
 
         <Grid size={twoColumn ? 8 : 12}>
@@ -220,12 +221,11 @@ const CourseGeneralTab = React.memo<CourseGeneralTabProps>(
             type="select"
             name="dataCollectionRuleId"
             defaultValue={values.dataCollectionRuleName}
-            label={$t('data_collection_rule')}
             selectValueMark="id"
             selectLabelMark="name"
             items={dataCollectionRules || []}
             sort
-            required
+            {...requiredFieldProps($t('data_collection_rule'))}
           />
         </Grid>
 
@@ -276,6 +276,7 @@ const CourseGeneralTab = React.memo<CourseGeneralTabProps>(
           fieldName="customFields"
           entityValues={values}
           form={form}
+          showRequiredHints
           gridItemProps={{ size: { xs: twoColumn ? 6 : 12, lg: twoColumn ? 4 : 12 } }}
         />
       </Grid>

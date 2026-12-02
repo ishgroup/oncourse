@@ -21,6 +21,7 @@ import { checkPermissions } from '../../../../../common/actions';
 import { IAction } from '../../../../../common/actions/IshAction';
 import { State } from '../../../../../reducers/state';
 import { getDashboardStatistic } from '../../../actions';
+import DashboardClassCount from './DashboardClassCount';
 import ScriptStatistic from './ScriptStatistic';
 
 const styles = theme => ({
@@ -36,6 +37,18 @@ const styles = theme => ({
       minWidth: 0,
       padding: theme.spacing(2),
       borderTop: `1px solid ${theme.palette.divider}`
+    },
+    overviewClassActivity: {
+      backgroundColor: alpha(theme.palette.secondary.main, .06),
+      border: `1px solid ${theme.palette.divider}`,
+      borderRadius: theme.spacing(1.5),
+      padding: theme.spacing(2),
+      marginTop: theme.spacing(2)
+    },
+    overviewOpenClasses: {
+      fontSize: '1rem',
+      fontWeight: 700,
+      marginBottom: theme.spacing(.5)
     },
     totalText: {
       color: alpha(theme.palette.text.primary, 0.5),
@@ -198,6 +211,7 @@ interface Props {
   hideChart?: boolean;
   overviewLayout?: boolean;
   hasAuditPermissions?: boolean;
+  hasClassListPermission?: boolean;
   dispatch?: Dispatch<IAction>;
   getAuditPermissions?: () => void;
 }
@@ -257,10 +271,11 @@ class Statistics extends React.Component<Props, any> {
 
   render() {
     const {
-      classes, hasAuditPermissions, statisticData, currency, hideChart, dispatch, overviewLayout
+      classes, hasAuditPermissions, hasClassListPermission, statisticData, currency, hideChart, dispatch, overviewLayout
     } = this.props;
 
     const { chartData } = this.state;
+    const showClassLinks = overviewLayout && hasClassListPermission;
 
     return (
       <>
@@ -331,19 +346,30 @@ class Statistics extends React.Component<Props, any> {
                   ))}
                 </List>
               </Grid>}
-            <Grid size={12} className={clsx("mt-2", { [classes.overviewSection]: overviewLayout })}>
-              <Typography className={clsx(classes.coloredHeaderText, classes.marginBottom, classes.smallText)}>
-                {statisticData.openedClasses}
-                {$t('classes_open_for_enrolment')}
-              </Typography>
+            <Grid size={12} className={clsx("mt-2", { [classes.overviewClassActivity]: overviewLayout })}>
+              <DashboardClassCount
+                count={statisticData.openedClasses}
+                label={$t('classes_open_for_enrolment')}
+                active
+                showLink={showClassLinks}
+                className={clsx(
+                  classes.coloredHeaderText,
+                  classes.marginBottom,
+                  classes.smallText,
+                  { [classes.overviewOpenClasses]: overviewLayout }
+                )}
+              />
               <List dense disablePadding>
                 <Grid container className={classes.containerStatisticGroup}>
                   <Grid className={classes.statisticGroup} size={6}>
                     <ListItem dense disableGutters className={classes.smallTextGroup}>
-                      <Typography className={classes.smallText}>
-                        {statisticData.inDevelopmentClasses}
-                        {$t('preparing')}
-                      </Typography>
+                      <DashboardClassCount
+                        count={statisticData.inDevelopmentClasses}
+                        label={$t('preparing')}
+                        active={false}
+                        showLink={showClassLinks}
+                        className={classes.smallText}
+                      />
                     </ListItem>
                   </Grid>
                   <Grid className={classes.statisticGroup} size={6}>
@@ -394,6 +420,7 @@ const mapStateToProps = (state: State) => ({
   statisticData: state.dashboard.statistics.data,
   isUpdating: state.dashboard.statistics.updating,
   hasAuditPermissions: state.access["/a/v1/list/plain?entity=Audit"] && state.access["/a/v1/list/plain?entity=Audit"]["GET"],
+  hasClassListPermission: Boolean(state.access["/a/v1/list/plain?entity=CourseClass"]?.["GET"]),
   currency: state.location.currency
 });
 

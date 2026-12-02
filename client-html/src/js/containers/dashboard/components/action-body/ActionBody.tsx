@@ -17,6 +17,7 @@ import NewsRender from '../../../../common/components/news/NewsRender';
 import { AccessState } from '../../../../common/reducers/accessReducer';
 import EntityService from '../../../../common/services/EntityService';
 import { DASHBOARD_CATEGORY_WIDTH_KEY } from '../../../../constants/Config';
+import DashboardQuickActions from './components/DashboardQuickActions';
 import Statistics from './components/Statistics';
 import TutorialPanel from './components/TutorialPanel';
 import tutorials from './tutorials.json';
@@ -52,6 +53,10 @@ const styles = (theme: AppTheme) => ({
   },
   overviewResizeHandle: {
     display: "none"
+  },
+  overviewQuickActions: {
+    maxWidth: 1280,
+    margin: '0 auto'
   },
   overviewNews: {
     maxWidth: 1280,
@@ -244,13 +249,18 @@ class ActionBody extends React.PureComponent<Props, any> {
   };
 
   render() {
-    const { classes, skipSystemUser, overviewLayout } = this.props;
+    const { classes, access, dispatch, skipSystemUser, overviewLayout } = this.props;
     const { statisticsColumnWidth, tutorialKey, customLink } = this.state;
 
     const showTutorial = skipSystemUser && tutorialKey === "systemuser" ? false : Boolean(tutorialKey);
 
     return (
       <Grid container wrap="nowrap" className={clsx(classes.root, { [classes.overview]: overviewLayout })}>
+        {overviewLayout && (
+          <div className={classes.overviewQuickActions}>
+            <DashboardQuickActions access={access} dispatch={dispatch} />
+          </div>
+        )}
         <ResizableWrapper
           minWidth={overviewLayout ? "0px" : "20%"}
           maxWidth={overviewLayout ? 1280 : "60%"}

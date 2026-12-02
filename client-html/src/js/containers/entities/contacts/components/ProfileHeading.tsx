@@ -15,6 +15,7 @@ import { Dispatch } from 'redux';
 import { Field } from 'redux-form';
 import { IAction } from '../../../../common/actions/IshAction';
 import FormField from '../../../../common/components/form/formFields/FormField';
+import { requiredFieldProps } from '../../../../common/components/form/formFields/requiredFieldProps';
 import FullScreenStickyHeader
   from '../../../../common/components/list-view/components/full-screen-edit-view/FullScreenStickyHeader';
 import { getContactFullName } from '../utils';
@@ -86,7 +87,7 @@ const ProfileHeading = (props: Props) => {
                 <FormField type="text" name="title" label={$t('title')} />
               </Grid>
               <Grid size={twoColumn ? 2 : 6}>
-                <FormField type="text" name="firstName" label={$t('first_name')} disabled={usiLocked} required />
+                <FormField type="text" name="firstName" disabled={usiLocked} {...requiredFieldProps($t('first_name'))} />
               </Grid>
               <Grid size={twoColumn ? 2 : 6}>
                 <FormField type="text" name="middleName" label={$t('middle_name')} />
@@ -94,7 +95,12 @@ const ProfileHeading = (props: Props) => {
             </>
           )}
           <Grid size={isCompany ? 12 : twoColumn ? 2 : 6}>
-            <FormField type="text" name="lastName" label={isCompany ? "Company name" : "Last name"} disabled={usiLocked} required />
+            <FormField
+              type="text"
+              name="lastName"
+              disabled={usiLocked}
+              {...requiredFieldProps(isCompany ? $t('company_name') : $t('last_name'))}
+            />
           </Grid>
         </Grid>
       )}
