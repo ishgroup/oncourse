@@ -3,7 +3,10 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import { Box, Link, Stack } from '@mui/material';
 import Loadable from '@react-loadable/revised';
+import $t from '@t';
 import React from 'react';
 import Loading from '../../../../common/components/progress/Loading';
 
@@ -22,7 +25,18 @@ interface Props {
 }
 
 export default function PilotWorkspace({ match: { params } }: Props) {
-  const id = params.id === undefined ? undefined : Number(params.id);
+  const id = params.id === undefined ? undefined : /^\d+$/.test(params.id) ? Number(params.id) : Number.NaN;
+  if (params.resource === 'class') return <ClassWorkspace classId={id} />;
 
-  return params.resource === 'class' ? <ClassWorkspace classId={id} /> : <FundingWorkspace enrolmentId={id} />;
+  return (
+    <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
+      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
+        <Link href="/" color="secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
+          <ArrowBackRounded fontSize="small" aria-hidden="true" />
+          {$t('class_workspace_dashboard')}
+        </Link>
+        <FundingWorkspace enrolmentId={id} />
+      </Stack>
+    </Box>
+  );
 }
