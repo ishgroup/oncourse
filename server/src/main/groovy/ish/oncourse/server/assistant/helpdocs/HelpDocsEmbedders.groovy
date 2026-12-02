@@ -24,13 +24,20 @@ import java.time.Duration
 @CompileStatic
 class HelpDocsEmbedders {
 
+    /**
+     * Longest wait for the embedding of a query: the search then ranks by keywords, rather than spend the time the
+     * message has for its model and tool calls.
+     */
+    static final long QUERY_TIMEOUT_SECONDS = 5
+
     static HelpDocsEmbedder create(AssistantConfig config) {
         String provider = config.provider?.trim()?.toLowerCase(Locale.ROOT) ?: AssistantConfig.PROVIDER_NONE
         switch (provider) {
             case AssistantConfig.PROVIDER_BEDROCK:
                 return new BedrockHelpDocsEmbedder(config.region, config.embeddingModelId,
                         BedrockHelpDocsEmbedder.credentialsProvider(config.accessKeyId, config.secretAccessKey, config.profile),
-                        Duration.ofSeconds(config.connectTimeoutSeconds), Duration.ofSeconds(config.readTimeoutSeconds))
+                        Duration.ofSeconds(Math.min(config.connectTimeoutSeconds, QUERY_TIMEOUT_SECONDS)),
+                        Duration.ofSeconds(Math.min(config.readTimeoutSeconds, QUERY_TIMEOUT_SECONDS)))
             case AssistantConfig.PROVIDER_FAKE:
                 return new FakeHelpDocsEmbedder()
             default:

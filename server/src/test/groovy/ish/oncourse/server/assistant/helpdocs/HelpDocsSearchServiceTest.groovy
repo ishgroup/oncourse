@@ -27,7 +27,7 @@ class HelpDocsSearchServiceTest {
     static final String BASE = 'https://docs.example.test/docs/'
 
     @TempDir
-    Path dir
+    public Path dir
 
     FakeHelpDocsEmbedder embedder
 

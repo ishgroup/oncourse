@@ -29,7 +29,7 @@ class HelpDocsIngestionTest {
     static final String BASE = 'https://docs.example.test/docs/'
 
     @TempDir
-    Path temp
+    public Path temp
 
     static Path resource(String name) {
         return Paths.get(HelpDocsIngestionTest.getResource(RESOURCES + name).toURI())

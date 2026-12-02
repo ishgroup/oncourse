@@ -110,7 +110,7 @@ after 10 minutes, so an index added to the directory is found without a restart.
 The query is embedded through the same Bedrock model, region and credentials as the chat model (`assistant:` in
 onCourse.yml). The search falls back to keywords only when:
 
-- the embedding call fails;
+- the embedding call fails or takes more than 5 seconds;
 - the assistant has no model (`provider: none`);
 - the index was built with another model.
 
@@ -188,7 +188,8 @@ model. The index records its source, model, dimensions and creation time.
 ## Adding a release
 
 1. When the release is cut, run `server:helpDocsIndex -PhelpDocsRelease=<major.minor>` with AWS credentials, before
-   `server:build` in the same checkout, so the jar ships the index.
+   `server:build` in the same checkout, so the jar ships the index. `clean` deletes the index, so it must run after
+   any `clean`: in the same invocation after it (`./gradlew clean server:helpDocsIndex server:build ...`) or later.
 2. Check the log line "Wrote N passages of release ...". N is about 1,800 for the current docs.
 3. To fix a release that shipped without an index, or with outdated docs:
    - build the index with `-PhelpDocsOut=<dir>`;
