@@ -29,6 +29,7 @@ import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.cayenne.SystemUser
@@ -85,13 +86,18 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         service = service(fake, new AssistantRateLimiter(100))
     }
 
-    private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter) {
+    private AssistantConversationService service(AssistantModelProvider provider, AssistantRateLimiter limiter,
+                                                 AssistantToolLoop loop = toolLoop(new FakeTool())) {
         return new AssistantConversationService(preferences, users, provider, store, limiter, injector.getInstance(ICayenneService),
-                toolLoop(new FakeTool()))
+                loop)
     }
+
+    private static final AssistantCard REFUND_CARD = new AssistantCard('Open refund for Invoice 304',
+            '/paymentOut/new?invoiceId=11', 'refund', 'Invoice', 11L, ['payeeName', 'invoices', 'amount'])
 
     /**
      * A tool loop with the tools, whose calls are answered by a stub executor that echoes the tool's name.
+     * A call of link_tool adds {@link #REFUND_CARD}.
      */
     private static AssistantToolLoop toolLoop(AssistantTool... tools) {
         AssistantToolRegistry registry = new AssistantToolRegistry(tools.toList())
@@ -99,6 +105,9 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             @Override
             ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
                                     List<AssistantCard> cards) {
+                if (call.name == 'link_tool') {
+                    cards.add(REFUND_CARD)
+                }
                 return new ModelToolResult(call.id, "result of ${call.name}, guidance only ${guidanceOnly}".toString(), false)
             }
         }
@@ -123,6 +132,28 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         service.send(first.conversationId, 'And sites?')
         Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake'),
                                  ModelMessage.user('And sites?')], fake.requests[2].messages)
+    }
+
+    /**
+     * The cards of link tools come with the reply, and the conversation shown again keeps them under it.
+     */
+    @Test
+    void cardsComeWithTheReplyAndStayInTheConversation() {
+        service = service(fake, new AssistantRateLimiter(100), toolLoop(new FakeTool(name: 'link_tool', kind: AssistantToolKind.LINK)))
+        fake.enqueueToolCall('link_tool', [:] as Map<String, Object>)
+
+        AssistantConversationService.Reply reply = service.send(null, 'Refund Invoice 304')
+
+        Assertions.assertEquals('Hello from fake', reply.text)
+        Assertions.assertEquals([REFUND_CARD], reply.cards)
+        AssistantConversationStore.Conversation current = service.currentConversation()
+        Assertions.assertEquals([REFUND_CARD], current.cardsOf(current.messages[1]))
+        Assertions.assertTrue(current.cardsOf(current.messages[0]).isEmpty())
+
+        // the next reply has none of its own
+        AssistantConversationService.Reply next = service.send(reply.conversationId, 'Thanks')
+        Assertions.assertTrue(next.cards.isEmpty())
+        Assertions.assertTrue(service.currentConversation().cardsOf(service.currentConversation().messages[3]).isEmpty())
     }
 
     @Test

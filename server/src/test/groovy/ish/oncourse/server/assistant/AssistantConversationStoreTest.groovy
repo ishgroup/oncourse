@@ -10,6 +10,7 @@ package ish.oncourse.server.assistant
 
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.tool.AssistantCard
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -313,5 +314,36 @@ class AssistantConversationStoreTest {
         AssistantConversationStore.Conversation conversation = store.start(userId)
         store.save(conversation)
         return conversation
+    }
+
+    @Test
+    void cardsAreKeptWithTheirReply() {
+        AssistantConversationStore.Conversation conversation = store.start(1L)
+        AssistantCard card = new AssistantCard('Open refund for Invoice 304', '/paymentOut/new?invoiceId=11', 'refund',
+                'Invoice', 11L, ['payeeName', 'invoices', 'amount'])
+        ModelMessage refund = ModelMessage.assistant('Prefilled')
+        conversation.addExchange(ModelMessage.user('Refund Invoice 304'), refund, [card])
+        // an equal reply without cards keeps none
+        ModelMessage again = ModelMessage.assistant('Prefilled')
+        conversation.addExchange(ModelMessage.user('Refund Invoice 304'), again)
+
+        List<ModelMessage> messages = conversation.messages
+        Assertions.assertEquals([card], conversation.cardsOf(messages[1]))
+        Assertions.assertTrue(conversation.cardsOf(messages[0]).isEmpty())
+        Assertions.assertTrue(conversation.cardsOf(messages[3]).isEmpty())
+    }
+
+    @Test
+    void cardsGoWithTheirDroppedExchange() {
+        AssistantConversationStore.Conversation conversation = store.start(1L)
+        AssistantCard card = new AssistantCard('Open Invoice 304', '/invoice/11', null, 'Invoice', 11L, [])
+        ModelMessage first = ModelMessage.assistant('First')
+        conversation.addExchange(ModelMessage.user('Open Invoice 304'), first, [card])
+        (1..(AssistantConversationStore.MAX_MESSAGES.intdiv(2) as int)).each { int i ->
+            conversation.addExchange(ModelMessage.user("q${i}".toString()), ModelMessage.assistant("a${i}".toString()))
+        }
+
+        Assertions.assertFalse(conversation.messages.any { ModelMessage it -> it.is(first) })
+        Assertions.assertTrue(conversation.cardsOf(first).isEmpty())
     }
 }

@@ -87,4 +87,29 @@ class AssistantDenyListTest {
         Assertions.assertNull(denied('/v1/userguide', 'GET', NO_QUERY))
         Assertions.assertNull(denied('/v1/list/count', 'GET', NO_QUERY))
     }
+
+    /**
+     * Links open no deny-listed area, except the new-record screens the user completes and saves themselves.
+     */
+    @Test
+    void linksOpenOnlyTheLinkableScreensOfDenyListedAreas() {
+        Assertions.assertNull(AssistantDenyList.deniedLink('/v1/list/entity/paymentOut', 'POST'))
+        Assertions.assertNull(AssistantDenyList.deniedLink('/v1/checkout/submitPayment', 'POST'))
+        Assertions.assertNull(AssistantDenyList.deniedLink('/v1/list/entity/priorLearning', 'POST'))
+
+        // the records of those areas, and their other operations, stay denied
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, AssistantDenyList.deniedLink('/v1/list/entity/paymentOut/5', 'GET'))
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, AssistantDenyList.deniedLink('/v1/list/entity/paymentOut', 'PUT'))
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, AssistantDenyList.deniedLink('/v1/checkout/submitCCPayment', 'POST'))
+        Assertions.assertEquals(AssistantDenyList.CERTIFICATES, AssistantDenyList.deniedLink('/v1/list/entity/priorLearning/3', 'GET'))
+        Assertions.assertEquals(AssistantDenyList.CERTIFICATES, AssistantDenyList.deniedLink('/v1/list/entity/certificate', 'POST'))
+        Assertions.assertEquals(AssistantDenyList.DELETIONS, AssistantDenyList.deniedLink('/v1/list/entity/invoice/3', 'DELETE'))
+
+        // the exception is only for links: the operations themselves stay denied
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, denied('/v1/list/entity/paymentOut', 'POST', NO_QUERY))
+        Assertions.assertEquals(AssistantDenyList.CERTIFICATES, denied('/v1/list/entity/priorLearning', 'POST', NO_QUERY))
+
+        Assertions.assertNull(AssistantDenyList.deniedLink('/v1/list/entity/invoice/0', 'GET'))
+        Assertions.assertNull(AssistantDenyList.deniedLink('/v1/list/entity/courseClass', 'POST'))
+    }
 }
