@@ -18,6 +18,7 @@ import { AccessState } from '../../../../common/reducers/accessReducer';
 import EntityService from '../../../../common/services/EntityService';
 import { DASHBOARD_CATEGORY_WIDTH_KEY } from '../../../../constants/Config';
 import DashboardQuickActions from './components/DashboardQuickActions';
+import DashboardToday from './components/DashboardToday';
 import Statistics from './components/Statistics';
 import TutorialPanel from './components/TutorialPanel';
 import tutorials from './tutorials.json';
@@ -258,6 +259,7 @@ class ActionBody extends React.PureComponent<Props, any> {
       <Grid container wrap="nowrap" className={clsx(classes.root, { [classes.overview]: overviewLayout })}>
         {overviewLayout && (
           <div className={classes.overviewQuickActions}>
+            <DashboardToday />
             <DashboardQuickActions access={access} dispatch={dispatch} />
           </div>
         )}

@@ -9,6 +9,16 @@ export const GET_DASHBOARD_STATISTIC_FULFILLED = FULFILLED(GET_DASHBOARD_STATIST
 export const GET_BLOG_POSTS = _toRequestType("get/dashboard/blog");
 export const GET_BLOG_POSTS_FULFILLED = FULFILLED(GET_BLOG_POSTS);
 
+export const GET_PILOT_CLASSES = _toRequestType('get/dashboard/pilot-classes');
+export const GET_PILOT_CLASSES_FULFILLED = FULFILLED(GET_PILOT_CLASSES);
+
+let pilotClassRequestId = 0;
+
+export const getPilotClasses = (query: string) => ({
+  type: GET_PILOT_CLASSES,
+  payload: { requestId: ++pilotClassRequestId, query }
+});
+
 export const getDashboardBlogPosts = () => ({
   type: GET_BLOG_POSTS
 });

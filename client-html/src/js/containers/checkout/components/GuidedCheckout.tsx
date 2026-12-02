@@ -13,9 +13,13 @@ import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import React from 'react';
 
+export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
+
 interface HeaderProps {
-  stage: 'booking' | 'review' | 'payment';
+  stage: GuidedCheckoutStage;
   funding: boolean;
+  hasItem: boolean;
+  hasContact: boolean;
   onBack?: () => void;
   onContinue?: () => void;
   navigationDisabled: boolean;
@@ -25,17 +29,20 @@ interface HeaderProps {
 export const GuidedCheckoutHeader = ({
   stage,
   funding,
+  hasItem,
+  hasContact,
   onBack,
   onContinue,
   navigationDisabled,
   continueDisabled
 }: HeaderProps) => {
   const steps = [
-    { key: 'booking', label: $t('guided_checkout_booking') },
-    { key: 'review', label: funding ? $t('funding_invoice') : $t('guided_checkout_review') },
-    { key: 'payment', label: $t('Payment') }
+    { key: 'class', label: $t('guided_checkout_class_step'), complete: hasItem },
+    { key: 'people', label: $t('guided_checkout_people_step'), complete: hasContact },
+    { key: 'review', label: funding ? $t('funding_invoice') : $t('guided_checkout_review_step'), complete: false }
   ];
-  const currentIndex = steps.findIndex(step => step.key === stage);
+  const currentIndex = steps.findIndex(step => step.key === (stage === 'payment' ? 'review' : stage));
+  const isBooking = stage === 'class' || stage === 'people';
 
   return (
     <Box component="header" sx={theme => ({
@@ -55,7 +62,7 @@ export const GuidedCheckoutHeader = ({
       <Box component="ol" aria-label={$t('guided_checkout_steps')} sx={{
         display: 'flex', gap: { xs: .75, md: 1.5 }, m: 0, p: 0, flex: '1 1 auto', listStyle: 'none', flexWrap: 'wrap'
       }}>
-        {steps.map(({ key, label }, index) => (
+        {steps.map(({ key, label, complete }, index) => (
           <Box
             key={key}
             component="li"
@@ -73,7 +80,7 @@ export const GuidedCheckoutHeader = ({
               backgroundColor: index === currentIndex ? 'secondary.main' : 'action.hover',
               color: index === currentIndex ? 'secondary.contrastText' : 'inherit'
             }}>
-              {index < currentIndex ? <CheckRounded sx={{ fontSize: 15 }} /> : index + 1}
+              {complete && index !== currentIndex ? <CheckRounded sx={{ fontSize: 15 }} /> : index + 1}
             </Box>
             {label}
           </Box>
@@ -89,7 +96,7 @@ export const GuidedCheckoutHeader = ({
         {onContinue && (
           <Button type="button" variant="contained" color="secondary" endIcon={<ArrowForwardRounded />}
             disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
-            {$t(stage === 'booking' ? 'guided_checkout_review_booking' : 'guided_checkout_continue_payment')}
+            {$t(isBooking ? 'guided_checkout_review_booking' : 'guided_checkout_continue_payment')}
           </Button>
         )}
       </Box>
@@ -99,50 +106,83 @@ export const GuidedCheckoutHeader = ({
 
 interface BookingPromptProps {
   hasContact: boolean;
+  hasItem: boolean;
+  hasClass: boolean;
+  loading: boolean;
   readyToReview: boolean;
   disabled: boolean;
   onFindContact: () => void;
   onFindClass: () => void;
 }
 
-export const GuidedBookingPrompt = ({ hasContact, readyToReview, disabled, onFindContact, onFindClass }: BookingPromptProps) => (
-  <Box sx={theme => ({
-    maxWidth: 780,
-    mx: 'auto',
-    my: { xs: 1.5, md: 3.5 },
-    p: { xs: 2.5, md: 4 },
-    borderRadius: 3,
-    border: `1px solid ${alpha(theme.palette.secondary.main, .3)}`,
-    backgroundColor: alpha(theme.palette.secondary.main, .07)
-  })}>
-    <Typography component="h2" sx={{ fontSize: { xs: '1.35rem', md: '1.75rem' }, fontWeight: 750, letterSpacing: '-.03em' }}>
-      {$t(readyToReview ? 'guided_checkout_ready' : hasContact ? 'guided_checkout_choose_class' : 'guided_checkout_who')}
-    </Typography>
-    <Typography sx={{ mt: 1, color: 'text.secondary', maxWidth: '55ch', fontSize: '.95rem' }}>
-      {$t(readyToReview ? 'guided_checkout_ready_detail'
-        : hasContact ? 'guided_checkout_choose_class_detail' : 'guided_checkout_who_detail')}
-    </Typography>
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 2.5 }}>
-      <Button
-        type="button"
-        variant={hasContact ? 'outlined' : 'contained'}
-        color="secondary"
-        startIcon={<PersonSearchOutlined />}
-        disabled={disabled}
-        onClick={onFindContact}
-      >
-        {$t(hasContact ? 'guided_checkout_add_contact' : 'guided_checkout_find_contact')}
-      </Button>
-      <Button
-        type="button"
-        variant={hasContact && !readyToReview ? 'contained' : 'outlined'}
-        color="secondary"
-        startIcon={<CalendarMonthOutlined />}
-        disabled={disabled}
-        onClick={onFindClass}
-      >
-        {$t('guided_checkout_find_class')}
-      </Button>
+export const GuidedBookingPrompt = (
+  { hasContact, hasItem, hasClass, loading, readyToReview, disabled, onFindContact, onFindClass }: BookingPromptProps
+) => {
+  const choosingClass = !hasItem && !readyToReview;
+  const firstContactLabel = choosingClass ? 'guided_checkout_learner_first'
+    : hasClass ? 'guided_checkout_find_learner' : 'guided_checkout_find_contact';
+  const findClass = (
+    <Button type="button" variant={choosingClass ? 'contained' : 'outlined'} color="secondary"
+      startIcon={<CalendarMonthOutlined />} disabled={disabled} onClick={onFindClass}>
+      {$t('guided_checkout_find_class')}
+    </Button>
+  );
+  const findContact = (
+    <Button type="button" variant={choosingClass || readyToReview ? 'outlined' : 'contained'} color="secondary"
+      startIcon={<PersonSearchOutlined />} disabled={disabled} onClick={onFindContact}>
+      {$t(hasContact ? 'guided_checkout_add_contact' : firstContactLabel)}
+    </Button>
+  );
+
+  return (
+    <Box sx={theme => ({
+      maxWidth: 780,
+      mx: 'auto',
+      my: { xs: 1.5, md: 3.5 },
+      p: { xs: 2.5, md: 4 },
+      borderRadius: 3,
+      border: `1px solid ${alpha(theme.palette.secondary.main, .3)}`,
+      backgroundColor: alpha(theme.palette.secondary.main, .07)
+    })}>
+      <Typography component="h2" sx={{ fontSize: { xs: '1.35rem', md: '1.75rem' }, fontWeight: 750, letterSpacing: '-.03em' }}>
+        {$t(loading ? 'guided_checkout_prefill_loading' : readyToReview
+          ? 'guided_checkout_ready' : choosingClass
+            ? 'guided_checkout_choose_class' : hasClass ? 'guided_checkout_people_title' : 'guided_checkout_who')}
+      </Typography>
+      {!loading && (
+        <>
+          <Typography sx={{ mt: 1, color: 'text.secondary', maxWidth: '55ch', fontSize: '.95rem' }}>
+            {$t(readyToReview ? 'guided_checkout_ready_detail'
+              : choosingClass ? 'guided_checkout_choose_class_detail' : hasClass
+                ? 'guided_checkout_people_detail' : 'guided_checkout_who_detail')}
+          </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 2.5 }}>
+            {choosingClass ? <>{findClass}{findContact}</> : <>{findContact}{findClass}</>}
+          </Box>
+        </>
+      )}
     </Box>
-  </Box>
-);
+  );
+};
+
+export const GuidedBookingContext = ({ items, contacts, payer }: { items: string[]; contacts: string[]; payer?: string }) => {
+  const groups = [
+    { label: $t('guided_checkout_context_items'), value: items.join(', ') },
+    { label: $t('guided_checkout_context_contact'), value: contacts.join(', ') },
+    { label: $t('payer'), value: payer }
+  ].filter(group => group.value);
+
+  return groups.length ? (
+    <Box component="dl" aria-label={$t('guided_checkout_booking_context')} sx={{
+      display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(8rem, 1fr))', gap: 1.5,
+      m: 0, mb: 2, p: 1.5, borderRadius: 2, border: '1px solid', borderColor: 'divider'
+    }}>
+      {groups.map(({ label, value }) => (
+        <Box key={label} sx={{ minWidth: 0 }}>
+          <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
+          <Typography component="dd" variant="body2" title={value} sx={{ m: 0, fontWeight: 650 }}>{value}</Typography>
+        </Box>
+      ))}
+    </Box>
+  ) : null;
+};

@@ -106,7 +106,7 @@ import EnrolContactListView from './contact/EnrolContactListView';
 import CheckoutFundingInvoiceForm from './fundingInvoice/CheckoutFundingInvoiceForm';
 import { CHECKOUT_FUNDING_INVOICE_SUMMARY_LIST_FORM } from './fundingInvoice/CheckoutFundingInvoiceSummaryList';
 import CheckoutFundingThisInvoice from './fundingInvoice/CheckoutFundingThisInvoice';
-import { GuidedBookingPrompt, GuidedCheckoutHeader } from './GuidedCheckout';
+import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutStage } from './GuidedCheckout';
 import HeaderField from './HeaderField';
 import CheckoutItemView from './items/components/CheckoutItemView';
 import { CHECKOUT_ITEM_EDIT_VIEW_FORM } from './items/components/CkecoutItemViewForm';
@@ -359,6 +359,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [customLoading, setCustomLoading] = useState(false);
   const [disablePayment, setDisablePayment] = useState(false);
   const [itemsSearch, setItemsSearch] = useState<string>(null);
+  const [guidedClassPending, setGuidedClassPending] = useState(() => guided
+    && /^[1-9]\d*$/.test(new URLSearchParams(window.location.search).get("courseClassId") || ""));
   const guideFocusTimer = useRef<number>(undefined);
 
   useEffect(() => () => window.clearTimeout(guideFocusTimer.current), []);
@@ -625,17 +627,20 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         dispatch
       );
     }
-    if (courseClassId) {
-      processCheckoutCourseClassId(
+    if (courseClassId && (!guided || /^[1-9]\d*$/.test(courseClassId))) {
+      const prefill = processCheckoutCourseClassId(
         courseClassId,
         onSelectHandler,
         setSelectedCourse,
         addSelectedItem,
         updateSelectedClass,
         getClassPaymentPlans,
-        openItem,
+        guided ? () => setActiveField(CheckoutPage.default) : openItem,
         dispatch
       );
+      if (guided) {
+        prefill.finally(() => setGuidedClassPending(false));
+      }
     }
     if (contactId) {
       processCheckoutContactId(contactId, onSelectHandler, dispatch);
@@ -1017,9 +1022,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
       }))));
   };
   
-  const isSummaryAvailable = useMemo(() => selectedContacts.length > 0
-    && ((selectedItems.length > 0 && selectedItems.some(i => i.type !== "course" || i.class))
-      || Boolean(summary.previousOwing.invoices.length)), [selectedContacts, selectedItems, summary.previousOwing.invoices.length]);
+  const bookableItems = selectedItems.filter(item => item.type !== "course" || item.class);
+  const hasItem = bookableItems.length > 0;
+  const hasContact = selectedContacts.length > 0;
+  const isSummaryAvailable = hasContact && (hasItem || Boolean(summary.previousOwing.invoices.length));
   
   const isCreateLeadAvailable = useMemo(() => selectedContacts.length === 1
     && selectedItems.length > 0
@@ -1033,10 +1039,14 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
       && !summary.voucherItems.some(i => i.checked)
       && !summary.previousOwing.invoices.length);
   const guideNavigationDisabled = !hasEnrolmentPermission || paymentBusy || paymentComplete
-    || isContactEditViewDirty || createNewContact;
+    || isContactEditViewDirty || createNewContact || guidedClassPending;
   const isBookingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart);
   const isFundingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice);
   const isPaymentStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment);
+  const isPeopleStage = activeField === CheckoutPage.contacts || openContactEditView
+    || (activeField !== CheckoutPage.items && !openClassListView && (hasItem || isSummaryAvailable));
+  const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
+  const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
 
   const focusGuidedSearch = (field: "contacts" | "items") => {
     if (guideNavigationDisabled) return;
@@ -1229,16 +1239,26 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                             : activeField === CheckoutPage.items && noItemMsg !== null
                               ? noItemMsg
                               : guided && activeField === CheckoutPage.default
-                                ? $t('guided_checkout_booking')
+                                ? $t(isPeopleStage ? 'guided_checkout_people_step' : 'guided_checkout_class_step')
                                 : titles[activeField]
                         }
                       />
                     )}
                   >
                     <div className="w-100">
+                      {guided && (
+                        <GuidedBookingContext
+                          items={bookableItems.map(item => item.class?.name || item.name)}
+                          contacts={selectedContacts.map(contact => getContactFullName(contact as any))}
+                          payer={getContactFullName(payer as any)}
+                        />
+                      )}
                       {guided && activeField === CheckoutPage.default && (
                         <GuidedBookingPrompt
-                          hasContact={selectedContacts.length > 0}
+                          hasContact={hasContact}
+                          hasItem={hasItem}
+                          hasClass={bookableItems.some(item => item.type === "course")}
+                          loading={guidedClassPending}
                           readyToReview={isSummaryAvailable}
                           disabled={guideNavigationDisabled}
                           onFindContact={() => focusGuidedSearch("contacts")}
@@ -1343,8 +1363,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   return (
     <div className={classes.guidedWorkspace}>
       <GuidedCheckoutHeader
-        stage={isBookingStep ? 'booking' : isPaymentStep ? 'payment' : 'review'}
+        stage={guideStage}
         funding={isFundingStep}
+        hasItem={hasItem}
+        hasContact={hasContact}
         onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
         onContinue={isPaymentStep ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
         navigationDisabled={guideNavigationDisabled}

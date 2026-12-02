@@ -4,6 +4,7 @@
  */
 
 import { SearchGroup, StatisticData } from "@api/model";
+import { PilotClassList } from '../pilot';
 
 export interface DashboardState {
   statistics: {
@@ -22,4 +23,5 @@ export interface DashboardState {
   upgradePlanLink?: string;
   userSearch?: string;
   blogPosts?: any;
+  pilotClasses?: PilotClassList;
 }

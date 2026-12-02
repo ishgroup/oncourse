@@ -20,8 +20,8 @@ import { DASHBOARD_CATEGORY_WIDTH_KEY, DASHBOARD_THEME_KEY, SYSTEM_USER_TUTORIAL
 import { State } from '../../reducers/state';
 import ActionBody from './components/action-body/ActionBody';
 import DashboardHeader from './components/DashboardHeader';
+import { isGippslandPilot } from './pilot';
 
-const DASHBOARD_PREVIEW_HOST = "tafevic.cloud.oncourse.cc";
 const DASHBOARD_LAYOUT_STORAGE_KEY = "dashboard-layout-preview";
 
 export type DashboardLayout = "current" | "new";
@@ -56,7 +56,7 @@ const styles = (theme: AppTheme) =>
   });
 
 export class Dashboard extends React.PureComponent<any, { layout: DashboardLayout }> {
-  private readonly hasLayoutPreview = window.location.hostname === DASHBOARD_PREVIEW_HOST;
+  private readonly hasLayoutPreview = isGippslandPilot();
 
   state: { layout: DashboardLayout } = {
     layout: this.hasLayoutPreview && LSGetItem(DASHBOARD_LAYOUT_STORAGE_KEY) === "new" ? "new" : "current"

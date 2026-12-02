@@ -17,6 +17,8 @@ import BatchPayment from "../containers/batch-payment/BatchPayment";
 import QuickEnrol from "../containers/checkout/index";
 import Common from "../containers/Common";
 import Dashboard from "../containers/dashboard/index";
+import PilotWorkspace from '../containers/dashboard/components/pilot';
+import { isGippslandPilot } from '../containers/dashboard/pilot';
 import AccountsApp from "../containers/entities/accounts/index";
 import ApplicationApp from "../containers/entities/applications/index";
 import ArticleProductApp from "../containers/entities/articleProducts/index";
@@ -464,6 +466,13 @@ export const routes: MainRoute[] = [
     main: QuickEnrol,
     group: "Activity"
   },
+  ...(isGippslandPilot() ? [{
+    title: 'Gippsland workspace',
+    path: '/workspace/:resource(class|funding)/:id?',
+    exact: true,
+    noMenuLink: true,
+    main: PilotWorkspace
+  }] : []),
   {
     title: "Not found",
     main: NotFound,

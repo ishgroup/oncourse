@@ -8,10 +8,12 @@ import { EpicGetDashboardBlogPosts } from "./EpicGetDashboardBlogPosts";
 import { EpicGetDashboardScripts } from "./EpicGetDashboardScripts";
 import { EpicGetDashboardSearch } from "./EpicGetDashboardSearch";
 import { EpicGetDashboardStatistics } from "./EpicGetDashboardStatistics";
+import { EpicGetPilotClasses } from './EpicGetPilotClasses';
 
 export const EpicDashboard = combineEpics(
   EpicGetDashboardStatistics,
   EpicGetDashboardSearch,
   EpicGetDashboardBlogPosts,
-  EpicGetDashboardScripts
+  EpicGetDashboardScripts,
+  EpicGetPilotClasses
 );

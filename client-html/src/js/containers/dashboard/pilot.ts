@@ -1,0 +1,41 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { formatInTimeZone } from 'date-fns-tz';
+
+export const isGippslandPilot = () => typeof window !== 'undefined' && window.location.hostname === 'tafevic.cloud.oncourse.cc';
+
+export const CLASS_LIST_ACCESS = '/a/v1/list/plain?entity=CourseClass';
+export const ENROLMENT_LIST_ACCESS = '/a/v1/list/plain?entity=Enrolment';
+export const FUNDING_WORKSPACE_PATH = '/workspace/funding';
+export const classWorkspacePath = (id: number) => `/workspace/class/${id}`;
+
+export interface PilotClassRow {
+  id: number;
+  name: string;
+  code: string;
+  start: string;
+}
+
+export interface PilotClassList {
+  requestId: number;
+  query: string;
+  status: 'loading' | 'ready' | 'error';
+  rows: PilotClassRow[];
+}
+
+export const pilotClassQuery = (search: string, date = new Date()) => {
+  const query = search.replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const currentDateTime = formatInTimeZone(date, 'Australia/Sydney', 'yyyy-MM-dd HH:mm');
+  const upcoming = `isCancelled is false and isActive is true and endDateTime > ${currentDateTime}`;
+  if (!query) return `${upcoming} and startDateTime >= ${currentDateTime.slice(0, 10)} 00:00`;
+
+  const terms = [`course.name contains "${query}"`, `course.code contains "${query}"`, `code contains "${query}"`];
+  const divider = query.lastIndexOf('-');
+  if (divider > 0 && divider < query.length - 1) {
+    terms.push(`(course.code contains "${query.slice(0, divider)}" and code contains "${query.slice(divider + 1)}")`);
+  }
+  return `${upcoming} and (${terms.join(' or ')})`;
+};

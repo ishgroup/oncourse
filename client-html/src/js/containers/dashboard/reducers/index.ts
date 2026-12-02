@@ -10,7 +10,9 @@ import {
   GET_DASHBOARD_SEARCH,
   GET_DASHBOARD_SEARCH_FULFILLED,
   GET_DASHBOARD_STATISTIC,
-  GET_DASHBOARD_STATISTIC_FULFILLED
+  GET_DASHBOARD_STATISTIC_FULFILLED,
+  GET_PILOT_CLASSES,
+  GET_PILOT_CLASSES_FULFILLED
 } from "../actions";
 import { DashboardState } from "./state";
 
@@ -34,6 +36,12 @@ class DashboardStateClass implements DashboardState {
 
 export const dashboardReducer = (state: DashboardState = new DashboardStateClass(), action: IAction<any>): any => {
   switch (action.type) {
+    case GET_PILOT_CLASSES:
+      return { ...state, pilotClasses: { ...action.payload, status: 'loading', rows: [] } };
+
+    case GET_PILOT_CLASSES_FULFILLED:
+      return state.pilotClasses?.requestId === action.payload.requestId ? { ...state, pilotClasses: action.payload } : state;
+
     case GET_DASHBOARD_SEARCH_FULFILLED:
     case GET_DASHBOARD_STATISTIC_FULFILLED:
     case GET_ON_DEMAND_SCRIPTS_FULFILLED: {
