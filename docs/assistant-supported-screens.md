@@ -18,19 +18,19 @@ Before a card is made, `AssistantToolExecutor` checks the following, in order:
 
 1. **Allow-list.** The entity and the screen must be one of those listed below, and the reference must have the
    right form. Anything else is an invalid input error.
-2. **At most 5 links per reply.**
-3. **Deny-list.** No operation of the link may be in a deny-listed area (`AssistantDenyList`). The only exception is
+2. **Deny-list.** No operation of the link may be in a deny-listed area (`AssistantDenyList`). The only exception is
    the new-record screens in `AssistantDenyList.LINKABLE_SCREENS`, described below. This applies to every user,
    admins included.
-4. **Permissions.** The user's role must allow every operation of the link, checked with `IPermissionService`
+3. **Permissions.** The user's role must allow every operation of the link, checked with `IPermissionService`
    against the REST API operation:
    - viewing the record: `GET /v1/list/entity/<entity>/<id>`;
    - for a prefilled screen, also creating its record: the `POST` operation in the table below.
 
    If the role doesn't allow it, no card is shown. The model is told which roles can do it.
-5. **The record exists.** The reference is looked up in the database, and some screens also check the record's
+4. **The record exists.** The reference is looked up in the database, and some screens also check the record's
    state (see below). If the record isn't found, or isn't in the right state, the model gets an error and no card is
    shown.
+5. **At most 5 links per reply.** The same link again (the same route) is shown once and doesn't count again.
 
 A prefilled field is marked on the screen with "Prefilled by onCourse Assistant" until the user leaves the screen.
 Checkout has no fields to mark one by one, so it shows a notice the user can dismiss.

@@ -205,10 +205,6 @@ class AssistantToolExecutor {
      * The permissions are checked before any record is looked up.
      */
     private ModelToolResult executeLink(AssistantLinkTool tool, ModelToolCall call, RoleCache roles, List<AssistantCard> cards) {
-        if (cards.size() >= MAX_CARDS) {
-            log(tool.name, null, 'refused: too many links')
-            return error(call, TOO_MANY_LINKS)
-        }
         List<LinkOperation> operations = tool.operations(call.input)
         for (LinkOperation operation : operations) {
             String denied = AssistantDenyList.deniedLink(operation.path, operation.method)
@@ -240,7 +236,14 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't make the link.".toString())
         }
-        cards.add(link.card)
+        // the same link again is shown once, so repeated calls don't use up the links of the reply
+        if (!cards.any { AssistantCard it -> it.route == link.card.route }) {
+            if (cards.size() >= MAX_CARDS) {
+                log(tool.name, link.card.entity, 'refused: too many links')
+                return error(call, TOO_MANY_LINKS)
+            }
+            cards.add(link.card)
+        }
         log(tool.name, link.card.entity, 'allowed')
         return new ModelToolResult(call.id, untrustedData(tool.name, link.result), false)
     }

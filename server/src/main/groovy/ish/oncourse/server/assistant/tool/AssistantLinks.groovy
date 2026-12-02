@@ -191,30 +191,60 @@ class AssistantLinks {
 
     /**
      * @return what the record is called on its card, e.g. "Invoice 304" or a contact's name. It may be personal data,
-     * which only the user sees
+     * which only the user sees. A record without what it is called by, e.g. a room without a name, is called by its
+     * entity and id, e.g. "room 12"
      */
     static String name(Persistent record) {
+        String name = null
         switch (record) {
             case Contact:
-                return (record as Contact).fullName
+                name = named((record as Contact).fullName)
+                break
             case Course:
                 Course course = record as Course
-                return "${course.code} ${course.name}".toString()
+                name = named(course.code, course.name)
+                break
             case CourseClass:
-                return "class ${(record as CourseClass).uniqueCode}".toString()
+                name = named('class', (record as CourseClass).uniqueCode)
+                break
             case Invoice:
-                return "Invoice ${(record as Invoice).invoiceNumber}".toString()
+                name = named('Invoice', (record as Invoice).invoiceNumber?.toString())
+                break
             case Enrolment:
                 Enrolment enrolment = record as Enrolment
-                return "enrolment of ${enrolment.student?.contact?.fullName} in ${enrolment.courseClass?.uniqueCode}".toString()
+                name = named('enrolment of', enrolment.student?.contact?.fullName, 'in', enrolment.courseClass?.uniqueCode)
+                break
             case Lead:
-                return "lead of ${(record as Lead).customer?.fullName}".toString()
+                name = named('lead of', (record as Lead).customer?.fullName)
+                break
             case Room:
-                return "room ${(record as Room).name}".toString()
+                name = named('room', (record as Room).name)
+                break
             case Site:
-                return "site ${(record as Site).name}".toString()
-            default:
-                return record.objectId.entityName
+                name = named('site', (record as Site).name)
+                break
         }
+        return name ?: "${LABELS[record.objectId.entityName] ?: record.objectId.entityName} ${id(record)}".toString()
+    }
+
+    /**
+     * How a record without a name is called, with its id
+     */
+    private static final Map<String, String> LABELS = [
+            Contact    : 'contact',
+            Course     : 'course',
+            CourseClass: 'class',
+            Invoice    : 'invoice',
+            Enrolment  : 'enrolment',
+            Lead       : 'lead',
+            Room       : 'room',
+            Site       : 'site',
+    ]
+
+    /**
+     * @return the parts joined by spaces, or null if any of them is blank
+     */
+    private static String named(String... parts) {
+        return parts.any { String it -> StringUtils.isBlank(it) } ? null : parts*.trim().join(' ')
     }
 }

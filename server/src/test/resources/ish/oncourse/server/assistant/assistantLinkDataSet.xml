@@ -5,9 +5,12 @@
   Course 1 ATT1 with class 1 ATT1-123.
 
   Users: 1 admin (Admin toggle on), 2 Tina with the role Room booker, 3 Rita with the role Refunds officer.
-  Roles and their access keys (keycode 7 Room, 22 Invoice, 25 Payment out; mask 1 view, 3 view and create):
-    10 Room booker: Room view
-    14 Refunds officer: Invoice view, Payment out view and create
+  Roles and their access keys (keycode 7 Room, 16 Contact, 22 Invoice, 25 Payment out; mask 0 none, 1 view,
+  3 view and create):
+    10 Room booker: Room view, Contact none
+    14 Refunds officer: Invoice view, Payment out view and create, Contact none
+  A role saved in onCourse has a key for every keycode, and a key's always allowed rights, such as viewing contacts,
+  apply only through it: a role without a key gets the keycode's default, so it couldn't view contacts.
 -->
 <dataset>
   <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
@@ -27,6 +30,8 @@
   <ACLRole id="14" name="Refunds officer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
   <ACLAccessKey id="100" role_id="10" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="16" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="142" role_id="14" keycode="16" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="140" role_id="14" keycode="22" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="141" role_id="14" keycode="25" mask="3" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 

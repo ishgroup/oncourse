@@ -28,6 +28,8 @@ import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.cayenne.Contact
+import ish.oncourse.server.cayenne.Invoice
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
@@ -288,9 +290,26 @@ class AssistantLinkToolsTest extends TestWithDatabase {
         Assertions.assertTrue(invoice.content.contains('Refunds officer'), invoice.content)
         Assertions.assertTrue(cards.isEmpty())
 
-        // contacts can always be viewed
-        Assertions.assertFalse(link('Contact', '1', cards).error)
+        // the Contact key of a role always allows viewing contacts, also with none of its rights given
+        ModelToolResult contact = link('Contact', '1', cards)
+        Assertions.assertFalse(contact.error, contact.content)
         Assertions.assertEquals(['/contact/1'], cards*.route)
+    }
+
+    @Test
+    void recordsWithoutANameAreCalledByTheirId() {
+        Contact contact = getRecordWithId(cayenneContext, Contact, 1L)
+        Assertions.assertEquals('Jane Smith', AssistantLinks.name(contact))
+
+        // not saved: only what the card would be called changes
+        contact.firstName = null
+        contact.lastName = ' '
+        Assertions.assertEquals('contact 1', AssistantLinks.name(contact))
+
+        Invoice invoice = getRecordWithId(cayenneContext, Invoice, 11L)
+        invoice.invoiceNumber = null
+        Assertions.assertEquals('invoice 11', AssistantLinks.name(invoice))
+        cayenneContext.rollbackChanges()
     }
 
     @Test
@@ -354,13 +373,31 @@ class AssistantLinkToolsTest extends TestWithDatabase {
         AssistantToolExecutor executor = executor(room)
 
         List<ModelToolResult> results = (1..6).collect { int i ->
+            room.card = new AssistantCard("Open room ${i}".toString(), "/room/${i}".toString(), null, 'Room', i as Long, [])
             executor.execute(new ModelToolCall("call-${i}".toString(), room.name, [:]), false, new AssistantToolExecutor.RoleCache(), cards)
         }
 
         Assertions.assertEquals(AssistantToolExecutor.MAX_CARDS, cards.size())
+        Assertions.assertEquals((1..5).collect { int i -> "/room/${i}".toString() }, cards*.route)
         Assertions.assertTrue(results.take(5).every { ModelToolResult it -> !it.error })
+        Assertions.assertTrue(results[5].error)
         Assertions.assertEquals(AssistantToolExecutor.TOO_MANY_LINKS, results[5].content)
-        Assertions.assertEquals(5, room.links)
+    }
+
+    @Test
+    void theSameLinkIsShownOnce() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+        FakeLinkTool room = new FakeLinkTool()
+        AssistantToolExecutor executor = executor(room)
+
+        // more calls than a reply has links: the same link again uses none of them
+        List<ModelToolResult> results = (1..AssistantToolExecutor.MAX_CARDS + 2).collect { int i ->
+            executor.execute(new ModelToolCall("call-${i}".toString(), room.name, [:]), false, new AssistantToolExecutor.RoleCache(), cards)
+        }
+
+        Assertions.assertTrue(results.every { ModelToolResult it -> !it.error })
+        Assertions.assertEquals(['/room/1'], cards*.route)
     }
 
     private void loginAs(Long id) {
