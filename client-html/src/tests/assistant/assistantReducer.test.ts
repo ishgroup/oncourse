@@ -3,8 +3,10 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantConversationMessage } from '@api/model';
+import { AssistantCard, AssistantConversationMessage } from '@api/model';
 import {
+  assistantLinkOpened,
+  clearAssistantPrefill,
   getAssistantConversationFulfilled,
   restartAssistantConversation,
   restartAssistantConversationFailed,
@@ -28,6 +30,25 @@ const exchanges = (...texts: string[]): AssistantConversationMessage[] => texts.
   role: index % 2 ? "assistant" : "user",
   text
 }));
+
+const refundCard: AssistantCard = {
+  type: "link",
+  title: "Open refund for Invoice 304",
+  route: "/paymentOut/new?invoiceId=11",
+  screen: "refund",
+  entity: "Invoice",
+  entityId: 11,
+  prefilledFields: ["payeeName", "invoices", "amount"]
+};
+
+const recordCard: AssistantCard = {
+  type: "link",
+  title: "Open Invoice 304",
+  route: "/invoice/11",
+  entity: "Invoice",
+  entityId: 11,
+  prefilledFields: []
+};
 
 describe("onCourse Assistant reducer", () => {
   it("starts closed and empty", () => {
@@ -327,5 +348,57 @@ describe("onCourse Assistant reducer", () => {
     expect(assistantReducer(loggedOut, getAssistantConversationFulfilled(
       { conversationId: "c1", messages: exchanges("hi", "Hello") }, AssistantInitialState.revision
     ))).toBe(loggedOut);
+  });
+
+  describe("links", () => {
+    it("keeps the cards under the reply", () => {
+      const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("Refund Invoice 304"));
+      const state = assistantReducer(waiting, sendAssistantMessageFulfilled({
+        conversationId: "c1", text: "I've prefilled the refund screen", cards: [refundCard]
+      }));
+
+      expect(state.messages[1]).toEqual(expect.objectContaining({ role: "assistant", cards: [refundCard] }));
+      expect(state.messages[0].cards).toBeUndefined();
+    });
+
+    it("keeps no cards for a reply without any", () => {
+      expect(withExchange().messages[1].cards).toBeUndefined();
+    });
+
+    it("loads the cards of the conversation kept on the server", () => {
+      const state = assistantReducer(AssistantInitialState, getAssistantConversationFulfilled({
+        conversationId: "c1",
+        messages: [{ role: "user", text: "Refund Invoice 304" }, { role: "assistant", text: "Prefilled", cards: [refundCard] }]
+      }, AssistantInitialState.revision));
+
+      expect(state.messages.map(m => m.cards)).toEqual([undefined, [refundCard]]);
+    });
+
+    it("marks the fields of a prefilled screen when its link is opened, and keeps the conversation", () => {
+      const conversation = withExchange();
+      const state = assistantReducer(conversation, assistantLinkOpened(refundCard));
+
+      expect(state.prefill).toEqual({ pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"] });
+      expect(state.linksOpened).toBe(conversation.linksOpened + 1);
+      expect(state.open).toBe(true);
+      expect(state.messages).toBe(conversation.messages);
+      expect(state.conversationId).toBe("c1");
+    });
+
+    it("marks nothing for a link to a record", () => {
+      const prefilled = assistantReducer(AssistantInitialState, assistantLinkOpened(refundCard));
+      const state = assistantReducer(prefilled, assistantLinkOpened(recordCard));
+
+      expect(state.prefill).toBeNull();
+      expect(state.linksOpened).toBe(2);
+    });
+
+    it("stops marking the fields when the user leaves the screen, and after logout", () => {
+      const prefilled = assistantReducer(AssistantInitialState, assistantLinkOpened(refundCard));
+
+      expect(assistantReducer(prefilled, clearAssistantPrefill()).prefill).toBeNull();
+      expect(assistantReducer(AssistantInitialState, clearAssistantPrefill())).toBe(AssistantInitialState);
+      expect(assistantReducer(prefilled, { type: GET_IS_LOGGED_FULFILLED, payload: false }).prefill).toBeNull();
+    });
   });
 });

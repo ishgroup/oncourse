@@ -7,10 +7,11 @@ import {
   act, fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
 import * as React from 'react';
-import { AssistantApiMock } from '../../dev/mock/api/assistant/AssistantApiMock';
+import { AssistantApiMock, MOCK_REFUND_REPLY } from '../../dev/mock/api/assistant/AssistantApiMock';
 import FullScreenEditView from '../../js/common/components/list-view/components/full-screen-edit-view/FullScreenEditView';
 import { GET_USER_PREFERENCES_FULFILLED } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
+import history from '../../js/constants/History';
 import TestStore from '../../js/constants/Store';
 import { setAssistantOpen } from '../../js/containers/assistant/actions';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
@@ -670,6 +671,63 @@ describe("Ask onCourse AI", () => {
         expect(keyframes[keyframes.length - 1].transform)
           .toMatch(new RegExp(`^translate\\(${button.left}px, ${button.top}px\\)`));
       });
+    });
+  });
+
+  describe("links", () => {
+    beforeEach(() => {
+      act(() => {
+        history.push("/class");
+      });
+    });
+
+    const askForRefund = async () => {
+      const panel = openPanel();
+      fireEvent.change(input(), { target: { value: "Refund Invoice 304" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      await waitFor(() => expect(within(panel).getByText(MOCK_REFUND_REPLY)).toBeInTheDocument());
+      return panel;
+    };
+
+    it("shows the link under the reply as an IN-LINK card", async () => {
+      const panel = await askForRefund();
+
+      const link = within(panel).getByRole("link", { name: /Open refund for Invoice 304/ });
+      expect(within(screen.getByRole("group", { name: "Links from the onCourse Assistant" })).getByRole("link")).toBe(link);
+      expect(link).toHaveTextContent("IN-LINK");
+      expect(link).toHaveTextContent("Open refund for Invoice 304 →");
+      expect(link).toHaveTextContent("This chat stays open");
+      expect(link).toHaveAttribute("href", "/paymentOut/new?invoiceId=304");
+    });
+
+    it("opens the prefilled screen in the app, and the panel stays open with the conversation", async () => {
+      const panel = await askForRefund();
+
+      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+
+      // the router navigated, without a reload
+      expect(history.location.pathname).toBe("/paymentOut/new");
+      expect(history.location.search).toBe("?invoiceId=304");
+      expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
+      expect(within(panel).getByText("Refund Invoice 304")).toBeInTheDocument();
+      expect(within(panel).getByText(MOCK_REFUND_REPLY)).toBeInTheDocument();
+      expect(TestStore.getState().assistant.open).toBe(true);
+      expect(TestStore.getState().assistant.prefill).toEqual({
+        pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"]
+      });
+    });
+
+    it("stays open when the user moves to another page, and stops marking the prefilled fields", async () => {
+      const panel = await askForRefund();
+      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+
+      act(() => {
+        history.push("/contact");
+      });
+
+      expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
+      expect(within(panel).getByText(MOCK_REFUND_REPLY)).toBeInTheDocument();
+      expect(TestStore.getState().assistant.prefill).toBeNull();
     });
   });
 });
