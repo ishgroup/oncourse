@@ -55,6 +55,9 @@ public class AssistantConfig {
     private int maxToolSteps = 6;
     private long toolLoopTimeoutSeconds = 90;
     private List<String> fakeReplies = new ArrayList<>();
+    private String embeddingModelId = "amazon.titan-embed-text-v2:0";
+    private String helpDocsIndexDir;
+    private String helpDocsRelease;
 
     /**
      * @return the model provider this configuration chooses
@@ -222,5 +225,35 @@ public class AssistantConfig {
     @BQConfigProperty("Replies of the fake provider, in turn. Without them it echoes the user's message")
     public void setFakeReplies(List<String> fakeReplies) {
         this.fakeReplies = fakeReplies;
+    }
+
+    public String getEmbeddingModelId() {
+        return embeddingModelId;
+    }
+
+    @BQConfigProperty("Bedrock embedding model of the help-docs search, amazon.titan-embed-text-v2:0 by default. " +
+            "It must be the model the help-docs index was built with")
+    public void setEmbeddingModelId(String embeddingModelId) {
+        this.embeddingModelId = embeddingModelId;
+    }
+
+    public String getHelpDocsIndexDir() {
+        return helpDocsIndexDir;
+    }
+
+    @BQConfigProperty("Directory with help-docs indexes (help-docs-<release>.json.gz), searched before the ones " +
+            "shipped with the server. See docs/assistant-help-docs-index.md")
+    public void setHelpDocsIndexDir(String helpDocsIndexDir) {
+        this.helpDocsIndexDir = helpDocsIndexDir;
+    }
+
+    public String getHelpDocsRelease() {
+        return helpDocsRelease;
+    }
+
+    @BQConfigProperty("Release whose help docs the assistant searches, the server's own release by default. " +
+            "For development and test servers")
+    public void setHelpDocsRelease(String helpDocsRelease) {
+        this.helpDocsRelease = helpDocsRelease;
     }
 }
