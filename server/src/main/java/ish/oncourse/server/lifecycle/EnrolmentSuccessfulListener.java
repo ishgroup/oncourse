@@ -22,6 +22,8 @@ import ish.oncourse.server.integration.EventService;
 import org.apache.cayenne.ObjectId;
 import org.apache.cayenne.commitlog.model.AttributeChange;
 import org.apache.cayenne.query.SelectById;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Posts ENROLMENT_SUCCESSFUL when an existing web enrolment becomes successful.
@@ -32,8 +34,12 @@ import org.apache.cayenne.query.SelectById;
  * (or integration scripts) until the daily "Check critical emails sent" script.
  * <p>
  * Inserts are skipped by {@link AbstractPropertyChangeListener}, so the event is not posted twice.
+ * Only IN_TRANSACTION or QUEUED -> SUCCESS counts: an enrolment can leave SUCCESS only for a final
+ * status ({@link ish.validation.EnrolmentStatusValidator}), so it can't become successful twice.
  */
 public class EnrolmentSuccessfulListener extends AbstractPropertyChangeListener<Enrolment, EnrolmentStatus> {
+
+    private static final Logger logger = LogManager.getLogger();
 
     // a provider: the Cayenne runtime, which ICayenneService wraps, is built with this commit log listener
     private final Provider<ICayenneService> cayenneService;
@@ -49,17 +55,22 @@ public class EnrolmentSuccessfulListener extends AbstractPropertyChangeListener<
     @Override
     protected boolean changed(AttributeChange attributeChange) {
         return EnrolmentStatus.SUCCESS.equals(attributeChange.getNewValue())
-                && attributeChange.getOldValue() != null
-                && !EnrolmentStatus.SUCCESS.equals(attributeChange.getOldValue());
+                && (EnrolmentStatus.IN_TRANSACTION.equals(attributeChange.getOldValue())
+                    || EnrolmentStatus.QUEUED.equals(attributeChange.getOldValue()));
     }
 
     @Override
     protected void run(ObjectId id) {
-        var enrolment = SelectById.query(Enrolment.class, id).selectOne(cayenneService.get().getNewContext());
-        if (enrolment != null
-                && PaymentSource.SOURCE_WEB.equals(enrolment.getSource())
-                && EnrolmentStatus.SUCCESS.equals(enrolment.getStatus())) {
-            eventService.postEvent(SystemEvent.valueOf(SystemEventType.ENROLMENT_SUCCESSFUL, enrolment));
+        // runs after the commit: a failure here must not be reported as a failed commit
+        try {
+            var enrolment = SelectById.query(Enrolment.class, id).selectOne(cayenneService.get().getNewContext());
+            if (enrolment != null
+                    && PaymentSource.SOURCE_WEB.equals(enrolment.getSource())
+                    && EnrolmentStatus.SUCCESS.equals(enrolment.getStatus())) {
+                eventService.postEvent(SystemEvent.valueOf(SystemEventType.ENROLMENT_SUCCESSFUL, enrolment));
+            }
+        } catch (Exception e) {
+            logger.error("Failed to post ENROLMENT_SUCCESSFUL for enrolment {}", id, e);
         }
     }
 }
