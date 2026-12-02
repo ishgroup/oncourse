@@ -30,21 +30,27 @@ interface Props {
   onRemoveContact: (contact: CheckoutContact, index: number) => void;
   onEditCart: () => void;
   onReview: () => void;
+  onUseStandardCheckout: () => void;
 }
 
 const PrefilledClassBooking = ({
   classWorkspace, classRecord, contacts, otherItems, readOnlyContactId, loading, search, results,
-  canReview, canEditCart, onEditContact, onRemoveContact, onEditCart, onReview
+  canReview, canEditCart, onEditContact, onRemoveContact, onEditCart, onReview, onUseStandardCheckout
 }: Props) => {
   const starts = classRecord?.startDateTime ? new Date(classRecord.startDateTime) : null;
   const localStart = starts && classRecord.siteTimezone ? appendTimezone(starts, classRecord.siteTimezone) : starts;
 
   return (
     <Box sx={{ maxWidth: 1120, mx: 'auto', display: 'grid', gap: { xs: 2, md: 3 }, pb: 4 }}>
-      <Link href={classWorkspace} color="secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
-        <ArrowBackRounded fontSize="small" />
-        {$t('guided_checkout_return_to_class')}
-      </Link>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+        <Link href={classWorkspace} color="secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+          <ArrowBackRounded fontSize="small" />
+          {$t('guided_checkout_return_to_class')}
+        </Link>
+        <Button type="button" color="secondary" size="small" onClick={onUseStandardCheckout}>
+          {$t('guided_checkout_use_standard_checkout')}
+        </Button>
+      </Box>
       <Box>
         <Typography component="h2" sx={{ fontSize: { xs: '1.6rem', md: '2.15rem' }, fontWeight: 750, letterSpacing: '-.035em' }}>
           {$t('guided_checkout_class_booking_title')}

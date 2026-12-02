@@ -354,9 +354,10 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
           )}
           {courseClass && (
             <Stack direction="row" spacing={1.25} useFlexGap sx={{ mt: 3, flexWrap: 'wrap' }}>
-              {showEditAction && (
-                <Button href={`/class/${classId}`} variant="contained" color="secondary" startIcon={<EditOutlined />}>
-                  {$t('class_workspace_edit_native')}
+              {managesClass && (
+                <Button href={`/class/${classId}`} variant={showEditAction ? 'contained' : 'outlined'} color="secondary"
+                  startIcon={showEditAction ? <EditOutlined /> : <ArrowOutwardRounded />}>
+                  {$t(showEditAction ? 'class_workspace_edit_native' : 'class_workspace_view_full')}
                 </Button>
               )}
               {canEnrol && allowsEnrolment && (

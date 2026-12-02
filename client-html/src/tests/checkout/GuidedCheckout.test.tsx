@@ -5,7 +5,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader } from '../../js/containers/checkout/components/GuidedCheckout';
+import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout } from '../../js/containers/checkout/components/GuidedCheckout';
 import PrefilledClassBooking from '../../js/containers/checkout/components/PrefilledClassBooking';
 import { CheckoutContact, CheckoutCourseClass } from '../../js/model/checkout';
 
@@ -108,11 +108,12 @@ it('puts learner search and results together with the prefilled class and native
   const onEditContact = jest.fn();
   const onRemoveContact = jest.fn();
   const onEditCart = jest.fn();
+  const onUseStandardCheckout = jest.fn();
   const view = (canReview: boolean, contacts: CheckoutContact[] = [], readOnlyContactId?: number) => (
     <PrefilledClassBooking classWorkspace="/workspace/class/42" classRecord={classRecord} contacts={contacts} otherItems={[]}
       readOnlyContactId={readOnlyContactId} loading={false} search={<input aria-label="Find a learner" />}
       results={<button type="button">Search result</button>} canReview={canReview} canEditCart onEditContact={onEditContact}
-      onRemoveContact={onRemoveContact} onEditCart={onEditCart} onReview={onReview} />
+      onRemoveContact={onRemoveContact} onEditCart={onEditCart} onReview={onReview} onUseStandardCheckout={onUseStandardCheckout} />
   );
   const { rerender } = render(view(false));
   const search = screen.getByRole('region', { name: 'Find a learner' });
@@ -127,12 +128,37 @@ it('puts learner search and results together with the prefilled class and native
   fireEvent.click(screen.getByRole('button', { name: 'Sam Nguyen' }));
   fireEvent.click(screen.getByRole('button', { name: 'Remove Sam Nguyen' }));
   fireEvent.click(screen.getByRole('button', { name: 'Edit cart items' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Use standard checkout' }));
   fireEvent.click(screen.getByRole('button', { name: 'Review booking' }));
   expect(onEditContact).toHaveBeenCalledWith(contact);
   expect(onRemoveContact).toHaveBeenCalledWith(contact, 0);
   expect(onEditCart).toHaveBeenCalledTimes(1);
+  expect(onUseStandardCheckout).toHaveBeenCalledTimes(1);
   expect(onReview).toHaveBeenCalledTimes(1);
 
   rerender(view(true, [contact], contact.id));
   expect(screen.queryByRole('button', { name: 'Remove Sam Nguyen' })).not.toBeInTheDocument();
+});
+
+it('removes the guided header and layout without remounting the existing checkout', () => {
+  const NativeCheckout = () => {
+    const [learner, setLearner] = React.useState('');
+    return <input aria-label="Learner" value={learner} onChange={event => setLearner(event.target.value)} />;
+  };
+  const view = (guided: boolean) => (
+    <GuidedCheckoutLayout workspaceClass="guided-workspace" bodyClass="guided-body" header={guided && <header>Guided checkout</header>}>
+      <NativeCheckout />
+    </GuidedCheckoutLayout>
+  );
+  const { rerender } = render(view(true));
+  const learner = screen.getByRole('textbox', { name: 'Learner' });
+  fireEvent.change(learner, { target: { value: 'Sam Nguyen' } });
+  expect(screen.getByText('Guided checkout')).toBeInTheDocument();
+
+  rerender(view(false));
+
+  expect(screen.queryByText('Guided checkout')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Learner' })).toBe(learner);
+  expect(learner).toHaveValue('Sam Nguyen');
+  expect(learner.closest('.guided-body')).toBeNull();
 });

@@ -129,7 +129,7 @@ it('organises the detailed record into navigable sections with permission-gated 
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'CHECK_PERMISSIONS', payload: { path: '/a/v1/list/entity/courseClass/42', method: 'PUT' } });
 });
 
-it('keeps class editing and enrolment records out of reach when their permissions are denied', async () => {
+it('preserves access to the full class record for viewers without showing edit or enrolment actions', async () => {
   getClass.mockResolvedValue(classRecord);
   getSessions.mockResolvedValue([]);
   mockCanEditClass = false;
@@ -139,6 +139,7 @@ it('keeps class editing and enrolment records out of reach when their permission
 
   const enrolmentsTab = await screen.findByRole('tab', { name: 'Enrolments' });
   expect(screen.queryByRole('link', { name: 'Edit class settings' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'View full class record' }).getAttribute('href')).toBe('/class/42');
   fireEvent.click(enrolmentsTab);
   expect(screen.getByText(/permission to open the enrolment list/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'View class enrolments' })).toBeNull();

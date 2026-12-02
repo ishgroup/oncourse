@@ -15,6 +15,18 @@ import React from 'react';
 
 export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
 
+export const GuidedCheckoutLayout = ({
+  header, workspaceClass, bodyClass, children
+}: { header?: React.ReactNode; workspaceClass: string; bodyClass: string; children: React.ReactNode }) => {
+  const standardLayout = header ? undefined : { display: 'contents' };
+  return (
+    <div className={header ? workspaceClass : undefined} style={standardLayout}>
+      {header}
+      <div className={header ? bodyClass : undefined} style={standardLayout}>{children}</div>
+    </div>
+  );
+};
+
 interface HeaderProps {
   stage: GuidedCheckoutStage;
   funding: boolean;

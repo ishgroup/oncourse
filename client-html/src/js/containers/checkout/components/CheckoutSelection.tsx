@@ -109,7 +109,7 @@ import EnrolContactListView from './contact/EnrolContactListView';
 import CheckoutFundingInvoiceForm from './fundingInvoice/CheckoutFundingInvoiceForm';
 import { CHECKOUT_FUNDING_INVOICE_SUMMARY_LIST_FORM } from './fundingInvoice/CheckoutFundingInvoiceSummaryList';
 import CheckoutFundingThisInvoice from './fundingInvoice/CheckoutFundingThisInvoice';
-import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutStage } from './GuidedCheckout';
+import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout, GuidedCheckoutStage } from './GuidedCheckout';
 import HeaderField from './HeaderField';
 import CheckoutItemView from './items/components/CheckoutItemView';
 import { CHECKOUT_ITEM_EDIT_VIEW_FORM } from './items/components/CkecoutItemViewForm';
@@ -344,11 +344,14 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     fundingInvoiceValues,
     fundingInvoiceInvalid,
     salesRelations,
-    guided,
+    guided: launchGuided,
     hasEnrolmentPermission,
     paymentBusy
   } = props;
 
+  const [useStandardCheckout, setUseStandardCheckout] = useState(false);
+  const standardCheckoutSelected = useRef(false);
+  const guided = launchGuided && !useStandardCheckout;
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [activeField, setActiveField] = useState<CheckoutPageType>(CheckoutPage.default);
   const [listContacts, setListContacts] = useState(contacts);
@@ -367,7 +370,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [disablePayment, setDisablePayment] = useState(false);
   const [itemsSearch, setItemsSearch] = useState<string>(null);
   const [prefilledClassId] = useState(() => {
-    const rawId = guided && new URLSearchParams(window.location.search).get('courseClassId');
+    const rawId = launchGuided && new URLSearchParams(window.location.search).get('courseClassId');
     return rawId && /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)) ? Number(rawId) : undefined;
   });
   const [guidedClassPending, setGuidedClassPending] = useState(Boolean(prefilledClassId));
@@ -524,7 +527,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     switch (type) {
       case "contact":
         if (row.type === "create") {
-          const parsedContact = parseContactSearch(prefilledClassId ? value?.contacts || contactsSearch || '' : contactsSearch);
+          const parsedContact = parseContactSearch(guided && prefilledClassId ? value?.contacts || contactsSearch || '' : contactsSearch);
           const { firstName, lastName } = parsedContact;
           setCreateNewContact(true);
           setOpenContactEditView(true);
@@ -600,7 +603,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const transactionId = query.get("payment_intent");
     const onCourseSessionId = query.get("onCourseSessionId");
 
-    const guidedSearch = guided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}` : ''}` : '';
+    const guidedSearch = launchGuided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}` : ''}` : '';
     if (prefilledClassId) dispatch(closeDrawer());
     if (!transactionId && window.location.search && window.location.search !== guidedSearch) {
       history.replace(`/checkout${guidedSearch}`);
@@ -641,18 +644,20 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         dispatch
       );
     }
-    if (courseClassId && (!guided || prefilledClassId)) {
+    if (courseClassId && (!launchGuided || prefilledClassId)) {
       const prefill = processCheckoutCourseClassId(
         courseClassId,
-        onSelectHandler,
+        (row, type, skipEditView) => {
+          if (!standardCheckoutSelected.current) onSelectHandler(row, type, skipEditView);
+        },
         setSelectedCourse,
         addSelectedItem,
         updateSelectedClass,
         getClassPaymentPlans,
-        guided ? () => setActiveField(CheckoutPage.default) : openItem,
+        launchGuided ? () => { } : openItem,
         dispatch
       );
-      if (guided) {
+      if (launchGuided) {
         prefill.finally(() => setGuidedClassPending(false));
       }
     }
@@ -1057,14 +1062,23 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const isBookingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart);
   const isFundingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice);
   const isPaymentStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment);
-  const prefilledClass = prefilledClassId && bookableItems.find(item => item.class?.id === prefilledClassId)?.class;
-  const showPrefilledBooking = Boolean(prefilledClassId && (prefilledClass || !prefilledClassLoaded) && isBookingStep
+  const prefilledItem = prefilledClassId && bookableItems.find(item => item.class?.id === prefilledClassId);
+  const prefilledClass = prefilledItem?.class;
+  const showPrefilledBooking = Boolean(guided && prefilledClassId && (prefilledClass || !prefilledClassLoaded) && isBookingStep
     && (activeField === CheckoutPage.default || activeField === CheckoutPage.contacts)
     && !openContactEditView && !selectedContact && !openItemEditView && !openedItem && !openClassListView && !selectedCourse);
   const isPeopleStage = activeField === CheckoutPage.contacts || openContactEditView
     || (activeField !== CheckoutPage.items && !openClassListView && (hasItem || isSummaryAvailable));
   const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
   const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
+
+  const switchToStandardCheckout = () => {
+    standardCheckoutSelected.current = true;
+    setUseStandardCheckout(true);
+    if (prefilledItem) openItem(prefilledItem);
+    else setActiveField(CheckoutPage.default);
+    openSidebarDrawer();
+  };
 
   const bookingQuery = showPrefilledBooking && prefilledClass ? (value?.contacts || '').replace(/["\\]/g, ' ').trim().slice(0, 120) : '';
   const currentBookingSearch = bookingQuery && bookingSearch?.query === bookingQuery ? bookingSearch : null;
@@ -1292,7 +1306,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     hideSubmitButton
                     disableInteraction
                     sidebarWidth={sidebarWidth}
-                    actions={prefilledClass && activeField === CheckoutPage.items ? (
+                    actions={guided && prefilledClass && activeField === CheckoutPage.items ? (
                       <Button type="button" color="inherit" onClick={() => {
                         setActiveField(CheckoutPage.default);
                         dispatch(closeDrawer());
@@ -1356,6 +1370,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                             focusGuidedSearch('items');
                           }}
                           onReview={handleSummmayClick}
+                          onUseStandardCheckout={switchToStandardCheckout}
                         />
                       )}
                       {guided && !showPrefilledBooking && (
@@ -1466,10 +1481,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
 
   );
 
-  if (!guided) return checkoutContent;
+  if (!launchGuided) return checkoutContent;
 
   return (
-    <div className={classes.guidedWorkspace}>
+    <GuidedCheckoutLayout workspaceClass={classes.guidedWorkspace} bodyClass={classes.guidedBody} header={guided && (
       <GuidedCheckoutHeader
         stage={guideStage}
         funding={isFundingStep}
@@ -1480,8 +1495,9 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         navigationDisabled={guideNavigationDisabled}
         continueDisabled={isBookingStep ? !isSummaryAvailable : !isSummaryAvailable || paymentStepDisabled}
       />
-      <div className={classes.guidedBody}>{checkoutContent}</div>
-    </div>
+    )}>
+      {checkoutContent}
+    </GuidedCheckoutLayout>
   );
 });
 
