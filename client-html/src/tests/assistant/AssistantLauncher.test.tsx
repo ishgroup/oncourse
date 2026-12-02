@@ -9,7 +9,7 @@ import {
 import * as React from 'react';
 import { AssistantApiMock, MOCK_REFUND_REPLY } from '../../dev/mock/api/assistant/AssistantApiMock';
 import FullScreenEditView from '../../js/common/components/list-view/components/full-screen-edit-view/FullScreenEditView';
-import { GET_USER_PREFERENCES_FULFILLED } from '../../js/common/actions';
+import { GET_USER_PREFERENCES_FULFILLED, setNextLocation } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import history from '../../js/constants/History';
 import TestStore from '../../js/constants/Store';
@@ -760,6 +760,45 @@ describe("Ask onCourse AI", () => {
         pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"]
       });
       expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
+    });
+
+    it("opens the prefilled screen shown with its route written another way", async () => {
+      const panel = await askForRefund();
+      const { linksOpened } = TestStore.getState().assistant;
+      const unblock = history.block(() => false);
+      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+
+      // a trailing slash, an encoded value, another parameter order and a hash
+      act(() => {
+        unblock();
+        history.push("/paymentOut/new/?invoiceId=%33%30%34#top");
+      });
+
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened + 1);
+      expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
+    });
+
+    it("stops waiting for the link when the user chooses to stay on a screen with unsaved changes", async () => {
+      const panel = await askForRefund();
+      const { linksOpened } = TestStore.getState().assistant;
+      const unblock = history.block(() => {
+        // as RouteChangeConfirm does while it asks the user
+        TestStore.dispatch(setNextLocation("/paymentOut/new?invoiceId=304"));
+        return false;
+      });
+      fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
+      unblock();
+
+      // the user stays
+      act(() => {
+        TestStore.dispatch(setNextLocation(""));
+      });
+      // and later opens the screen in another way
+      act(() => {
+        history.push("/paymentOut/new?invoiceId=304");
+      });
+
+      expect(TestStore.getState().assistant.linksOpened).toBe(linksOpened);
     });
 
     it("stays open when the user moves to another page, and stops marking the prefilled fields", async () => {

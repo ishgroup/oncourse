@@ -278,20 +278,26 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
     if (!isNew || !contactId) {
       return;
     }
+    // done, also when it failed: the route no longer prefills, so the error doesn't come again; if the user is still on it
+    const dropContactId = () => {
+      if (history.location.pathname === pathname && history.location.search === search) {
+        params.delete("contactId");
+        history.replace({ pathname, search: params.toString() });
+      }
+    };
     const columns = getDefaultRemoteColumns("Contact");
     EntityService.getPlainRecords("Contact", columns, `id is ${contactId}`, 1).then(({ rows }) => {
+      dropContactId();
       if (!rows.length) {
         dispatch(showMessage({ message: $t("invoice_contact_not_found") }));
         return;
       }
       dispatch(change(form, "contactId", contactId));
       onContactChange(getCustomColumnsMap(columns)(rows[0]));
-      // done: the route no longer prefills, if the user is still on it
-      if (history.location.pathname === pathname && history.location.search === search) {
-        params.delete("contactId");
-        history.replace({ pathname, search: params.toString() });
-      }
-    }).catch(e => instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded")));
+    }).catch(e => {
+      dropContactId();
+      instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"));
+    });
   }, [isNew]);
 
   useEffect(() => {

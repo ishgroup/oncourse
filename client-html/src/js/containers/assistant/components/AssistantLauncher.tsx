@@ -9,6 +9,7 @@ import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redu
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
 import history from '../../../constants/History';
 import { clearAssistantPrefill, getAssistantConversation, setAssistantOpen } from '../actions';
+import { samePath, stopWaitingForLink } from '../utils/links';
 import { MorphSource, morphSourceOf } from '../utils/motion';
 import { restingButtonBox } from '../utils/position';
 import AssistantButton from './AssistantButton';
@@ -80,7 +81,7 @@ const AssistantLauncher = () => {
     if (!prefilledPath) {
       return undefined;
     }
-    const left = (pathname: string) => pathname !== prefilledPath;
+    const left = (pathname: string) => !samePath(pathname, prefilledPath);
     if (left(history.location.pathname)) {
       dispatch(clearAssistantPrefill());
       return undefined;
@@ -91,6 +92,18 @@ const AssistantLauncher = () => {
       }
     });
   }, [prefilledPath]);
+
+  // the location a screen with unsaved changes asks the user about leaving for (RouteChangeConfirm): when the user
+  // stays, it is cleared before any other navigation, and a link that waits to open stops waiting
+  const askedToLeaveFor = useAppSelector(state => state.nextLocation);
+  const wasAskedToLeave = useRef(Boolean(askedToLeaveFor));
+
+  useEffect(() => {
+    if (wasAskedToLeave.current && !askedToLeaveFor) {
+      stopWaitingForLink();
+    }
+    wasAskedToLeave.current = Boolean(askedToLeaveFor);
+  }, [askedToLeaveFor]);
 
   // taken once when the panel starts to collapse, as the window may have been resized since it opened, and kept while
   // it collapses; the button shows only its icon when it comes back, in the colour it had when the panel opened

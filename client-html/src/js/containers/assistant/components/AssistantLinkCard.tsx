@@ -12,6 +12,7 @@ import React from 'react';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import history from '../../../constants/History';
 import { assistantLinkOpened } from '../actions';
+import { onceLinkShown } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
 
 // the look follows the SST-268 mock: an outlined card with an IN-LINK label, the title with an arrow, and a note
@@ -63,28 +64,6 @@ const useStyles = makeAppStyles()(theme => ({
  */
 export const isAppRoute = (route: string): boolean => typeof route === "string" && /^\/(?![/\\])/.test(route);
 
-// stops waiting for the link the user followed last to open
-let stopWaiting: () => void = null;
-
-/**
- * Calls back once the app shows the route. A screen with unsaved changes may block leaving it, and ask the user first:
- * the route is then shown only once the user confirms, or never when they stay. Only the link followed last waits.
- */
-const onceShown = (route: string, callback: () => void) => {
-  stopWaiting?.();
-  const unlisten = history.listen(location => {
-    unlisten();
-    if (stopWaiting === unlisten) {
-      stopWaiting = null;
-    }
-    // any other page the user went to instead ends the wait
-    if (`${location.pathname}${location.search}` === route) {
-      callback();
-    }
-  });
-  stopWaiting = unlisten;
-};
-
 interface Props {
   card: AssistantCard;
   className?: string;
@@ -109,7 +88,7 @@ const AssistantLinkCard = ({ card, className }: Props) => {
     }
     e.preventDefault();
     // the route first, so that the screen shown afresh reads it; nothing opens while the user stays on the screen
-    onceShown(card.route, () => dispatch(assistantLinkOpened(card)));
+    onceLinkShown(card.route, () => dispatch(assistantLinkOpened(card)));
     history.push(card.route);
   };
 
