@@ -3,7 +3,9 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent, render, screen, waitFor, within
+} from '@testing-library/react';
 import * as React from 'react';
 import Assistant from '../../../js/containers/preferences/containers/assistant/Assistant';
 import { GET_PREFERENCES_FULFILLED } from '../../../js/containers/preferences/actions';
@@ -21,9 +23,9 @@ const formValues = (enabled: boolean, adminOnly: boolean, studentDataAllowed: bo
   [AssistantStudentDataAllowed.uniqueKey]: studentDataAllowed
 });
 
-const renderAssistant = async () => {
+const renderAssistant = async (state: object = {}) => {
   render(
-    <TestEntry>
+    <TestEntry state={state}>
       <Assistant />
     </TestEntry>
   );
@@ -117,5 +119,37 @@ describe('Assistant preferences form', () => {
     await waitFor(() => expect(mockedAPI.db.preference[AssistantEnabled.uniqueKey]).toBe('true'));
     expect(mockedAPI.db.preference[AssistantAdminOnly.uniqueKey]).toBe('true');
     expect(mockedAPI.db.preference[AssistantStudentDataAllowed.uniqueKey]).toBe('false');
+  });
+});
+
+describe('Assistant usage in the preferences', () => {
+  const USAGE_URL = '/v1/assistant/usage';
+
+  const usageRequests = () => mockedAPI.api.history.get.filter(request => request.url === USAGE_URL);
+
+  beforeEach(() => {
+    mockedAPI.api.resetHistory();
+  });
+
+  it('shows admins this month and last month', async () => {
+    await renderAssistant({ systemUser: { admin: true } });
+
+    const usage = await screen.findByRole('region', { name: 'Usage' });
+    const rows = within(usage).getAllByRole('row');
+    expect(rows[0]).toHaveTextContent('This month');
+    expect(rows[0]).toHaveTextContent('Last month');
+    expect(within(usage).getByRole('rowheader', { name: 'Replies' }).closest('tr')).toHaveTextContent('Replies1200');
+    expect(within(usage).getByRole('rowheader', { name: 'Input tokens' }).closest('tr')).toHaveTextContent('620,0000');
+    expect(within(usage).getByRole('rowheader', { name: 'Estimated cost' }).closest('tr')).toHaveTextContent('US$2.46US$0.00');
+    expect(within(usage).getByRole('rowheader', { name: 'Rated helpful' }).closest('tr')).toHaveTextContent('90');
+    expect(within(usage).getByText('Active users this week: 3')).toBeInTheDocument();
+    expect(usageRequests().length).toBe(1);
+  });
+
+  it('is not shown to users without the Admin toggle', async () => {
+    await renderAssistant({ systemUser: { admin: false } });
+
+    expect(screen.queryByRole('region', { name: 'Usage' })).not.toBeInTheDocument();
+    expect(usageRequests()).toEqual([]);
   });
 });

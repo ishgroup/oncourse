@@ -20,7 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      # write: resolveReviewThread refuses an app token without contents: write ("Resource not
+      # accessible by integration"), pull-requests: write isn't enough
+      contents: write
       pull-requests: write
       issues: write
       id-token: write
@@ -29,6 +31,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # no step fetches or pushes: keep the writable token out of .git/config, where the
+          # Claude steps reading the PR's code could reach it
+          persist-credentials: false
 
       # What to review: the whole PR the first time, then only the author's changes since the last
       # review. Changes merged in from the base branch are excluded by diffing against the last

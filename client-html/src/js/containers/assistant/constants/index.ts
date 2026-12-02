@@ -25,6 +25,9 @@ export const ASSISTANT_EDGE_MARGIN = 8;
 // the server refuses longer messages
 export const ASSISTANT_MAX_TEXT = 4000;
 
+// the server refuses longer comments on a reply
+export const ASSISTANT_MAX_FEEDBACK_COMMENT = 2000;
+
 // suggestions shown before the first message, sent as the user's message when chosen
 export const ASSISTANT_SUGGESTIONS = [
   "create_a_new_course",

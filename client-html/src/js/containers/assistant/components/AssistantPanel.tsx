@@ -40,6 +40,7 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantFeedback from './AssistantFeedback';
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -486,6 +487,7 @@ const AssistantPanel = ({
               >
                 {message.text}
               </div>
+              {message.role === "assistant" && Boolean(message.replyId) && <AssistantFeedback message={message} />}
             </React.Fragment>
           ))}
         </div>

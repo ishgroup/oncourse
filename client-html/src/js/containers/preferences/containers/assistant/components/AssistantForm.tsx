@@ -20,6 +20,7 @@ import * as Model from '../../../../../model/preferences/Assistant';
 import { FormModelSchema } from '../../../../../model/preferences/FormModelShema';
 import { State } from '../../../../../reducers/state';
 import { PREFERENCES_AUDITS_LINK } from '../../../constants';
+import AssistantUsage from './AssistantUsage';
 
 export const ASSISTANT_FORM_NAME = "AssistantForm";
 
@@ -145,6 +146,7 @@ const AssistantFormBase = props => {
           title={$t('allow_student_data_to_be_sent_to_the_ai_model')}
           description={$t('lets_the_assistant_include_student_data_in_request')}
         />
+        <AssistantUsage />
       </AppBarContainer>
     </Form>
   );
