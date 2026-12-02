@@ -5,6 +5,8 @@
 
 import { PreferenceEnum } from '@api/model';
 import Grid from '@mui/material/Grid';
+import Typography from '@mui/material/Typography';
+import $t from '@t';
 import clsx from 'clsx';
 import { AppTheme, ResizableWrapper } from 'ish-ui';
 import React from 'react';
@@ -261,6 +263,9 @@ class ActionBody extends React.PureComponent<Props, any> {
           <div className={classes.overviewQuickActions}>
             <DashboardToday />
             <DashboardQuickActions access={access} dispatch={dispatch} />
+            <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 700, mb: 1.25 }}>
+              {$t('dashboard_today_college_overview')}
+            </Typography>
           </div>
         )}
         <ResizableWrapper

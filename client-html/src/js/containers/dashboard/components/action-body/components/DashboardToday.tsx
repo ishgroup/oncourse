@@ -7,15 +7,19 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CalendarTodayOutlined from '@mui/icons-material/CalendarTodayOutlined';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { Box, Button, Chip, CircularProgress, InputAdornment, Link, Stack, TextField, Typography } from '@mui/material';
+import TuneRounded from '@mui/icons-material/TuneRounded';
+import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Link, Stack, TextField, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { formatInTimeZone } from 'date-fns-tz';
 import React, { useEffect, useState } from 'react';
 import { checkPermissions } from '../../../../../common/actions';
 import { useAppDispatch, useAppSelector } from '../../../../../common/utils/hooks';
-import { getPilotClasses } from '../../../actions';
+import { getPilotClasses, saveTodayView } from '../../../actions';
 import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_WORKSPACE_PATH } from '../../../pilot';
+import { todayCategoryPredicate } from '../../../todayView';
+import { useTodayView } from '../../../useTodayView';
+import DashboardTodayViewDialog from './DashboardTodayViewDialog';
 
 const dateLabel = (value: string) => {
   const date = new Date(value);
@@ -29,19 +33,43 @@ const DashboardToday = () => {
   const ausReporting = useAppSelector(state => state.location.countryCode === 'AU');
   const list = useAppSelector(state => state.dashboard.pilotClasses);
   const [search, setSearch] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [edit, setEdit] = useState<{ saveRequestId?: number }>();
   const query = search.trim();
-  const current = list?.query === query ? list : undefined;
   const showFunding = fundingAccess && ausReporting;
+  const { ownerId, view, scope, retry } = useTodayView(showAll, classAccess || showFunding);
+  const scopeKey = scope?.ids.join(',');
+  const current = scope && list?.query === query && list?.scopeKey === scopeKey && list?.ownerId === ownerId ? list : undefined;
+  const hasUnavailableCategories = !showAll && (Boolean(scope?.missingIds.length) || (view?.status === 'ready' && !scope));
+  const scopeError = !showAll && view?.status === 'error';
+  const editingSave = edit?.saveRequestId && view?.requestId === edit.saveRequestId;
+  const classFilter = scope?.ids.length ? todayCategoryPredicate('course', scope.ids) : '';
+  const classListHref = classFilter ? `/class?${new URLSearchParams({ search: classFilter })}` : '/class';
+
+  const save = (ids: number[]) => {
+    if (!ownerId || view?.status !== 'ready') return;
+    const action = saveTodayView(ownerId, ids);
+    setEdit({ saveRequestId: action.payload.requestId });
+    dispatch(action);
+  };
+
+  useEffect(() => {
+    if (editingSave && view?.saveStatus === 'saved') {
+      setEdit(undefined);
+      setShowAll(false);
+    }
+  }, [editingSave, view?.saveStatus]);
 
   useEffect(() => {
     if (ausReporting) dispatch(checkPermissions({ path: ENROLMENT_LIST_ACCESS, method: 'GET' }));
   }, [dispatch, ausReporting]);
 
   useEffect(() => {
-    if (!classAccess) return undefined;
-    const timer = window.setTimeout(() => dispatch(getPilotClasses(query)), query ? 280 : 0);
+    if (!classAccess || scopeKey === undefined) return undefined;
+    const categoryIds = scopeKey ? scopeKey.split(',').map(Number) : [];
+    const timer = window.setTimeout(() => dispatch(getPilotClasses(query, categoryIds, ownerId)), query ? 280 : 0);
     return () => window.clearTimeout(timer);
-  }, [dispatch, classAccess, query]);
+  }, [dispatch, classAccess, ownerId, query, scopeKey]);
 
   if (!classAccess && !showFunding) return null;
 
@@ -55,8 +83,46 @@ const DashboardToday = () => {
         <Typography id="dashboard-today" component="h2" sx={{ fontSize: '1.7rem', letterSpacing: '-.04em', fontWeight: 750 }}>
           {$t('today')}
         </Typography>
-        <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
+        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
+          <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({})}>
+            {$t('dashboard_today_view_edit')}
+          </Button>
+        </Stack>
       </Box>
+      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
+        {scope && (
+          <>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 650 }}>
+              {$t(showAll ? 'dashboard_today_view_temporary' : 'dashboard_today_view_my_view')}
+            </Typography>
+            {(scope.labels.length ? scope.labels : [$t('dashboard_today_view_all')]).map(label => (
+              <Chip key={label} label={label} size="small" variant="outlined" />
+            ))}
+          </>
+        )}
+        {(showAll || view?.selectedIds.length > 0 || scopeError) && (
+          <Button color="secondary" size="small" onClick={() => setShowAll(value => !value)}>
+            {$t(showAll ? 'dashboard_today_view_use_saved' : 'dashboard_today_view_show_all')}
+          </Button>
+        )}
+      </Stack>
+      {scopeError && (
+        <Alert severity="warning" sx={{ mb: 1.5 }} action={<Button color="inherit" onClick={retry}>{$t('dashboard_pilot_retry')}</Button>}>
+          {$t('dashboard_today_view_load_error')}
+        </Alert>
+      )}
+      {hasUnavailableCategories && <Alert severity="info" sx={{ mb: 1.5 }}>{$t('dashboard_today_view_unavailable')}</Alert>}
+      <DashboardTodayViewDialog
+        open={Boolean(edit)}
+        categories={view?.categories || []}
+        selectedIds={view?.selectedIds || []}
+        loading={view?.status === 'loading'}
+        saving={Boolean(editingSave && view?.saveStatus === 'saving')}
+        error={editingSave && view?.saveStatus === 'error' ? $t('dashboard_today_view_save_error') : undefined}
+        onClose={() => setEdit(undefined)}
+        onSave={save}
+      />
       <Box sx={{ display: 'grid', gridTemplateColumns: showFunding && classAccess ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.8fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
         {classAccess && (
           <Box sx={{ minWidth: 0, backgroundColor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2.5, p: 2 }}>
@@ -64,7 +130,11 @@ const DashboardToday = () => {
               <Typography component="h3" sx={{ fontSize: '1rem', fontWeight: 700 }}>
                 {$t(query ? 'dashboard_pilot_matching_classes' : 'dashboard_pilot_upcoming_classes')}
               </Typography>
-              <Link color="inherit" href="/class" underline="hover">{$t('dashboard_pilot_all_classes')}</Link>
+              {scope && (
+                <Link color="inherit" href={classListHref} underline="hover">
+                  {$t(classFilter ? 'dashboard_today_view_classes' : 'dashboard_pilot_all_classes')}
+                </Link>
+              )}
             </Stack>
             <TextField
               type="search"
@@ -72,15 +142,17 @@ const DashboardToday = () => {
               size="small"
               placeholder={$t('dashboard_pilot_class_search')}
               value={search}
+              disabled={!scope}
               onChange={event => setSearch(event.target.value)}
               slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> }, htmlInput: { 'aria-label': $t('dashboard_pilot_class_search'), maxLength: 80 } }}
             />
             <Box role="status" aria-live="polite" sx={{ mt: 1.25 }}>
-              {!current || current.status === 'loading' ? <CircularProgress size={19} aria-label={$t('dashboard_pilot_loading_classes')} /> : null}
+              {(!current || current.status === 'loading') && !(scopeError || (!scope && hasUnavailableCategories))
+                && <CircularProgress size={19} aria-label={$t('dashboard_pilot_loading_classes')} />}
               {current?.status === 'error' && (
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <Typography variant="body2">{$t('dashboard_pilot_classes_error')}</Typography>
-                  <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query))}>{$t('dashboard_pilot_retry')}</Button>
+                  <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query, scope.ids, ownerId))}>{$t('dashboard_pilot_retry')}</Button>
                 </Stack>
               )}
               {current?.status === 'ready' && (current.rows.length ? (
@@ -112,7 +184,8 @@ const DashboardToday = () => {
               <Typography component="h3" sx={{ fontSize: '1rem', fontWeight: 700 }}>{$t('funding_workspace_title')}</Typography>
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ my: 1.25 }}>{$t('dashboard_pilot_funding_detail')}</Typography>
-            <Button href={FUNDING_WORKSPACE_PATH} color="secondary" variant="outlined" endIcon={<ArrowForwardRounded />}>
+            <Button href={showAll ? `${FUNDING_WORKSPACE_PATH}?view=all` : FUNDING_WORKSPACE_PATH}
+              color="secondary" variant="outlined" endIcon={<ArrowForwardRounded />}>
               {$t('dashboard_pilot_review_funding')}
             </Button>
           </Box>

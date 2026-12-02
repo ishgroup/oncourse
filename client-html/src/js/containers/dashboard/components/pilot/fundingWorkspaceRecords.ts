@@ -6,6 +6,7 @@
 import { DataRow } from '@api/model';
 import AccessService from '../../../../common/services/AccessService';
 import EntityService from '../../../../common/services/EntityService';
+import { todayCategoryPredicate } from '../../todayView';
 
 const ENROLMENT_LIMIT = 25;
 export const FUNDING_INVOICE_LIMIT = 10;
@@ -102,14 +103,18 @@ function failureStatus(error: { status?: number }): 'denied' | 'error' {
   return error?.status === 401 || error?.status === 403 ? 'denied' : 'error';
 }
 
-export async function getFundingEnrolments(enrolmentId?: number): Promise<FundingResult<FundingEnrolment>> {
+export async function getFundingEnrolments(enrolmentId?: number, categoryIds?: number[]): Promise<FundingResult<FundingEnrolment>> {
   if (enrolmentId != null && !isRecordId(enrolmentId)) return { status: 'ready', records: [] };
+
+  const search = enrolmentId == null ? FUNDED_ENROLMENT_SEARCH : `id is ${enrolmentId}`;
+  const categoryPredicate = categoryIds == null ? undefined : todayCategoryPredicate('courseClass.course', categoryIds);
+  if (categoryIds != null && !categoryPredicate) return { status: 'ready', records: [] };
 
   try {
     const rows = await getProjectedRows(
       'Enrolment',
       ENROLMENT_COLUMNS.join(','),
-      enrolmentId == null ? FUNDED_ENROLMENT_SEARCH : `id is ${enrolmentId}`,
+      categoryPredicate ? `(${search}) and (${categoryPredicate})` : search,
       enrolmentId == null ? ENROLMENT_LIMIT : 1
     );
     if (rows === null) return { status: 'denied' };

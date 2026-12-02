@@ -62,6 +62,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tafevic-preference-schema
+          path: server-api/build/generated-sources/src/main/groovy/ish/oncourse/server/api/v1/model/PreferenceEnumDTO.groovy
+          if-no-files-found: error
+          retention-days: 2
 
   preview-image:
     needs: dashboard
@@ -79,6 +85,10 @@ jobs:
         with:
           name: tafevic-dashboard-assets
           path: .github/tafevic-preview/assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: tafevic-preference-schema
+          path: .github/tafevic-preview/preference-schema
       - name: Restore official Angel release and its plugins
         env:
           PAT: ${{ secrets.ONCOURSE_SECRET_PAT }}

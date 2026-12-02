@@ -468,7 +468,7 @@ export const routes: MainRoute[] = [
   },
   ...(isGippslandPilot() ? [{
     title: 'Gippsland workspace',
-    path: '/workspace/:resource(class|funding)/:id?',
+    path: '/workspace/:resource(class-record|class|funding)/:id?',
     exact: true,
     noMenuLink: true,
     main: PilotWorkspace

@@ -8,6 +8,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Divider,
   Link,
   List,
@@ -20,6 +21,8 @@ import {
 } from '@mui/material';
 import $t from '@t';
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useTodayView } from '../../useTodayView';
 import {
   FUNDING_INVOICE_LIMIT,
   FundingEnrolment,
@@ -151,8 +154,16 @@ function FundingDetail({ record }: { record: FundingEnrolment }) {
 }
 
 export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number }) {
-  const load = useCallback(() => getFundingEnrolments(enrolmentId), [enrolmentId]);
-  const { result, retry } = useFundingQuery(load);
+  const { pathname, search } = useLocation();
+  const showAll = new URLSearchParams(search).get('view') === 'all';
+  const { view, scope, retry: retryView } = useTodayView(showAll);
+  const savedViewPending = !showAll && (!view || view.status === 'loading');
+  const savedViewError = !showAll && view?.status === 'error';
+  const missingCategories = !showAll && view?.status === 'ready' && (!scope || scope.missingIds.length > 0);
+  const canLoadRecords = showAll || (view?.status === 'ready' && !!scope && (!!scope.ids.length || !missingCategories));
+  const categoryIds = !showAll && scope?.ids.length ? scope.ids : undefined;
+  const load = useCallback(() => getFundingEnrolments(enrolmentId, categoryIds), [enrolmentId, categoryIds]);
+  const { result, retry } = useFundingQuery(load, canLoadRecords);
   const [selectedId, setSelectedId] = useState<number>();
   const records = result?.status === 'ready' ? result.records : undefined;
   const record = records?.length === 1 ? records[0] : records?.find(row => row.id === selectedId);
@@ -167,7 +178,37 @@ export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number
           {$t('funding_workspace_subtitle')}
         </Typography>
       </Box>
-      {!result && <Typography role="status">{$t('loading')}</Typography>}
+      <Paper variant="outlined" sx={{ borderRadius: 3, p: 2 }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} sx={{ gap: 2, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+              {$t(showAll ? 'funding_workspace_all_view' : 'funding_workspace_saved_view')}
+            </Typography>
+            {!showAll && !!scope?.labels.length && (
+              <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 0.75, mt: 0.75 }}>
+                {scope.labels.map(label => <Chip key={label} size="small" label={label} />)}
+              </Stack>
+            )}
+            {!showAll && canLoadRecords && !categoryIds && (
+              <Typography variant="body2" color="text.secondary">{$t('all_records')}</Typography>
+            )}
+          </Box>
+          <Link href={showAll ? pathname : `${pathname}?view=all`}>
+            {$t(showAll ? 'funding_workspace_use_saved' : 'funding_workspace_show_all')}
+          </Link>
+        </Stack>
+      </Paper>
+      {(savedViewPending || (canLoadRecords && !result)) && <Typography role="status">{$t('loading')}</Typography>}
+      {savedViewError && (
+        <Alert severity="error" action={<Button color="inherit" onClick={retryView}>{$t('try_again')}</Button>}>
+          {$t('funding_workspace_view_error')}
+        </Alert>
+      )}
+      {missingCategories && (
+        <Alert severity="warning" action={<Button color="inherit" onClick={retryView}>{$t('try_again')}</Button>}>
+          {$t('funding_workspace_missing_categories')}
+        </Alert>
+      )}
       {result?.status === 'denied' && <Alert severity="warning">{$t('funding_workspace_no_access')}</Alert>}
       {result?.status === 'error' && (
         <Alert severity="error" action={<Button color="inherit" onClick={retry}>{$t('try_again')}</Button>}>
@@ -176,7 +217,9 @@ export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number
       )}
       {records && !records.length && (
         <Alert severity="info">
-          {$t(enrolmentId != null ? 'funding_workspace_missing' : 'funding_workspace_empty')}
+          {enrolmentId != null
+            ? $t(categoryIds ? 'funding_workspace_scoped_missing' : 'funding_workspace_missing')
+            : $t(categoryIds ? 'funding_workspace_scoped_empty' : 'funding_workspace_empty')}
         </Alert>
       )}
       {!!records?.length && (

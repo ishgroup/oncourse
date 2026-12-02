@@ -59,7 +59,7 @@ export class Dashboard extends React.PureComponent<any, { layout: DashboardLayou
   private readonly hasLayoutPreview = isGippslandPilot();
 
   state: { layout: DashboardLayout } = {
-    layout: this.hasLayoutPreview && LSGetItem(DASHBOARD_LAYOUT_STORAGE_KEY) === "new" ? "new" : "current"
+    layout: this.hasLayoutPreview && LSGetItem(DASHBOARD_LAYOUT_STORAGE_KEY) !== "current" ? "new" : "current"
   };
 
   componentDidMount() {

@@ -30,6 +30,7 @@ export interface Props {
   openContactRow: (item: any) => void;
   summary: CheckoutSummary;
   guided?: boolean;
+  inline?: boolean;
 }
 
 const CheckoutContactSearch = React.memo<Props>(props => {
@@ -47,7 +48,8 @@ const CheckoutContactSearch = React.memo<Props>(props => {
     selectedContact,
     openContactRow,
     summary,
-    guided
+    guided,
+    inline
   } = props;
 
   const onSetContactsSearch = React.useCallback<any>(debounce((name, value) => {
@@ -56,6 +58,7 @@ const CheckoutContactSearch = React.memo<Props>(props => {
       getContacts(0);
     }
   }, 800), []);
+  React.useEffect(() => () => onSetContactsSearch.cancel(), [onSetContactsSearch]);
 
   const onFocus = React.useCallback(e => {
     handleFocusCallback(e);
@@ -65,11 +68,13 @@ const CheckoutContactSearch = React.memo<Props>(props => {
 
   return (
     <HeaderField
-      heading="Contacts"
+      heading={inline ? undefined : 'Contacts'}
       name={CheckoutPage.contacts}
-      placeholder={$t('find_contact')}
+      placeholder={$t(inline ? 'guided_checkout_search_learner_placeholder' : 'find_contact')}
+      inputLabel={inline ? $t('guided_checkout_find_learner') : undefined}
+      autoFocus={inline && window.matchMedia('(pointer: fine)').matches}
       onFocus={guided ? handleFocusCallback : onFocus}
-      SelectedItemView={(
+      SelectedItemView={!inline && (
         <SelectedContactRenderer
           cartSelectedItems={selectedItems}
           selected={selectedContact}
@@ -82,7 +87,7 @@ const CheckoutContactSearch = React.memo<Props>(props => {
       )}
       form={form}
       dispatch={dispatch}
-      onSearch={onSetContactsSearch}
+      onSearch={inline ? undefined : onSetContactsSearch}
       onClearSearch={onClearContactsSearch}
       value={value}
     />

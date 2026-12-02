@@ -12,7 +12,10 @@ import {
   GET_DASHBOARD_STATISTIC,
   GET_DASHBOARD_STATISTIC_FULFILLED,
   GET_PILOT_CLASSES,
-  GET_PILOT_CLASSES_FULFILLED
+  GET_PILOT_CLASSES_FULFILLED,
+  GET_TODAY_VIEW,
+  SAVE_TODAY_VIEW,
+  TODAY_VIEW_RESULT
 } from "../actions";
 import { DashboardState } from "./state";
 
@@ -36,6 +39,17 @@ class DashboardStateClass implements DashboardState {
 
 export const dashboardReducer = (state: DashboardState = new DashboardStateClass(), action: IAction<any>): any => {
   switch (action.type) {
+    case GET_TODAY_VIEW:
+      return { ...state, todayView: { ...action.payload, status: 'loading', categories: [], selectedIds: [] } };
+
+    case SAVE_TODAY_VIEW:
+      return state.todayView?.ownerId === action.payload.ownerId && state.todayView.status === 'ready'
+        ? { ...state, todayView: { ...state.todayView, requestId: action.payload.requestId, saveStatus: 'saving' } } : state;
+
+    case TODAY_VIEW_RESULT:
+      return state.todayView?.ownerId === action.payload.ownerId && state.todayView.requestId === action.payload.requestId
+        ? { ...state, todayView: { ...state.todayView, ...action.payload } } : state;
+
     case GET_PILOT_CLASSES:
       return { ...state, pilotClasses: { ...action.payload, status: 'loading', rows: [] } };
 

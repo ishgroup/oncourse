@@ -71,6 +71,24 @@ it('keeps the direct enrolment lookup exact and ignores an invalid identifier', 
   expect(getPlainRecords).toHaveBeenCalledTimes(1);
 });
 
+it('applies the same exact course tag IDs to the funded list and the direct enrolment lookup', async () => {
+  getPlainRecords.mockResolvedValue({ rows: [] });
+
+  await getFundingEnrolments(undefined, [12, 35]);
+  const listSearch = getPlainRecords.mock.calls[0][2];
+  expect(listSearch).toMatch(/^\(relatedFundingSource not is null or .+\) and \(courseClass\.course\.taggingRelations\.tag\.id in \(12,\s*35\)\)$/);
+
+  await getFundingEnrolments(49, [12, 35]);
+  const directSearch = getPlainRecords.mock.calls[1][2];
+  expect(directSearch).toMatch(/^\(id is 49\) and \(courseClass\.course\.taggingRelations\.tag\.id in \(12,\s*35\)\)$/);
+});
+
+it('issues no query for an unresolved supplied selection', async () => {
+  await expect(getFundingEnrolments(49, [])).resolves.toEqual({ status: 'ready', records: [] });
+  expect(checkPermissions).not.toHaveBeenCalled();
+  expect(getPlainRecords).not.toHaveBeenCalled();
+});
+
 it('excludes blank legacy funding fields from the list but keeps the exact record available', async () => {
   getPlainRecords.mockResolvedValue({
     rows: [{ id: '49', values: ['Alex Morgan', 'Skills', 'CS', '001', 'Success', null, 'STATE', '', ' ', null, null] }]

@@ -14,10 +14,19 @@ import {
   CreateSessionResponse,
   SessionStatus
 } from '@api/model';
+import EntityService from '../../../common/services/EntityService';
 import { DefaultHttpService } from '../../../common/services/HttpService';
+import { getCustomColumnsMap } from '../../../common/utils/common';
+import { CheckoutContact } from '../../../model/checkout';
+import { CHECKOUT_CONTACT_COLUMNS } from '../constants';
 
 class CheckoutService {
   readonly checkoutApi = new CheckoutApi(new DefaultHttpService());
+
+  public async findBookingContacts(query: string): Promise<CheckoutContact[]> {
+    const result = await EntityService.getPlainRecords('Contact', CHECKOUT_CONTACT_COLUMNS, `~"${query}"`, 100, 0, 'lastName,firstName', true);
+    return result.rows.map(getCustomColumnsMap(CHECKOUT_CONTACT_COLUMNS));
+  }
   
   public createSession(checkoutModel: CheckoutModel, deprecatedSessionId: string = null): Promise<CreateSessionResponse> {
     return this.checkoutApi.createSession(checkoutModel, window.location.origin, deprecatedSessionId);

@@ -11,12 +11,27 @@ export const GET_BLOG_POSTS_FULFILLED = FULFILLED(GET_BLOG_POSTS);
 
 export const GET_PILOT_CLASSES = _toRequestType('get/dashboard/pilot-classes');
 export const GET_PILOT_CLASSES_FULFILLED = FULFILLED(GET_PILOT_CLASSES);
+export const GET_TODAY_VIEW = _toRequestType('get/dashboard/today-view');
+export const SAVE_TODAY_VIEW = _toRequestType('save/dashboard/today-view');
+export const TODAY_VIEW_RESULT = FULFILLED(GET_TODAY_VIEW);
 
 let pilotClassRequestId = 0;
 
-export const getPilotClasses = (query: string) => ({
+export const getPilotClasses = (query: string, categoryIds: number[] = [], ownerId?: number) => ({
   type: GET_PILOT_CLASSES,
-  payload: { requestId: ++pilotClassRequestId, query }
+  payload: { requestId: ++pilotClassRequestId, query, categoryIds, ownerId, scopeKey: categoryIds.join(',') }
+});
+
+let todayViewRequestId = 0;
+
+export const getTodayView = (ownerId: number) => ({
+  type: GET_TODAY_VIEW,
+  payload: { ownerId, requestId: ++todayViewRequestId }
+});
+
+export const saveTodayView = (ownerId: number, selectedIds: number[]) => ({
+  type: SAVE_TODAY_VIEW,
+  payload: { ownerId, selectedIds, requestId: ++todayViewRequestId }
 });
 
 export const getDashboardBlogPosts = () => ({

@@ -8,17 +8,19 @@ import * as EpicUtils from '../../../common/epics/EpicUtils';
 import EntityService from '../../../common/services/EntityService';
 import { GET_PILOT_CLASSES, GET_PILOT_CLASSES_FULFILLED } from '../actions';
 import { CLASS_LIST_ACCESS, isGippslandPilot, pilotClassQuery } from '../pilot';
+import { todayCategoryPredicate } from '../todayView';
 
-type Query = { requestId: number; query: string };
+type Query = { requestId: number; query: string; categoryIds: number[]; ownerId?: number; scopeKey: string };
 
 const request: EpicUtils.Request<DataResponse, Query> = {
   type: GET_PILOT_CLASSES,
   hideLoadIndicator: true,
-  getData: ({ query }, state) => {
-    if (!isGippslandPilot() || state.access[CLASS_LIST_ACCESS]?.['GET'] !== true) {
-      return Promise.reject(new Error('Class list access required'));
+  getData: async ({ query, categoryIds, ownerId }, state) => {
+    if (!isGippslandPilot() || state.access[CLASS_LIST_ACCESS]?.['GET'] !== true || ownerId !== state.systemUser.id) {
+      throw new Error('Class list access required');
     }
-    return EntityService.getPlainRecords('CourseClass', 'course.name,uniqueCode,startDateTime', pilotClassQuery(query), 8, 0, 'startDateTime', true);
+    const search = pilotClassQuery(query, new Date(), todayCategoryPredicate('course', categoryIds));
+    return EntityService.getPlainRecords('CourseClass', 'course.name,uniqueCode,startDateTime', search, 8, 0, 'startDateTime', true);
   },
   processData: ({ rows = [] }, _state, payload) => [{
     type: GET_PILOT_CLASSES_FULFILLED,

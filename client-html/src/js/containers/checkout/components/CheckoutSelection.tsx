@@ -8,6 +8,7 @@
 
 import { CheckoutSaleRelation, ColumnWidth } from '@api/model';
 import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
 import $t from '@t';
 import clsx from 'clsx';
 import { debounce } from 'es-toolkit/compat';
@@ -42,6 +43,7 @@ import {
 import { CheckoutFundingInvoice } from '../../../model/checkout/fundingInvoice';
 import { EditViewProps } from '../../../model/common/ListView';
 import { State } from '../../../reducers/state';
+import { classWorkspacePath } from '../../dashboard/pilot';
 import {
   getContactsConcessionTypes,
   getContactsRelationTypes,
@@ -83,6 +85,7 @@ import {
   CheckoutPageType,
   titles
 } from '../constants';
+import CheckoutService from '../services/CheckoutService';
 import {
   checkoutCourseMap,
   checkoutProductMap,
@@ -115,6 +118,7 @@ import SelectedItemRenderer from './items/components/SelectedItemRenderer';
 import EnrolItemListView from './items/EnrolItemListView';
 import CheckoutPaymentPage from './payment/CheckoutPaymentPage';
 import CheckoutPaymentHeaderField from './payment/components/CheckoutPaymentHeaderField';
+import PrefilledClassBooking from './PrefilledClassBooking';
 import CheckoutSummaryComp from './summary/CheckoutSummary';
 import CheckoutSummaryHeaderField from './summary/CheckoutSummaryHeaderField';
 import { CHECKOUT_SUMMARY_FORM as SUMMARRY_FORM } from './summary/CheckoutSummaryList';
@@ -184,6 +188,9 @@ const styles = (theme: AppTheme) => ({
     '& .appBarContainer': {
       height: `calc(100% - ${theme.spacing(8)})`
     }
+  },
+  prefilledSearch: {
+    '& .MuiCardContent-root:last-child': { padding: 0 }
   }
 });
 
@@ -359,8 +366,14 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [customLoading, setCustomLoading] = useState(false);
   const [disablePayment, setDisablePayment] = useState(false);
   const [itemsSearch, setItemsSearch] = useState<string>(null);
-  const [guidedClassPending, setGuidedClassPending] = useState(() => guided
-    && /^[1-9]\d*$/.test(new URLSearchParams(window.location.search).get("courseClassId") || ""));
+  const [prefilledClassId] = useState(() => {
+    const rawId = guided && new URLSearchParams(window.location.search).get('courseClassId');
+    return rawId && /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)) ? Number(rawId) : undefined;
+  });
+  const [guidedClassPending, setGuidedClassPending] = useState(Boolean(prefilledClassId));
+  const [prefilledClassLoaded, setPrefilledClassLoaded] = useState(false);
+  const [bookingSearch, setBookingSearch] = useState<{ query: string; rows: CheckoutContact[]; failed?: boolean }>();
+  const bookingSearchRef = useRef<HTMLDivElement>(null);
   const guideFocusTimer = useRef<number>(undefined);
 
   useEffect(() => () => window.clearTimeout(guideFocusTimer.current), []);
@@ -511,7 +524,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     switch (type) {
       case "contact":
         if (row.type === "create") {
-          const parsedContact = parseContactSearch(contactsSearch);
+          const parsedContact = parseContactSearch(prefilledClassId ? value?.contacts || contactsSearch || '' : contactsSearch);
           const { firstName, lastName } = parsedContact;
           setCreateNewContact(true);
           setOpenContactEditView(true);
@@ -587,7 +600,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const transactionId = query.get("payment_intent");
     const onCourseSessionId = query.get("onCourseSessionId");
 
-    const guidedSearch = guided ? "?guided=1" : "";
+    const guidedSearch = guided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}` : ''}` : '';
+    if (prefilledClassId) dispatch(closeDrawer());
     if (!transactionId && window.location.search && window.location.search !== guidedSearch) {
       history.replace(`/checkout${guidedSearch}`);
     }
@@ -627,7 +641,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         dispatch
       );
     }
-    if (courseClassId && (!guided || /^[1-9]\d*$/.test(courseClassId))) {
+    if (courseClassId && (!guided || prefilledClassId)) {
       const prefill = processCheckoutCourseClassId(
         courseClassId,
         onSelectHandler,
@@ -1043,10 +1057,41 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const isBookingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart);
   const isFundingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice);
   const isPaymentStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment);
+  const prefilledClass = prefilledClassId && bookableItems.find(item => item.class?.id === prefilledClassId)?.class;
+  const showPrefilledBooking = Boolean(prefilledClassId && (prefilledClass || !prefilledClassLoaded) && isBookingStep
+    && (activeField === CheckoutPage.default || activeField === CheckoutPage.contacts)
+    && !openContactEditView && !selectedContact && !openItemEditView && !openedItem && !openClassListView && !selectedCourse);
   const isPeopleStage = activeField === CheckoutPage.contacts || openContactEditView
     || (activeField !== CheckoutPage.items && !openClassListView && (hasItem || isSummaryAvailable));
   const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
   const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
+
+  const bookingQuery = showPrefilledBooking && prefilledClass ? (value?.contacts || '').replace(/["\\]/g, ' ').trim().slice(0, 120) : '';
+  const currentBookingSearch = bookingQuery && bookingSearch?.query === bookingQuery ? bookingSearch : null;
+
+  useEffect(() => {
+    if (prefilledClass) setPrefilledClassLoaded(true);
+  }, [prefilledClass]);
+
+  useEffect(() => {
+    setBookingSearch(undefined);
+    if (!bookingQuery) return;
+
+    let active = true;
+    const timer = window.setTimeout(() => {
+      CheckoutService.findBookingContacts(bookingQuery)
+        .then(rows => {
+          if (active) setBookingSearch({ query: bookingQuery, rows });
+        })
+        .catch(() => {
+          if (active) setBookingSearch({ query: bookingQuery, rows: [], failed: true });
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [bookingQuery]);
 
   const focusGuidedSearch = (field: "contacts" | "items") => {
     if (guideNavigationDisabled) return;
@@ -1062,6 +1107,36 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
 
     if (!focusVisibleInput()) {
       guideFocusTimer.current = window.setTimeout(focusVisibleInput, 250);
+    }
+  };
+
+  const renderContactSearch = (inline = false) => (
+    <CheckoutContactSearch
+      form={form}
+      dispatch={dispatch}
+      value={value}
+      setActiveField={setActiveField}
+      handleFocusCallback={handleFocusCallback}
+      onClearContactsSearch={onClearContactsSearch}
+      onContactDeleteHandler={onContactDeleteHandler}
+      selectedContacts={selectedContacts}
+      selectedItems={selectedItems}
+      selectedContact={selectedContact}
+      openContactRow={openContactRow}
+      summary={summary}
+      guided={guided}
+      inline={inline}
+    />
+  );
+
+  const addBookingContact = (row, type) => {
+    const useInBooking = guided && row.type !== 'create';
+    onSelectHandler(row, type, useInBooking);
+    if (useInBooking) {
+      setActiveField(CheckoutPage.default);
+      if (bookingSearchRef.current && window.matchMedia('(pointer: fine)').matches) {
+        bookingSearchRef.current.querySelector('input')?.focus({ preventScroll: true });
+      }
     }
   };
   
@@ -1089,7 +1164,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         onResizeStop={handleResizeStopCallback}
         onResize={handleResizeCallback}
         sidebarWidth={sidebarWidth || SIDEBAR_DEFAULT_WIDTH}
-        className={classes.sideBar}
+        className={clsx(classes.sideBar, showPrefilledBooking && 'd-none')}
         classes={{
           sideBarWrapper: classes.sideBarWrapper
         }}
@@ -1103,21 +1178,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                 onExpanded={handleShoppingCartExpand}
                 disabled={paymentProcessStatus === "success" || summarryInvalid}
               >
-                <CheckoutContactSearch
-                  form={form}
-                  dispatch={dispatch}
-                  value={value}
-                  setActiveField={setActiveField}
-                  handleFocusCallback={handleFocusCallback}
-                  onClearContactsSearch={onClearContactsSearch}
-                  onContactDeleteHandler={onContactDeleteHandler}
-                  selectedContacts={selectedContacts}
-                  selectedItems={selectedItems}
-                  selectedContact={selectedContact}
-                  openContactRow={openContactRow}
-                  summary={summary}
-                  guided={guided}
-                />
+                {!showPrefilledBooking && renderContactSearch()}
 
                 <HeaderField
                   heading="Items"
@@ -1231,10 +1292,19 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     hideSubmitButton
                     disableInteraction
                     sidebarWidth={sidebarWidth}
+                    actions={prefilledClass && activeField === CheckoutPage.items ? (
+                      <Button type="button" color="inherit" onClick={() => {
+                        setActiveField(CheckoutPage.default);
+                        dispatch(closeDrawer());
+                      }}>
+                        {$t('guided_checkout_back_to_booking')}
+                      </Button>
+                    ) : undefined}
                     title={(
                       <CheckoutAppBar
                         title={
-                          activeField === CheckoutPage.contacts && noContactMsg !== null
+                          showPrefilledBooking ? $t('guided_checkout_booking')
+                            : activeField === CheckoutPage.contacts && noContactMsg !== null
                             ? noContactMsg
                             : activeField === CheckoutPage.items && noItemMsg !== null
                               ? noItemMsg
@@ -1246,14 +1316,56 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     )}
                   >
                     <div className="w-100">
-                      {guided && (
+                      {showPrefilledBooking && (
+                        <PrefilledClassBooking
+                          classWorkspace={classWorkspacePath(prefilledClassId)}
+                          classRecord={prefilledClass || undefined}
+                          contacts={selectedContacts}
+                          otherItems={bookableItems.filter(item => item.class?.id !== prefilledClassId).map(item => item.class?.name || item.name)}
+                          readOnlyContactId={summary.vouchers.find(voucher => voucher.redeemableById)?.redeemableById}
+                          loading={guidedClassPending && !prefilledClass}
+                          search={<div ref={bookingSearchRef} className={classes.prefilledSearch}>{renderContactSearch(true)}</div>}
+                          results={(
+                            <>
+                              {bookingQuery && !currentBookingSearch && <Typography role="status" sx={{ mt: 1.5 }}>{$t('loading')}</Typography>}
+                              {currentBookingSearch?.failed && (
+                                <Typography role="alert" sx={{ mt: 1.5 }}>{$t('guided_checkout_search_learners_failed')}</Typography>
+                              )}
+                              {currentBookingSearch && !currentBookingSearch.failed && currentBookingSearch.rows.length === 0 && (
+                                <Typography role="status" sx={{ mt: 1.5 }}>{$t('guided_checkout_no_learners')}</Typography>
+                              )}
+                              <EnrolContactListView
+                                title={$t('guided_checkout_context_contact')}
+                                contacts={currentBookingSearch && !currentBookingSearch.failed
+                                  ? [...currentBookingSearch.rows, { type: 'create', name: $t('guided_checkout_create_learner') }] : []}
+                                relatedContacts={hasContact ? relatedContacts : []}
+                                onChangeHandler={addBookingContact}
+                                disabledHandler={onSelectDisabledHandler}
+                                searchString={bookingQuery}
+                                selectedContacts={selectedContacts}
+                                contactsLoading={false}
+                              />
+                            </>
+                          )}
+                          canReview={!guideNavigationDisabled && isSummaryAvailable}
+                          canEditCart={!guideNavigationDisabled}
+                          onEditContact={openContactRow}
+                          onRemoveContact={(contact, index) => onContactDeleteHandler(null, index, contact)}
+                          onEditCart={() => {
+                            setActiveField(CheckoutPage.items);
+                            focusGuidedSearch('items');
+                          }}
+                          onReview={handleSummmayClick}
+                        />
+                      )}
+                      {guided && !showPrefilledBooking && (
                         <GuidedBookingContext
                           items={bookableItems.map(item => item.class?.name || item.name)}
                           contacts={selectedContacts.map(contact => getContactFullName(contact as any))}
                           payer={getContactFullName(payer as any)}
                         />
                       )}
-                      {guided && activeField === CheckoutPage.default && (
+                      {guided && !showPrefilledBooking && activeField === CheckoutPage.default && (
                         <GuidedBookingPrompt
                           hasContact={hasContact}
                           hasItem={hasItem}
@@ -1265,17 +1377,13 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                           onFindClass={() => focusGuidedSearch("items")}
                         />
                       )}
-                      {!openContactEditView && activeField === CheckoutPage.contacts && (
+                      {!showPrefilledBooking && !openContactEditView && activeField === CheckoutPage.contacts && (
                         <div>
                           <EnrolContactListView
                             title={`${listContacts.length > 1 ? "Contacts" : "Contact"}`}
                             contacts={listContacts}
                             relatedContacts={relatedContacts}
-                            onChangeHandler={(row, type) => {
-                              const useInBooking = guided && row.type !== "create";
-                              onSelectHandler(row, type, useInBooking);
-                              if (useInBooking) setActiveField(CheckoutPage.default);
-                            }}
+                            onChangeHandler={addBookingContact}
                             disabledHandler={onSelectDisabledHandler}
                             searchString={value && value.contacts}
                             selectedContacts={selectedContacts}
@@ -1368,7 +1476,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         hasItem={hasItem}
         hasContact={hasContact}
         onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
-        onContinue={isPaymentStep ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
+        onContinue={isPaymentStep || showPrefilledBooking ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
         navigationDisabled={guideNavigationDisabled}
         continueDisabled={isBookingStep ? !isSummaryAvailable : !isSummaryAvailable || paymentStepDisabled}
       />

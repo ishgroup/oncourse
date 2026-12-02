@@ -6,10 +6,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader } from '../../js/containers/checkout/components/GuidedCheckout';
+import PrefilledClassBooking from '../../js/containers/checkout/components/PrefilledClassBooking';
+import { CheckoutContact, CheckoutCourseClass } from '../../js/model/checkout';
 
 jest.mock('@t', () => {
   const translations = jest.requireActual('../../../translate/translation_AU.json');
-  return { __esModule: true, default: key => translations[key] };
+  return { __esModule: true, default: (key, [value] = []) => translations[key]?.replace(/{{.+}}/, value) };
 });
 
 it('opens the native review only when the booking is ready', () => {
@@ -94,4 +96,43 @@ it('uses contact language for a product or voucher with no class', () => {
     readyToReview={false} disabled={false} onFindContact={jest.fn()} onFindClass={jest.fn()} />);
 
   expect(screen.getByRole('button', { name: 'Find a contact' })).toBeTruthy();
+});
+
+it('puts learner search and results together with the prefilled class and native review action', () => {
+  const classRecord = {
+    id: 42, courseName: 'Animal Care', courseCode: 'ACM20121', code: 'DEMO15',
+    site: 'Gippsland', startDateTime: '2026-12-15T00:00:00Z', siteTimezone: 'Australia/Melbourne'
+  } as CheckoutCourseClass;
+  const contact = { id: 8, firstName: 'Sam', lastName: 'Nguyen' } as CheckoutContact;
+  const onReview = jest.fn();
+  const onEditContact = jest.fn();
+  const onRemoveContact = jest.fn();
+  const onEditCart = jest.fn();
+  const view = (canReview: boolean, contacts: CheckoutContact[] = [], readOnlyContactId?: number) => (
+    <PrefilledClassBooking classWorkspace="/workspace/class/42" classRecord={classRecord} contacts={contacts} otherItems={[]}
+      readOnlyContactId={readOnlyContactId} loading={false} search={<input aria-label="Find a learner" />}
+      results={<button type="button">Search result</button>} canReview={canReview} canEditCart onEditContact={onEditContact}
+      onRemoveContact={onRemoveContact} onEditCart={onEditCart} onReview={onReview} />
+  );
+  const { rerender } = render(view(false));
+  const search = screen.getByRole('region', { name: 'Find a learner' });
+  expect(search).toContainElement(screen.getByRole('textbox', { name: 'Find a learner' }));
+  expect(search).toContainElement(screen.getByRole('button', { name: 'Search result' }));
+  expect(screen.getByText('ACM20121-DEMO15')).toBeInTheDocument();
+  expect(screen.getByText('Gippsland')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to class' })).toHaveAttribute('href', '/workspace/class/42');
+  expect(screen.getByRole('button', { name: 'Review booking' })).toBeDisabled();
+
+  rerender(view(true, [contact]));
+  fireEvent.click(screen.getByRole('button', { name: 'Sam Nguyen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Sam Nguyen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit cart items' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review booking' }));
+  expect(onEditContact).toHaveBeenCalledWith(contact);
+  expect(onRemoveContact).toHaveBeenCalledWith(contact, 0);
+  expect(onEditCart).toHaveBeenCalledTimes(1);
+  expect(onReview).toHaveBeenCalledTimes(1);
+
+  rerender(view(true, [contact], contact.id));
+  expect(screen.queryByRole('button', { name: 'Remove Sam Nguyen' })).not.toBeInTheDocument();
 });

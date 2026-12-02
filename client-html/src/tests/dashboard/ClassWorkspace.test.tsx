@@ -3,13 +3,15 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import ClassWorkspace from '../../js/containers/dashboard/components/pilot/ClassWorkspace';
 import CourseClassTimetableService from '../../js/containers/entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../js/containers/entities/courseClasses/services/CourseClassService';
 
 const mockDispatch = jest.fn();
+let mockCanEditClass = true;
+let mockCanViewEnrolments = true;
 
 jest.mock('../../js/common/actions', () => ({
   checkPermissions: payload => ({ type: 'CHECK_PERMISSIONS', payload })
@@ -17,7 +19,11 @@ jest.mock('../../js/common/actions', () => ({
 jest.mock('../../js/common/utils/hooks', () => ({
   useAppDispatch: () => mockDispatch,
   useAppSelector: select => select({
-    access: { ENROLMENT_CREATE: true },
+    access: {
+      ENROLMENT_CREATE: true,
+      '/a/v1/list/entity/courseClass/42': { PUT: mockCanEditClass },
+      '/a/v1/list/plain?entity=Enrolment': { GET: mockCanViewEnrolments }
+    },
     location: { currency: { shortCurrencySymbol: '$' } }
   })
 }));
@@ -49,7 +55,11 @@ const classRecord = {
   feeExcludeGST: 0
 };
 
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => {
+  jest.resetAllMocks();
+  mockCanEditClass = true;
+  mockCanViewEnrolments = true;
+});
 
 it('shows the native class and timetable, preserving the selected class in Quick Enrol', async () => {
   getClass.mockResolvedValue(classRecord);
@@ -69,6 +79,7 @@ it('shows the native class and timetable, preserving the selected class in Quick
   expect(screen.getByText('$0.00')).toBeTruthy();
   expect(await screen.findByText('Warragul · Demo training room')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Book this class' }).getAttribute('href')).toBe('/checkout?guided=1&courseClassId=42');
+  expect(screen.getByRole('link', { name: 'Open class record' }).getAttribute('href')).toBe('/workspace/class-record/42');
   expect(screen.getByRole('link', { name: 'Open timetable' }).getAttribute('href')).toBe('/timetable?selectedDate=28-Jan-2027');
   expect(mockDispatch).toHaveBeenCalledWith({ type: 'CHECK_PERMISSIONS', payload: { keyCode: 'ENROLMENT_CREATE' } });
 });
@@ -92,4 +103,43 @@ it('distinguishes a missing record from a loading error and does not request its
 
   expect((await screen.findByRole('alert')).textContent).toBe('This class could not be found.');
   expect(getSessions).not.toHaveBeenCalled();
+});
+
+it('organises the detailed record into navigable sections with permission-gated native links', async () => {
+  getClass.mockResolvedValue({ ...classRecord, allEnrolmentsCount: 3, feeExcludeGST: 99, deposit: 10 });
+  getSessions.mockResolvedValue([]);
+
+  render(<ClassWorkspace classId={42} managesClass />);
+
+  const tabs = await screen.findByRole('tablist', { name: 'Class record sections' });
+  expect(screen.getByRole('link', { name: 'Back to class overview' }).getAttribute('href')).toBe('/workspace/class/42');
+  expect(screen.getByRole('link', { name: 'Edit class settings' }).getAttribute('href')).toBe('/class/42');
+  expect(screen.getByRole('link', { name: 'Book this class' }).getAttribute('href')).toBe('/checkout?guided=1&courseClassId=42');
+  expect(within(tabs).getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+
+  fireEvent.click(within(tabs).getByRole('tab', { name: 'Enrolments' }));
+  const enrolments = within(screen.getByRole('tabpanel', { name: 'Enrolments' }));
+  expect(enrolments.getByText('3')).toBeTruthy();
+  expect(enrolments.getByRole('link', { name: 'View class enrolments' }).getAttribute('href')).toBe('/enrolment?search=courseClass.id%20is%2042');
+
+  fireEvent.click(within(tabs).getByRole('tab', { name: 'Pricing' }));
+  const pricing = within(screen.getByRole('tabpanel', { name: 'Pricing' }));
+  expect(pricing.getByText('$99.00')).toBeTruthy();
+  expect(pricing.getByText('$10.00')).toBeTruthy();
+  expect(mockDispatch).toHaveBeenCalledWith({ type: 'CHECK_PERMISSIONS', payload: { path: '/a/v1/list/entity/courseClass/42', method: 'PUT' } });
+});
+
+it('keeps class editing and enrolment records out of reach when their permissions are denied', async () => {
+  getClass.mockResolvedValue(classRecord);
+  getSessions.mockResolvedValue([]);
+  mockCanEditClass = false;
+  mockCanViewEnrolments = false;
+
+  render(<ClassWorkspace classId={42} managesClass />);
+
+  const enrolmentsTab = await screen.findByRole('tab', { name: 'Enrolments' });
+  expect(screen.queryByRole('link', { name: 'Edit class settings' })).toBeNull();
+  fireEvent.click(enrolmentsTab);
+  expect(screen.getByText(/permission to open the enrolment list/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'View class enrolments' })).toBeNull();
 });

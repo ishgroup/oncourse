@@ -5,6 +5,7 @@
 
 import { SearchGroup, StatisticData } from "@api/model";
 import { PilotClassList } from '../pilot';
+import { TodayViewState } from '../todayView';
 
 export interface DashboardState {
   statistics: {
@@ -24,4 +25,5 @@ export interface DashboardState {
   userSearch?: string;
   blogPosts?: any;
   pilotClasses?: PilotClassList;
+  todayView?: TodayViewState;
 }

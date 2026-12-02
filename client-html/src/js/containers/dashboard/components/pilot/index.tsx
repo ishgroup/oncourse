@@ -21,12 +21,12 @@ const FundingWorkspace = Loadable({
 });
 
 interface Props {
-  match: { params: { resource: 'class' | 'funding'; id?: string } };
+  match: { params: { resource: 'class' | 'class-record' | 'funding'; id?: string } };
 }
 
 export default function PilotWorkspace({ match: { params } }: Props) {
   const id = params.id === undefined ? undefined : /^\d+$/.test(params.id) ? Number(params.id) : Number.NaN;
-  if (params.resource === 'class') return <ClassWorkspace classId={id} />;
+  if (params.resource !== 'funding') return <ClassWorkspace classId={id} managesClass={params.resource === 'class-record'} />;
 
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>

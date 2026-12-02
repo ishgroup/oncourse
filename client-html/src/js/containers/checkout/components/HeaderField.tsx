@@ -36,6 +36,8 @@ interface Props {
   subHeading?: React.ReactNode;
   name?: string;
   placeholder?: string;
+  inputLabel?: string;
+  autoFocus?: boolean;
   items?: any[];
   SelectedItemView?: any;
   onFocus?: any;
@@ -63,6 +65,8 @@ const HeaderField: React.FC<Props> = props => {
     SelectedItemView,
     name,
     placeholder,
+    inputLabel,
+    autoFocus,
     onFocus,
     onSearch,
     onClearSearch,
@@ -91,20 +95,25 @@ const HeaderField: React.FC<Props> = props => {
 
   return (
     <Card classes={{ root: "overflow-visible" }} elevation={0}>
-      <CardHeader
-        title={(
-          <div className="centeredFlex">
-            <div className="secondaryHeading flex-fill">{heading}</div>
-            {subHeading && <Typography variant="body2">{subHeading}</Typography>}
-          </div>
-        )}
-        classes={{ root: classes.headerRoot }}
-      />
+      {(!inputLabel || heading || subHeading) && (
+        <CardHeader
+          title={(
+            <div className="centeredFlex">
+              <div className="secondaryHeading flex-fill">{heading}</div>
+              {subHeading && <Typography variant="body2">{subHeading}</Typography>}
+            </div>
+          )}
+          classes={{ root: classes.headerRoot }}
+        />
+      )}
       <CardContent classes={{ root: classes.contentRoot }}>
         {children || (
           <Field
             name={name}
             placeholder={placeholder}
+            label={inputLabel}
+            autoFocus={autoFocus}
+            autoComplete={inputLabel ? 'off' : undefined}
             component={FormTextField}
             disabled={disabled}
             onFocus={onFocus}
@@ -130,9 +139,7 @@ const HeaderField: React.FC<Props> = props => {
             validate={validate}
                       />
         )}
-        <div className="mt-2">
-          {SelectedItemView}
-        </div>
+        {(!inputLabel || SelectedItemView) && <div className="mt-2">{SelectedItemView}</div>}
       </CardContent>
     </Card>
   );
@@ -206,7 +213,7 @@ export const HeaderFieldTypo = React.memo<HeaderFieldTypoProps>(props => {
             fontWeight600: activeField === field,
             selectedItemArrow: activeField === field
           },
-          { "disabled": disabled }
+          { disabled }
         )}
         variant="body2"
         component="div"

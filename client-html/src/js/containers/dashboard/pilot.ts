@@ -22,14 +22,18 @@ export interface PilotClassRow {
 export interface PilotClassList {
   requestId: number;
   query: string;
+  ownerId?: number;
+  scopeKey?: string;
   status: 'loading' | 'ready' | 'error';
   rows: PilotClassRow[];
 }
 
-export const pilotClassQuery = (search: string, date = new Date()) => {
+export const pilotClassQuery = (search: string, date = new Date(), categoryPredicate = '') => {
   const query = search.replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   const currentDateTime = formatInTimeZone(date, 'Australia/Sydney', 'yyyy-MM-dd HH:mm');
-  const upcoming = `isCancelled is false and isActive is true and endDateTime > ${currentDateTime}`;
+  const closesAfterNow = `endDateTime > ${currentDateTime}`;
+  const open = query ? `(${closesAfterNow} or (type is DISTANT_LEARNING and endDateTime is null))` : closesAfterNow;
+  const upcoming = ['isCancelled is false', 'isActive is true', open, categoryPredicate].filter(Boolean).join(' and ');
   if (!query) return `${upcoming} and startDateTime >= ${currentDateTime.slice(0, 10)} 00:00`;
 
   const terms = [`course.name contains "${query}"`, `course.code contains "${query}"`, `code contains "${query}"`];
