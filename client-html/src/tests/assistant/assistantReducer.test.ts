@@ -11,6 +11,8 @@ import {
   restartAssistantConversation,
   restartAssistantConversationFailed,
   restartAssistantConversationFulfilled,
+  sendAssistantFeedback,
+  sendAssistantFeedbackFailed,
   sendAssistantMessage,
   sendAssistantMessageFulfilled,
   sendAssistantMessageRejected,
@@ -400,5 +402,36 @@ describe("onCourse Assistant reducer", () => {
       expect(assistantReducer(AssistantInitialState, clearAssistantPrefill())).toBe(AssistantInitialState);
       expect(assistantReducer(prefilled, { type: GET_IS_LOGGED_FULFILLED, payload: false }).prefill).toBeNull();
     });
+  });
+
+  it("keeps the reply's id to rate it by", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello", replyId: 7 }));
+
+    expect(state.messages.map(m => m.replyId)).toEqual([undefined, 7]);
+  });
+
+  it("keeps the replies' ids of a loaded conversation", () => {
+    const state = assistantReducer(AssistantInitialState, getAssistantConversationFulfilled({
+      conversationId: "c1",
+      messages: [{ role: "user", text: "hi" }, { role: "assistant", text: "Hello", replyId: 3 }]
+    }, AssistantInitialState.revision));
+
+    expect(state.messages.map(m => m.replyId)).toEqual([undefined, 3]);
+  });
+
+  it("shows the rating of a reply at once and its error when it couldn't be saved", () => {
+    const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+    const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello", replyId: 7 }));
+
+    const rated = assistantReducer(state, sendAssistantFeedback(7, "up"));
+    expect(rated.messages[1]).toEqual(expect.objectContaining({ feedback: "up", feedbackError: null }));
+    expect(rated.messages[0].feedback).toBeUndefined();
+
+    const failed = assistantReducer(rated, sendAssistantFeedbackFailed(7, "Can't save"));
+    expect(failed.messages[1]).toEqual(expect.objectContaining({ feedback: null, feedbackError: "Can't save" }));
+
+    const again = assistantReducer(failed, sendAssistantFeedback(7, "down"));
+    expect(again.messages[1]).toEqual(expect.objectContaining({ feedback: "down", feedbackError: null }));
   });
 });

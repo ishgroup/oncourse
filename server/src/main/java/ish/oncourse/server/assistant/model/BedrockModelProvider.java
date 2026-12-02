@@ -83,7 +83,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             throw new AssistantModelException("Bedrock call failed: " + e.getClass().getSimpleName(), e);
         }
 
-        ModelReply reply = toReply(message);
+        ModelReply reply = toReply(message, config.getModelId());
 
         // the prompt and the reply may contain student data, never log them
         logger.info("onCourse Assistant model {}: stop {}, {} ms, input {}, output {}, cache read {}, cache write {} tokens, {} tool calls",
@@ -128,7 +128,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
     /**
      * Reads the model's message: its text and, when it stopped to call tools, the tool calls.
      */
-    static ModelReply toReply(Message message) {
+    static ModelReply toReply(Message message, String modelId) {
         StringBuilder text = new StringBuilder();
         List<ModelToolCall> toolCalls = new ArrayList<>();
         for (ContentBlock block : message.content()) {
@@ -142,6 +142,8 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
         Usage usage = message.usage();
         return new ModelReply(text.toString(),
                 message.stopReason().map(String::valueOf).orElse(null),
+                // the configured id, also when called through an application inference profile: it names the price
+                modelId,
                 usage.inputTokens(),
                 usage.outputTokens(),
                 usage.cacheReadInputTokens().orElse(0L),
@@ -157,7 +159,8 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
      */
     public static MessageCreateParams buildParams(AssistantConfig config, ModelRequest request) {
         MessageCreateParams.Builder builder = MessageCreateParams.builder()
-                .model(config.getModelId())
+                // the college's application inference profile when configured, so Bedrock costs can be split per college
+                .model(config.getInvocationModelId())
                 .maxTokens(config.getMaxTokens())
                 .systemOfTextBlockParams(Collections.singletonList(TextBlockParam.builder()
                         .text(request.getSystemPrompt())

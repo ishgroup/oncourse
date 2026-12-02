@@ -40,10 +40,13 @@ class AssistantMessagePermissionTest {
 
     private static final String MESSAGE_PATH = '/a/v1/assistant/message'
     private static final String CONVERSATION_PATH = '/a/v1/assistant/conversation'
+    private static final String FEEDBACK_PATH = '/a/v1/assistant/feedback'
+    private static final String USAGE_PATH = '/a/v1/assistant/usage'
     // every request of the assistant API
     private static final List<List<String>> REQUESTS = [[MESSAGE_PATH, HttpMethod.POST],
                                                         [CONVERSATION_PATH, HttpMethod.GET],
-                                                        [CONVERSATION_PATH, HttpMethod.DELETE]]
+                                                        [CONVERSATION_PATH, HttpMethod.DELETE],
+                                                        [FEEDBACK_PATH, HttpMethod.POST]]
 
     private AssistantPreferencesPermissionTest.CurrentUserService userService = new AssistantPreferencesPermissionTest.CurrentUserService()
 
@@ -131,6 +134,23 @@ class AssistantMessagePermissionTest {
         Assertions.assertFalse(permissionService.hasAccess(MESSAGE_PATH, HttpMethod.POST).isSuccessful())
         Assertions.assertNull(conversations.find(own.id, 7L))
         Assertions.assertSame(other, conversations.find(other.id, 8L))
+    }
+
+    @Test
+    void usageAndFeedbackListAreForAdminsOnly() {
+        // also when the assistant is off or open to all users
+        [true, false].each { boolean enabled ->
+            preferences.setAssistantEnabled(enabled)
+            preferences.setAssistantAdminOnly(false)
+
+            userService.currentUser.setIsAdmin(true)
+            Assertions.assertTrue(permissionService.hasAccess(USAGE_PATH, HttpMethod.GET).isSuccessful())
+            Assertions.assertTrue(permissionService.hasAccess(FEEDBACK_PATH, HttpMethod.GET).isSuccessful())
+
+            userService.currentUser.setIsAdmin(false)
+            Assertions.assertFalse(permissionService.hasAccess(USAGE_PATH, HttpMethod.GET).isSuccessful())
+            Assertions.assertFalse(permissionService.hasAccess(FEEDBACK_PATH, HttpMethod.GET).isSuccessful())
+        }
     }
 
     private void assertAllowed() {

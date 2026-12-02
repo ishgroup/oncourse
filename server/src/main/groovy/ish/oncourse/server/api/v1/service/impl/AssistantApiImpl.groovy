@@ -17,12 +17,18 @@ import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackRatingDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.api.v1.model.AssistantUsageDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.AssistantConversationStore
+import ish.oncourse.server.assistant.AssistantFeedbackService
+import ish.oncourse.server.assistant.AssistantUsageService
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
 
@@ -32,11 +38,18 @@ class AssistantApiImpl implements AssistantApi {
     @Inject
     private AssistantConversationService conversationService
 
+    @Inject
+    private AssistantUsageService usageService
+
+    @Inject
+    private AssistantFeedbackService feedbackService
+
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
                 Boolean.TRUE == request?.isGuidanceOnly())
-        return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, cards: toDTO(reply.cards))
+        return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
+                cards: toDTO(reply.cards))
     }
 
     @Override
@@ -59,9 +72,26 @@ class AssistantApiImpl implements AssistantApi {
         conversationService.clearConversations()
     }
 
+    @Override
+    void sendFeedback(AssistantFeedbackRequestDTO feedback) {
+        Boolean helpful = feedback?.rating == null ? null : feedback.rating == AssistantFeedbackRatingDTO.UP
+        feedbackService.rate(feedback?.replyId, helpful, feedback?.comment)
+    }
+
+    @Override
+    List<AssistantFeedbackDTO> getFeedback(Integer limit) {
+        return usageService.latestFeedback(limit)
+    }
+
+    @Override
+    AssistantUsageDTO getUsage() {
+        return usageService.usage()
+    }
+
     private static AssistantConversationMessageDTO toDTO(ModelMessage message, List<AssistantCard> cards) {
         AssistantMessageRoleDTO role = message.role == ModelMessage.Role.USER ? AssistantMessageRoleDTO.USER : AssistantMessageRoleDTO.ASSISTANT
-        return new AssistantConversationMessageDTO(role: role, text: message.text, cards: toDTO(cards))
+        return new AssistantConversationMessageDTO(role: role, text: message.text, replyId: message.replyId,
+                cards: toDTO(cards))
     }
 
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {

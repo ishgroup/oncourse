@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversationMessage } from "@api/model";
+import { AssistantCard, AssistantConversationMessage, AssistantFeedbackRequest, AssistantUsage } from "@api/model";
 import { parseJson, promiseResolve } from "../../MockAdapter";
 
 export const MOCK_CONVERSATION_ID = "mock-conversation";
@@ -23,10 +23,51 @@ export const mockRefundCard = (invoiceNumber: string): AssistantCard => ({
   prefilledFields: ["payeeName", "invoices", "amount"]
 });
 
+export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
+  currency: "USD",
+  thisMonth: {
+    month: "2026-12",
+    replies: 120,
+    failedReplies: 1,
+    activeUsers: 4,
+    modelCalls: 310,
+    toolCalls: 190,
+    inputTokens: 620000,
+    outputTokens: 74000,
+    cacheReadTokens: 1240000,
+    cacheWriteTokens: 31000,
+    estimatedCost: 2.4644,
+    helpfulFeedback: 9,
+    unhelpfulFeedback: 2
+  },
+  lastMonth: {
+    month: "2026-11",
+    replies: 0,
+    failedReplies: 0,
+    activeUsers: 0,
+    modelCalls: 0,
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCost: 0,
+    helpfulFeedback: 0,
+    unhelpfulFeedback: 0
+  },
+  weeklyActiveUsers: [
+    { weekStart: "2026-11-23", activeUsers: 2 },
+    { weekStart: "2026-11-30", activeUsers: 3 }
+  ]
+};
+
 export function AssistantApiMock() {
   // the conversation of the logged in user, kept like on the server until it is restarted
   let conversationId: string = null;
   let messages: AssistantConversationMessage[] = [];
+  let replyId = 0;
+  // the feedback the server got, by reply
+  const feedback: { [replyId: number]: AssistantFeedbackRequest } = {};
 
   this.api.onPost("/v1/assistant/message").reply(config => {
     const { conversationId: continued, text } = parseJson(config.data);
@@ -38,9 +79,11 @@ export function AssistantApiMock() {
     const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
     const reply = refund ? MOCK_REFUND_REPLY : `Mock reply to: ${text}`;
     const cards = refund ? [mockRefundCard(refund[1])] : [];
-    messages = [...messages, { role: "user", text }, { role: "assistant", text: reply, ...cards.length ? { cards } : {} }];
+    replyId++;
+    const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };
+    messages = [...messages, { role: "user", text }, { role: "assistant", ...answer }];
 
-    return promiseResolve(config, { conversationId, text: reply, ...cards.length ? { cards } : {} });
+    return promiseResolve(config, { conversationId, ...answer });
   });
 
   this.api.onGet("/v1/assistant/conversation").reply(config => promiseResolve(
@@ -53,4 +96,17 @@ export function AssistantApiMock() {
     messages = [];
     return promiseResolve(config);
   });
+
+  this.api.onPost("/v1/assistant/feedback").reply(config => {
+    const request: AssistantFeedbackRequest = parseJson(config.data);
+    feedback[request.replyId] = request;
+    return promiseResolve(config);
+  });
+
+  this.api.onGet("/v1/assistant/feedback").reply(config => promiseResolve(
+    config,
+    Object.values(feedback).map(item => ({ replyId: item.replyId, rating: item.rating, comment: item.comment }))
+  ));
+
+  this.api.onGet("/v1/assistant/usage").reply(config => promiseResolve(config, MOCK_ASSISTANT_USAGE));
 }

@@ -21,8 +21,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Server configuration of the onCourse Assistant's AI model and limits, the {@code assistant:} section of onCourse.yml.
@@ -43,6 +46,8 @@ public class AssistantConfig {
     private String provider = PROVIDER_NONE;
     private String region = "ap-southeast-2";
     private String modelId = "au.anthropic.claude-sonnet-5-5";
+    private String inferenceProfileArn;
+    private Map<String, ModelPrice> prices = defaultPrices();
     private String accessKeyId;
     private String secretAccessKey;
     private String profile;
@@ -63,7 +68,8 @@ public class AssistantConfig {
         String value = provider == null ? PROVIDER_NONE : provider.trim().toLowerCase(Locale.ROOT);
         switch (value) {
             case PROVIDER_BEDROCK:
-                logger.info("onCourse Assistant uses {} on Amazon Bedrock in {}", modelId, region);
+                logger.info("onCourse Assistant uses {} on Amazon Bedrock in {}{}", modelId, region,
+                        getInvocationModelId().equals(modelId) ? "" : " through the application inference profile " + getInvocationModelId());
                 return new BedrockModelProvider(this);
             case PROVIDER_FAKE:
                 logger.warn("onCourse Assistant uses the scripted fake model");
@@ -102,6 +108,62 @@ public class AssistantConfig {
     @BQConfigProperty("Bedrock model or inference profile id, au.anthropic.claude-sonnet-5-5 by default")
     public void setModelId(String modelId) {
         this.modelId = modelId;
+    }
+
+    public String getInferenceProfileArn() {
+        return inferenceProfileArn;
+    }
+
+    @BQConfigProperty("ARN of this college's Bedrock application inference profile, made from modelId and tagged for cost " +
+            "allocation. When set, the model is called through it so that ish can split the Bedrock bill per college; " +
+            "modelId still names the model for the price table")
+    public void setInferenceProfileArn(String inferenceProfileArn) {
+        this.inferenceProfileArn = inferenceProfileArn;
+    }
+
+    /**
+     * @return the model id to call Bedrock with: the college's application inference profile when configured,
+     * otherwise the model or inference profile id
+     */
+    public String getInvocationModelId() {
+        return inferenceProfileArn == null || inferenceProfileArn.trim().isEmpty() ? modelId : inferenceProfileArn.trim();
+    }
+
+    public Map<String, ModelPrice> getPrices() {
+        return Collections.unmodifiableMap(prices);
+    }
+
+    @BQConfigProperty("Prices of models in USD per million tokens by model id, for the estimated cost of the usage. " +
+            "Added to the defaults: Bedrock list prices of the au. profiles of Claude Sonnet, Haiku and Opus 5.5")
+    public void setPrices(Map<String, ModelPrice> prices) {
+        Map<String, ModelPrice> merged = defaultPrices();
+        if (prices != null) {
+            prices.forEach((id, price) -> {
+                if (id != null && price != null) {
+                    merged.put(id.trim().toLowerCase(Locale.ROOT), price);
+                }
+            });
+        }
+        this.prices = merged;
+    }
+
+    /**
+     * @return the price of the model, or null when the price table has none
+     */
+    public ModelPrice priceOf(String modelId) {
+        return modelId == null ? null : prices.get(modelId.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Bedrock list prices of the Australian geographic profiles in USD per million tokens (input, output, cache read,
+     * 5-minute cache write), from the AWS Price List API for Sydney and Melbourne on 2026-11-24 (SST-272).
+     */
+    static Map<String, ModelPrice> defaultPrices() {
+        Map<String, ModelPrice> prices = new LinkedHashMap<>();
+        prices.put("au.anthropic.claude-sonnet-5-5", new ModelPrice("2.20", "11.00", "0.11", "2.75"));
+        prices.put("au.anthropic.claude-haiku-5-5", new ModelPrice("0.11", "0.55", "0.011", "0.1375"));
+        prices.put("au.anthropic.claude-opus-5-5", new ModelPrice("4.40", "22.00", "0.22", "5.50"));
+        return prices;
     }
 
     public String getAccessKeyId() {

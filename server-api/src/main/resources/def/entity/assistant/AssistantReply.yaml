@@ -17,3 +17,8 @@ properties:
       Empty when there are none.
     items:
       $ref: './AssistantCard.yaml'
+  replyId:
+    type: integer
+    format: int64
+    description: >
+      Id of the reply, to rate it with feedback. Absent when no usage of the AI model was recorded for it.

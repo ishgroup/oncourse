@@ -33,11 +33,20 @@ import java.util.concurrent.atomic.AtomicReference;
  * A scripted reply {@code tool:<name> <JSON input>} calls that tool, e.g.
  * {@code tool:count_records {"entity": "CourseClass", "aql": "startDateTime is tomorrow"}}. Tests can also queue
  * whole replies, tool calls included, which come before the scripted ones.
+ * <p>
+ * Scripted and echoed replies report a fixed fake usage of model {@link #MODEL_ID}, so that tests can check how usage
+ * is recorded; queued replies report what they were created with.
  */
 public class ScriptedModelProvider implements AssistantModelProvider {
 
     public static final String ECHO_PREFIX = "You said: ";
     public static final String TOOL_PREFIX = "tool:";
+
+    public static final String MODEL_ID = "fake";
+    public static final long FAKE_INPUT_TOKENS = 1200;
+    public static final long FAKE_OUTPUT_TOKENS = 80;
+    public static final long FAKE_CACHE_READ_TOKENS = 3000;
+    public static final long FAKE_CACHE_WRITE_TOKENS = 500;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -99,10 +108,15 @@ public class ScriptedModelProvider implements AssistantModelProvider {
             return queuedReply;
         }
         if (replies.isEmpty()) {
-            return new ModelReply(ECHO_PREFIX + request.getLastUserText());
+            return withFakeUsage(ECHO_PREFIX + request.getLastUserText(), "end_turn", Collections.emptyList());
         }
         String reply = replies.get(Math.floorMod(next.getAndIncrement(), replies.size()));
-        return reply.startsWith(TOOL_PREFIX) ? scriptedToolCall(reply) : new ModelReply(reply);
+        return reply.startsWith(TOOL_PREFIX) ? scriptedToolCall(reply) : withFakeUsage(reply, "end_turn", Collections.emptyList());
+    }
+
+    private static ModelReply withFakeUsage(String text, String stopReason, List<ModelToolCall> toolCalls) {
+        return new ModelReply(text, stopReason, MODEL_ID, FAKE_INPUT_TOKENS, FAKE_OUTPUT_TOKENS, FAKE_CACHE_READ_TOKENS,
+                FAKE_CACHE_WRITE_TOKENS, toolCalls, null);
     }
 
     private ModelReply scriptedToolCall(String reply) throws AssistantModelException {
@@ -117,7 +131,7 @@ public class ScriptedModelProvider implements AssistantModelProvider {
                 throw new AssistantModelException("scripted tool call has invalid JSON input: " + name, ex);
             }
         }
-        return ModelReply.callingTools("", Collections.singletonList(toolCall(name, input)));
+        return withFakeUsage("", ModelReply.STOP_TOOL_USE, Collections.singletonList(toolCall(name, input)));
     }
 
     private ModelToolCall toolCall(String name, Map<String, Object> input) {

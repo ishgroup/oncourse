@@ -40,6 +40,7 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantFeedback from './AssistantFeedback';
 import AssistantLinkCard from './AssistantLinkCard';
 
 // the greeting and the suggestions come in one after another as the panel opens
@@ -508,6 +509,7 @@ const AssistantPanel = ({
                   ))}
                 </div>
               )}
+              {message.role === "assistant" && Boolean(message.replyId) && <AssistantFeedback message={message} />}
             </React.Fragment>
           ))}
         </div>

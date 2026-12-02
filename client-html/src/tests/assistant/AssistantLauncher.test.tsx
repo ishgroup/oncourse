@@ -731,3 +731,52 @@ describe("Ask onCourse AI", () => {
     });
   });
 });
+
+describe("Feedback on the assistant's replies", () => {
+  const FEEDBACK_URL = "/v1/assistant/feedback";
+
+  const postedFeedback = () => mockedAPI.api.history.post
+    .filter(request => request.url === FEEDBACK_URL)
+    .map(request => JSON.parse(request.data));
+
+  const askAndWaitForReply = async () => {
+    const panel = openPanel();
+    fireEvent.change(input(), { target: { value: "hi" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await waitFor(() => expect(within(panel).getByText("Mock reply to: hi")).toBeInTheDocument());
+    return panel;
+  };
+
+  beforeEach(() => {
+    // the conversation lives in the shared test store, start each test without one
+    TestStore.dispatch({ type: GET_IS_LOGGED_FULFILLED, payload: false });
+    mockedAPI.api.resetHistory();
+  });
+
+  it("rates a reply with thumbs up and an optional comment", async () => {
+    const panel = await askAndWaitForReply();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Helpful" }));
+
+    await waitFor(() => expect(postedFeedback()).toEqual([{ replyId: expect.any(Number), rating: "up" }]));
+    expect(within(panel).getByRole("button", { name: "Helpful" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(within(panel).getByRole("textbox", { name: "Comment on this reply" }), { target: { value: "Spot on" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Send comment" }));
+
+    await waitFor(() => expect(postedFeedback()[1]).toEqual(expect.objectContaining({ rating: "up", comment: "Spot on" })));
+    expect(within(panel).getByText("Thanks for your feedback")).toBeInTheDocument();
+    expect(within(panel).queryByRole("textbox", { name: "Comment on this reply" })).not.toBeInTheDocument();
+  });
+
+  it("rates a reply with thumbs down and skips the comment", async () => {
+    const panel = await askAndWaitForReply();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Not helpful" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Skip" }));
+
+    await waitFor(() => expect(postedFeedback()).toEqual([{ replyId: expect.any(Number), rating: "down" }]));
+    expect(within(panel).getByText("Thanks for your feedback")).toBeInTheDocument();
+    expect(within(panel).queryByRole("textbox", { name: "Comment on this reply" })).not.toBeInTheDocument();
+  });
+});

@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversation, AssistantReply } from "@api/model";
+import { AssistantCard, AssistantConversation, AssistantFeedbackRating, AssistantReply } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
@@ -80,4 +80,24 @@ export const assistantLinkOpened = (card: AssistantCard) => ({
 
 export const clearAssistantPrefill = () => ({
   type: CLEAR_ASSISTANT_PREFILL
+});
+
+export const SEND_ASSISTANT_FEEDBACK = _toRequestType("post/assistant/feedback");
+export const SEND_ASSISTANT_FEEDBACK_FULFILLED = FULFILLED(SEND_ASSISTANT_FEEDBACK);
+// not REJECTED(...): EpicUtils dispatches that one itself in development, without a message
+export const SEND_ASSISTANT_FEEDBACK_FAILED = "assistant/sendFeedbackFailed";
+
+export const sendAssistantFeedback = (replyId: number, rating: AssistantFeedbackRating, comment?: string) => ({
+  type: SEND_ASSISTANT_FEEDBACK,
+  payload: { replyId, rating, comment }
+});
+
+export const sendAssistantFeedbackFulfilled = (replyId: number) => ({
+  type: SEND_ASSISTANT_FEEDBACK_FULFILLED,
+  payload: { replyId }
+});
+
+export const sendAssistantFeedbackFailed = (replyId: number, message: string) => ({
+  type: SEND_ASSISTANT_FEEDBACK_FAILED,
+  payload: { replyId, message }
 });

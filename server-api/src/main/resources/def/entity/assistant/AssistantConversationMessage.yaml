@@ -13,3 +13,7 @@ properties:
       and replies without cards.
     items:
       $ref: './AssistantCard.yaml'
+  replyId:
+    type: integer
+    format: int64
+    description: Id of an assistant's reply, to rate it with feedback. Absent for the user's messages.
