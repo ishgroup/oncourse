@@ -1,0 +1,92 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Audit log questions of the onCourse Assistant, asked on 2026-12-03 at noon in Sydney (+11:00): last week is
+  2026-11-23 to 2026-11-29.
+
+  Users: 1 admin (Admin toggle on), 2 Aldo with the role Auditor, 3 Tina with the role Room booker.
+  Roles and their access keys (keycode 7 Room, 10 Class, 16 Contact, 102 Audit logging; mask 0 none, 1 view):
+    10 Room booker: Room view, Audit logging none
+    20 Auditor: Audit logging view, Class view, Contact view
+
+  Course 1 ATT1 with class 1 ATT1-123; contact 1 Jane Smith; site 1 Main campus.
+
+  Audit entries, newest first:
+    7  2026-12-02 10:00 Tina, user:      created Room 5
+    5  2026-11-27 10:00 admin, assistant: updated Site 1 apiKey and name, the apiKey recorded unmasked (older rules)
+    4  2026-11-27 09:00 admin, user:      updated PaymentIn 33 amount (deny-listed: payments and refunds)
+    3  2026-11-26 12:00 admin, assistant: updated Contact 1 email (personal data)
+    2  2026-11-26 11:00 admin, assistant: updated CourseClass 1 feeExGst 200.00 to 220.00
+    1  2026-11-25 10:00 Tina, user:      updated CourseClass 1 feeExGst and maximumPlaces, values not recorded
+    6  2026-11-20 10:00 Tina, user:      updated CourseClass 1 feeExGst, before last week
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="aldo" firstName="Aldo" surname="Auditor" email="aldo@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="tina" firstName="Tina" surname="Booker" email="tina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Room booker" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="20" name="Auditor" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="100" role_id="10" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="102" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="200" role_id="20" keycode="102" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="201" role_id="20" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="202" role_id="20" keycode="16" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="10" user_id="3"/>
+  <ACLRoleSystemUser role_id="20" user_id="2"/>
+
+  <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1"
+           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Contact id="1" firstName="Jane" lastName="Smith" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1991-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="JANESMITH1" isStudent="1" isTutor="0" email="jane@example.com"/>
+
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Course id="1" code="ATT1" willowId="1" name="Basic computer skills" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Tax id="3" isGSTTaxType="1" payableToSupplierAccountId="1" receivableFromStudentAccountId="1" taxCode="GST"
+       taxrate="0.1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <CourseClass id="1" code="123" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="100"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="220.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Audit id="1" created="2026-11-25 10:00:00" systemUserId="3" entityId="1" entityName="CourseClass" action="UPDATE"
+         source="USER" message="Updated fields: Updated by tina@example.edu : feeExGst,maximumPlaces"/>
+  <Audit id="2" created="2026-11-26 11:00:00" systemUserId="1" entityId="1" entityName="CourseClass" action="UPDATE"
+         source="ASSISTANT" requestText="Raise the ATT1-123 fee to 220" changeSetRef="change-set-2"
+         message="Updated fields: Updated by admin@example.edu : feeExGst"
+         beforeValues='{"feeExGst":200.00}' afterValues='{"feeExGst":220.00}'/>
+  <Audit id="3" created="2026-11-26 12:00:00" systemUserId="1" entityId="1" entityName="Contact" action="UPDATE"
+         source="ASSISTANT" requestText="Change the email of Jane Smith" changeSetRef="change-set-3"
+         message="Updated fields: Updated by admin@example.edu : email"
+         beforeValues='{"email":"jane@old.example.com"}' afterValues='{"email":"jane@example.com"}'/>
+  <Audit id="4" created="2026-11-27 09:00:00" systemUserId="1" entityId="33" entityName="PaymentIn" action="UPDATE"
+         source="USER" message="Updated fields: Updated by admin@example.edu : amount"/>
+  <Audit id="5" created="2026-11-27 10:00:00" systemUserId="1" entityId="1" entityName="Site" action="UPDATE"
+         source="ASSISTANT" requestText="Rename the campus" changeSetRef="change-set-5"
+         message="Updated fields: Updated by admin@example.edu : apiKey,name"
+         beforeValues='{"apiKey":"OLD-SECRET-KEY","name":"Old campus"}'
+         afterValues='{"apiKey":"NEW-SECRET-KEY","name":"Main campus"}'/>
+  <Audit id="6" created="2026-11-20 10:00:00" systemUserId="3" entityId="1" entityName="CourseClass" action="UPDATE"
+         source="USER" message="Updated fields: Updated by tina@example.edu : feeExGst"/>
+  <Audit id="7" created="2026-12-02 10:00:00" systemUserId="3" entityId="5" entityName="Room" action="CREATE"
+         source="USER" message="Entity created by tina@example.edu: Room 5"/>
+</dataset>
