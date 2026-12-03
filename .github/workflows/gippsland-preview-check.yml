@@ -1,0 +1,73 @@
+name: Check Gippsland preview
+
+on:
+  pull_request:
+    branches: [tafevic-dashboard-image-build]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'ishgroup/oncourse' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_VERSION: '124.2.2'
+      PREVIEW_BUILD_ID: 124.2.2-tafevic.${{ github.run_id }}.${{ github.run_attempt }}
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - name: Install locked client dependencies
+        working-directory: client-html
+        run: npm ci
+      - name: Generate client API and query models
+        run: ./gradlew --no-daemon --max-workers 4 :client-html:queryGrammar -x :client-html:npmInstall
+      - name: Check saved views and the Today queue
+        working-directory: client-html
+        run: |
+          node node_modules/jest/bin/jest.js --ci --maxWorkers=2 --coverage=false --runTestsByPath \
+            src/tests/dashboard/TodayView.test.ts \
+            src/tests/dashboard/TodayNeedsYou.test.ts \
+            src/tests/dashboard/NeedsYou.test.tsx
+      - name: Build versioned client assets
+        working-directory: client-html
+        run: node ../.github/tafevic-preview/build-dashboard.cjs
+      - name: Package server from source
+        run: |
+          ./gradlew --no-daemon --max-workers 4 -PreleaseVersion="$APP_VERSION" \
+            :server:copyWebApp :server:distTar -x :client-html:webpack -x :client-html:npmInstall -x :client-html:test
+      - name: Verify the archive and its client version
+        run: |
+          archive="server/build/distributions/onCourseServer-$APP_VERSION.tgz"
+          package_dir="$(mktemp -d)"
+          tar -xzf "$archive" -C "$package_dir" --strip-components=1
+          test "$(cat "$package_dir/VERSION")" = "$APP_VERSION"
+          unzip -p "$package_dir/lib/onCourseServer.jar" static/index.html > "$package_dir/index.html"
+          for bundle in client vendors; do
+            asset="$bundle.$PREVIEW_BUILD_ID.js"
+            grep -Fq "$asset" "$package_dir/index.html"
+            unzip -t "$package_dir/lib/onCourseServer.jar" "static/$asset"
+          done
+          javap -classpath "$package_dir/lib/server-api-$APP_VERSION.jar" \
+            ish.oncourse.server.api.v1.model.PreferenceEnumDTO > "$package_dir/preference-enum.txt"
+          grep -Fq HTML_DASHBOARD_TODAY_VIEW "$package_dir/preference-enum.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oncourse-gippsland-${{ github.run_id }}.${{ github.run_attempt }}
+          path: server/build/distributions/onCourseServer-${{ env.APP_VERSION }}.tgz
+          if-no-files-found: error
+          retention-days: 2

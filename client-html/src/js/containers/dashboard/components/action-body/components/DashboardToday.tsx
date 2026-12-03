@@ -12,13 +12,14 @@ import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Link, Stack
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { formatInTimeZone } from 'date-fns-tz';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { checkPermissions } from '../../../../../common/actions';
 import { useAppDispatch, useAppSelector } from '../../../../../common/utils/hooks';
-import { getPilotClasses, saveTodayView } from '../../../actions';
+import { getPilotClasses, getTodayNeedsYou, saveTodayView } from '../../../actions';
 import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_WORKSPACE_PATH } from '../../../pilot';
 import { todayCategoryPredicate } from '../../../todayView';
 import { useTodayView } from '../../../useTodayView';
+import NeedsYou from '../../pilot/NeedsYou';
 import DashboardTodayViewDialog from './DashboardTodayViewDialog';
 import DashboardUpdates from './DashboardUpdates';
 
@@ -33,6 +34,7 @@ const DashboardToday = () => {
   const fundingAccess = useAppSelector(state => state.access[ENROLMENT_LIST_ACCESS]?.['GET'] === true);
   const ausReporting = useAppSelector(state => state.location.countryCode === 'AU');
   const list = useAppSelector(state => state.dashboard.pilotClasses);
+  const needsYou = useAppSelector(state => state.dashboard.needsYou);
   const sessionEpoch = useAppSelector(state => state.dashboard.sessionEpoch);
   const [search, setSearch] = useState('');
   const [allViewEpoch, setAllViewEpoch] = useState<number>();
@@ -44,6 +46,7 @@ const DashboardToday = () => {
   const { available, view, scope, retry } = useTodayView(showAll, classAccess || showFunding);
   const scopeKey = scope?.ids.join(',');
   const current = scope && list?.query === query && list?.scopeKey === scopeKey && list?.sessionEpoch === sessionEpoch ? list : undefined;
+  const currentNeeds = scope && needsYou?.scopeKey === scopeKey && needsYou?.sessionEpoch === sessionEpoch ? needsYou : undefined;
   const hasUnavailableCategories = !showAll && (Boolean(scope?.missingIds.length) || (view?.status === 'ready' && !scope));
   const scopeError = !showAll && view?.status === 'error';
   const editingSave = edit?.saveRequestId && view?.requestId === edit.saveRequestId;
@@ -74,6 +77,14 @@ const DashboardToday = () => {
     const timer = window.setTimeout(() => dispatch(getPilotClasses(query, categoryIds, sessionEpoch)), query ? 280 : 0);
     return () => window.clearTimeout(timer);
   }, [dispatch, classAccess, query, scopeKey, sessionEpoch]);
+
+  const refreshNeedsYou = useCallback(() => {
+    if (available && classAccess && scopeKey !== undefined) {
+      dispatch(getTodayNeedsYou(scopeKey ? scopeKey.split(',').map(Number) : [], sessionEpoch));
+    }
+  }, [available, classAccess, dispatch, scopeKey, sessionEpoch]);
+
+  useEffect(refreshNeedsYou, [refreshNeedsYou]);
 
   if (!available) {
     return <Box sx={{ maxWidth: 330, ml: 'auto', mb: 1.5 }}><DashboardUpdates /></Box>;
@@ -132,6 +143,11 @@ const DashboardToday = () => {
         onClose={() => setEdit(undefined)}
         onSave={save}
       />
+      {classAccess && scope && (
+        <Box sx={{ mb: 1.5 }}>
+          <NeedsYou key={scopeKey} rows={currentNeeds?.rows ?? []} status={currentNeeds?.status ?? 'loading'} onRetry={refreshNeedsYou} />
+        </Box>
+      )}
       <Box sx={{ display: 'grid', gridTemplateColumns: showFunding && classAccess ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.8fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
         {classAccess && (
           <Box sx={{ minWidth: 0, backgroundColor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2.5, p: 2 }}>
