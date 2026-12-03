@@ -8,11 +8,12 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
-import { Box, Button, Typography } from '@mui/material';
+import { Alert, Box, Button, Link, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import React from 'react';
-import { pilotActionSx, pilotSectionTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
+import { Link as RouterLink } from 'react-router-dom';
+import { pilotActionSx, pilotNavigationLinkSx, pilotSectionTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
 
 export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
@@ -40,6 +41,8 @@ interface HeaderProps {
   onContinue?: () => void;
   navigationDisabled: boolean;
   continueDisabled: boolean;
+  studentFirst?: boolean;
+  noPaymentRequired?: boolean;
 }
 
 export const GuidedCheckoutHeader = ({
@@ -52,11 +55,14 @@ export const GuidedCheckoutHeader = ({
   onBack,
   onContinue,
   navigationDisabled,
-  continueDisabled
+  continueDisabled,
+  studentFirst,
+  noPaymentRequired
 }: HeaderProps) => {
+  const classStep = { key: 'class', label: $t('guided_checkout_class_step'), complete: hasItem };
+  const peopleStep = { key: 'people', label: $t('guided_checkout_people_step'), complete: hasContact };
   const steps = [
-    { key: 'class', label: $t('guided_checkout_class_step'), complete: hasItem },
-    { key: 'people', label: $t('guided_checkout_people_step'), complete: hasContact },
+    ...(studentFirst ? [peopleStep, classStep] : [classStep, peopleStep]),
     { key: 'review', label: funding ? $t('funding_invoice') : $t('guided_checkout_review_step'), complete: false }
   ];
   const currentIndex = steps.findIndex(step => step.key === (stage === 'payment' ? 'review' : stage));
@@ -135,7 +141,8 @@ export const GuidedCheckoutHeader = ({
             {onContinue && (
               <Button type="button" size="small" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
                 disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
-                {$t(isBooking ? 'guided_checkout_review_booking' : 'guided_checkout_continue_payment')}
+                {$t(isBooking ? 'guided_checkout_review_booking'
+                  : noPaymentRequired ? 'guided_checkout_continue_no_payment' : 'guided_checkout_continue_payment')}
               </Button>
             )}
           </Box>
@@ -154,10 +161,11 @@ interface BookingPromptProps {
   disabled: boolean;
   onFindContact: () => void;
   onFindClass: () => void;
+  studentFirst?: boolean;
 }
 
 export const GuidedBookingPrompt = (
-  { hasContact, hasItem, hasClass, loading, readyToReview, disabled, onFindContact, onFindClass }: BookingPromptProps
+  { hasContact, hasItem, hasClass, loading, readyToReview, disabled, onFindContact, onFindClass, studentFirst }: BookingPromptProps
 ) => {
   const choosingClass = !hasItem && !readyToReview;
   const firstContactLabel = choosingClass ? 'guided_checkout_learner_first'
@@ -188,7 +196,8 @@ export const GuidedBookingPrompt = (
       <Typography component="h2" sx={{ fontSize: { xs: '1.35rem', md: '1.75rem' }, fontWeight: 750, letterSpacing: '-.03em' }}>
         {$t(loading ? 'guided_checkout_prefill_loading' : readyToReview
           ? 'guided_checkout_ready' : choosingClass
-            ? 'guided_checkout_choose_class' : hasClass ? 'guided_checkout_people_title' : 'guided_checkout_who')}
+            ? studentFirst && hasContact ? 'guided_checkout_choose_student_class' : 'guided_checkout_choose_class'
+            : hasClass ? 'guided_checkout_people_title' : 'guided_checkout_who')}
       </Typography>
       {!loading && (
         <>
@@ -205,6 +214,54 @@ export const GuidedBookingPrompt = (
     </Box>
   );
 };
+
+const studentBookingAlerts = {
+  unavailable: 'guided_checkout_student_unavailable',
+  denied: 'guided_checkout_student_access_denied'
+} as const;
+
+export const GuidedStudentBookingNotice = ({
+  studentHref, status, onBack
+}: {
+  studentHref?: string;
+  status: 'loading' | 'ready' | 'unavailable' | 'denied';
+  onBack: React.MouseEventHandler<HTMLAnchorElement>;
+}) => (
+  <Box sx={{ mb: 2 }}>
+    {studentHref && (
+      <Link component={RouterLink} to={studentHref} color="secondary" underline="hover"
+        onClick={onBack} sx={pilotNavigationLinkSx}>
+        <ArrowBackRounded sx={{ fontSize: 18 }} />
+        {$t('guided_checkout_back_to_student')}
+      </Link>
+    )}
+    {status === 'loading' && <Typography role="status" sx={{ mt: 1 }}>{$t('guided_checkout_student_loading')}</Typography>}
+    {studentBookingAlerts[status] && (
+      <Alert severity="warning" sx={{ mt: 1 }} action={status === 'unavailable' && (
+        <Button href="/checkout?guided=1" target="_blank" rel="noopener" color="inherit" size="small" sx={pilotActionSx}>
+          {$t('start_new_checkout')}
+        </Button>
+      )}>
+        {$t(studentBookingAlerts[status])}
+      </Alert>
+    )}
+  </Box>
+);
+
+export const GuidedStudentSuccess = ({ studentHref, enrolmentIds }: { studentHref: string; enrolmentIds: number[] }) => (
+  <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+    <Button component={RouterLink} to={studentHref} color="secondary" startIcon={<ArrowBackRounded />}
+      sx={pilotActionSx}>
+      {$t('guided_checkout_back_to_student')}
+    </Button>
+    {enrolmentIds.map(id => (
+      <Button key={id} component={RouterLink} to={`/enrolment/${id}`} color="secondary"
+        variant="outlined" sx={pilotActionSx}>
+        {$t('guided_checkout_open_enrolment')}{enrolmentIds.length > 1 ? ` #${id}` : ''}
+      </Button>
+    ))}
+  </Box>
+);
 
 export const GuidedBookingContext = ({ items, contacts, payer }: { items: string[]; contacts: string[]; payer?: string }) => {
   const groups = [

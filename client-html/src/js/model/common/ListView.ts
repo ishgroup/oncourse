@@ -10,7 +10,7 @@ import { DataResponse, EmailTemplate, Filter, Script, SearchQuery } from '@api/m
 import { AnyArgFunction, BooleanArgFunction, NoArgFunction, ShowConfirmCaller } from 'ish-ui';
 import React, { ReactElement } from 'react';
 import { Dispatch } from 'redux';
-import { FormErrors, InjectedFormProps } from 'redux-form';
+import { FormErrors, FormSubmitHandler, InjectedFormProps } from 'redux-form';
 import { LIST_URL_QUERY_PARAMS } from '../../common/components/list-view/utils/listSearchUtils';
 import { CustomTableModelName, EntityName } from '../entities/common';
 import { FormMenuTag } from '../tags';
@@ -109,6 +109,8 @@ export interface EditViewContainerProps<E = any> extends Partial<InjectedFormPro
   pilotEditor?: PilotEditor;
   onPilotHome?: NoArgFunction;
   submitErrors?: Record<string, string>;
+  onStudentEnrolSubmit?: FormSubmitHandler<E>;
+  canEnrolStudent?: boolean;
 }
 
 export type ClassCreationStep = 'details' | 'setup' | 'review';
@@ -140,6 +142,7 @@ export interface EditViewProps<V = any> extends Omit<Partial<InjectedFormProps<V
   asyncValidate?: (field: string, value: any, trigger: "change" | "blur") => any;
   classCreationGuide?: ClassCreationGuide;
   pilotEditor?: PilotEditor;
+  studentCreateAction?: React.ReactNode;
 }
 
 export type ListAqlMenuItemsRenderer = (content: React.ReactNode, rowData: any, searchValue: string) => void;

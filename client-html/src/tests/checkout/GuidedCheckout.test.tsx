@@ -6,7 +6,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout } from '../../js/containers/checkout/components/GuidedCheckout';
+import {
+  GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout,
+  GuidedStudentBookingNotice, GuidedStudentSuccess
+} from '../../js/containers/checkout/components/GuidedCheckout';
 import PrefilledClassBooking from '../../js/containers/checkout/components/PrefilledClassBooking';
 import { CheckoutContact, CheckoutCourseClass } from '../../js/model/checkout';
 
@@ -110,6 +113,37 @@ it('shows the learner-first step without marking an unselected class complete', 
 
   expect(screen.getByText('Learner & payer').closest('li').getAttribute('aria-current')).toBe('step');
   expect(screen.getByText('Class').closest('li')).toHaveTextContent('1');
+});
+
+it('shows the supplied student first and retains the native Continue callback for a free booking', () => {
+  const onContinue = jest.fn();
+  render(<GuidedCheckoutHeader stage="review" funding={false} hasItem hasContact studentFirst noPaymentRequired
+    onContinue={onContinue} navigationDisabled={false} continueDisabled={false} />);
+
+  expect(screen.getAllByRole('listitem')[0].textContent).toBe('Learner & payer');
+  expect(screen.getByText('Review').closest('li').getAttribute('aria-current')).toBe('step');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with no payment' }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
+});
+
+it('shows loading, a safe fallback and only the actual success links', () => {
+  const studentHref = '/contact/90?filter=@Students';
+  const notice = (status: 'loading' | 'unavailable') => (
+    <MemoryRouter><GuidedStudentBookingNotice studentHref={studentHref} status={status} onBack={jest.fn()} /></MemoryRouter>
+  );
+  const { rerender } = render(notice('loading'));
+  expect(screen.getByRole('status').textContent).toBe('Loading student…');
+
+  rerender(notice('unavailable'));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Start new checkout' }).getAttribute('href')).toBe('/checkout?guided=1');
+
+  rerender(<MemoryRouter><GuidedStudentSuccess studentHref={studentHref} enrolmentIds={[]} /></MemoryRouter>);
+  expect(screen.queryByRole('link', { name: 'Open enrolment' })).toBeNull();
+
+  rerender(<MemoryRouter><GuidedStudentSuccess studentHref={studentHref} enrolmentIds={[42]} /></MemoryRouter>);
+  expect(screen.getByRole('link', { name: 'Back to student record' }).getAttribute('href')).toBe(studentHref);
+  expect(screen.getByRole('link', { name: 'Open enrolment' }).getAttribute('href')).toBe('/enrolment/42');
 });
 
 it('uses contact language for a product or voucher with no class', () => {

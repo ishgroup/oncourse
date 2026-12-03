@@ -21,6 +21,7 @@ interface Props {
   errorText?: string;
   className?: any;
   loading?: boolean;
+  name?: string;
 }
 
 const FormSubmitButton = React.memo<Props>(({
@@ -30,13 +31,14 @@ const FormSubmitButton = React.memo<Props>(({
                                               text = "Save",
                                               className,
                                               loading = false,
+                                              name,
                                             }) => {
   const ref = useRef<HTMLButtonElement>(undefined);
   const defaultPrevented = useRef(false);
 
   const isFieldProcessing = useAppSelector(state => Boolean(Object.keys(state.fieldProcessing).length));
 
-  const buttonProps = IS_JEST ? {
+  const buttonProps = IS_JEST && !name ? {
     "data-testid": "appbar-submit-button"
   } : {};
 
@@ -59,6 +61,7 @@ const FormSubmitButton = React.memo<Props>(({
   return (
     <Button
       type="submit"
+      name={name}
       ref={ref}
       classes={{
         root: fab ? "saveButtonEditView" : "whiteAppBarButton",

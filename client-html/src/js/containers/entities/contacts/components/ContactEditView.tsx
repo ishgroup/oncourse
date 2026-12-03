@@ -7,18 +7,21 @@
  */
 
 import { Contact } from '@api/model';
-import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
+import PersonAddAltRounded from '@mui/icons-material/PersonAddAltRounded';
+import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import $t from '@t';
 import { formatCurrency, useAppTheme } from 'ish-ui';
 import React, { useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import AvailabilityFormComponent
   from '../../../../common/components/form/availabilityComponent/AvailabilityFormComponent';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import TabsList, { TabsListItem } from '../../../../common/components/navigation/TabsList';
-import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
+import { pilotActionSx, pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { useAppSelector } from '../../../../common/utils/hooks';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { getContactFullName } from '../utils';
+import { pilotStudentCheckoutLink } from '../utils/studentEnrolment';
 import ContactsDetails from './ContactDetails';
 import ContactsDocuments from './ContactsDocuments';
 import ContactsEducation from './ContactsEducation';
@@ -111,7 +114,8 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
     syncErrors,
     onScroll,
     sidebarWidth,
-    pilotEditor
+    pilotEditor,
+    studentCreateAction
   } = props;
 
   const [isStudent, setIsStudent] = useState(false);
@@ -121,6 +125,7 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
 
   const hideAUSReporting = useAppSelector(state => state.location.countryCode !== 'AU');
   const currencySymbol = useAppSelector(state => state.location.currency.shortCurrencySymbol);
+  const canEnrol = useAppSelector(state => state.access.ENROLMENT_CREATE === true);
 
   const theme = useAppTheme();
   const pilotStudent = pilotEditor === 'student' && !isNested;
@@ -128,6 +133,8 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
     ? [values.title?.trim(), getContactFullName(values)?.trim()].filter(Boolean).join(' ')
     : undefined;
   const studentNumber = values?.student?.studentNumber;
+  const enrolHref = pilotStudent && !isNew && canEnrol && values?.student && !values.isCompany
+    ? pilotStudentCheckoutLink(values.id) : undefined;
 
   const getActiveItems = () => {
     let activeItems = [...items];
@@ -185,7 +192,19 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
                   </Typography>
                 )}
               </Box>
-              {isNew && <Chip label={$t('draft')} size="small" variant="outlined" />}
+              {(isNew || enrolHref) && (
+                <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.25 }}>
+                  {isNew && <Chip label={$t('draft')} size="small" variant="outlined" />}
+                  {studentCreateAction}
+                  {enrolHref && (
+                    <Button component={RouterLink} to={enrolHref} target={dirty ? '_blank' : undefined}
+                      rel={dirty ? 'noopener' : undefined} variant="contained" color="secondary"
+                      startIcon={<PersonAddAltRounded />} sx={pilotActionSx}>
+                      {$t('student_editor_enrol')}
+                    </Button>
+                  )}
+                </Stack>
+              )}
             </Stack>
           </Paper>
         )

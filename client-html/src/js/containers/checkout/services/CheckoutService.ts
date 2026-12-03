@@ -27,6 +27,12 @@ class CheckoutService {
     const result = await EntityService.getPlainRecords('Contact', CHECKOUT_CONTACT_COLUMNS, `~"${query}"`, 100, 0, 'lastName,firstName', true);
     return result.rows.map(getCustomColumnsMap(CHECKOUT_CONTACT_COLUMNS));
   }
+
+  public async findBookingStudent(id: number): Promise<CheckoutContact | undefined> {
+    const result = await EntityService.getPlainRecords('Contact', CHECKOUT_CONTACT_COLUMNS, `id is ${id} and isStudent is true`, 1);
+    const student: CheckoutContact = result.rows.map(getCustomColumnsMap(CHECKOUT_CONTACT_COLUMNS))[0];
+    return student?.id === id && !student.isCompany ? student : undefined;
+  }
   
   public createSession(checkoutModel: CheckoutModel, deprecatedSessionId: string = null): Promise<CreateSessionResponse> {
     return this.checkoutApi.createSession(checkoutModel, window.location.origin, deprecatedSessionId);

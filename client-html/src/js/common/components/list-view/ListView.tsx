@@ -109,7 +109,7 @@ const sideBarTheme = theme => createTheme({
 });
 
 interface OwnProps {
-  onCreate?: (item: any) => void;
+  onCreate?: (item: any, enrolAfterCreate?: boolean) => void;
   onDelete?: (id: number) => void;
   getEditRecord?: (id: number) => void;
   onSave?: (item: any) => void;
@@ -783,7 +783,7 @@ function ListView(props: ListCompProps) {
     });
   }, [defaultDeleteDisabled]);
 
-  const onSave = (val, dispatch, formProps) => {
+  const onSave = (val, dispatch, formProps, enrolAfterCreate = false) => {
     if (fetch.pending) {
       return;
     }
@@ -795,7 +795,8 @@ function ListView(props: ListCompProps) {
     }
 
     if (creatingNew) {
-      onCreate(value);
+      if (enrolAfterCreate) onCreate(value, true);
+      else onCreate(value);
       return;
     }
 
@@ -1002,6 +1003,8 @@ function ListView(props: ListCompProps) {
         toogleFullScreenEditView={toggleFullWidthView}
         EditViewContent={EditViewContent}
         onSubmit={onSave}
+        onStudentEnrolSubmit={rootEntity === 'Contact' && editViewProps.getPilotEditor
+          ? (value, submitDispatch, formProps) => onSave(value, submitDispatch, formProps, true) : undefined}
         onSubmitFail={onSubmitFail}
         onPilotHome={editViewProps.getPilotEditor ? leaveEditorForHome : undefined}
         hasSelected={Boolean(selection.length)}
@@ -1177,7 +1180,7 @@ const mergeProps = (stateToProps, dispatchToProps, ownProps) => {
     ...stateToProps,
     ...dispatchToProps,
     ...ownProps,
-    onCreate: (item: any) => dispatch(createEntityRecord(item, entityName)),
+    onCreate: (item: any, enrolAfterCreate?: boolean) => dispatch(createEntityRecord(item, entityName, enrolAfterCreate)),
     onDelete: (id: number) => dispatch(deleteEntityRecord(id, entityName)),
     onSave: (item: any) => dispatch(updateEntityRecord(item.id, entityName, item)),
     getEditRecord: (id: number) => dispatch(getEntityRecord(id, entityName)),

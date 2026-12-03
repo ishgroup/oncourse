@@ -3,10 +3,13 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import Button from '@mui/material/Button';
+import $t from '@t';
 import React, { useEffect, useMemo } from 'react';
 import { connect } from 'react-redux';
 import AppBarContainer from '../../../../common/components/layout/AppBarContainer';
 import LoadingIndicator from '../../../../common/components/progress/LoadingIndicator';
+import { pilotActionSx } from '../../../../common/styles/workspaceStyles';
 import { attachScript, attachScriptHTML } from '../../../../common/utils/common';
 import {
   CheckoutDiscount,
@@ -16,9 +19,13 @@ import {
   CheckoutSummary
 } from '../../../../model/checkout';
 import { State } from '../../../../reducers/state';
+import { ENROLMENT_LIST_ACCESS } from '../../../dashboard/pilot';
 import { getContactFullName } from '../../../entities/contacts/utils';
+import { pilotStudentRecordLink } from '../../../entities/contacts/utils/studentEnrolment';
 import { CheckoutPage } from '../../constants';
+import { studentEnrolmentIds } from '../../utils/guidedStudent';
 import CheckoutAppBar from '../CheckoutAppBar';
+import { GuidedStudentSuccess } from '../GuidedCheckout';
 import RestartButton from '../RestartButton';
 import CheckoutPreviousInvoiceList from '../summary/CheckoutPreviousInvoiceList';
 import CheckoutDiscountEditView from '../summary/promocode/CheckoutDiscountEditView';
@@ -38,16 +45,21 @@ interface PaymentPageProps {
   activeField: any;
   titles: any;
   gateway?: CheckoutPaymentGateway;
+  guidedStudentLaunch?: boolean;
+  guidedStudentId?: number;
+  canViewEnrolments?: boolean;
 }
 
 const CheckoutPaymentPage = React.memo<PaymentPageProps>(props => {
   const {
- payment, activeField, titles, summary, selectedDiscount, summaryVouchers, isPaymentProcessing, disablePayment, gateway
+    payment, activeField, titles, summary, selectedDiscount, summaryVouchers, isPaymentProcessing, disablePayment, gateway,
+    guidedStudentLaunch, guidedStudentId, canViewEnrolments
 } = props;
 
   const selectedPaymentType = payment.availablePaymentTypes.find(t => t.name === payment.selectedPaymentType);
 
   const voucherItem = selectedDiscount ? summaryVouchers.find(v => v.id === selectedDiscount.id) : null;
+  const studentHref = payment.process.status === 'success' && pilotStudentRecordLink(guidedStudentId);
 
   useEffect(() => {
     attachScript('//vice-prod.sdiapi.com/vice_loader/93bcb219-23a6-4426-806c-d32eb914c411/baf2d5c8-68fa-49c7-9379-49f248dc8fb3', 'top');
@@ -138,10 +150,16 @@ const CheckoutPaymentPage = React.memo<PaymentPageProps>(props => {
               title={(
                 <CheckoutAppBar title={title} />
               )}
-              actions={
-                payment.process.status === "success" && <RestartButton />
-              }
+              actions={payment.process.status === 'success' && (guidedStudentLaunch ? (
+                <Button href="/checkout?guided=1" target="_blank" rel="noopener" variant="contained"
+                  disableElevation sx={pilotActionSx}>
+                  {$t('start_new_checkout')}
+                </Button>
+              ) : <RestartButton />)}
             >
+              {studentHref && (
+                <GuidedStudentSuccess studentHref={studentHref} enrolmentIds={canViewEnrolments ? studentEnrolmentIds(guidedStudentId, payment.invoice) : []} />
+              )}
               {selectedPaymentType && selectedPaymentType.type === "Credit card"
                 && renderGatewayForm}
               {((selectedPaymentType && selectedPaymentType.type !== "Credit card")
@@ -159,7 +177,8 @@ const mapStateToProps = (state: State) => ({
   summary: state.checkout.summary,
   summaryVouchers: state.checkout.summary.vouchers,
   isPaymentProcessing: state.checkout.payment.isProcessing,
-  gateway: state.userPreferences['payment.gateway.type']
+  gateway: state.userPreferences['payment.gateway.type'],
+  canViewEnrolments: state.access[ENROLMENT_LIST_ACCESS]?.['GET'] === true
 });
 
 export default connect<any, any, any>(mapStateToProps, null)(CheckoutPaymentPage);

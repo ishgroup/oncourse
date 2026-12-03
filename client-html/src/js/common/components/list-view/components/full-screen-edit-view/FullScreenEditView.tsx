@@ -96,6 +96,8 @@ const Transition = React.forwardRef<unknown, TransitionProps>((props, ref) => (
   <Slide direction="up" ref={ref} {...props as any} />
 ));
 
+const STUDENT_ENROL_SUBMIT = 'saveStudentAndEnrol';
+
 class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps, any> {
   private readonly formElement = React.createRef<HTMLFormElement>();
 
@@ -199,6 +201,26 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
     }
   };
 
+  get canSaveAndEnrol() {
+    const { pilotEditor, creatingNew, canEnrolStudent, onStudentEnrolSubmit, values } = this.props;
+    return pilotEditor === 'student' && creatingNew && canEnrolStudent && Boolean(onStudentEnrolSubmit)
+      && Boolean(values?.student) && !values.isCompany;
+  }
+
+  submitNativeForm = (event: React.FormEvent<HTMLFormElement>) => {
+    const { handleSubmit, onStudentEnrolSubmit, pending, submitting, asyncValidating, disabledSubmitCondition } = this.props;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (submitter?.getAttribute('name') !== STUDENT_ENROL_SUBMIT) {
+      handleSubmit(event);
+      return;
+    }
+
+    event.preventDefault();
+    if (this.canSaveAndEnrol && !pending && !submitting && !asyncValidating && !disabledSubmitCondition) {
+      handleSubmit(onStudentEnrolSubmit)(event);
+    }
+  };
+
   onScroll = e => {
     if (e.target.scrollTop > 0 && !this.state.hasScrolling) {
       this.setState({
@@ -216,7 +238,6 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
     const {
       fullScreenEditView,
       classes,
-      handleSubmit,
       EditViewContent,
       dirty,
       invalid,
@@ -239,6 +260,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
       pilotEditor,
       onPilotHome,
       pending,
+      submitting,
       submitErrors
     } = this.props;
 
@@ -247,6 +269,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
     const { hasScrolling, creationStep, standardClassForm, detailsAttempted } = this.state;
     const useClassGuide = pilotEditor === 'class' && rootEntity === 'CourseClass' && creatingNew && !standardClassForm;
     const showNativeSave = !useClassGuide || creationStep === 'review';
+    const studentBusy = pilotEditor === 'student' && Boolean(pending || submitting);
     const pilotTitle = pilotEditor === 'student' ? $t('student')
       : $t(creatingNew ? 'class' : 'class_workspace_edit_native');
 
@@ -267,7 +290,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
         disableEnforceFocus
       >
         <LoadingIndicator position="fixed" />
-        <form ref={this.formElement} onSubmit={showNativeSave ? handleSubmit : event => event.preventDefault()} autoComplete="off" noValidate>
+        <form ref={this.formElement} onSubmit={showNativeSave ? this.submitNativeForm : event => event.preventDefault()} autoComplete="off" noValidate>
           <AppBar
             elevation={0}
             className={clsx(
@@ -278,7 +301,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
             <div className={clsx("flex-fill", classes.titleWrapper, pilotEditor && classes.pilotTitle)}>
               {pilotEditor ? (
                 <>
-                  {onPilotHome && <PilotHomeLink disabled={pending || Boolean(asyncValidating)} onNavigate={this.onHomeNavigate} />}
+                  {onPilotHome && <PilotHomeLink disabled={pending || submitting || Boolean(asyncValidating)} onNavigate={this.onHomeNavigate} />}
                   <Typography component="span" variant="subtitle1" noWrap sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 700 }}>
                     {pilotTitle}
                   </Typography>
@@ -311,7 +334,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               )}
               {showNativeSave ? (
                 <FormSubmitButton
-                  disabled={Boolean(asyncValidating) || (!creatingNew && !dirty) || disabledSubmitCondition}
+                  disabled={Boolean(asyncValidating) || studentBusy || (!creatingNew && !dirty) || disabledSubmitCondition}
                   invalid={invalid}
                   fab
                   className={isDarkTheme && classes.submitButtonAlternate}
@@ -347,6 +370,15 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               showConfirm={showConfirm}
               toogleFullScreenEditView={toogleFullScreenEditView}
               pilotEditor={pilotEditor}
+              studentCreateAction={this.canSaveAndEnrol ? (
+                <FormSubmitButton
+                  name={STUDENT_ENROL_SUBMIT}
+                  text={$t('student_editor_save_and_enrol')}
+                  disabled={Boolean(asyncValidating) || studentBusy || disabledSubmitCondition}
+                  invalid={invalid}
+                  fab
+                />
+              ) : undefined}
               classCreationGuide={useClassGuide ? {
                 step: creationStep,
                 showDetailsErrors: detailsAttempted && (!values?.courseId || Boolean(classCodeErrorKey(values?.code))),
@@ -368,6 +400,7 @@ const mapStateToProps = (state: State, props: EditViewContainerProps) => {
     values: getFormValues(props.form)(state),
     syncErrors: getFormSyncErrors(props.form)(state),
     pilotEditor,
+    canEnrolStudent: pilotEditor === 'student' && state.access.ENROLMENT_CREATE === true,
     submitErrors: pilotEditor === 'class' ? getFormSubmitErrors(props.form)(state) : undefined,
     pending: state.fetch.pending
   };

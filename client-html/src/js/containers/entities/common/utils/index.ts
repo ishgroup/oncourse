@@ -264,8 +264,8 @@ export const getListRecordAfterDeleteActions = (entity: EntityName) => [
   initialize(LIST_EDIT_VIEW_FORM_NAME, null)
 ];
 
-export const getListRecordAfterCreateActions = (entity: EntityName) => [
-  executeActionsQueue(),
+export const getListRecordAfterCreateActions = (entity: EntityName, { executeQueuedActions = true } = {}) => [
+  ...(executeQueuedActions ? [executeActionsQueue()] : []),
   {
     type: FETCH_SUCCESS,
     payload: { message: `${mapEntityDisplayName(entity)} created` }

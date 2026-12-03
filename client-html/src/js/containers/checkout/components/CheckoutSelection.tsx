@@ -54,6 +54,7 @@ import {
 import { studentInitial } from '../../entities/contacts/components/ContactsGeneral';
 import { ContactInitial } from '../../entities/contacts/Contacts';
 import { getContactFullName } from '../../entities/contacts/utils';
+import { pilotStudentRecordLink } from '../../entities/contacts/utils/studentEnrolment';
 import { getCountries, getLanguages, updateColumnsWidth } from '../../preferences/actions';
 import {
   addContact,
@@ -102,6 +103,7 @@ import {
   processCheckoutWaitingListIds,
   processChekoutCartIds
 } from '../utils';
+import { isFreeStudentBooking, parseCheckoutRecordId } from '../utils/guidedStudent';
 import CheckoutAppBar from './CheckoutAppBar';
 import CheckoutSectionExpandableRenderer from './CheckoutSectionExpandableRenderer';
 import CheckoutContactEditView, { CHECKOUT_CONTACT_EDIT_VIEW_FORM_NAME } from './contact/CheckoutContactEditView';
@@ -110,7 +112,10 @@ import EnrolContactListView from './contact/EnrolContactListView';
 import CheckoutFundingInvoiceForm from './fundingInvoice/CheckoutFundingInvoiceForm';
 import { CHECKOUT_FUNDING_INVOICE_SUMMARY_LIST_FORM } from './fundingInvoice/CheckoutFundingInvoiceSummaryList';
 import CheckoutFundingThisInvoice from './fundingInvoice/CheckoutFundingThisInvoice';
-import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout, GuidedCheckoutStage } from './GuidedCheckout';
+import {
+  GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout, GuidedCheckoutStage,
+  GuidedStudentBookingNotice
+} from './GuidedCheckout';
 import HeaderField from './HeaderField';
 import CheckoutItemView from './items/components/CheckoutItemView';
 import { CHECKOUT_ITEM_EDIT_VIEW_FORM } from './items/components/CkecoutItemViewForm';
@@ -255,6 +260,7 @@ interface Props extends Partial<EditViewProps> {
   salesRelations?: CheckoutSaleRelation[];
   guided?: boolean;
   hasEnrolmentPermission?: boolean;
+  enrolmentPermissionPending?: boolean;
   paymentBusy?: boolean;
 }
 
@@ -349,6 +355,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     salesRelations,
     guided: launchGuided,
     hasEnrolmentPermission,
+    enrolmentPermissionPending,
     paymentBusy
   } = props;
 
@@ -373,10 +380,12 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const [customLoading, setCustomLoading] = useState(false);
   const [disablePayment, setDisablePayment] = useState(false);
   const [itemsSearch, setItemsSearch] = useState<string>(null);
-  const [prefilledClassId] = useState(() => {
-    const rawId = launchGuided && new URLSearchParams(window.location.search).get('courseClassId');
-    return rawId && /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)) ? Number(rawId) : undefined;
-  });
+  const [launchQuery] = useState(() => new URLSearchParams(window.location.search));
+  const prefilledClassId = launchGuided ? parseCheckoutRecordId(launchQuery.get('courseClassId')) : undefined;
+  const studentFirst = launchGuided && !prefilledClassId && launchQuery.has('studentId')
+    && !['contactId', 'invoiceId', 'enrolmentId', 'leadId', 'waitingListIds', 'cartId', 'payment_intent'].some(key => launchQuery.get(key));
+  const prefilledStudentId = studentFirst ? parseCheckoutRecordId(launchQuery.get('studentId')) : undefined;
+  const [studentLookup, setStudentLookup] = useState<'loading' | 'ready' | 'unavailable' | 'denied'>('loading');
   const [guidedClassPending, setGuidedClassPending] = useState(Boolean(prefilledClassId));
   const [prefilledClassLoaded, setPrefilledClassLoaded] = useState(false);
   const [bookingSearch, setBookingSearch] = useState<{ query: string; rows: CheckoutContact[]; failed?: boolean }>();
@@ -597,7 +606,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     getMembershipProducts();
     getActivePaymentMethods();
 
-    const query = new URLSearchParams(window.location.search);
+    const query = launchQuery;
     const invoiceId = query.get("invoiceId");
     const enrolmentId = query.get("enrolmentId");
     const contactId = query.get("contactId");
@@ -608,9 +617,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const transactionId = query.get("payment_intent");
     const onCourseSessionId = query.get("onCourseSessionId");
 
-    const guidedSearch = launchGuided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}` : ''}` : '';
+    const guidedSearch = launchGuided ? `?guided=1${prefilledClassId ? `&courseClassId=${prefilledClassId}`
+      : studentFirst ? `&studentId=${prefilledStudentId ?? ''}` : ''}` : '';
     const hasOtherPrefill = invoiceId || enrolmentId || contactId || leadId || waitingListIds || cartId;
-    if (prefilledClassId) dispatch(closeDrawer());
+    if (prefilledClassId || studentFirst) dispatch(closeDrawer());
     if (!transactionId && (!prefilledClassId || hasOtherPrefill) && window.location.search && window.location.search !== guidedSearch) {
       history.replace(`/checkout${guidedSearch}`);
     }
@@ -689,6 +699,23 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     }
     return () => { current = false; };
   }, []);
+
+  useEffect(() => {
+    if (!prefilledStudentId || !hasEnrolmentPermission) return undefined;
+
+    let active = true;
+    CheckoutService.findBookingStudent(prefilledStudentId).then(student => {
+      if (!active) return;
+      if (student && !checkoutStore.getState().checkout.contacts.some(contact => contact.id === student.id)) {
+        addSelectedContact({ ...student, relations: [] });
+      }
+      setStudentLookup(student ? 'ready' : 'unavailable');
+    }).catch(error => {
+      if (active) setStudentLookup(error?.status === 401 || error?.status === 403 ? 'denied' : 'unavailable');
+    });
+
+    return () => { active = false; };
+  }, [addSelectedContact, checkoutStore, hasEnrolmentPermission, prefilledStudentId]);
 
   useEffect(() => {
     if (checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart) && contactsSearch && contactsSearch.length > 0) {
@@ -1066,8 +1093,13 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     || (!summary.list.some(l => l.items.some(li => li.checked))
       && !summary.voucherItems.some(i => i.checked)
       && !summary.previousOwing.invoices.length);
+  const studentStatus = !prefilledStudentId ? 'unavailable'
+    : enrolmentPermissionPending ? 'loading' : !hasEnrolmentPermission ? 'denied' : studentLookup;
+  const guidedStudentPending = guided && studentFirst && studentStatus !== 'ready';
+  const studentHref = pilotStudentRecordLink(prefilledStudentId);
+  const prefilledStudent = guided && prefilledStudentId && selectedContacts.find(contact => contact.id === prefilledStudentId);
   const guideNavigationDisabled = !hasEnrolmentPermission || paymentBusy || paymentComplete
-    || isContactEditViewDirty || createNewContact || guidedClassPending;
+    || isContactEditViewDirty || createNewContact || guidedClassPending || guidedStudentPending;
   const isBookingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.shoppingCart);
   const isFundingStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice);
   const isPaymentStep = checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.payment);
@@ -1077,13 +1109,20 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     && (activeField === CheckoutPage.default || activeField === CheckoutPage.contacts)
     && !openContactEditView && !selectedContact && !openItemEditView && !openedItem && !openClassListView && !selectedCourse);
   const isPeopleStage = activeField === CheckoutPage.contacts || openContactEditView
-    || (activeField !== CheckoutPage.items && !openClassListView && (hasItem || isSummaryAvailable));
+    || (activeField !== CheckoutPage.items && !openClassListView && (studentFirst ? !hasContact : hasItem || isSummaryAvailable));
   const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
   const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
 
-  const onHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const hasBookingWork = selectedContacts.length > 0 || createNewContact || isContactEditViewDirty || openItemEditView
-      || bookableItems.some(item => item.class?.id !== prefilledClassId);
+  const confirmExitBooking = (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (paymentBusy) {
+      event.preventDefault();
+      return;
+    }
+
+    const hasBookingWork = selectedContacts.some(contact => contact.id !== prefilledStudentId)
+      || createNewContact || isContactEditViewDirty || openItemEditView
+      || bookableItems.some(item => !prefilledClassId || item.class?.id !== prefilledClassId);
     if (!paymentComplete && hasBookingWork) {
       event.preventDefault();
       showConfirm({
@@ -1091,7 +1130,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         confirmMessage: $t('guided_checkout_leave_booking_message'),
         confirmButtonText: $t('guided_checkout_leave_booking'),
         cancelButtonText: $t('guided_checkout_keep_booking'),
-        onConfirm: () => history.push(PILOT_HOME_PATH)
+        onConfirm: () => history.push(destination)
       });
     }
   };
@@ -1397,6 +1436,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                           onUseStandardCheckout={switchToStandardCheckout}
                         />
                       )}
+                      {guided && studentFirst && (
+                        <GuidedStudentBookingNotice studentHref={studentHref} status={studentStatus}
+                          onBack={event => confirmExitBooking(event, studentHref)} />
+                      )}
                       {guided && !showPrefilledBooking && (
                         <GuidedBookingContext
                           items={bookableItems.map(item => item.class?.name || item.name)}
@@ -1404,7 +1447,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                           payer={getContactFullName(payer as any)}
                         />
                       )}
-                      {guided && !showPrefilledBooking && activeField === CheckoutPage.default && (
+                      {guided && !guidedStudentPending && !showPrefilledBooking && activeField === CheckoutPage.default && (
                         <GuidedBookingPrompt
                           hasContact={hasContact}
                           hasItem={hasItem}
@@ -1412,6 +1455,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                           loading={guidedClassPending}
                           readyToReview={isSummaryAvailable}
                           disabled={guideNavigationDisabled}
+                          studentFirst={Boolean(prefilledStudent)}
                           onFindContact={() => focusGuidedSearch("contacts")}
                           onFindClass={() => focusGuidedSearch("items")}
                         />
@@ -1498,6 +1542,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
             titles={titles}
             selectedDiscount={selectedDiscount}
             disablePayment={disablePayment}
+            guidedStudentLaunch={guided && studentFirst}
+            guidedStudentId={prefilledStudent ? prefilledStudent.id : undefined}
           />
         </div>
       </div>
@@ -1514,8 +1560,11 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         funding={isFundingStep}
         hasItem={hasItem}
         hasContact={hasContact}
-        onHome={onHome}
+        onHome={event => confirmExitBooking(event, PILOT_HOME_PATH)}
         homeDisabled={paymentBusy}
+        studentFirst={studentFirst}
+        noPaymentRequired={Boolean(prefilledStudent && !isFundingStep && !paymentStepDisabled
+          && !fundingInvoiceValues?.fundingInvoices?.length && isFreeStudentBooking(prefilledStudent.id, summary))}
         onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
         onContinue={isPaymentStep || showPrefilledBooking ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
         navigationDisabled={guideNavigationDisabled}
@@ -1548,6 +1597,7 @@ const mapStateToProps = (state: State) => ({
   paymentProcessStatus: state.checkout.payment.process.status,
   paymentBusy: Boolean(state.checkout.payment.isProcessing || state.checkout.payment.isFetchingDetails),
   hasEnrolmentPermission: state.access.ENROLMENT_CREATE === true,
+  enrolmentPermissionPending: typeof state.access.ENROLMENT_CREATE !== 'boolean',
   summary: state.checkout.summary,
   hasErrors: state.checkout.hasErrors,
   summarryInvalid: isInvalid(SUMMARRY_FORM)(state),

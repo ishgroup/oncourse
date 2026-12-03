@@ -14,10 +14,12 @@ import { AccessState } from "../../../../common/reducers/accessReducer";
 import { EditViewProps } from "../../../../model/common/ListView";
 import { NestedTableColumn } from "../../../../model/common/NestedTable";
 import { State } from "../../../../reducers/state";
+import { pilotStudentCheckoutLink } from "../utils/studentEnrolment";
 
 interface ContactsEducationProps extends EditViewProps {
   educationValues?: any;
   access?: AccessState;
+  pilotStudent?: boolean;
 }
 
 const certificatesColumns: NestedTableColumn[] = [
@@ -163,10 +165,12 @@ const ContactsEducation: React.FC<ContactsEducationProps> = props => {
     tabIndex,
     expanded,
     setExpanded,
-    syncErrors
+    syncErrors,
+    pilotStudent
   } = props;
 
   const hasQePermissions = access["ENROLMENT_CREATE"];
+  const enrolmentLink = pilotStudent ? pilotStudentCheckoutLink(values?.id) : `/checkout?contactId=${values?.id}`;
 
   useEffect(() => {
     if (!values || !values.student) return;
@@ -224,8 +228,8 @@ const ContactsEducation: React.FC<ContactsEducationProps> = props => {
   );
 
   const onAddEnrolment = useCallback(() => {
-    openInternalLink(`/checkout?contactId=${values?.id}`);
-  }, [values?.id]);
+    if (enrolmentLink) openInternalLink(enrolmentLink);
+  }, [enrolmentLink]);
 
   const onAddPriorLearning = useCallback(() => {
     openInternalLink(`/priorLearning/new?contactId=${values?.id}`);
@@ -255,7 +259,7 @@ const ContactsEducation: React.FC<ContactsEducationProps> = props => {
               component={NestedTable}
               columns={enrolmentColumns}
               onRowDoubleClick={openEnrolmentsRow}
-              onAdd={hasQePermissions ? onAddEnrolment : undefined}
+              onAdd={hasQePermissions && enrolmentLink ? onAddEnrolment : undefined}
               rerenderOnEveryChange
               sortBy={(a, b) => b.invoiceNumber - a.invoiceNumber}
               calculateHeight

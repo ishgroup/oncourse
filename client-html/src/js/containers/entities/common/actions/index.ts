@@ -42,14 +42,14 @@ export const getEntityRecord = (id, entity: ListActionEntity) => {
   }
 };
 
-export const createEntityRecord = (item: any, entity: ListActionEntity) => {
+export const createEntityRecord = (item: any, entity: ListActionEntity, enrolAfterCreate = false) => {
   switch (entity) {
     case "CourseClass":
       return createCourseClass(item);
     default:
       return {
         type: CREATE_ENTITY_RECORD_REQUEST,
-        payload: { item, entity }
+        payload: { item, entity, ...(enrolAfterCreate ? { enrolAfterCreate } : {}) }
       };
   }
 };
