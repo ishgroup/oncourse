@@ -226,7 +226,12 @@ class MessageService {
 					bindings.put(templateService.RECORD, recipient)
 				}
 
-				if (messageSpec.attachments.empty && messageSpec.content == null) {
+				boolean sentDirectly = !messageSpec.attachments.empty || messageSpec.content != null
+				// sent directly, the email is copied to the script's cc/bcc, who must not get this contact's unsubscribe link
+				bindings.put(templateService.HIDE_UNSUBSCRIBE_LINK,
+						sentDirectly && !(messageSpec.ccList.empty && messageSpec.bccList.empty))
+
+				if (!sentDirectly) {
 					if (collision.apply(recipient)) {
 						Message message = MessageBuilder.valueOf(templateService, messageSpec, template, bindings, context).build()
 						buildMessage(message, context.localObject(recipient), template.type)
@@ -248,6 +253,8 @@ class MessageService {
 		}
 
 		if(!messageSpec.toList.isEmpty()){
+			// 'to' still holds the last contact from the loop above: don't send that contact's unsubscribe link to these addresses
+			bindings.put(templateService.HIDE_UNSUBSCRIBE_LINK, true)
 			SmtpParameters parameters = new SmtpParameters(messageSpec)
 			SendEmailViaSmtp.valueOf(parameters, context, templateService, mailDeliveryService, collision).send()
 		}
