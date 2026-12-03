@@ -19,7 +19,10 @@ import ish.oncourse.server.cayenne.Room
 import ish.oncourse.server.cayenne.Session
 import ish.oncourse.server.cayenne.Tutor
 import ish.oncourse.server.cayenne.TutorAttendance
+import ish.oncourse.server.cayenne.UnavailableRule
+import ish.oncourse.server.cayenne.UnavailableRuleRelation
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.Persistent
 import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.exp.Property
 import org.apache.cayenne.query.ObjectSelect
@@ -153,6 +156,29 @@ class SessionClashRules {
                 .prefetch(Session.ROOM.disjoint())
                 .prefetch(Session.ROOM.dot(Room.SITE).disjoint())
                 .select(context)
+    }
+
+    /**
+     * Unavailability rules of the records, e.g. of rooms or tutor contacts, by record. Records without rules are left out.
+     *
+     * @param type the relation entity of the records, e.g. {@link ish.oncourse.server.cayenne.RoomUnavailableRuleRelation}
+     * @param relationOwner its relationship to the record, e.g. RoomUnavailableRuleRelation.ROOM
+     */
+    static Map<Persistent, List<UnavailableRule>> getUnavailableRules(ObjectContext context, Class<? extends UnavailableRuleRelation> type,
+                                                                      Property relationOwner, Collection<? extends Persistent> owners) {
+        Map<Persistent, List<UnavailableRule>> rules = new HashMap<>()
+        new ArrayList<Persistent>(new LinkedHashSet<Persistent>(owners)).collate(MAX_IDS_PER_QUERY).each { List<Persistent> chunk ->
+            ObjectSelect.query(type)
+                    .where(relationOwner.in(chunk))
+                    // a joint prefetch fails on these subclass entities
+                    .prefetch(relationOwner.disjoint())
+                    .prefetch(UnavailableRuleRelation.RULE.disjoint())
+                    .select(context)
+                    .each { UnavailableRuleRelation relation ->
+                        rules.computeIfAbsent(relationOwner.getFrom(relation) as Persistent, { new ArrayList<UnavailableRule>() }).add(relation.rule)
+                    }
+        }
+        return rules
     }
 
     /**
