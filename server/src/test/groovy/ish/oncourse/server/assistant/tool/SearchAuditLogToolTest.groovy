@@ -137,7 +137,8 @@ class SearchAuditLogToolTest extends TestWithDatabase {
         Assertions.assertEquals([entity: 'CourseClass', reference: 'ATT1-123'], byTina.link)
         // the course name tells the model which class it is
         Assertions.assertEquals('class ATT1-123 (Basic computer skills)', byTina.record)
-        Assertions.assertEquals('Updated fields: Updated by tina@example.edu : feeExGst,maximumPlaces', byTina.message)
+        // the user is named by who, their email is left out of the message
+        Assertions.assertEquals('Updated fields: feeExGst,maximumPlaces', byTina.message)
 
         Map byAssistant = entries.find { Map it -> it.auditId == 2 }
         Assertions.assertEquals('onCourse Administrator', byAssistant.who)
@@ -296,7 +297,7 @@ class SearchAuditLogToolTest extends TestWithDatabase {
         Assertions.assertEquals([7, 5, 4], entries*.auditId)
         // without student data, the message of a created record, which has its summary, is left out; an update's isn't
         Assertions.assertNull(entries[0].message)
-        Assertions.assertEquals('Updated fields: Updated by admin@example.edu : apiKey,name', entries[1].message)
+        Assertions.assertEquals('Updated fields: apiKey,name', entries[1].message)
         Map searched = data.searched as Map
         Assertions.assertEquals('2026-11-27T00:00:00+11:00', searched.from)
         Assertions.assertEquals('2026-12-03T12:00:00+11:00', searched.until)
@@ -345,6 +346,100 @@ class SearchAuditLogToolTest extends TestWithDatabase {
     }
 
     @Test
+    void aFromDateAfterTodayIsInvalid() {
+        loginAs(ALDO_ID)
+
+        ModelToolResult result = search([from: '2026-12-04'] as Map<String, Object>)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertEquals('The from date is after today: the audit log has no entries for it yet.', result.content)
+    }
+
+    @Test
+    void messagesLeaveOutEmails() {
+        preferences.setAssistantStudentDataAllowed(true)
+        loginAs(ALDO_ID)
+
+        ModelToolResult result = search([period: 'last 30 days'] as Map<String, Object>)
+
+        List<Map> entries = data(result).entries as List<Map>
+        // the default message of a created record, without who created it
+        Assertions.assertEquals('Entity created: Room 5', entries.find { Map it -> it.auditId == 7 }.message)
+        Assertions.assertEquals('Updated fields: feeExGst', entries.find { Map it -> it.auditId == 6 }.message)
+        Assertions.assertEquals("Script failed: notify ${SearchAuditLogTool.EMAIL_REMOVED} of the change".toString(),
+                SearchAuditLogTool.message(audit(AuditAction.SCRIPT_FAILED, 'Script failed: notify jo@example.org of the change')))
+        ['@example.edu', '@example.org'].each { String it ->
+            Assertions.assertFalse(result.content.contains(it), "${it} in ${result.content}".toString())
+        }
+    }
+
+    @Test
+    void aSearchByFieldReadsPastEntriesThatOnlyLookLikeAMatch() {
+        // newer entries that match the field only in the user's email, more than one page of results would hold
+        (0..<30).each { int i ->
+            Audit decoy = audit(AuditAction.UPDATE, 'Updated fields: Updated by coffee@example.edu : name')
+            decoy.created = Date.from(ZonedDateTime.of(2026, 11, 10, 10, i, 0, 0, SYDNEY).toInstant())
+        }
+        Audit fee = audit(AuditAction.UPDATE, 'Updated fields: Updated by tina@example.edu : feeExGst')
+        fee.created = Date.from(ZonedDateTime.of(2026, 11, 10, 9, 0, 0, 0, SYDNEY).toInstant())
+        cayenneContext.commitChanges()
+        loginAs(ALDO_ID)
+
+        Map data = data(search([from: '2026-11-10', to: '2026-11-10', field: 'fee'] as Map<String, Object>))
+
+        List<Map> entries = data.entries as List<Map>
+        Assertions.assertEquals(1, entries.size())
+        Assertions.assertEquals('2026-11-10T09:00:00+11:00', entries[0].when)
+        Assertions.assertEquals(['feeExGst'], entries[0].changedFields)
+        Assertions.assertEquals(false, data.truncated)
+        Assertions.assertNull(data.truncatedNote)
+    }
+
+    @Test
+    void aSearchByFieldStopsAtTheScanLimitAndSaysSo() {
+        (0..<30).each { int i ->
+            Audit decoy = audit(AuditAction.UPDATE, 'Updated fields: Updated by coffee@example.edu : name')
+            decoy.created = Date.from(ZonedDateTime.of(2026, 11, 10, 10, i, 0, 0, SYDNEY).toInstant())
+        }
+        Audit fee = audit(AuditAction.UPDATE, 'Updated fields: Updated by tina@example.edu : feeExGst')
+        fee.created = Date.from(ZonedDateTime.of(2026, 11, 10, 9, 0, 0, 0, SYDNEY).toInstant())
+        cayenneContext.commitChanges()
+        tool.maxScanned = 20
+        loginAs(ALDO_ID)
+
+        Map data = data(search([from: '2026-11-10', to: '2026-11-10', field: 'fee'] as Map<String, Object>))
+
+        Assertions.assertEquals([], data.entries)
+        Assertions.assertEquals(true, data.truncated)
+        Assertions.assertTrue((data.truncatedNote as String).contains('Only the newest 20 entries'), data.truncatedNote as String)
+    }
+
+    @Test
+    void aSearchByFieldFindsTheFieldsInTheAssistantsRecordedValues() {
+        // the assistant's changes whose message doesn't name the field: an undo, and a created class
+        Audit undo = audit(AuditAction.UNDO, 'Changes undone')
+        undo.created = Date.from(ZonedDateTime.of(2026, 11, 11, 10, 0, 0, 0, SYDNEY).toInstant())
+        undo.entityIdentifier = 'CourseClass'
+        undo.source = AuditSource.ASSISTANT
+        undo.beforeValues = '{"feeExGst":220.00}'
+        undo.afterValues = '{"feeExGst":200.00}'
+        Audit created = audit(AuditAction.CREATE, 'Entity created by admin@example.edu: class ATT1-124')
+        created.created = Date.from(ZonedDateTime.of(2026, 11, 11, 9, 0, 0, 0, SYDNEY).toInstant())
+        created.entityIdentifier = 'CourseClass'
+        created.source = AuditSource.ASSISTANT
+        created.afterValues = '{"code":"124","feeExGst":150.00}'
+        cayenneContext.commitChanges()
+        loginAs(ALDO_ID)
+
+        Map data = data(search([from: '2026-11-11', to: '2026-11-11', field: 'fee'] as Map<String, Object>))
+
+        List<Map> entries = data.entries as List<Map>
+        Assertions.assertEquals(['2026-11-11T10:00:00+11:00', '2026-11-11T09:00:00+11:00'], entries*.when)
+        Assertions.assertEquals([[field: 'feeExGst', before: '220.00', after: '200.00']], entries[0].changes)
+        Assertions.assertEquals(['code', 'feeExGst'], entries[1].changedFields)
+    }
+
+    @Test
     void onlyThisToolMayReadTheAuditLog() {
         CountRecordsTool countRecords = new CountRecordsTool(injector.getInstance(ICayenneService), injector.getInstance(AqlService))
 
@@ -352,6 +447,24 @@ class SearchAuditLogToolTest extends TestWithDatabase {
         Assertions.assertEquals(AssistantDenyList.LOGS, AssistantDenyList.denied(countRecords, [entity: 'Audit']))
         Assertions.assertEquals(AssistantDenyList.LOGS, AssistantDenyList.deniedLink('/v1/list/entity/audit/1', HttpMethod.GET))
         Assertions.assertEquals(AssistantDenyList.LOGS, AssistantDenyList.denied(new FakeTool(), [entity: 'Audit']))
+        // another tool with the same operation isn't let through either
+        FakeTool sameOperation = new FakeTool()
+        sameOperation.apiPath = '/v1/list'
+        Assertions.assertEquals(AssistantDenyList.LOGS, AssistantDenyList.denied(sameOperation, [entity: 'Audit']))
+    }
+
+    /**
+     * A new entry about room 5, by a user, without values
+     */
+    private Audit audit(AuditAction action, String message) {
+        Audit audit = cayenneContext.newObject(Audit)
+        audit.created = Date.from(NOW.toInstant())
+        audit.action = action
+        audit.entityIdentifier = 'Room'
+        audit.entityId = 5L
+        audit.source = AuditSource.USER
+        audit.message = message
+        return audit
     }
 
     private void loginAs(Long id) {

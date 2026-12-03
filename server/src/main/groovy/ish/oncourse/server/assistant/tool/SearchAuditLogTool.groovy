@@ -43,6 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.util.regex.Pattern
 
 /**
  * Answers audit-log questions such as "Who changed the First Aid fee last week?": the entries of the audit log in a
@@ -94,11 +95,16 @@ class SearchAuditLogTool implements AssistantTool {
     static final int MAX_TEXT_LENGTH = 300
     // of the entries as JSON, so a result stays a small part of the model's context
     static final int MAX_RESULT_CHARS = 30_000
+    // entries read for a search by field, which may match in other parts of an entry, e.g. its values, read in pages
+    static final int PAGE_SIZE = 100
+    static final int MAX_SCANNED = 1000
     static final int MAX_FILTER_LENGTH = 100
 
     static final String UPDATED_FIELDS = 'Updated fields: '
     static final String UPDATED_BY = 'Updated by '
     static final String UPDATED_BY_END = ' : '
+    private static final Pattern EMAIL = ~/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/
+    static final String EMAIL_REMOVED = '[email removed]'
 
     static final String STUDENT_DATA_WITHHELD = "values, message, request text and record name: this college doesn't " +
             'allow the onCourse Assistant to read student data, and this record may hold personal data'
@@ -110,6 +116,8 @@ class SearchAuditLogTool implements AssistantTool {
     private final IPermissionService permissionService
     private final PreferenceController preferenceController
     private final Clock clock
+    // entries read at most for a search by field; tests lower it
+    int maxScanned = MAX_SCANNED
 
     @Inject
     SearchAuditLogTool(ICayenneService cayenneService, IPermissionService permissionService,
@@ -158,7 +166,7 @@ link_to_record with the entry's link.""".toString()
                 (USER)     : [type: 'string', description: 'Part of the name of the user who made the change, or an empty string'] as Map<String, Object>,
                 (SOURCE)   : [type: 'string', enum: SOURCES,
                               description: 'Where the change came from, or an empty string for all'] as Map<String, Object>,
-                (FIELD)    : [type: 'string', description: 'Part of the name of a changed field, e.g. fee, or an empty string; finds updates only'] as Map<String, Object>,
+                (FIELD)    : [type: 'string', description: 'Part of the name of a changed field, e.g. fee, or an empty string. Finds updates, and records the onCourse Assistant created or deleted'] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -231,6 +239,9 @@ link_to_record with the entry's link.""".toString()
                 return "Search at most ${MAX_DAYS} days at a time.".toString()
             }
         }
+        if (fromDate != null && fromDate.isAfter(LocalDate.now(clock))) {
+            return 'The from date is after today: the audit log has no entries for it yet.'
+        }
         if (fromDate != null && toDate == null && ChronoUnit.DAYS.between(fromDate, LocalDate.now(clock)) >= MAX_DAYS) {
             return "Search at most ${MAX_DAYS} days at a time: give a to date too.".toString()
         }
@@ -293,21 +304,48 @@ link_to_record with the entry's link.""".toString()
             }
         }
         if (field) {
-            // the fields of an update are in its message, see fieldsOf
-            where = where.andExp(Audit.ACTION.eq(AuditAction.UPDATE))
-                    .andExp(Audit.MESSAGE.likeIgnoreCase("%${field}%".toString()))
+            // a rough match: the fields of an update are in its message, those of the assistant's changes in their
+            // recorded values too (see fieldsOf); the entries are matched exactly below
+            String like = "%${field}%".toString()
+            where = where.andExp(Audit.MESSAGE.likeIgnoreCase(like)
+                    .orExp(Audit.BEFORE_VALUES.likeIgnoreCase(like))
+                    .orExp(Audit.AFTER_VALUES.likeIgnoreCase(like)))
         }
 
-        // newest first, as the Audit log screen sorts them
-        List<Audit> audits = ObjectSelect.query(Audit)
-                .where(where)
-                .orderBy(Audit.CREATED.desc(), Audit.ID.desc())
-                .prefetch(Audit.SYSTEM_USER.joint())
-                .limit(MAX_ENTRIES + 1)
-                .select(context)
-        boolean truncated = audits.size() > MAX_ENTRIES
-        if (truncated) {
-            audits = audits.subList(0, MAX_ENTRIES)
+        // newest first, as the Audit log screen sorts them, until one more entry than is shown matches; a search by
+        // field reads pages of rough matches, at most maxScanned entries
+        List<Audit> audits = []
+        boolean truncated = false
+        boolean scanLimitReached = false
+        int scanned = 0
+        while (true) {
+            int pageSize = field ? Math.min(PAGE_SIZE, maxScanned - scanned) : MAX_ENTRIES + 1
+            List<Audit> page = ObjectSelect.query(Audit)
+                    .where(where)
+                    .orderBy(Audit.CREATED.desc(), Audit.ID.desc())
+                    .prefetch(Audit.SYSTEM_USER.joint())
+                    .offset(scanned)
+                    .limit(pageSize)
+                    .select(context)
+            scanned += page.size()
+            for (Audit audit : page) {
+                if (matches(audit, field)) {
+                    if (audits.size() == MAX_ENTRIES) {
+                        truncated = true
+                        break
+                    }
+                    audits.add(audit)
+                }
+            }
+            if (truncated || !field || page.size() < pageSize) {
+                break
+            }
+            if (scanned >= maxScanned) {
+                // the range may have more matching entries, which weren't read
+                truncated = true
+                scanLimitReached = true
+                break
+            }
         }
 
         boolean studentDataAllowed = preferenceController.assistantStudentDataAllowed
@@ -315,16 +353,6 @@ link_to_record with the entry's link.""".toString()
         List<Map<String, Object>> entries = []
         int chars = 0
         for (Audit audit : audits) {
-            if (field) {
-                // the fields of deny-listed areas are withheld, so they aren't searched either
-                if (denied(audit.entityIdentifier)) {
-                    continue
-                }
-                // the message may name the field in another part, e.g. the user's email
-                if (!fieldsOf(audit).any { String it -> it.toLowerCase().contains(field.toLowerCase()) }) {
-                    continue
-                }
-            }
             Map<String, Object> entry = entry(audit, studentDataAllowed, records, now)
             chars += JsonOutput.toJson(entry).length()
             if (chars > MAX_RESULT_CHARS && !entries.empty) {
@@ -355,7 +383,10 @@ link_to_record with the entry's link.""".toString()
                 shown   : entries.size(),
                 truncated: truncated,
         ] as Map<String, Object>
-        if (truncated) {
+        if (scanLimitReached) {
+            result.truncatedNote = "Only the newest ${maxScanned} entries of the range were searched for the field, so ".toString() +
+                    'older changes of it may be missing. Narrow the dates or the filters, or see them all in the Audit log screen.'
+        } else if (truncated) {
             result.truncatedNote = "More entries match: only the newest ${entries.size()} are shown. Narrow the dates or ".toString() +
                     'the filters, or see them all in the Audit log screen.'
         }
@@ -415,9 +446,50 @@ link_to_record with the entry's link.""".toString()
         }
         // the message of a created or deleted record has its summary, which may name a person, e.g. a class's tutor
         if (audit.message && (studentDataAllowed || audit.action == AuditAction.UPDATE)) {
-            entry.message = cut(audit.message, MAX_TEXT_LENGTH)
+            entry.message = cut(message(audit), MAX_TEXT_LENGTH)
         }
         return entry
+    }
+
+    /**
+     * @return true if the entry matches the search by field, or there is none
+     */
+    private static boolean matches(Audit audit, String field) {
+        if (!field) {
+            return true
+        }
+        // the fields of deny-listed areas are withheld, so they aren't searched either
+        if (denied(audit.entityIdentifier)) {
+            return false
+        }
+        // the rough match may be in another part, e.g. the user's email or a value
+        return fieldsOf(audit).any { String it -> it.toLowerCase().contains(field.toLowerCase()) }
+    }
+
+    /**
+     * @return the message without the email of the user who made the change, as the entry names them already:
+     * "Updated fields: feeExGst,maximumPlaces" for "Updated fields: Updated by user@example.edu : feeExGst,maximumPlaces",
+     * "Entity created: Room 5" for "Entity created by user@example.edu: Room 5"; any other email in it is removed
+     */
+    static String message(Audit audit) {
+        String message = audit.message
+        if (message == null) {
+            return null
+        }
+        if (message.startsWith(UPDATED_FIELDS)) {
+            String list = message.substring(UPDATED_FIELDS.length())
+            if (list.startsWith(UPDATED_BY) && list.contains(UPDATED_BY_END)) {
+                message = UPDATED_FIELDS + list.substring(list.indexOf(UPDATED_BY_END) + UPDATED_BY_END.length())
+            }
+        } else if (audit.action != null) {
+            // the default message of AuditService
+            String by = "${audit.action.displayName} by ".toString()
+            int end = message.indexOf(': ', by.length())
+            if (message.startsWith(by) && end > 0) {
+                message = audit.action.displayName + message.substring(end)
+            }
+        }
+        return EMAIL.matcher(message).replaceAll(EMAIL_REMOVED)
     }
 
     /**

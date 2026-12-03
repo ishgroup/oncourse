@@ -144,11 +144,19 @@ class AssistantDenyList {
     static String denied(AssistantTool tool, Map<String, String> query) {
         String denied = denied(tool.apiPath, tool.httpMethod, query)
         if (denied == LOGS && tool instanceof SearchAuditLogTool && tool.kind == AssistantToolKind.READ
-                && HttpMethod.GET.equalsIgnoreCase(tool.httpMethod)
-                && 'audit'.equalsIgnoreCase(query?.get(ENTITY_PARAM)?.trim())) {
+                && AUDIT_LOG_OPERATION == operation(tool.httpMethod, tool.apiPath, query)) {
             return null
         }
         return denied
+    }
+
+    /**
+     * The one deny-listed operation {@link SearchAuditLogTool} may do: the list of the Audit log screen
+     */
+    static final String AUDIT_LOG_OPERATION = 'GET /v1/list?entity=audit'
+
+    private static String operation(String method, String path, Map<String, String> query) {
+        return "${method?.toUpperCase()} ${path}?${ENTITY_PARAM}=${query?.get(ENTITY_PARAM)?.trim()?.toLowerCase()}".toString()
     }
 
     /**
