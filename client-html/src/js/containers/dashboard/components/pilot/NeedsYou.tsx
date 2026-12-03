@@ -10,7 +10,7 @@ import $t from '@t';
 import { format } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import React, { useId, useState } from 'react';
-import { pilotActionSx, pilotPanelSx, pilotSectionTitleSx } from '../../../../common/styles/workspaceStyles';
+import { pilotActionSx, pilotColors, pilotSectionSx, pilotSectionTitleSx, pilotStatusSx } from '../../../../common/styles/workspaceStyles';
 import type { NeedsYouClassRow } from '../../needsYou';
 import { classSessionTimestamp } from './classRecordActivity';
 
@@ -43,9 +43,7 @@ const NeedsYou = ({ rows, status, onRetry }: NeedsYouProps) => {
   const visibleRows = expanded ? rows : rows.slice(0, initialRowCount);
 
   return (
-    <Box component="section" aria-labelledby={headingId} sx={{
-      ...pilotPanelSx, bgcolor: 'background.paper', border: 1, borderColor: 'divider', p: 2
-    }}>
+    <Box component="section" aria-labelledby={headingId} sx={pilotSectionSx}>
       <Stack direction="row" useFlexGap spacing={1} sx={{
         alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap'
       }}>
@@ -84,33 +82,37 @@ const NeedsYou = ({ rows, status, onRetry }: NeedsYouProps) => {
           <Typography variant="body2" color="text.secondary" sx={{ mt: .25 }}>
             {$t('dashboard_needs_you_description')}
           </Typography>
-          <Box component="ul" id={listId} sx={{ listStyle: 'none', m: 0, mt: .75, p: 0 }}>
+          <Box component="ul" id={listId} sx={{ listStyle: 'none', m: 0, mt: 1.25, p: 0, borderTop: 1, borderColor: 'divider' }}>
             {visibleRows.map(row => (
               <Box component="li" key={row.id} sx={{
                 borderBottom: 1, borderColor: 'divider', '&:last-child': { borderBottom: 0 }
               }}>
                 <Link href={`/workspace/class-record/${row.id}?section=enrolments`} color="inherit" underline="none" sx={theme => ({
-                  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: 1,
-                  px: .75, py: 1.25, minHeight: 44, borderRadius: 1,
+                  display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
+                  alignItems: 'center', gap: 1, px: .75, py: 1.25, minHeight: 44, borderRadius: '8px',
                   '&:hover': { bgcolor: alpha(theme.palette.secondary.main, .08) },
                   '&:focus-visible': { outline: `2px solid ${theme.palette.secondary.main}` }
                 })}>
-                  <Stack direction="row" useFlexGap spacing={1} sx={{
-                    minWidth: 0, flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline'
-                  }}>
+                  <Stack spacing={.5} sx={{ minWidth: 0 }}>
                     <Box sx={{ minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{row.name}</Typography>
+                      <Typography variant="body1" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
                         {[row.code, startLabel(row)].filter(Boolean).join(' · ')}
                       </Typography>
                     </Box>
-                    <Stack direction="row" useFlexGap spacing={.75} sx={{ flexWrap: 'wrap' }}>
-                      <Typography variant="body2" sx={{ fontWeight: 650 }}>{$t('dashboard_needs_you_booked', [row.booked])}</Typography>
+                    <Stack direction="row" useFlexGap spacing={.75} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                      <Box component="span" sx={{ ...pilotStatusSx, bgcolor: pilotColors.attentionPill, color: pilotColors.attentionText }}>
+                        {$t('dashboard_needs_you_below_minimum')}
+                      </Box>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{$t('dashboard_needs_you_booked', [row.booked])}</Typography>
                       <Typography variant="body2" color="text.secondary">{$t('dashboard_needs_you_minimum', [row.minimum])}</Typography>
                     </Stack>
                   </Stack>
-                  <Stack direction="row" spacing={.5} sx={{ alignItems: 'center', color: 'secondary.main' }}>
-                    <Typography variant="body2" sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 650 }}>
+                  <Stack direction="row" spacing={.5} sx={{
+                    width: 'fit-content', alignItems: 'center', minHeight: 44, px: 1.25, borderRadius: '8px',
+                    border: 1, borderColor: 'divider', bgcolor: 'background.paper', color: 'secondary.main'
+                  }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {$t('class_workspace_open_record')}
                     </Typography>
                     <ArrowForwardRounded aria-hidden fontSize="small" />

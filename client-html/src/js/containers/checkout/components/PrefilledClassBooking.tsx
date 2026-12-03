@@ -8,12 +8,13 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import PersonRemoveOutlined from '@mui/icons-material/PersonRemoveOutlined';
 import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
 import { Alert, Box, Button, Divider, IconButton, Link, Paper, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { format, isValid } from 'date-fns';
 import { appendTimezone, III_DD_MMM_YYYY_HH_MM_AAAA } from 'ish-ui';
 import React from 'react';
-import { pilotActionSx, pilotHeroSx, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
+import {
+  pilotActionSx, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth
+} from '../../../common/styles/workspaceStyles';
 import { CheckoutContact, CheckoutCourseClass } from '../../../model/checkout';
 import { getContactFullName } from '../../entities/contacts/utils';
 import CheckoutAlertTextMessage from './CheckoutAlertTextMessage';
@@ -45,53 +46,91 @@ const PrefilledClassBooking = ({
 
   return (
     <Box sx={{
-      maxWidth: workspaceContentWidth, mx: 'auto', display: 'grid', gap: { xs: 2, md: 2.5 }, pb: 4,
+      maxWidth: workspaceContentWidth, mx: 'auto', display: 'grid', gap: { xs: 2, md: 2.5 }, pb: 2.5,
       '& .MuiButton-root': pilotActionSx
     }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-        <Link href={classWorkspace} color="secondary" underline="hover" sx={pilotNavigationLinkSx}>
-          <ArrowBackRounded fontSize="small" aria-hidden="true" />
-          {$t('guided_checkout_return_to_class')}
-        </Link>
-        <Button type="button" variant="outlined" color="secondary" size="small" onClick={onUseStandardCheckout}>
+      <Box component="header" sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Link href={classWorkspace} color="secondary" underline="hover" sx={pilotNavigationLinkSx}>
+            <ArrowBackRounded fontSize="small" aria-hidden="true" />
+            {$t('guided_checkout_return_to_class')}
+          </Link>
+          <Typography component="h2" sx={pilotTitleSx}>
+            {$t('guided_checkout_class_booking_title')}
+          </Typography>
+        </Box>
+        <Button type="button" variant="outlined" color="secondary" onClick={onUseStandardCheckout}>
           {$t('guided_checkout_use_standard_checkout')}
         </Button>
       </Box>
-      <Paper component="header" variant="outlined" sx={pilotHeroSx}>
-        <Typography component="h2" sx={pilotTitleSx}>
-          {$t('guided_checkout_class_booking_title')}
-        </Typography>
-        {classRecord && <Typography color="text.secondary" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{classRecord.courseName}</Typography>}
-      </Paper>
       {loading && <Typography role="status">{$t('guided_checkout_prefill_loading')}</Typography>}
       {!loading && !classRecord && <Alert severity="error">{$t('guided_checkout_missing_class')}</Alert>}
       {classRecord && (
         <Box sx={{
           display: 'grid', alignItems: 'start', gap: { xs: 2, md: 2.5 },
-          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(255px, 320px)' }
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: 'minmax(0, 1.6fr) minmax(260px, 1fr)',
+            lg: 'minmax(0, 1.5fr) minmax(240px, 1fr) minmax(235px, .9fr)'
+          },
+          gridTemplateAreas: {
+            xs: '"learners" "cart" "review"',
+            md: '"learners cart" "learners review"',
+            lg: '"learners cart review"'
+          }
         }}>
-          <Paper component="section" variant="outlined" aria-label={$t('guided_checkout_find_learner')} sx={{ ...pilotPanelSx, p: { xs: 2, md: 3 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: .5 }}>
+          <Paper
+            component="section"
+            variant="outlined"
+            aria-label={$t('guided_checkout_find_learner')}
+            sx={{ ...pilotPanelSx, gridArea: 'learners', p: 2, display: 'grid', gap: 1.25 }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <PersonSearchOutlined color="secondary" fontSize="small" aria-hidden="true" />
-              <Typography component="h3" variant="h6" sx={pilotSectionTitleSx}>{$t('guided_checkout_find_learner')}</Typography>
+              <Typography component="h3" sx={pilotSectionTitleSx}>{$t('guided_checkout_booking_learners')}</Typography>
             </Box>
-            <Typography color="text.secondary" variant="body2" sx={{ mb: 2.25 }}>{$t('guided_checkout_people_detail')}</Typography>
             {search}
             {results}
+            {contacts.length > 0 && (
+              <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+                {contacts.map((contact, index) => {
+                  const { firstName, lastName, middleName } = contact;
+                  const name = getContactFullName({ firstName, lastName, middleName });
+                  return (
+                    <Box component="li" key={contact.id} sx={{ pt: .5, borderTop: 1, borderColor: 'divider' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                        <Button type="button" color="secondary" onClick={() => onEditContact(contact)}
+                          sx={{ px: 0, minWidth: 0, textAlign: 'left', overflowWrap: 'anywhere' }}>
+                          {name}
+                        </Button>
+                        {readOnlyContactId !== contact.id && (
+                          <IconButton
+                            type="button"
+                            aria-label={$t('guided_checkout_remove_learner', [name])}
+                            onClick={() => onRemoveContact(contact, index)}
+                            sx={{ width: 44, height: 44, flexShrink: 0 }}
+                          >
+                            <PersonRemoveOutlined fontSize="small" aria-hidden="true" />
+                          </IconButton>
+                        )}
+                      </Box>
+                      {contact.message && <CheckoutAlertTextMessage message={contact.message} />}
+                    </Box>
+                  );
+                })}
+              </Box>
+            )}
           </Paper>
-          <Paper component="aside" variant="outlined" aria-labelledby="prefilled-class-booking-summary" sx={{
-            ...pilotPanelSx, p: { xs: 2, md: 2.5 }, display: 'grid', gap: 1.75,
-            position: { md: 'sticky' }, top: { md: 16 },
-            '@media (max-height: 700px)': { position: 'static' }
+          <Paper component="section" variant="outlined" sx={{
+            ...pilotPanelSx, gridArea: 'cart', p: 2, display: 'grid', gap: 1.25
           }}>
-            <Typography id="prefilled-class-booking-summary" component="h3" variant="h6" sx={pilotSectionTitleSx}>
-              {$t('guided_checkout_booking_context')}
+            <Typography component="h3" sx={pilotSectionTitleSx}>
+              {$t('guided_checkout_booking_items')}
             </Typography>
-            <Box component="dl" sx={theme => ({
-              display: 'grid', gap: 1, m: 0, p: 1.5, borderRadius: 2,
-              bgcolor: alpha(theme.palette.secondary.main, .055), overflowWrap: 'anywhere',
-              '& dd': { mt: .25, fontWeight: 600 }
-            })}>
+            <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{classRecord.courseName}</Typography>
+            <Box component="dl" sx={{
+              display: 'grid', gap: 1, m: 0, overflowWrap: 'anywhere'
+            }}>
               <Box>
                 <Typography component="dt" variant="caption" color="text.secondary">{$t('class_code')}</Typography>
                 <Typography component="dd" variant="body2" sx={{ m: 0 }}>{classRecord.courseCode}-{classRecord.code}</Typography>
@@ -110,47 +149,32 @@ const PrefilledClassBooking = ({
               )}
             </Box>
             {classRecord.message && <CheckoutAlertTextMessage message={classRecord.message} />}
-            <Divider />
-            <Box sx={{ display: 'grid', gap: .75 }}>
-              <Typography component="h4" variant="body2" sx={{ fontWeight: 700 }}>{$t('guided_checkout_context_contact')}</Typography>
-              {contacts.length === 0 && <Typography variant="body2" color="text.secondary">{$t('guided_checkout_booking_empty_learners')}</Typography>}
-              {contacts.map((contact, index) => {
-                const { firstName, lastName, middleName } = contact;
-                const name = getContactFullName({ firstName, lastName, middleName });
-                return (
-                  <Box key={contact.id}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                      <Button type="button" size="small" color="secondary" onClick={() => onEditContact(contact)}
-                        sx={{ p: 0, minWidth: 0, textAlign: 'left', overflowWrap: 'anywhere' }}>
-                        {name}
-                      </Button>
-                      {readOnlyContactId !== contact.id && (
-                        <IconButton type="button" size="small" aria-label={$t('guided_checkout_remove_learner', [name])} onClick={() => onRemoveContact(contact, index)}>
-                          <PersonRemoveOutlined fontSize="small" />
-                        </IconButton>
-                      )}
-                    </Box>
-                    {contact.message && <CheckoutAlertTextMessage message={contact.message} />}
-                  </Box>
-                );
-              })}
-            </Box>
             {otherItems.length > 0 && (
-              <Box>
-                <Typography component="h4" variant="body2" sx={{ fontWeight: 700 }}>{$t('guided_checkout_context_items')}</Typography>
-                <Typography variant="body2" sx={{ mt: .5, overflowWrap: 'anywhere' }}>{otherItems.join(', ')}</Typography>
-              </Box>
+              <>
+                <Divider />
+                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{otherItems.join(', ')}</Typography>
+              </>
             )}
-            <Button type="button" color="secondary" onClick={onEditCart} disabled={!canEditCart} sx={{ justifySelf: 'start', px: 0 }}>
+            <Button type="button" variant="outlined" color="secondary" onClick={onEditCart} disabled={!canEditCart} sx={{ justifySelf: 'start' }}>
               {$t('guided_checkout_manage_cart')}
             </Button>
-            <Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider', display: 'grid', gap: 1.25 }}>
-              <Typography variant="body2" color="text.secondary">{$t('guided_checkout_booking_review_note')}</Typography>
-              <Button type="button" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
-                disabled={!canReview} onClick={onReview} sx={{ minHeight: 42 }}>
-                {$t('guided_checkout_review_booking')}
-              </Button>
-            </Box>
+          </Paper>
+          <Paper component="aside" variant="outlined" aria-labelledby="prefilled-class-booking-summary" sx={{
+            ...pilotPanelSx, gridArea: 'review', p: 2, display: 'grid', gap: 1.25,
+            borderColor: canReview ? 'secondary.main' : 'divider',
+            position: { lg: 'sticky' }, top: { lg: 16 },
+            '@media (max-height: 700px)': { position: 'static' }
+          }}>
+            <Typography id="prefilled-class-booking-summary" component="h3" sx={pilotSectionTitleSx}>
+              {$t('guided_checkout_review_step')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {$t(contacts.length ? 'guided_checkout_booking_review_note' : 'guided_checkout_booking_empty_learners')}
+            </Typography>
+            <Button type="button" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
+              disabled={!canReview} onClick={onReview}>
+              {$t('guided_checkout_review_booking')}
+            </Button>
           </Paper>
         </Box>
       )}

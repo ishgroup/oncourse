@@ -18,6 +18,7 @@ import { SWIPEABLE_SIDEBAR_WIDTH } from '../../../../common/components/layout/sw
 import NewsRender from '../../../../common/components/news/NewsRender';
 import { AccessState } from '../../../../common/reducers/accessReducer';
 import EntityService from '../../../../common/services/EntityService';
+import { pilotSectionTitleSx } from '../../../../common/styles/workspaceStyles';
 import { DASHBOARD_CATEGORY_WIDTH_KEY } from '../../../../constants/Config';
 import DashboardQuickActions from './components/DashboardQuickActions';
 import DashboardToday from './components/DashboardToday';
@@ -41,14 +42,17 @@ const styles = (theme: AppTheme) => ({
     display: "block",
     overflowY: "auto",
     backgroundColor: theme.palette.background.default,
-    padding: theme.spacing(3)
+    color: theme.palette.text.primary,
+    fontFamily: theme.typography.fontFamily,
+    padding: theme.spacing(2),
+    [theme.breakpoints.up('md')]: { padding: 28 }
   },
   overviewStatistics: {
     width: "100% !important",
     height: "auto !important",
     margin: "0 auto",
     border: `1px solid ${theme.palette.divider}`,
-    borderRadius: theme.spacing(2),
+    borderRadius: 8,
     backgroundColor: theme.palette.background.paper,
     "& > div:first-of-type": {
       overflow: "visible"
@@ -255,9 +259,8 @@ class ActionBody extends React.PureComponent<Props, any> {
       <Grid container wrap="nowrap" className={clsx(classes.root, { [classes.overview]: overviewLayout })}>
         {overviewLayout && (
           <div className={classes.overviewQuickActions}>
-            <DashboardToday />
-            <DashboardQuickActions access={access} dispatch={dispatch} />
-            <Typography component="h2" sx={{ fontSize: '1rem', fontWeight: 700, mb: 1.25 }}>
+            <DashboardToday quickActions={<DashboardQuickActions access={access} dispatch={dispatch} />} />
+            <Typography component="h2" sx={{ ...pilotSectionTitleSx, mb: 1.25 }}>
               {$t('dashboard_today_college_overview')}
             </Typography>
           </div>

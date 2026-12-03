@@ -8,7 +8,7 @@
 
 import { Contact } from '@api/model';
 import PersonAddAltRounded from '@mui/icons-material/PersonAddAltRounded';
-import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, Paper, Stack, Typography } from '@mui/material';
 import $t from '@t';
 import { formatCurrency, useAppTheme } from 'ish-ui';
 import React, { useMemo, useState } from 'react';
@@ -17,7 +17,8 @@ import AvailabilityFormComponent
   from '../../../../common/components/form/availabilityComponent/AvailabilityFormComponent';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import TabsList, { TabsListItem } from '../../../../common/components/navigation/TabsList';
-import { pilotActionSx, pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
+import { GippslandAdminTheme } from '../../../../common/styles/GippslandAdminTheme';
+import { pilotActionSx, pilotColors, pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { useAppSelector } from '../../../../common/utils/hooks';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { getContactFullName } from '../utils';
@@ -168,7 +169,7 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
     [values && values.student && values.student.usiStatus, usiUpdateLocked]
   );
 
-  return (
+  const editor = (
     <TabsList
       onParentScroll={onScroll}
       items={values ? getActiveItems() : []}
@@ -177,12 +178,12 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
         navigationLabel: $t('student_editor_sections'),
         detailsLabel: $t('details'),
         header: (
-          <Paper component="header" variant="outlined" sx={pilotHeroSx}>
+          <Paper component="header" variant="outlined" sx={[pilotHeroSx, { mt: { xs: 1, sm: 2 } }]}>
+            <Typography component="p" variant="caption" color="text.secondary" sx={{ mb: .75, fontWeight: 600 }}>
+              {$t('students')}
+            </Typography>
             <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5, justifyContent: 'space-between' }}>
               <Box sx={{ minWidth: 0 }}>
-                {!isNew && studentName && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: .5 }}>{$t('student_editor_record')}</Typography>
-                )}
                 <Typography component="h1" sx={pilotTitleSx}>
                   {isNew ? $t('student_editor_new') : studentName || $t('student_editor_record')}
                 </Typography>
@@ -194,7 +195,14 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
               </Box>
               {(isNew || enrolHref) && (
                 <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.25 }}>
-                  {isNew && <Chip label={$t('draft')} size="small" variant="outlined" />}
+                  {isNew && (
+                    <Typography component="span" variant="caption" sx={{
+                      borderRadius: '999px', color: pilotColors.neutralText, bgcolor: pilotColors.neutralTint,
+                      px: 1, py: .375, fontWeight: 600
+                    }}>
+                      {$t('draft')}
+                    </Typography>
+                  )}
                   {studentCreateAction}
                   {enrolHref && (
                     <Button component={RouterLink} to={enrolHref} target={dirty ? '_blank' : undefined}
@@ -237,6 +245,8 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
       }}
     />
   );
+
+  return <GippslandAdminTheme enabled={pilotStudent}>{editor}</GippslandAdminTheme>;
 };
 
 export default ContactEditView;

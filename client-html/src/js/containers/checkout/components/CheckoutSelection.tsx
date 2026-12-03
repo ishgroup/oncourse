@@ -197,8 +197,18 @@ const styles = (theme: AppTheme) => ({
       height: `calc(100% - ${theme.spacing(8)})`
     }
   },
+  prefilledBookingContent: {
+    boxSizing: 'border-box',
+    height: '100%',
+    overflowY: 'auto',
+    padding: theme.spacing(2),
+    [theme.breakpoints.up('md')]: {
+      padding: theme.spacing(2.5, 3.5)
+    }
+  },
   prefilledSearch: {
-    '& .MuiCardContent-root:last-child': { padding: 0 }
+    '& .MuiCardContent-root:last-child': { padding: 0 },
+    '& .MuiInputBase-root': { minHeight: 44 }
   }
 });
 
@@ -1375,7 +1385,51 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
             <LoadingIndicator
               customLoading={customLoading}
             />
-            { !openItemEditView
+            {showPrefilledBooking ? (
+              <div className={classes.prefilledBookingContent}>
+                <PrefilledClassBooking
+                  classWorkspace={classWorkspacePath(prefilledClassId)}
+                  classRecord={prefilledClass || undefined}
+                  contacts={selectedContacts}
+                  otherItems={bookableItems.filter(item => item.class?.id !== prefilledClassId).map(item => item.class?.name || item.name)}
+                  readOnlyContactId={summary.vouchers.find(voucher => voucher.redeemableById)?.redeemableById}
+                  loading={guidedClassPending && !prefilledClass}
+                  search={<div ref={bookingSearchRef} className={classes.prefilledSearch}>{renderContactSearch(true)}</div>}
+                  results={(
+                    <>
+                      {bookingQuery && !currentBookingSearch && <Typography role="status" sx={{ mt: 1.5 }}>{$t('loading')}</Typography>}
+                      {currentBookingSearch?.failed && (
+                        <Typography role="alert" sx={{ mt: 1.5 }}>{$t('guided_checkout_search_learners_failed')}</Typography>
+                      )}
+                      {currentBookingSearch && !currentBookingSearch.failed && currentBookingSearch.rows.length === 0 && (
+                        <Typography role="status" sx={{ mt: 1.5 }}>{$t('guided_checkout_no_learners')}</Typography>
+                      )}
+                      <EnrolContactListView
+                        title={$t('guided_checkout_context_contact')}
+                        contacts={currentBookingSearch && !currentBookingSearch.failed
+                          ? [...currentBookingSearch.rows, { type: 'create', name: $t('guided_checkout_create_learner') }] : []}
+                        relatedContacts={hasContact ? relatedContacts : []}
+                        onChangeHandler={addBookingContact}
+                        disabledHandler={onSelectDisabledHandler}
+                        searchString={bookingQuery}
+                        selectedContacts={selectedContacts}
+                        contactsLoading={false}
+                      />
+                    </>
+                  )}
+                  canReview={!guideNavigationDisabled && isSummaryAvailable}
+                  canEditCart={!guideNavigationDisabled}
+                  onEditContact={openContactRow}
+                  onRemoveContact={(contact, index) => onContactDeleteHandler(null, index, contact)}
+                  onEditCart={() => {
+                    setActiveField(CheckoutPage.items);
+                    focusGuidedSearch('items');
+                  }}
+                  onReview={handleSummmayClick}
+                  onUseStandardCheckout={switchToStandardCheckout}
+                />
+              </div>
+            ) : (!openItemEditView
               && !openedItem
               && !openClassListView
               && !selectedCourse
@@ -1398,74 +1452,30 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     title={(
                       <CheckoutAppBar
                         title={
-                          showPrefilledBooking ? $t('guided_checkout_booking')
-                            : activeField === CheckoutPage.contacts && noContactMsg !== null
+                          activeField === CheckoutPage.contacts && noContactMsg !== null
                             ? noContactMsg
                             : activeField === CheckoutPage.items && noItemMsg !== null
-                              ? noItemMsg
-                              : guided && activeField === CheckoutPage.default
-                                ? $t(isPeopleStage ? 'guided_checkout_people_step' : 'guided_checkout_class_step')
-                                : titles[activeField]
+                            ? noItemMsg
+                            : guided && activeField === CheckoutPage.default
+                              ? $t(isPeopleStage ? 'guided_checkout_people_step' : 'guided_checkout_class_step')
+                              : titles[activeField]
                         }
                       />
                     )}
                   >
                     <div className="w-100">
-                      {showPrefilledBooking && (
-                        <PrefilledClassBooking
-                          classWorkspace={classWorkspacePath(prefilledClassId)}
-                          classRecord={prefilledClass || undefined}
-                          contacts={selectedContacts}
-                          otherItems={bookableItems.filter(item => item.class?.id !== prefilledClassId).map(item => item.class?.name || item.name)}
-                          readOnlyContactId={summary.vouchers.find(voucher => voucher.redeemableById)?.redeemableById}
-                          loading={guidedClassPending && !prefilledClass}
-                          search={<div ref={bookingSearchRef} className={classes.prefilledSearch}>{renderContactSearch(true)}</div>}
-                          results={(
-                            <>
-                              {bookingQuery && !currentBookingSearch && <Typography role="status" sx={{ mt: 1.5 }}>{$t('loading')}</Typography>}
-                              {currentBookingSearch?.failed && (
-                                <Typography role="alert" sx={{ mt: 1.5 }}>{$t('guided_checkout_search_learners_failed')}</Typography>
-                              )}
-                              {currentBookingSearch && !currentBookingSearch.failed && currentBookingSearch.rows.length === 0 && (
-                                <Typography role="status" sx={{ mt: 1.5 }}>{$t('guided_checkout_no_learners')}</Typography>
-                              )}
-                              <EnrolContactListView
-                                title={$t('guided_checkout_context_contact')}
-                                contacts={currentBookingSearch && !currentBookingSearch.failed
-                                  ? [...currentBookingSearch.rows, { type: 'create', name: $t('guided_checkout_create_learner') }] : []}
-                                relatedContacts={hasContact ? relatedContacts : []}
-                                onChangeHandler={addBookingContact}
-                                disabledHandler={onSelectDisabledHandler}
-                                searchString={bookingQuery}
-                                selectedContacts={selectedContacts}
-                                contactsLoading={false}
-                              />
-                            </>
-                          )}
-                          canReview={!guideNavigationDisabled && isSummaryAvailable}
-                          canEditCart={!guideNavigationDisabled}
-                          onEditContact={openContactRow}
-                          onRemoveContact={(contact, index) => onContactDeleteHandler(null, index, contact)}
-                          onEditCart={() => {
-                            setActiveField(CheckoutPage.items);
-                            focusGuidedSearch('items');
-                          }}
-                          onReview={handleSummmayClick}
-                          onUseStandardCheckout={switchToStandardCheckout}
-                        />
-                      )}
                       {guided && studentFirst && (
                         <GuidedStudentBookingNotice studentHref={studentHref} status={studentStatus}
                           onBack={event => confirmExitBooking(event, studentHref)} />
                       )}
-                      {guided && !showPrefilledBooking && (
+                      {guided && (
                         <GuidedBookingContext
                           items={bookableItems.map(item => item.class?.name || item.name)}
                           contacts={selectedContacts.map(contact => getContactFullName(contact as any))}
                           payer={getContactFullName(payer as any)}
                         />
                       )}
-                      {guided && !guidedStudentPending && !showPrefilledBooking && activeField === CheckoutPage.default && (
+                      {guided && !guidedStudentPending && activeField === CheckoutPage.default && (
                         <GuidedBookingPrompt
                           hasContact={hasContact}
                           hasItem={hasItem}
@@ -1478,7 +1488,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                           onFindClass={() => focusGuidedSearch("items")}
                         />
                       )}
-                      {!showPrefilledBooking && !openContactEditView && activeField === CheckoutPage.contacts && (
+                      {!openContactEditView && activeField === CheckoutPage.contacts && (
                         <div>
                           <EnrolContactListView
                             title={`${listContacts.length > 1 ? "Contacts" : "Contact"}`}
@@ -1511,7 +1521,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     </div>
                   </AppBarContainer>
                 </>
-              )}
+              ))}
 
             {openContactEditView && (contactEditRecord || createNewContact) && (
               <CheckoutContactEditView

@@ -15,6 +15,7 @@ import { checkPermissions, getUserPreferences, setUserPreference, showConfirm } 
 import { toggleSwipeableDrawer } from '../../common/components/layout/swipeable-sidebar/actions';
 import { SWIPEABLE_SIDEBAR_WIDTH } from '../../common/components/layout/swipeable-sidebar/SwipeableSidebar';
 import { VARIANTS } from '../../common/components/layout/swipeable-sidebar/utils';
+import { GippslandAdminTheme } from '../../common/styles/GippslandAdminTheme';
 import { LSGetItem, LSSetItem } from '../../common/utils/storage';
 import { DASHBOARD_CATEGORY_WIDTH_KEY, DASHBOARD_THEME_KEY, SYSTEM_USER_TUTORIAL_SKIP, } from '../../constants/Config';
 import { State } from '../../reducers/state';
@@ -121,15 +122,17 @@ export class Dashboard extends React.PureComponent<any, { layout: DashboardLayou
         </Grid>
 
         <Grid size={12} className={classes.containerHeight}>
-          <ActionBody
-            access={access}
-            dispatch={dispatch}
-            preferencesCategoryWidth={preferences[DASHBOARD_CATEGORY_WIDTH_KEY]}
-            setDashboardColumnWidth={setDashboardColumnWidth}
-            drawerOpened={drawerOpened}
-            skipSystemUser={Boolean(preferences[SYSTEM_USER_TUTORIAL_SKIP])}
-            overviewLayout={overviewLayout}
-          />
+          <GippslandAdminTheme enabled={overviewLayout}>
+            <ActionBody
+              access={access}
+              dispatch={dispatch}
+              preferencesCategoryWidth={preferences[DASHBOARD_CATEGORY_WIDTH_KEY]}
+              setDashboardColumnWidth={setDashboardColumnWidth}
+              drawerOpened={drawerOpened}
+              skipSystemUser={Boolean(preferences[SYSTEM_USER_TUTORIAL_SKIP])}
+              overviewLayout={overviewLayout}
+            />
+          </GippslandAdminTheme>
         </Grid>
       </Grid>
     );

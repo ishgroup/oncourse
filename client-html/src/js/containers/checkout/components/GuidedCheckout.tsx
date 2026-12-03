@@ -8,12 +8,14 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
-import { Alert, Box, Button, Link, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { Alert, Box, Button, Link, Paper, Typography } from '@mui/material';
 import $t from '@t';
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { pilotActionSx, pilotNavigationLinkSx, pilotSectionTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
+import { GippslandAdminTheme } from '../../../common/styles/GippslandAdminTheme';
+import {
+  pilotActionSx, pilotColors, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth
+} from '../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
 
 export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'funding' | 'payment';
@@ -21,12 +23,14 @@ export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'funding' | 'p
 export const GuidedCheckoutLayout = ({
   header, workspaceClass, bodyClass, children
 }: { header?: React.ReactNode; workspaceClass: string; bodyClass: string; children: React.ReactNode }) => {
-  const standardLayout = header ? undefined : { display: 'contents' };
+  const guided = Boolean(header);
   return (
-    <div className={header ? workspaceClass : undefined} style={standardLayout}>
-      {header}
-      <div className={header ? bodyClass : undefined} style={standardLayout}>{children}</div>
-    </div>
+    <GippslandAdminTheme enabled={guided}>
+      <Box className={guided ? workspaceClass : undefined} sx={guided ? { bgcolor: 'background.default' } : { display: 'contents' }}>
+        {header}
+        <div className={guided ? bodyClass : undefined} style={guided ? undefined : { display: 'contents' }}>{children}</div>
+      </Box>
+    </GippslandAdminTheme>
   );
 };
 
@@ -65,49 +69,43 @@ export const GuidedCheckoutHeader = ({
   const steps = [
     ...(studentFirst ? [peopleStep, classStep] : [classStep, peopleStep]),
     { key: 'review', label: $t('guided_checkout_review_step'), complete: false },
-    ...(showFundingStep ? [
-      { key: 'funding', label: $t('guided_checkout_funding_step'), complete: false },
-      { key: 'payment', label: $t('Payment'), complete: false }
-    ] : [])
+    ...(showFundingStep ? [{ key: 'funding', label: $t('guided_checkout_funding_step'), complete: false }] : []),
+    { key: 'payment', label: $t('Payment'), complete: false }
   ];
-  const visibleStage = stage === 'payment' && !showFundingStep ? 'review' : stage;
-  const currentIndex = steps.findIndex(step => step.key === visibleStage);
+  const currentIndex = steps.findIndex(step => step.key === stage);
   const isBooking = stage === 'class' || stage === 'people';
   const continueLabel = isBooking ? 'guided_checkout_review_booking'
     : stage === 'review' && fundingAvailable ? 'guided_checkout_review_funding_invoice'
       : noPaymentRequired ? 'guided_checkout_continue_no_payment' : 'guided_checkout_continue_payment';
 
   return (
-    <Box component="header" sx={theme => ({
+    <Box component="header" sx={{
       flex: '0 0 auto',
-      borderBottom: `1px solid ${theme.palette.divider}`,
-      backgroundColor: theme.palette.background.paper,
-      px: { xs: 2, md: 3 },
-      py: { xs: 1.25, md: 1.5 }
-    })}>
+      borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper',
+      px: { xs: 2, md: 3.5 }, py: { xs: 1, md: 1.5 }
+    }}>
       <Box sx={{
         display: 'grid', alignItems: 'center', maxWidth: workspaceContentWidth, mx: 'auto',
-        gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' },
-        gridTemplateAreas: { xs: '"title actions" "steps steps"', md: '"title steps actions"' },
-        columnGap: { xs: 1.25, md: 2.5 }, rowGap: 1
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
+        gridTemplateAreas: { xs: '"title" "steps" "actions"', sm: '"title actions" "steps steps"' },
+        columnGap: 2.5, rowGap: .5
       }}>
-        <Box sx={{ gridArea: 'title', display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+        <Box sx={{ gridArea: 'title', display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}>
           {onHome && (
             <PilotHomeLink onNavigate={onHome} disabled={homeDisabled}
               sx={{ pr: 1.5, borderRight: '1px solid', borderColor: 'divider' }} />
           )}
-          <Typography component="h1" sx={{
-            ...pilotSectionTitleSx, fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2
-          }}>
+          <Typography component="h1" sx={pilotTitleSx}>
             {$t('dashboard_quick_enrol')}
           </Typography>
         </Box>
         <Box component="ol" aria-label={$t('guided_checkout_steps')} sx={{
-          gridArea: 'steps', display: 'flex', alignItems: 'center', gap: { xs: .5, md: .75 },
+          gridArea: 'steps', display: 'flex', alignItems: 'center', gap: { xs: .25, md: .75 },
           m: 0, p: 0, minWidth: 0, listStyle: 'none', flexWrap: 'wrap'
         }}>
           {steps.map(({ key, label, complete }, index) => {
             const current = index === currentIndex;
+            const finished = !current && (complete || (key !== 'class' && key !== 'people' && index < currentIndex));
             return (
               <Box
                 key={key}
@@ -115,21 +113,15 @@ export const GuidedCheckoutHeader = ({
                 aria-current={current ? 'step' : undefined}
                 sx={theme => ({
                   display: 'inline-flex', gap: .625, alignItems: 'center', minHeight: 32,
-                  px: { xs: .75, md: 1 }, py: .375, border: '1px solid', borderRadius: 999,
-                  borderColor: current ? alpha(theme.palette.secondary.main, .4) : 'divider',
-                  color: current || complete ? 'text.primary' : 'text.secondary',
-                  fontSize: { xs: '.75rem', md: '.8125rem' }, lineHeight: 1.2, fontWeight: current ? 750 : 600,
-                  backgroundColor: current ? alpha(theme.palette.secondary.main, .09) : 'transparent'
+                  px: { xs: .75, md: 1.25 }, py: .375, borderRadius: 999,
+                  bgcolor: current ? pilotColors.primaryTint : 'transparent',
+                  color: current ? pilotColors.primaryOnTint
+                    : finished && theme.palette.mode === 'dark' ? 'success.light' : finished ? pilotColors.successText : 'text.secondary',
+                  fontSize: '.8125rem', lineHeight: 1.2, fontWeight: current || finished ? 600 : 400
                 })}
               >
-                <Box component="span" aria-hidden="true" sx={theme => ({
-                  display: 'grid', placeItems: 'center', flexShrink: 0, width: 18, height: 18, borderRadius: '50%',
-                  fontSize: '.6875rem', fontWeight: 700,
-                  backgroundColor: current ? 'secondary.main'
-                    : complete ? alpha(theme.palette.secondary.main, .13) : 'action.hover',
-                  color: current ? 'secondary.contrastText' : 'inherit'
-                })}>
-                  {complete && !current ? <CheckRounded sx={{ fontSize: 12 }} /> : index + 1}
+                <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', minWidth: 12 }}>
+                  {finished ? <CheckRounded sx={{ fontSize: 15 }} /> : `${index + 1}.`}
                 </Box>
                 {label}
               </Box>
@@ -138,17 +130,18 @@ export const GuidedCheckoutHeader = ({
         </Box>
         {(onBack || onContinue) && (
           <Box sx={{
-            gridArea: 'actions', display: 'flex', gap: .75, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap',
-            '& .MuiButton-root': { ...pilotActionSx, minHeight: 32 }
+            gridArea: 'actions', display: 'flex', gap: 1, alignItems: 'center',
+            justifyContent: { xs: 'flex-start', sm: 'flex-end' }, flexWrap: 'wrap', minWidth: 0,
+            '& .MuiButton-root': pilotActionSx
           }}>
             {onBack && (
-              <Button type="button" size="small" color="secondary" startIcon={<ArrowBackRounded />}
+              <Button type="button" variant="outlined" color="secondary" startIcon={<ArrowBackRounded />}
                 disabled={navigationDisabled} onClick={onBack}>
                 {$t(stage === 'funding' ? 'guided_checkout_back_to_review' : 'guided_checkout_back_to_booking')}
               </Button>
             )}
             {onContinue && (
-              <Button type="button" size="small" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
+              <Button type="button" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
                 disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
                 {$t(continueLabel)}
               </Button>
@@ -192,16 +185,8 @@ export const GuidedBookingPrompt = (
   );
 
   return (
-    <Box sx={theme => ({
-      maxWidth: 780,
-      mx: 'auto',
-      my: { xs: 1.5, md: 3.5 },
-      p: { xs: 2.5, md: 4 },
-      borderRadius: 3,
-      border: `1px solid ${alpha(theme.palette.secondary.main, .3)}`,
-      backgroundColor: alpha(theme.palette.secondary.main, .07)
-    })}>
-      <Typography component="h2" sx={{ fontSize: { xs: '1.35rem', md: '1.75rem' }, fontWeight: 750, letterSpacing: '-.03em' }}>
+    <Paper component="section" variant="outlined" sx={{ ...pilotPanelSx, p: { xs: 2, md: 2.5 }, mt: 2 }}>
+      <Typography component="h2" sx={pilotSectionTitleSx}>
         {$t(loading ? 'guided_checkout_prefill_loading' : readyToReview
           ? 'guided_checkout_ready' : choosingClass
             ? studentFirst && hasContact ? 'guided_checkout_choose_student_class' : 'guided_checkout_choose_class'
@@ -209,7 +194,7 @@ export const GuidedBookingPrompt = (
       </Typography>
       {!loading && (
         <>
-          <Typography sx={{ mt: 1, color: 'text.secondary', maxWidth: '55ch', fontSize: '.95rem' }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: .75, maxWidth: '58ch' }}>
             {$t(readyToReview ? 'guided_checkout_ready_detail'
               : choosingClass ? 'guided_checkout_choose_class_detail' : hasClass
                 ? 'guided_checkout_people_detail' : 'guided_checkout_who_detail')}
@@ -219,7 +204,7 @@ export const GuidedBookingPrompt = (
           </Box>
         </>
       )}
-    </Box>
+    </Paper>
   );
 };
 
@@ -281,12 +266,12 @@ export const GuidedBookingContext = ({ items, contacts, payer }: { items: string
   return groups.length ? (
     <Box component="dl" aria-label={$t('guided_checkout_booking_context')} sx={{
       display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(8rem, 1fr))', gap: 1.5,
-      m: 0, mb: 2, p: 1.5, borderRadius: 2, border: '1px solid', borderColor: 'divider'
+      ...pilotPanelSx, m: 0, mb: 2, p: 2, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper'
     }}>
       {groups.map(({ label, value }) => (
         <Box key={label} sx={{ minWidth: 0 }}>
           <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
-          <Typography component="dd" variant="body2" title={value} sx={{ m: 0, fontWeight: 650 }}>{value}</Typography>
+          <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{value}</Typography>
         </Box>
       ))}
     </Box>
