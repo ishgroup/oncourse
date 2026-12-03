@@ -135,7 +135,9 @@ class SearchAuditLogToolTest extends TestWithDatabase {
         Assertions.assertEquals(['feeExGst', 'maximumPlaces'], byTina.changedFields)
         Assertions.assertNull(byTina.changes)
         Assertions.assertEquals([entity: 'CourseClass', reference: 'ATT1-123'], byTina.link)
-        Assertions.assertEquals('class ATT1-123', byTina.record)
+        // the course name tells the model which class it is
+        Assertions.assertEquals('class ATT1-123 (Basic computer skills)', byTina.record)
+        Assertions.assertEquals('Updated fields: Updated by tina@example.edu : feeExGst,maximumPlaces', byTina.message)
 
         Map byAssistant = entries.find { Map it -> it.auditId == 2 }
         Assertions.assertEquals('onCourse Administrator', byAssistant.who)
@@ -265,6 +267,10 @@ class SearchAuditLogToolTest extends TestWithDatabase {
         Assertions.assertNull(entry.changedFields)
         Assertions.assertNull(entry.message)
         Assertions.assertNull(entry.link)
+
+        // nor are its fields searched
+        Map byField = data(search([period: 'last week', entity: 'PaymentIn', field: 'amount'] as Map<String, Object>))
+        Assertions.assertEquals([], byField.entries)
     }
 
     @Test
@@ -286,7 +292,11 @@ class SearchAuditLogToolTest extends TestWithDatabase {
 
         Map data = data(search([:] as Map<String, Object>))
 
-        Assertions.assertEquals([7, 5, 4], (data.entries as List<Map>)*.auditId)
+        List<Map> entries = data.entries as List<Map>
+        Assertions.assertEquals([7, 5, 4], entries*.auditId)
+        // without student data, the message of a created record, which has its summary, is left out; an update's isn't
+        Assertions.assertNull(entries[0].message)
+        Assertions.assertEquals('Updated fields: Updated by admin@example.edu : apiKey,name', entries[1].message)
         Map searched = data.searched as Map
         Assertions.assertEquals('2026-11-27T00:00:00+11:00', searched.from)
         Assertions.assertEquals('2026-12-03T12:00:00+11:00', searched.until)

@@ -12,6 +12,7 @@
 package ish.oncourse.server.assistant.tool
 
 import com.google.inject.Inject
+import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
@@ -57,12 +58,14 @@ import java.time.temporal.TemporalAdjusters
  *     <li>the changed fields, their before/after values (recorded for the assistant's changes only), the message and
  *     the assistant request text, and the record's name: only for records without personal data
  *     ({@link AqlDataAccess#OTHER_DATA}), or for any record when the college allows the assistant to read student
- *     data. Otherwise the changed fields' names only;</li>
+ *     data. Otherwise the changed fields' names only. While it doesn't, the message of a created or deleted record,
+ *     which has the record's summary, is left out too;</li>
  *     <li>secret values never: they are masked by {@link AuditValues} again on reading, and left out;</li>
  *     <li>a reference for link_to_record, for records it links to that the user may view.</li>
  * </ul>
  * The date range is required or defaulted to the last 7 days and at most {@link #MAX_DAYS} days; at most
- * {@link #MAX_ENTRIES} entries are returned, and the result says when there were more.
+ * {@link #MAX_ENTRIES} entries, of at most {@link #MAX_RESULT_CHARS} characters, are returned, and the result says
+ * when there were more.
  */
 @CompileStatic
 class SearchAuditLogTool implements AssistantTool {
@@ -86,9 +89,11 @@ class SearchAuditLogTool implements AssistantTool {
     static final int MAX_DAYS = 366
     static final int MAX_ENTRIES = 25
     // a created record's values can hold every field, and texts can be long
-    static final int MAX_CHANGES = 30
-    static final int MAX_VALUE_LENGTH = 200
-    static final int MAX_TEXT_LENGTH = 500
+    static final int MAX_CHANGES = 20
+    static final int MAX_VALUE_LENGTH = 100
+    static final int MAX_TEXT_LENGTH = 300
+    // of the entries as JSON, so a result stays a small part of the model's context
+    static final int MAX_RESULT_CHARS = 30_000
     static final int MAX_FILTER_LENGTH = 100
 
     static final String UPDATED_FIELDS = 'Updated fields: '
@@ -308,12 +313,25 @@ link_to_record with the entry's link.""".toString()
         boolean studentDataAllowed = preferenceController.assistantStudentDataAllowed
         Records records = new Records(context, permissionService, studentDataAllowed)
         List<Map<String, Object>> entries = []
+        int chars = 0
         for (Audit audit : audits) {
-            // the message may name the field in another part, e.g. the user's email
-            if (field && !fieldsOf(audit).any { String it -> it.toLowerCase().contains(field.toLowerCase()) }) {
-                continue
+            if (field) {
+                // the fields of deny-listed areas are withheld, so they aren't searched either
+                if (denied(audit.entityIdentifier)) {
+                    continue
+                }
+                // the message may name the field in another part, e.g. the user's email
+                if (!fieldsOf(audit).any { String it -> it.toLowerCase().contains(field.toLowerCase()) }) {
+                    continue
+                }
             }
-            entries.add(entry(audit, studentDataAllowed, records, now))
+            Map<String, Object> entry = entry(audit, studentDataAllowed, records, now)
+            chars += JsonOutput.toJson(entry).length()
+            if (chars > MAX_RESULT_CHARS && !entries.empty) {
+                truncated = true
+                break
+            }
+            entries.add(entry)
         }
 
         Map<String, Object> searched = [
@@ -338,7 +356,7 @@ link_to_record with the entry's link.""".toString()
                 truncated: truncated,
         ] as Map<String, Object>
         if (truncated) {
-            result.truncatedNote = "More entries match: only the newest ${MAX_ENTRIES} are shown. Narrow the dates or " +
+            result.truncatedNote = "More entries match: only the newest ${entries.size()} are shown. Narrow the dates or ".toString() +
                     'the filters, or see them all in the Audit log screen.'
         }
         List<String> notes = ['Changes made by users record which fields changed but not their values; the changes ' +
@@ -364,7 +382,7 @@ link_to_record with the entry's link.""".toString()
                 recordId: audit.entityId,
         ] as Map<String, Object>
 
-        String denied = entity ? AssistantDenyList.ENTITIES.get(entity.toLowerCase()) : null
+        String denied = denied(entity)
         if (denied) {
             entry.withheld = "details: the onCourse Assistant never works with ${denied}. The user can see them in the Audit log screen.".toString()
             return entry
@@ -395,10 +413,18 @@ link_to_record with the entry's link.""".toString()
         if (audit.requestText) {
             entry.request = cut(audit.requestText, MAX_TEXT_LENGTH)
         }
-        if (audit.message) {
+        // the message of a created or deleted record has its summary, which may name a person, e.g. a class's tutor
+        if (audit.message && (studentDataAllowed || audit.action == AuditAction.UPDATE)) {
             entry.message = cut(audit.message, MAX_TEXT_LENGTH)
         }
         return entry
+    }
+
+    /**
+     * @return the deny-listed area of the entity, or null
+     */
+    private static String denied(String entity) {
+        return entity ? AssistantDenyList.ENTITIES.get(entity.toLowerCase()) : null
     }
 
     /**
@@ -559,6 +585,11 @@ link_to_record with the entry's link.""".toString()
                 return null
             }
             Persistent record = record(entity, id)
+            if (record instanceof CourseClass) {
+                // the class code alone doesn't tell the model which course it is, e.g. First Aid
+                String course = (record as CourseClass).course?.name
+                return course ? "${AssistantLinks.name(record)} (${course})".toString() : AssistantLinks.name(record)
+            }
             return record == null ? null : AssistantLinks.name(record)
         }
 
