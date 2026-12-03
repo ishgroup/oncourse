@@ -44,7 +44,7 @@ const query = () => new URLSearchParams(mockHistory.location.search);
 
 beforeEach(() => {
   mockGippsland = true;
-  mockHistory = createMemoryHistory({ initialEntries: [record, timetable] });
+  mockHistory = createMemoryHistory({ initialEntries: [record, timetable], initialIndex: 1 });
 });
 
 it('keeps one Back step when adding the saved mode to a Gippsland class timetable', () => {
