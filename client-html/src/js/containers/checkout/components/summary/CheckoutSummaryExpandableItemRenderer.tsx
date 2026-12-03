@@ -317,7 +317,7 @@ const CheckoutSummaryExpandableItemRenderer = React.memo<CheckoutSummaryExpandab
                       disableHoverListener={!hasVoucherLinkedToPayer}
                       disableFocusListener={!hasVoucherLinkedToPayer}
                       disableTouchListener={!hasVoucherLinkedToPayer}
-                      title={$t('payer_is_locked_due_to_voucher_being_redeemed')}
+                      title={hasVoucherLinkedToPayer ? $t('payer_is_locked_due_to_voucher_being_redeemed') : ''}
                     >
                       <div>
                         <Chip

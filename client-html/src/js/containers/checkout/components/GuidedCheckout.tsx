@@ -62,54 +62,71 @@ export const GuidedCheckoutHeader = ({
       borderBottom: `1px solid ${theme.palette.divider}`,
       backgroundColor: theme.palette.background.paper,
       px: { xs: 2, md: 3 },
-      py: 1.5,
-      display: 'flex',
-      alignItems: 'center',
-      gap: { xs: 1.5, md: 3 },
-      flexWrap: 'wrap'
+      py: { xs: 1.25, md: 1.5 }
     })}>
-      <Typography component="h1" sx={{ fontSize: '1.25rem', letterSpacing: '-.025em', fontWeight: 750 }}>
-        {$t('dashboard_quick_enrol')}
-      </Typography>
-      <Box component="ol" aria-label={$t('guided_checkout_steps')} sx={{
-        display: 'flex', gap: { xs: .75, md: 1.5 }, m: 0, p: 0, flex: '1 1 auto', listStyle: 'none', flexWrap: 'wrap'
+      <Box sx={{
+        display: 'grid', alignItems: 'center', maxWidth: 1160, mx: 'auto',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' },
+        gridTemplateAreas: { xs: '"title actions" "steps steps"', md: '"title steps actions"' },
+        columnGap: { xs: 1.25, md: 2.5 }, rowGap: 1
       }}>
-        {steps.map(({ key, label, complete }, index) => (
-          <Box
-            key={key}
-            component="li"
-            aria-current={index === currentIndex ? 'step' : undefined}
-            sx={theme => ({
-              display: 'flex', gap: .75, alignItems: 'center', px: 1, py: .5, borderRadius: 2,
-              color: index === currentIndex ? 'text.primary' : 'text.secondary',
-              fontSize: '.8125rem',
-              fontWeight: index === currentIndex ? 700 : 500,
-              backgroundColor: index === currentIndex ? alpha(theme.palette.secondary.main, .11) : 'transparent'
-            })}
-          >
-            <Box component="span" aria-hidden="true" sx={{
-              display: 'grid', placeItems: 'center', width: 22, height: 22, borderRadius: '50%',
-              backgroundColor: index === currentIndex ? 'secondary.main' : 'action.hover',
-              color: index === currentIndex ? 'secondary.contrastText' : 'inherit'
-            }}>
-              {complete && index !== currentIndex ? <CheckRounded sx={{ fontSize: 15 }} /> : index + 1}
-            </Box>
-            {label}
+        <Typography component="h1" sx={{
+          gridArea: 'title', fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2, fontWeight: 750
+        }}>
+          {$t('dashboard_quick_enrol')}
+        </Typography>
+        <Box component="ol" aria-label={$t('guided_checkout_steps')} sx={{
+          gridArea: 'steps', display: 'flex', alignItems: 'center', gap: { xs: .5, md: .75 },
+          m: 0, p: 0, minWidth: 0, listStyle: 'none', flexWrap: 'wrap'
+        }}>
+          {steps.map(({ key, label, complete }, index) => {
+            const current = index === currentIndex;
+            return (
+              <Box
+                key={key}
+                component="li"
+                aria-current={current ? 'step' : undefined}
+                sx={theme => ({
+                  display: 'inline-flex', gap: .625, alignItems: 'center', minHeight: 32,
+                  px: { xs: .75, md: 1 }, py: .375, border: '1px solid', borderRadius: 999,
+                  borderColor: current ? alpha(theme.palette.secondary.main, .4) : 'divider',
+                  color: current || complete ? 'text.primary' : 'text.secondary',
+                  fontSize: { xs: '.75rem', md: '.8125rem' }, lineHeight: 1.2, fontWeight: current ? 750 : 600,
+                  backgroundColor: current ? alpha(theme.palette.secondary.main, .09) : 'transparent'
+                })}
+              >
+                <Box component="span" aria-hidden="true" sx={theme => ({
+                  display: 'grid', placeItems: 'center', flexShrink: 0, width: 18, height: 18, borderRadius: '50%',
+                  fontSize: '.6875rem', fontWeight: 700,
+                  backgroundColor: current ? 'secondary.main'
+                    : complete ? alpha(theme.palette.secondary.main, .13) : 'action.hover',
+                  color: current ? 'secondary.contrastText' : 'inherit'
+                })}>
+                  {complete && !current ? <CheckRounded sx={{ fontSize: 12 }} /> : index + 1}
+                </Box>
+                {label}
+              </Box>
+            );
+          })}
+        </Box>
+        {(onBack || onContinue) && (
+          <Box sx={{
+            gridArea: 'actions', display: 'flex', gap: .75, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap',
+            '& .MuiButton-root': { textTransform: 'none', fontWeight: 650, minHeight: 32 }
+          }}>
+            {onBack && (
+              <Button type="button" size="small" color="secondary" startIcon={<ArrowBackRounded />}
+                disabled={navigationDisabled} onClick={onBack}>
+                {$t('guided_checkout_back_to_booking')}
+              </Button>
+            )}
+            {onContinue && (
+              <Button type="button" size="small" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
+                disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
+                {$t(isBooking ? 'guided_checkout_review_booking' : 'guided_checkout_continue_payment')}
+              </Button>
+            )}
           </Box>
-        ))}
-      </Box>
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-        {onBack && (
-          <Button type="button" size="small" color="secondary" startIcon={<ArrowBackRounded />}
-            disabled={navigationDisabled} onClick={onBack}>
-            {$t('guided_checkout_back_to_booking')}
-          </Button>
-        )}
-        {onContinue && (
-          <Button type="button" variant="contained" color="secondary" endIcon={<ArrowForwardRounded />}
-            disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
-            {$t(isBooking ? 'guided_checkout_review_booking' : 'guided_checkout_continue_payment')}
-          </Button>
         )}
       </Box>
     </Box>

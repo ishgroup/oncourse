@@ -8,10 +8,11 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import ArrowOutwardRounded from '@mui/icons-material/ArrowOutwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import {
-  Alert, Box, Button, Chip, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
@@ -25,6 +26,7 @@ import { useAppDispatch, useAppSelector } from '../../../../common/utils/hooks';
 import CourseClassTimetableService from '../../../entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../../entities/courseClasses/services/CourseClassService';
 import { classWorkspacePath, ENROLMENT_LIST_ACCESS } from '../../pilot';
+import ClassRoster from './ClassRoster';
 import { classCapacity, classSessionTimestamp, formatClassCapacityLabel, selectClassSession } from './classRecordActivity';
 
 type LoadStatus = 'loading' | 'missing' | 'forbidden' | 'error';
@@ -277,24 +279,28 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
               </>
             )}
             {value === section && value === 'enrolments' && (
-              <>
-                <ClassFacts compact facts={[
-                  { label: $t('class_workspace_enrolments'), value: courseClass.successAndQueuedEnrolmentsCount ?? unavailable },
-                  { label: $t('maximum_places'), value: courseClass.maximumPlaces ?? unavailable },
-                  { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
-                  { label: $t('class_workspace_total_enrolments'), value: courseClass.allEnrolmentsCount ?? unavailable },
-                  { label: $t('class_workspace_cancelled_enrolments'), value: courseClass.canceledEnrolmentsCount ?? unavailable },
-                  { label: $t('class_workspace_failed_enrolments'), value: courseClass.failedEnrolmentsCount ?? unavailable },
-                ]} />
-                {canViewEnrolments && (
-                  <Button component={RouterLink} to={enrolmentsHref} color="secondary" endIcon={<ArrowOutwardRounded />} sx={{ mt: 1.5 }}>
-                    {$t('class_workspace_view_enrolments')}
-                  </Button>
-                )}
+              <Stack spacing={2}>
+                {canViewEnrolments === true && <ClassRoster classId={courseClass.id} enrolmentsHref={enrolmentsHref} />}
                 {canViewEnrolments === false && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{$t('class_workspace_enrolments_no_access')}</Typography>
+                  <Typography variant="body2" color="text.secondary">{$t('class_workspace_enrolments_no_access')}</Typography>
                 )}
-              </>
+                <Accordion disableGutters variant="outlined" sx={{ '&:before': { display: 'none' } }}>
+                  <AccordionSummary id={`${sectionId}-enrolment-totals`} aria-controls={`${sectionId}-totals-content`}
+                    expandIcon={<ExpandMoreRounded />}>
+                    <Typography variant="body2" sx={{ fontWeight: 650 }}>{$t('class_roster_totals')}</Typography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <ClassFacts compact facts={[
+                      { label: $t('class_workspace_enrolments'), value: courseClass.successAndQueuedEnrolmentsCount ?? unavailable },
+                      { label: $t('maximum_places'), value: courseClass.maximumPlaces ?? unavailable },
+                      { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
+                      { label: $t('class_workspace_total_enrolments'), value: courseClass.allEnrolmentsCount ?? unavailable },
+                      { label: $t('class_workspace_cancelled_enrolments'), value: courseClass.canceledEnrolmentsCount ?? unavailable },
+                      { label: $t('class_workspace_failed_enrolments'), value: courseClass.failedEnrolmentsCount ?? unavailable },
+                    ]} />
+                  </AccordionDetails>
+                </Accordion>
+              </Stack>
             )}
             {value === section && value === 'pricing' && (
               <>

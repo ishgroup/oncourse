@@ -106,6 +106,15 @@ export interface EditViewContainerProps<E = any> extends Partial<InjectedFormPro
   pilotClassEditor?: boolean;
 }
 
+export type ClassCreationStep = 'details' | 'setup' | 'review';
+
+export interface ClassCreationGuide {
+  step: ClassCreationStep;
+  showDetailsErrors: boolean;
+  onStepChange: (step: ClassCreationStep) => void;
+  onUseStandardForm: () => void;
+}
+
 export interface EditViewProps<V = any> extends Omit<Partial<InjectedFormProps<V>>, 'asyncValidate'> {
   manualLink: string;
   rootEntity: EntityName;
@@ -123,6 +132,7 @@ export interface EditViewProps<V = any> extends Omit<Partial<InjectedFormProps<V
   setExpanded?: (arg: number[] | ((arg: number[]) => void)) => void;
   toogleFullScreenEditView?: BooleanArgFunction;
   asyncValidate?: (field: string, value: any, trigger: "change" | "blur") => any;
+  classCreationGuide?: ClassCreationGuide;
 }
 
 export type ListAqlMenuItemsRenderer = (content: React.ReactNode, rowData: any, searchValue: string) => void;

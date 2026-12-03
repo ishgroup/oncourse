@@ -42,6 +42,7 @@ import { isGippslandPilot } from '../../../dashboard/pilot';
 import { setCourseClassBudgetModalOpened, setCourseClassLatestSession } from '../actions';
 import { COURSE_CLASS_COST_DIALOG_FORM } from '../constants';
 import { getClassCostTypes } from '../utils';
+import CourseClassCreationPanel, { classCreationSections, classCreationSectionStep } from './CourseClassCreationPanel';
 import CourseClassAssessmentsTab from './assessments/CourseClassAssessmentsTab';
 import CourseClassAttendanceTab from './attendance/CourseClassAttendanceTab';
 import CourseClassBudgetTab from './budget/CourseClassBudgetTab';
@@ -338,7 +339,8 @@ const CourseClassEditView: React.FC<Props> = ({
   currencySymbol,
   taxes,
   tutorRoles,
-  onScroll
+  onScroll,
+  classCreationGuide
 }) => {
   const [classRooms, setClassRooms] = useState<CourseClassRoom[]>([]);
   const [sessionsData, setSessionsData] = useState<any>(null);
@@ -562,7 +564,15 @@ const CourseClassEditView: React.FC<Props> = ({
       presentation={pilotAppearance ? {
         navigationLabel: $t('class_workspace_record_sections'),
         detailsLabel: $t('details'),
-        header: (
+        guide: classCreationGuide ? {
+          step: classCreationGuide.step,
+          sectionTypes: classCreationSections(classCreationGuide.step, items.map(item => item.type)),
+          expandFirst: classCreationGuide.step === 'setup',
+          onRevealSection: type => classCreationGuide.onStepChange(classCreationSectionStep(type))
+        } : undefined,
+        header: classCreationGuide ? (
+          <CourseClassCreationPanel guide={classCreationGuide} values={values} invalid={invalid} syncErrors={syncErrors} />
+        ) : (
           <Paper component="header" variant="outlined" sx={theme => ({
             borderRadius: 3,
             p: { xs: 2, sm: 3 },

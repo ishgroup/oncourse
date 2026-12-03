@@ -54,6 +54,12 @@ interface Props {
     header: React.ReactNode;
     navigationLabel: string;
     detailsLabel: string;
+    guide?: {
+      step: string;
+      sectionTypes: string[];
+      expandFirst?: boolean;
+      onRevealSection: (type: string) => void;
+    };
   };
 }
 
@@ -79,6 +85,10 @@ const TabsList = React.memo<Props & RouteComponentProps>((
 
   const [selected, setSelected] = useState<string>(null);
   const [expanded, setExpanded] = useState<number[]>([]);
+  const guide = presentation?.guide;
+  const allTabs = items.map((item, index) => ({ item, index }));
+  const visibleTabs = guide ? guide.sectionTypes.flatMap(type => allTabs.filter(({ item }) => item.type === type)) : allTabs;
+  const visibleIndexes = new Set(visibleTabs.map(({ index }) => index));
 
   const scrollToSelected = (i: TabsListItem, index) => {
     setSelected(i.label);
@@ -134,8 +144,10 @@ const TabsList = React.memo<Props & RouteComponentProps>((
 
       if (search.has("expandTab")) {
         if (items[expandTab]) {
+          const target = items[expandTab];
+          if (guide && !visibleIndexes.has(expandTab)) guide.onRevealSection(target.type);
           setTimeout(() => {
-            scrollToSelected(items[expandTab], expandTab);
+            scrollToSelected(target, expandTab);
           }, 300);
         }
 
@@ -155,6 +167,16 @@ const TabsList = React.memo<Props & RouteComponentProps>((
     scrollNodes.current = scrollNodes.current.slice(0, items.length);
   }, [items]);
 
+  useEffect(() => {
+    if (!guide) return;
+    const first = visibleTabs[0];
+    if (scrollContainer.current) scrollContainer.current.scrollTop = 0;
+    if (first) setSelected(first.item.label);
+    if (first && guide.expandFirst) {
+      setExpanded(current => current.includes(first.index) ? current : [...current, first.index]);
+    }
+  }, [guide?.step]);
+
   const onScroll = e => {
     if (!itemProps.twoColumn && !presentation) {
       return;
@@ -171,10 +193,11 @@ const TabsList = React.memo<Props & RouteComponentProps>((
       const top = container.getBoundingClientRect().top + 16;
       const atBottom = container.scrollHeight > container.clientHeight
         && container.scrollHeight - container.clientHeight - container.scrollTop < 2;
-      const section = atBottom ? scrollNodes.current[items.length - 1]
-        : scrollNodes.current.slice().reverse().find(node => node && node.getBoundingClientRect().top <= top);
+      const visibleNodes = visibleTabs.map(({ index }) => scrollNodes.current[index]);
+      const section = atBottom ? visibleNodes[visibleNodes.length - 1]
+        : visibleNodes.slice().reverse().find(node => node && node.getBoundingClientRect().top <= top);
 
-      setSelected((section || scrollNodes.current[0])?.id);
+      setSelected((section || visibleNodes[0])?.id);
       return;
     }
 
@@ -221,7 +244,8 @@ const TabsList = React.memo<Props & RouteComponentProps>((
     const controls = item.component({ ...itemProps, expanded, setExpanded, tabIndex });
 
     return presentation ? (
-      <Paper key={tabIndex} {...contentProps} variant="outlined" component="section" sx={{ borderRadius: 3, minWidth: 0, p: { xs: 0.5, sm: 1 } }}>
+      <Paper key={item.type || item.label} {...contentProps} variant="outlined" component="section"
+        hidden={!visibleIndexes.has(tabIndex)} sx={{ borderRadius: 3, minWidth: 0, p: { xs: 0.5, sm: 1 }, display: visibleIndexes.has(tabIndex) ? undefined : 'none' }}>
         {controls}
       </Paper>
     ) : <div key={tabIndex} {...contentProps}>{controls}</div>;
@@ -230,14 +254,17 @@ const TabsList = React.memo<Props & RouteComponentProps>((
   if (presentation) {
     const narrowLayout = { columns: 'minmax(0, 1fr)', rows: 'auto minmax(0, 1fr)', areas: '"nav" "content"' };
     const wideLayout = { columns: 'minmax(0, 1fr) 15rem', rows: 'minmax(0, 1fr)', areas: '"content nav"' };
-    const layout = (part: keyof typeof narrowLayout) => itemProps.twoColumn
-      ? { xs: narrowLayout[part], lg: wideLayout[part] }
-      : narrowLayout[part];
+    const contentOnly = { columns: 'minmax(0, 1fr)', rows: 'minmax(0, 1fr)', areas: '"content"' };
+    const layout = (part: keyof typeof narrowLayout) => {
+      if (!visibleTabs.length) return contentOnly[part];
+      return itemProps.twoColumn ? { xs: narrowLayout[part], lg: wideLayout[part] } : narrowLayout[part];
+    };
     const buttonText = (item: TabsListItem) => {
       if (item.type === 'VET' || item.type === 'DET export') return item.label;
       return item.label.charAt(0) + item.label.slice(1).toLocaleLowerCase();
     };
-    const currentSection = items.find(item => item.label === selected);
+    const currentSection = visibleTabs.find(({ item }) => item.label === selected)?.item;
+    const presentedContent = guide ? [...visibleTabs.map(({ index }) => content[index]), ...content.filter((_, index) => !visibleIndexes.has(index))] : content;
 
     return (
       <Box className={itemProps.twoColumn ? "h-100" : "fullHeightWithoutAppBar"} sx={{
@@ -249,7 +276,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
         overflow: 'hidden',
         minWidth: 0
       }}>
-        <Paper component="nav" square elevation={0} aria-label={presentation.navigationLabel} sx={{
+        {visibleTabs.length > 0 && <Paper component="nav" square elevation={0} aria-label={presentation.navigationLabel} sx={{
           gridArea: 'nav',
           py: { xs: 0.75, lg: itemProps.twoColumn ? 2 : 0.75 },
           px: { xs: 1, lg: itemProps.twoColumn ? 1.5 : 1 },
@@ -269,7 +296,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
             flexDirection: { xs: 'row', lg: itemProps.twoColumn ? 'column' : 'row' },
             gap: 0.5
           }}>
-            {items.map((item, index) => {
+            {visibleTabs.map(({ item, index }) => {
               const active = selected === item.label;
               return (
                 <Box key={item.type || item.label} sx={{ flex: '0 0 auto' }}>
@@ -322,7 +349,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
               </Typography>
             </Box>
           )}
-        </Paper>
+        </Paper>}
         <Box id={TAB_LIST_SCROLL_TARGET_ID} ref={scrollContainer} onScroll={onScroll} sx={{
           gridArea: 'content',
           minWidth: 0,
@@ -341,7 +368,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
             mx: 'auto'
           }}>
             {presentation.header}
-            {content}
+            {presentedContent}
           </Box>
         </Box>
       </Box>

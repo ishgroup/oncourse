@@ -18,10 +18,10 @@ import { AppBarHelpMenu } from 'ish-ui';
 import React from 'react';
 import { connect } from 'react-redux';
 import { withRouter } from 'react-router-dom';
-import { getFormSyncErrors, getFormValues, reduxForm } from 'redux-form';
+import { getFormSyncErrors, getFormValues, reduxForm, touch } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { APPLICATION_THEME_STORAGE_NAME, TAB_LIST_SCROLL_TARGET_ID } from '../../../../../constants/Config';
-import { EditViewContainerProps } from '../../../../../model/common/ListView';
+import { ClassCreationStep, EditViewContainerProps } from '../../../../../model/common/ListView';
 import { State } from '../../../../../reducers/state';
 import { getSingleEntityDisplayName } from '../../../../utils/getEntityDisplayName';
 import { LSGetItem } from '../../../../utils/storage';
@@ -92,14 +92,23 @@ const Transition = React.forwardRef<unknown, TransitionProps>((props, ref) => (
 ));
 
 class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps, any> {
+  private readonly formElement = React.createRef<HTMLFormElement>();
+
   state = {
-    hasScrolling: false
+    hasScrolling: false,
+    creationStep: 'details' as ClassCreationStep,
+    standardClassForm: false,
+    detailsAttempted: false
   };
 
   componentDidUpdate(prevProps) {
     const {
-      pending, dispatch, rootEntity
+      pending, dispatch, rootEntity, fullScreenEditView, creatingNew, pilotClassEditor
     } = this.props;
+
+    if (pilotClassEditor && ((prevProps.fullScreenEditView && !fullScreenEditView) || (prevProps.creatingNew && !creatingNew))) {
+      this.setState({ creationStep: 'details', standardClassForm: false, detailsAttempted: false });
+    }
 
     if (window.performance.getEntriesByName("EditViewStart").length && prevProps.pending && !pending) {
       window.performance.mark("EditViewEnd");
@@ -125,6 +134,30 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
     this.setState({
       hasScrolling: false
     });
+  };
+
+  setCreationStep = (creationStep: ClassCreationStep) => {
+    this.setState({ creationStep });
+  };
+
+  useStandardClassForm = () => {
+    this.setState({ standardClassForm: true });
+  };
+
+  continueClassCreation = () => {
+    const { dispatch, form, values } = this.props;
+    if (this.state.creationStep === 'details') {
+      const missing = !values?.courseId ? 'courseId' : !values?.code?.trim() ? 'code' : undefined;
+      if (missing) {
+        this.setState({ detailsAttempted: true });
+        dispatch(touch(form, missing));
+        this.formElement.current?.querySelector<HTMLElement>(`[name="${missing}"]`)?.focus();
+        return;
+      }
+      this.setCreationStep('setup');
+    } else {
+      this.setCreationStep('review');
+    }
   };
 
   onCloseClick = () => {
@@ -188,7 +221,9 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
 
     const noTabList = document.getElementById(TAB_LIST_SCROLL_TARGET_ID) === null;
 
-    const { hasScrolling } = this.state;
+    const { hasScrolling, creationStep, standardClassForm, detailsAttempted } = this.state;
+    const useClassGuide = pilotClassEditor && rootEntity === 'CourseClass' && creatingNew && !standardClassForm;
+    const showNativeSave = !useClassGuide || creationStep === 'review';
 
     const title = values && (nameCondition ? nameCondition(values) : values.name);
 
@@ -207,7 +242,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
         disableEnforceFocus
       >
         <LoadingIndicator position="fixed" />
-        <form onSubmit={handleSubmit} autoComplete="off" noValidate>
+        <form ref={this.formElement} onSubmit={showNativeSave ? handleSubmit : event => event.preventDefault()} autoComplete="off" noValidate>
           <AppBar
             elevation={0}
             className={clsx(
@@ -241,12 +276,23 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               >
                 {$t('close')}
               </Button>
-              <FormSubmitButton
-                disabled={Boolean(asyncValidating) || (!creatingNew && !dirty) || disabledSubmitCondition}
-                invalid={invalid}
-                fab
-                className={isDarkTheme && classes.submitButtonAlternate}
-              />
+              {useClassGuide && creationStep !== 'details' && (
+                <Button type="button" onClick={() => this.setCreationStep(creationStep === 'review' ? 'setup' : 'details')}>
+                  {$t('class_creation_back')}
+                </Button>
+              )}
+              {showNativeSave ? (
+                <FormSubmitButton
+                  disabled={Boolean(asyncValidating) || (!creatingNew && !dirty) || disabledSubmitCondition}
+                  invalid={invalid}
+                  fab
+                  className={isDarkTheme && classes.submitButtonAlternate}
+                />
+              ) : (
+                <Button type="button" variant="contained" color="secondary" disabled={!values || Boolean(asyncValidating)} onClick={this.continueClassCreation}>
+                  {$t('class_creation_continue')}
+                </Button>
+              )}
             </div>
           </AppBar>
           <div
@@ -272,6 +318,12 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               dirty={dirty}
               showConfirm={showConfirm}
               toogleFullScreenEditView={toogleFullScreenEditView}
+              classCreationGuide={useClassGuide ? {
+                step: creationStep,
+                showDetailsErrors: detailsAttempted && (!values?.courseId || !values?.code?.trim()),
+                onStepChange: this.setCreationStep,
+                onUseStandardForm: this.useStandardClassForm
+              } : undefined}
             />
           </div>
         </form>

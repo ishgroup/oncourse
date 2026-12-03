@@ -10,6 +10,7 @@
  */
 
 import { AppTheme } from 'ish-ui';
+import { isGippslandPilot } from '../../dashboard/pilot';
 
 export const summaryListStyles = (theme: AppTheme, p, classes) => ({
   itemTotal: {
@@ -84,7 +85,7 @@ export const summaryListStyles = (theme: AppTheme, p, classes) => ({
   setPayerChip: {
     marginRight: theme.spacing(2),
     padding: theme.spacing(0, 1.5),
-    display: "none",
+    display: isGippslandPilot() ? "inline-flex" : "none",
     transition: "all 0.2s ease-in-out"
   },
   payerChipLabel: {

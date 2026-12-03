@@ -7,6 +7,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from 'react-router-dom';
+import { getClassRoster } from '../../js/containers/dashboard/components/pilot/classRosterRecords';
 import ClassWorkspace from '../../js/containers/dashboard/components/pilot/ClassWorkspace';
 import CourseClassTimetableService from '../../js/containers/entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../js/containers/entities/courseClasses/services/CourseClassService';
@@ -37,13 +38,20 @@ jest.mock('../../js/containers/entities/courseClasses/components/timetable/servi
   __esModule: true,
   default: { findTimetableSessionsForCourseClasses: jest.fn() }
 }));
+jest.mock('../../js/containers/dashboard/components/pilot/classRosterRecords', () => ({
+  getClassRoster: jest.fn()
+}));
 jest.mock('@t', () => {
   const translations = jest.requireActual('../../../translate/translation_AU.json');
-  return { __esModule: true, default: key => translations[key] };
+  return {
+    __esModule: true,
+    default: (key, parameters = []) => translations[key]?.replace(/\{\{.+?}}/g, parameters[0])
+  };
 });
 
 const getClass = jest.mocked(CourseClassService.getCourseClass);
 const getSessions = jest.mocked(CourseClassTimetableService.findTimetableSessionsForCourseClasses);
+const getRoster = jest.mocked(getClassRoster);
 
 const classRecord = {
   id: 42,
@@ -69,6 +77,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   mockCanEditClass = true;
   mockCanViewEnrolments = true;
+  getRoster.mockResolvedValue({ status: 'ready', rows: [], page: 0, hasMore: false });
 });
 
 it('shows the native class and timetable, preserving the selected class in Quick Enrol', async () => {
@@ -129,6 +138,7 @@ it('organises the detailed record into navigable sections with permission-gated 
 
   fireEvent.click(within(tabs).getByRole('tab', { name: 'Enrolments' }));
   const enrolments = within(screen.getByRole('tabpanel', { name: 'Enrolments' }));
+  fireEvent.click(enrolments.getByRole('button', { name: 'Enrolment totals' }));
   expect(enrolments.getByText('3')).toBeTruthy();
   expect(enrolments.getByRole('link', { name: 'View class enrolments' }).getAttribute('href')).toBe('/enrolment?search=courseClass.id%20is%2042');
   expect(new URLSearchParams(history.location.search).get('section')).toBe('enrolments');
@@ -154,6 +164,28 @@ it('preserves access to the full class record for viewers without showing edit o
   fireEvent.click(enrolmentsTab);
   expect(screen.getByText(/permission to open the enrolment list/)).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'View class enrolments' })).toBeNull();
+  expect(screen.queryByRole('searchbox', { name: 'Search by learner name' })).toBeNull();
+  expect(getRoster).not.toHaveBeenCalled();
+});
+
+it('opens the learner enrolment and filters the roster within the current class', async () => {
+  getClass.mockResolvedValue(classRecord);
+  getSessions.mockResolvedValue([]);
+  getRoster.mockImplementation(async ({ query, page }) => ({
+    status: 'ready',
+    rows: query ? [] : [{ id: 71, learner: 'Example Learner', status: 'active', statusLabel: 'Active' }],
+    page,
+    hasMore: false
+  }));
+
+  renderClass({ managesClass: true, search: '?section=enrolments' });
+
+  const learner = await screen.findByRole('link', { name: 'Example Learner' });
+  expect(learner.getAttribute('href')).toBe('/enrolment/71');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search by learner name' }), { target: { value: 'Different' } });
+  expect(screen.queryByRole('link', { name: 'Example Learner' })).toBeNull();
+  expect(await screen.findByText('No enrolments match these filters.')).toBeTruthy();
+  expect(getRoster).toHaveBeenLastCalledWith({ classId: 42, query: 'Different', page: 0, status: 'all' });
 });
 
 it('opens a shared section and retains the class context while moving between sections', async () => {

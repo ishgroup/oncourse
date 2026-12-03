@@ -35,6 +35,7 @@ import {
 } from '../../actions';
 import { TimetableContext } from '../../Timetable';
 import { attachDayNodesObserver, getFormattedMonthDays } from '../../utils';
+import { getGippslandClassTimetableSearch } from '../../utils/classTimetableLaunch';
 import CalendarMonth from './components/month/CalendarMonth';
 import CalendarGroupingsSwitcher from './components/switchers/CalendarGroupingsSwitcher';
 import CalendarModesSwitcher from './components/switchers/CalendarModesSwitcher';
@@ -184,6 +185,10 @@ const Calendar = React.memo<Props>(props => {
   const prevSearch = usePrevious(search, "");
 
   const params = new URLSearchParams(location.search);
+  const classSearch = getGippslandClassTimetableSearch(location.pathname, params);
+  const initialClassSearch = useRef(classSearch);
+  const staleClassFilters = useRef(classSearch && (getFiltersNameString([{ filters }]) || null) !== params.get("filter")
+    ? filters : undefined);
   
   const setScrollToDay = (day: string) => {
     dispatch(setTimetableScrollDay(day));
@@ -348,6 +353,12 @@ const Calendar = React.memo<Props>(props => {
   }, []);
 
   useEffect(() => {
+    if (staleClassFilters.current) {
+      // A previous timetable visit can leave active filters in Redux before this URL's filters load.
+      if (filters === staleClassFilters.current) return;
+      staleClassFilters.current = undefined;
+      loadNextMonths(selectedMonth, true);
+    }
     if (filters.length) {
       const filtersString = getFiltersNameString([{ filters }]) || null;
       const filtersUrlString = params.get("filter");
@@ -365,6 +376,14 @@ const Calendar = React.memo<Props>(props => {
   }, [filters]);
 
   useEffect(() => {
+    if (initialClassSearch.current) {
+      // Wait for the URL search to reach Redux before writing user search changes to history.
+      if (search === initialClassSearch.current) {
+        initialClassSearch.current = undefined;
+        if (prevSearch !== search) loadNextMonths(selectedMonth, true);
+      }
+      return;
+    }
     if (prevSearch !== search) {
       if (search) {
         params.set("search", encodeURIComponent(search));
