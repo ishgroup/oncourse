@@ -46,6 +46,7 @@
     25 2026-12-01 00:00, 2026-12-01: 30.00 + 3.00
     26 2026-10-31 23:59, 2026-11-01: 40.00 + 4.00
     27 2025-11-12 10:00, 2025-11-12: 500.00 + 50.00 = 550.00 inc GST, 500.00 ex GST
+    28 2024-03-10 10:00, 2024-03-10: lines whose totals round, e.g. 0.05 x 0.5 = 0.025
   Invoiced in November 2026 (created): 21, 22, 23: 451.00 inc GST, 410.00 ex GST; in November 2025: 27.
 -->
 <dataset>
@@ -227,6 +228,10 @@
            allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="4" amoutOwing="550.00" source="O"
            dateDue="2025-11-12 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2025-11-12 10:00:00"
            confirmationStatus="2"/>
+  <Invoice id="28" type="1" invoiceNumber="308" createdOn="2024-03-10 10:00:00" invoiceDate="2024-03-10 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="4" amoutOwing="0.00" source="O"
+           dateDue="2024-03-10 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2024-03-10 10:00:00"
+           confirmationStatus="2"/>
 
   <InvoiceLine id="21" invoiceId="21" priceEachExTax="100.00" discountEachExTax="0.00" taxEach="10.00" quantity="1"
                accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
@@ -249,4 +254,13 @@
   <InvoiceLine id="27" invoiceId="27" priceEachExTax="500.00" discountEachExTax="0.00" taxEach="50.00" quantity="1"
                accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
                createdOn="2025-11-12 10:00:00" modifiedOn="2025-11-12 10:00:00"/>
+  <InvoiceLine id="28" invoiceId="28" priceEachExTax="33.33" discountEachExTax="3.33" taxEach="3.00" quantity="1.50"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
+  <InvoiceLine id="29" invoiceId="28" priceEachExTax="0.05" discountEachExTax="0.00" taxEach="0.01" quantity="0.50"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
+  <InvoiceLine id="30" invoiceId="28" priceEachExTax="19.99" discountEachExTax="0.99" taxEach="1.90" quantity="3.00"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
 </dataset>

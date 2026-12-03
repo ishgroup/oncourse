@@ -23,10 +23,13 @@ import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.math.Money
+import ish.oncourse.server.cayenne.InvoiceLine
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.services.ISystemUserService
+import org.apache.cayenne.query.ObjectSelect
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -81,11 +84,16 @@ class ReportFiguresToolTest extends TestWithDatabase {
         created[0] = permissionService
     }
 
-    private ReportFiguresTool tool() {
+    private ReportFiguresTool tool(int page = 5000) {
         return new ReportFiguresTool(injector.getInstance(ICayenneService), injector.getInstance(AqlService), preferences) {
             @Override
             protected ZonedDateTime now() {
                 return NOW.atZone(zone())
+            }
+
+            @Override
+            protected int pageSize() {
+                return page
             }
         }
     }
@@ -94,9 +102,9 @@ class ReportFiguresToolTest extends TestWithDatabase {
         return figures([metric: metric, period: period, compare: compare] as Map<String, Object>)
     }
 
-    private ModelToolResult figures(Map<String, Object> input) {
+    private ModelToolResult figures(Map<String, Object> input, int page = 5000) {
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences,
-                injector.getInstance(ICayenneService), new AssistantToolRegistry([tool() as AssistantTool]))
+                injector.getInstance(ICayenneService), new AssistantToolRegistry([tool(page) as AssistantTool]))
         return executor.execute(new ModelToolCall('call-1', ReportFiguresTool.NAME, input), false)
     }
 
@@ -203,6 +211,7 @@ class ReportFiguresToolTest extends TestWithDatabase {
         Assertions.assertEquals(3, comparison.enrolments)
         assertAmount('30.0', comparison.filledPercent)
         assertAmount('-16.7', (data.change as Map).percentagePoints)
+        Assertions.assertTrue((period.enrolmentsSearch as String).startsWith('courseClass.isCancelled is false'), period.enrolmentsSearch as String)
     }
 
     /**
@@ -228,6 +237,56 @@ class ReportFiguresToolTest extends TestWithDatabase {
         assertAmount('-99.00', (data.change as Map).difference)
         assertAmount('-18.0', (data.change as Map).percent)
         Assertions.assertTrue((data.source as String).contains('Income of the Enrolments Summary report'), data.source as String)
+    }
+
+    /**
+     * Revenue reads the invoice lines of all its ranges in one pass, a page at a time: with pages of two lines, the
+     * four lines of November 2026 and November 2025 take three queries, and the totals are the same.
+     */
+    @Test
+    void revenueReadsTheLinesInPages() {
+        loginAs(ADMIN_ID)
+
+        for (int page : [1, 2, 3, 4, 5000]) {
+            Map data = data(figures([metric: 'revenue', period: 'november', compare: 'same_period_last_year'] as Map<String, Object>, page))
+            assertAmount('451.00', (data.period as Map).revenueIncGst)
+            assertAmount('410.00', (data.period as Map).revenueExGst)
+            assertAmount('550.00', (data.comparison as Map).revenueIncGst)
+            assertAmount('500.00', (data.comparison as Map).revenueExGst)
+        }
+
+        // December 2026 so far, against December 2025 and its first 15 days: 30.00 + 3.00 against nothing
+        Map december = data(figures([metric: 'revenue', period: 'this_month', compare: 'same_period_last_year'] as Map<String, Object>, 1))
+        assertAmount('33.00', (december.period as Map).revenueIncGst)
+        assertAmount('0', (december.comparison as Map).revenueIncGst)
+        assertAmount('0', (december.comparisonToDate as Map).revenueIncGst)
+        Assertions.assertNull((december.change as Map).percent)
+    }
+
+    /**
+     * The totals revenue adds up from the columns of the lines are those of the lines' own getters, rounding included,
+     * e.g. 0.05 x 0.5 ex GST.
+     */
+    @Test
+    void lineTotalsAreThoseOfTheLines() {
+        loginAs(ADMIN_ID)
+
+        Money incGst = Money.ZERO
+        Money exGst = Money.ZERO
+        for (InvoiceLine line : ObjectSelect.query(InvoiceLine).select(cayenneContext)) {
+            Money[] totals = ReportFiguresTool.lineTotals(line.priceEachExTax, line.discountEachExTax, line.taxEachPrecised, line.quantity)
+            assertAmount(line.finalPriceToPayIncTax.toBigDecimal().toPlainString(), totals[0].toBigDecimal())
+            assertAmount(line.finalPriceToPayExTax.toBigDecimal().toPlainString(), totals[1].toBigDecimal())
+            if (line.invoice.id == 28L) {
+                incGst = incGst.add(line.finalPriceToPayIncTax)
+                exGst = exGst.add(line.finalPriceToPayExTax)
+            }
+        }
+
+        Map march = data(figures([metric: 'revenue', period: '2024-03', compare: 'none'] as Map<String, Object>, 2))
+        assertAmount(incGst.toBigDecimal().toPlainString(), (march.period as Map).revenueIncGst)
+        assertAmount(exGst.toBigDecimal().toPlainString(), (march.period as Map).revenueExGst)
+        Assertions.assertEquals(1, (march.period as Map).invoices)
     }
 
     @Test

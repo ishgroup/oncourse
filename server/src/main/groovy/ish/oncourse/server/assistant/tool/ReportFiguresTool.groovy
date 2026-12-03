@@ -24,7 +24,9 @@ import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.cayenne.Invoice
 import ish.oncourse.server.cayenne.InvoiceLine
 import org.apache.cayenne.ObjectContext
-import org.apache.cayenne.ResultBatchIterator
+import org.apache.cayenne.exp.Expression
+import org.apache.cayenne.exp.Property
+import org.apache.cayenne.query.ColumnSelect
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.commons.lang3.StringUtils
 import org.apache.logging.log4j.LogManager
@@ -108,7 +110,7 @@ class ReportFiguresTool implements AssistantViewingTool {
 
     private static final DateTimeFormatter AQL_TIME = DateTimeFormatter.ofPattern('uuuu-MM-dd HH:mm')
     private static final DateTimeFormatter TO_DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm")
-    private static final int BATCH = 500
+    private static final int PAGE = 5000
 
     private final ICayenneService cayenneService
     private final AqlService aqlService
@@ -265,8 +267,25 @@ figures up yourself across metrics or periods the tool didn't return.'''
         }
         ZoneId zone = now.zone
         ObjectContext context = cayenneService.newReadonlyContext
+        String status = period.status(localNow)
 
-        Map<String, Object> current = figures(metric, period.startTime, period.endTime, zone, context)
+        // every range the answer needs, resolved first so revenue is totalled in one pass over the invoice lines
+        Range currentRange = new Range(period.startTime, period.endTime)
+        ReportPeriod comparison = compare == ReportPeriod.NO_COMPARISON ? null : period.comparedWith(compare)
+        Range comparisonRange = comparison == null ? null : new Range(comparison.startTime, comparison.endTime)
+        Range toDateRange = null
+        // enrolments and revenue of a period that isn't over grow until it ends: compare them with the same point of
+        // the comparison period too. Classes are scheduled in advance, their whole periods compare
+        if (comparison != null && status == ReportPeriod.IN_PROGRESS && metric in [ENROLMENTS, REVENUE]) {
+            Duration elapsed = Duration.between(period.startTime, localNow.truncatedTo(ChronoUnit.MINUTES))
+            LocalDateTime toDate = comparison.startTime.plus(elapsed)
+            toDateRange = new Range(comparison.startTime, toDate.isAfter(comparison.endTime) ? comparison.endTime : toDate)
+        }
+        if (metric == REVENUE) {
+            invoiced([currentRange, comparisonRange, toDateRange].findAll { Range it -> it != null }, zone, context)
+        }
+
+        Map<String, Object> current = figures(metric, currentRange, zone, context)
         Map<String, Object> result = [
                 metric    : metric,
                 definition: definition(metric),
@@ -276,7 +295,6 @@ figures up yourself across metrics or periods the tool didn't return.'''
                 period    : describe(period, localNow) + current,
         ] as Map<String, Object>
 
-        String status = period.status(localNow)
         if (status == ReportPeriod.IN_PROGRESS) {
             result.note = (metric in [ENROLMENTS, REVENUE]
                     ? "${period.label} isn't over: the figures are only up to ${result.asOf}."
@@ -285,22 +303,14 @@ figures up yourself across metrics or periods the tool didn't return.'''
             result.note = "${period.label} hasn't started yet.".toString()
         }
 
-        if (compare != ReportPeriod.NO_COMPARISON) {
-            ReportPeriod comparison = period.comparedWith(compare)
-            Map<String, Object> compared = figures(metric, comparison.startTime, comparison.endTime, zone, context)
+        if (comparison != null) {
+            Map<String, Object> compared = figures(metric, comparisonRange, zone, context)
             result.comparison = describe(comparison, localNow) + compared
             result.change = change(metric, current, compared)
 
-            // enrolments and revenue of a period that isn't over grow until it ends: compare them with the same
-            // point of the comparison period. Classes are scheduled in advance, their whole periods compare
-            if (status == ReportPeriod.IN_PROGRESS && metric in [ENROLMENTS, REVENUE]) {
-                Duration elapsed = Duration.between(period.startTime, localNow.truncatedTo(ChronoUnit.MINUTES))
-                LocalDateTime toDate = comparison.startTime.plus(elapsed)
-                if (toDate.isAfter(comparison.endTime)) {
-                    toDate = comparison.endTime
-                }
-                Map<String, Object> comparedToDate = figures(metric, comparison.startTime, toDate, zone, context)
-                Map<String, Object> samepoint = [from: comparison.start.toString(), to: toDate.format(TO_DATE_TIME)] as Map<String, Object>
+            if (toDateRange != null) {
+                Map<String, Object> comparedToDate = figures(metric, toDateRange, zone, context)
+                Map<String, Object> samepoint = [from: comparison.start.toString(), to: toDateRange.to.format(TO_DATE_TIME)] as Map<String, Object>
                 samepoint.putAll(comparedToDate)
                 samepoint.change = change(metric, current, comparedToDate)
                 result.comparisonToDate = samepoint
@@ -332,9 +342,33 @@ figures up yourself across metrics or periods the tool didn't return.'''
     }
 
     /**
-     * The figures of a metric from one time to another, both in the college's time zone.
+     * @return how many invoice lines one query of revenue reads at most
      */
-    private Map<String, Object> figures(String metric, LocalDateTime from, LocalDateTime to, ZoneId zone, ObjectContext context) {
+    protected int pageSize() {
+        return PAGE
+    }
+
+    /**
+     * A range of a figure, from one time to another of the college's time zone, with the invoiced totals of revenue
+     */
+    private static class Range {
+        final LocalDateTime from
+        final LocalDateTime to
+        Money incGst = Money.ZERO
+        Money exGst = Money.ZERO
+
+        Range(LocalDateTime from, LocalDateTime to) {
+            this.from = from
+            this.to = to
+        }
+    }
+
+    /**
+     * The figures of a metric in a range. Revenue reads the totals {@link #invoiced} added to the range.
+     */
+    private Map<String, Object> figures(String metric, Range range, ZoneId zone, ObjectContext context) {
+        LocalDateTime from = range.from
+        LocalDateTime to = range.to
         switch (metric) {
             case ENROLMENTS:
                 String search = "createdOn >= ${aqlTime(from, zone)} and createdOn < ${aqlTime(to, zone)} and ${COUNTED_STATUSES}".toString()
@@ -350,17 +384,17 @@ figures up yourself across metrics or periods the tool didn't return.'''
                 String enrolled = "courseClass.isCancelled is false and ${startsIn(from, to, zone, 'courseClass.')} and ${COUNTED_STATUSES}".toString()
                 long places = places(from, to, zone, context)
                 long enrolments = count('Enrolment', enrolled, context)
-                return [classes      : count('CourseClass', search, context),
-                        places       : places,
-                        enrolments   : enrolments,
-                        filledPercent: places > 0 ? percent(BigDecimal.valueOf(enrolments), BigDecimal.valueOf(places)) : null,
-                        search       : search] as Map<String, Object>
+                return [classes          : count('CourseClass', search, context),
+                        places           : places,
+                        enrolments       : enrolments,
+                        filledPercent    : places > 0 ? percent(BigDecimal.valueOf(enrolments), BigDecimal.valueOf(places)) : null,
+                        search           : search,
+                        enrolmentsSearch : enrolled] as Map<String, Object>
             case REVENUE:
                 String search = "createdOn >= ${aqlTime(from, zone)} and createdOn < ${aqlTime(to, zone)}".toString()
-                Money[] totals = invoiced(from, to, zone, context)
-                return [revenueIncGst: totals[0].toBigDecimal(),
-                        revenueExGst : totals[1].toBigDecimal(),
-                        gst          : totals[0].subtract(totals[1]).toBigDecimal(),
+                return [revenueIncGst: range.incGst.toBigDecimal(),
+                        revenueExGst : range.exGst.toBigDecimal(),
+                        gst          : range.incGst.subtract(range.exGst).toBigDecimal(),
                         invoices     : count('Invoice', search, context),
                         search       : search] as Map<String, Object>
             default:
@@ -400,29 +434,69 @@ figures up yourself across metrics or periods the tool didn't return.'''
     }
 
     /**
-     * Totals of the invoices created in the period, as {@link Invoice#getTotalIncTax()} and {@link Invoice#getTotal()}
-     * add them up: the sums of their lines. Credit notes are invoices with negative totals; quotes aren't invoices.
+     * Adds to each range the totals of the invoices created in it, as {@link Invoice#getTotalIncTax()} and
+     * {@link Invoice#getTotal()} add them up: the sums of their lines. Credit notes are invoices with negative totals;
+     * quotes aren't invoices. One pass reads the lines of all the ranges, a page of {@link #pageSize} lines at a time,
+     * only the columns the totals need and without registering objects, so memory stays bounded whatever the period.
+     * The database doesn't add them up, as it would round the lines differently from {@link Money}.
+     */
+    private void invoiced(List<Range> ranges, ZoneId zone, ObjectContext context) {
+        Property<Date> created = InvoiceLine.INVOICE.dot(Invoice.CREATED_ON)
+        Expression inRanges = null
+        List<Date[]> bounds = []
+        for (Range range : ranges) {
+            Date from = date(range.from, zone)
+            Date to = date(range.to, zone)
+            bounds.add([from, to] as Date[])
+            Expression inRange = created.gte(from).andExp(created.lt(to))
+            inRanges = inRanges == null ? inRange : inRanges.orExp(inRange)
+        }
+
+        int page = pageSize()
+        Long last = null
+        while (true) {
+            ColumnSelect<Object[]> query = ObjectSelect.columnQuery(InvoiceLine, InvoiceLine.ID, created,
+                    InvoiceLine.PRICE_EACH_EX_TAX, InvoiceLine.DISCOUNT_EACH_EX_TAX, InvoiceLine.TAX_EACH_PRECISED,
+                    InvoiceLine.QUANTITY)
+                    .where(inRanges)
+            if (last != null) {
+                query = query.and(InvoiceLine.ID.gt(last))
+            }
+            List<Object[]> rows = query.orderBy(InvoiceLine.ID.asc()).limit(page).select(context)
+            for (Object[] row : rows) {
+                Date createdOn = row[1] as Date
+                Money[] totals = lineTotals(row[2] as Money, row[3] as Money, row[4] as BigDecimal, row[5] as BigDecimal)
+                for (int i = 0; i < ranges.size(); i++) {
+                    // a line of the comparison period may be in its range to date too
+                    if (!createdOn.before(bounds[i][0]) && createdOn.before(bounds[i][1])) {
+                        ranges[i].incGst = ranges[i].incGst.add(totals[0])
+                        ranges[i].exGst = ranges[i].exGst.add(totals[1])
+                    }
+                }
+            }
+            if (rows.size() < page) {
+                return
+            }
+            last = rows[rows.size() - 1][0] as Long
+        }
+    }
+
+    /**
+     * The totals of an invoice line from its columns, the same as its getFinalPriceToPayIncTax() and
+     * getFinalPriceToPayExTax() of {@link ish.common.payable.InvoicePayableLineWrapper}, with the same rounding. Every
+     * invoice line has a tax, which the database requires.
      *
      * @return the total including GST and the total excluding GST
      */
-    private static Money[] invoiced(LocalDateTime from, LocalDateTime to, ZoneId zone, ObjectContext context) {
-        Money incGst = Money.ZERO
-        Money exGst = Money.ZERO
-        ResultBatchIterator<InvoiceLine> lines = ObjectSelect.query(InvoiceLine)
-                .where(InvoiceLine.INVOICE.dot(Invoice.CREATED_ON).gte(date(from, zone)))
-                .and(InvoiceLine.INVOICE.dot(Invoice.CREATED_ON).lt(date(to, zone)))
-                .batchIterator(context, BATCH)
-        try {
-            for (List<InvoiceLine> batch : lines) {
-                for (InvoiceLine line : batch) {
-                    incGst = incGst.add(line.finalPriceToPayIncTax)
-                    exGst = exGst.add(line.finalPriceToPayExTax)
-                }
-            }
-        } finally {
-            lines.close()
-        }
-        return [incGst, exGst] as Money[]
+    static Money[] lineTotals(Money priceEachExTax, Money discountEachExTax, BigDecimal taxEach, BigDecimal quantity) {
+        // getDiscountedPriceEachIncTax(), rounded, times the quantity
+        Money incGst = priceEachExTax == null || quantity == null
+                ? Money.ZERO
+                : Money.of(priceEachExTax.subtract(discountEachExTax).add(Money.of(taxEach)).toBigDecimal()).multiply(quantity)
+        // getPriceTotalExTax() - getDiscountTotalExTax()
+        Money priceTotal = quantity == null || priceEachExTax == null ? Money.ZERO : Money.of(quantity).multiply(priceEachExTax)
+        Money discountTotal = quantity == null || discountEachExTax == null ? Money.ZERO : Money.of(quantity).multiply(discountEachExTax)
+        return [incGst, priceTotal.subtract(discountTotal)] as Money[]
     }
 
     /**
@@ -462,10 +536,12 @@ figures up yourself across metrics or periods the tool didn't return.'''
                         'or In transaction; cancelled, credited and failed enrolments are left out.'
             case CLASSES:
                 return 'Classes that start in the period and are not cancelled, including those scheduled later in ' +
-                        'the period; cancelledClasses are the cancelled classes that were to start in it.'
+                        'the period; cancelledClasses are the cancelled classes that were to start in it. Classes ' +
+                        'without sessions have no start and are not counted.'
             case CAPACITY:
                 return 'In the classes that start in the period and are not cancelled: their enrolments (status Active, ' +
-                        'Awaiting confirmation, Not processed or In transaction) out of their maximum places.'
+                        'Awaiting confirmation, Not processed or In transaction) out of their maximum places. Classes ' +
+                        'without sessions have no start and are not counted.'
             default:
                 return 'Invoiced revenue: the totals of the invoices created in the period, including GST ' +
                         '(revenueIncGst) and excluding GST (revenueExGst), credit notes subtracted, quotes left out. ' +
@@ -483,7 +559,8 @@ figures up yourself across metrics or periods the tool didn't return.'''
                         'Classes list.'
             case CAPACITY:
                 return 'onCourse class records (maximum places) and their enrolments; the classes are those of the AQL ' +
-                        'search shown, which the user can run in the Classes list.'
+                        'search shown, which the user can run in the Classes list, and the enrolments those of ' +
+                        'enrolmentsSearch, which the user can run in the Enrolments list.'
             default:
                 return 'onCourse invoices, totalled from their lines; the invoices are those of the AQL search shown, ' +
                         'which the user can run in the Invoices list. The same rule as the Income of the Enrolments ' +
