@@ -84,11 +84,11 @@ const DashboardHeader = (
   const logout = () => {
     LSRemoveItem(APPLICATION_THEME_STORAGE_NAME);
     LSRemoveItem(DASHBOARD_ACTIVITY_STORAGE_NAME);
-    // the next user in this tab starts with Guidance only off
-    storeGuidanceOnly(false);
 
     DashboardService.logout()
       .then(() => {
+        // the next user in this tab starts with Guidance only off; kept while the user is still logged in
+        storeGuidanceOnly(false);
         window.open("/login", "_self");
       })
       .catch(err => instantFetchErrorHandler(dispatch, err));

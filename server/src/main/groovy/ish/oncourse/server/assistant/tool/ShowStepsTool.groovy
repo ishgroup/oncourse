@@ -131,6 +131,13 @@ the help docs of their onCourse release.'''
         if (list.any { text(it).length() > MAX_STEP_CHARS }) {
             return "A step is too long. Keep each step at most ${MAX_STEP_CHARS} characters.".toString()
         }
+        // shown as plain text: links go in helpUrl and link_to_record, never in the text
+        if (([title] + list).any { hasUrl(text(it)) }) {
+            return 'Write the title and the steps without URLs: give the help page as helpUrl, and link records with link_to_record.'
+        }
+        if (([title] + list).any { hasMarkdown(text(it)) }) {
+            return 'Write the title and the steps as plain text, without markdown.'
+        }
         Object url = input.get(HELP_URL)
         if (url != null && !(url instanceof String)) {
             return 'The helpUrl must be the URL of a help page, or "".'
@@ -215,6 +222,19 @@ the help docs of their onCourse release.'''
     private static String withoutFragment(String url) {
         int hash = url.indexOf('#')
         return hash < 0 ? url : url.substring(0, hash)
+    }
+
+    static boolean hasUrl(String text) {
+        return text ==~ /(?is).*(\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.).*/
+    }
+
+    /**
+     * @return true for markdown the client would show as it is: bold or code marks, links, headings and numbered or
+     * bulleted list marks at the start
+     */
+    static boolean hasMarkdown(String text) {
+        return text.contains('**') || text.contains('__') || text.contains('`') || text ==~ /(?s).*\]\(.*/ ||
+                text ==~ /(?s)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s).*/
     }
 
     private static String text(Object value) {

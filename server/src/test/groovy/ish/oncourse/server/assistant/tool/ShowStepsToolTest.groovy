@@ -225,6 +225,29 @@ class ShowStepsToolTest {
     }
 
     /**
+     * The card shows the title and the steps as plain text, so URLs and markdown are refused for the model to rewrite.
+     */
+    @Test
+    void urlsAndMarkdownAreRefused() {
+        ShowStepsTool tool = tool()
+        String noUrls = 'Write the title and the steps without URLs: give the help page as helpUrl, and link records with link_to_record.'
+        String plain = 'Write the title and the steps as plain text, without markdown.'
+
+        Assertions.assertEquals(noUrls, tool.invalidInput(input('Cancel a class', ['Open https://evil.example.test/x.'], '')))
+        Assertions.assertEquals(noUrls, tool.invalidInput(input('Cancel a class', ['Go to www.example.test.'], '')))
+        Assertions.assertEquals(noUrls, tool.invalidInput(input('See HTTP://example.test', CANCEL_STEPS, '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Click **Cancel class**.'], '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Open the [help](/docs).'], '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Run `cancel`.'], '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['1. Go to Classes.'], '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['- Go to Classes.'], '')))
+        Assertions.assertEquals(plain, tool.invalidInput(input('## Cancel a class', CANCEL_STEPS, '')))
+        // ordinary sentences pass: a time, a number in the middle, a hash that isn't a heading
+        Assertions.assertNull(tool.invalidInput(input('Cancel a class', ['Choose 11:00 for the 2 sessions.', 'Click #3 in the list.',
+                                                                         'Enter the fee, e.g. 195.00.'], '')))
+    }
+
+    /**
      * The executor puts the steps card under the reply, also with Guidance only on, and tells the model only what was
      * shown. A later steps card replaces the one before, and the steps card doesn't use up the links of the reply.
      */
