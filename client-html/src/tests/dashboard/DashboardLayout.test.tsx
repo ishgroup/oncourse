@@ -29,9 +29,11 @@ jest.mock('@t', () => {
   const translations = jest.requireActual('../../../translate/translation_AU.json');
   return { __esModule: true, default: key => translations[key] };
 });
-jest.mock('../../js/containers/dashboard/components/action-body/ActionBody', () => ({ overviewLayout }) => (
-  <output data-overview={String(overviewLayout)}>Dashboard data</output>
-));
+jest.mock('../../js/containers/dashboard/components/action-body/ActionBody', () => ({ overviewLayout }) => {
+  const { useTheme } = jest.requireActual('@mui/material/styles');
+  const { palette } = useTheme();
+  return <output data-overview={String(overviewLayout)} data-page-color={palette.background.default}>Dashboard data</output>;
+});
 
 const renderDashboard = (getDashboardPreferences = jest.fn()) => render(
   <Dashboard
@@ -55,8 +57,15 @@ it('switches the Gippsland homepage layout without reinitialising the dashboard 
   const current = screen.getByRole("button", { name: "Current" });
   const next = screen.getByRole("button", { name: "New" });
 
+  expect(next.getAttribute("aria-pressed")).toBe("true");
+  expect(data.getAttribute("data-overview")).toBe("true");
+  expect(data.getAttribute("data-page-color")).toBe('#F7F4EE');
+
+  await user.click(current);
   expect(current.getAttribute("aria-pressed")).toBe("true");
   expect(data.getAttribute("data-overview")).toBe("false");
+  expect(data.getAttribute("data-page-color")).not.toBe('#F7F4EE');
+  expect(screen.getByText("Dashboard data")).toBe(data);
 
   await user.click(next);
   expect(next.getAttribute("aria-pressed")).toBe("true");

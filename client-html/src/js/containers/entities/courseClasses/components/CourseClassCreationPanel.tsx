@@ -3,11 +3,12 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import { Alert, Box, Button, Paper, Stack, Typography } from '@mui/material';
 import $t from '@t';
 import { formatInTimeZone } from 'date-fns-tz';
 import React, { useEffect, useRef } from 'react';
-import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
+import { pilotActionSx, pilotColors, pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { ClassCreationGuide, ClassCreationStep } from '../../../../model/common/ListView';
 import { CourseClassExtended } from '../../../../model/entities/CourseClass';
 import { classCodeErrorKey } from '../utils/classCreationValidation';
@@ -75,26 +76,55 @@ const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props)
 
   return (
     <Paper component="header" variant="outlined" sx={[pilotHeroSx, { mt: { xs: 1, sm: 2 } }]}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 2 }}>
-        <Box component="ol" aria-label={$t('class_creation_steps')} sx={{ display: 'flex', flexWrap: 'wrap', listStyle: 'none', gap: .5, m: 0, p: 0 }}>
-          {steps.map((item, index) => (
-            <Box key={item.step} component="li" aria-current={index === current ? 'step' : undefined}>
-              <Button type="button" size="small" variant={index === current ? 'contained' : 'text'} color="secondary"
-                disabled={index >= current} onClick={() => onStepChange(item.step)}>
-                {$t(item.label)}
-              </Button>
-            </Box>
-          ))}
+      <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 1.5, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography component="p" variant="caption" color="text.secondary" sx={{ mb: .75, fontWeight: 600 }}>
+            {[$t('classes'), $t('dashboard_create_class')].join(' / ')}
+          </Typography>
+          <Typography ref={heading} component="h1" tabIndex={-1} sx={pilotTitleSx}>
+            {$t(steps[current].label)}
+          </Typography>
+          {step !== 'review' && classCode && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: .5, overflowWrap: 'anywhere' }}>{classCode}</Typography>
+          )}
         </Box>
-        <Button type="button" color="secondary" size="small" onClick={onUseStandardForm}>{$t('class_creation_standard_form')}</Button>
-      </Box>
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, justifyContent: 'space-between' }}>
-        <Typography ref={heading} component="h1" tabIndex={-1} sx={pilotTitleSx}>
-          {$t(steps[current].label)}
-        </Typography>
-        <Chip label={$t('draft')} variant="outlined" size="small" />
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+          <Typography component="span" variant="caption" sx={{
+            borderRadius: '999px', color: pilotColors.neutralText, bgcolor: pilotColors.neutralTint,
+            px: 1, py: .375, fontWeight: 600
+          }}>
+            {$t('draft')}
+          </Typography>
+          <Button type="button" color="secondary" variant="outlined" size="small" onClick={onUseStandardForm} sx={pilotActionSx}>
+            {$t('class_creation_standard_form')}
+          </Button>
+        </Stack>
       </Stack>
-      {step !== 'review' && classCode && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{classCode}</Typography>}
+      <Box component="ol" aria-label={$t('class_creation_steps')} sx={{
+        display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' },
+        listStyle: 'none', gap: 1, mt: 2, mb: 0, p: 0
+      }}>
+        {steps.map((item, index) => (
+          <Box key={item.step} component="li" aria-current={index === current ? 'step' : undefined}>
+            <Button type="button" color="secondary" variant="outlined" fullWidth
+              disabled={index >= current} onClick={() => onStepChange(item.step)} sx={{
+                ...pilotActionSx, justifyContent: 'flex-start', gap: .75, textAlign: 'left',
+                '&.Mui-disabled': index === current ? {
+                  bgcolor: pilotColors.primaryTint, borderColor: pilotColors.primary, color: pilotColors.primaryOnTint
+                } : { borderColor: 'divider', color: 'text.secondary' }
+              }}>
+              <Box component="span" aria-hidden="true" sx={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 1.375rem',
+                height: '1.375rem', borderRadius: '999px', fontSize: '.75rem',
+                ...(index < current && { bgcolor: pilotColors.successTint, color: pilotColors.successText })
+              }}>
+                {index < current ? <CheckRounded sx={{ fontSize: 14 }} /> : index + 1}
+              </Box>
+              {$t(item.label)}
+            </Button>
+          </Box>
+        ))}
+      </Box>
       {step === 'details' && showDetailsErrors && <Alert severity="warning" sx={{ mt: 2 }}>{$t(codeError || 'class_creation_required_details')}</Alert>}
       {step === 'review' && (
         <>

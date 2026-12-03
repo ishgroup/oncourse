@@ -8,7 +8,7 @@
 
 import { ClassCost, CourseClassTutor, DefinedTutorRole, Tax } from '@api/model';
 import Edit from '@mui/icons-material/Edit';
-import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
+import { Box, IconButton, Paper, Stack, Typography } from '@mui/material';
 import $t from '@t';
 import clsx from 'clsx';
 import { format } from 'date-fns';
@@ -30,7 +30,8 @@ import { IAction } from '../../../../common/actions/IshAction';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import TabsList, { TabsListItem } from '../../../../common/components/navigation/TabsList';
 import EntityService from '../../../../common/services/EntityService';
-import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
+import { GippslandAdminTheme } from '../../../../common/styles/GippslandAdminTheme';
+import { pilotColors, pilotHeroSx, pilotStatusSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { getCustomColumnsMap } from '../../../../common/utils/common';
 import { getCurrentTax, useAppSelector } from '../../../../common/utils/hooks';
 import { getLabelWithCount } from '../../../../common/utils/strings';
@@ -38,6 +39,7 @@ import history from '../../../../constants/History';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { ClassCostExtended, CourseClassExtended, CourseClassRoom } from '../../../../model/entities/CourseClass';
 import { State } from '../../../../reducers/state';
+import { classCapacity, formatClassCapacityLabel } from '../../../dashboard/components/pilot/classRecordActivity';
 import { isGippslandPilot } from '../../../dashboard/pilot';
 import { setCourseClassBudgetModalOpened, setCourseClassLatestSession } from '../actions';
 import { COURSE_CLASS_COST_DIALOG_FORM } from '../constants';
@@ -556,8 +558,14 @@ const CourseClassEditView: React.FC<Props> = ({
   const classStatus = isNew ? $t('draft') : values.isCancelled ? $t('class_workspace_cancelled')
     : values.isActive === false ? $t('class_workspace_closed')
       : values.isActive === true ? $t(values.isShownOnWeb ? 'class_workspace_online' : 'class_workspace_open') : undefined;
+  const enrolmentOpen = !isNew && !values.isCancelled && values.isActive === true;
+  const classCode = values.courseCode && [values.courseCode, values.code].filter(Boolean).join('-');
+  const capacity = classCapacity(values.successAndQueuedEnrolmentsCount, values.maximumPlaces);
+  const bookingCount = !isNew && capacity.status !== 'unknown'
+    ? formatClassCapacityLabel($t('class_workspace_places_booked'), capacity.booked, capacity.maximum) : undefined;
+  const classContext = [classCode, bookingCount].filter(Boolean).join(' · ');
 
-  return (
+  const editor = (
     <TabsList
       onParentScroll={onScroll}
       items={items}
@@ -574,6 +582,9 @@ const CourseClassEditView: React.FC<Props> = ({
           <CourseClassCreationPanel guide={classCreationGuide} values={values} invalid={invalid} syncErrors={syncErrors} />
         ) : (
           <Paper component="header" variant="outlined" sx={[pilotHeroSx, { mt: { xs: 1, sm: 2 } }]}>
+            <Typography component="p" variant="caption" color="text.secondary" sx={{ mb: .75, fontWeight: 600 }}>
+              {$t('classes')}
+            </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
               alignItems: { xs: 'flex-start', sm: 'center' }, gap: 1.5, justifyContent: 'space-between'
             }}>
@@ -581,13 +592,22 @@ const CourseClassEditView: React.FC<Props> = ({
                 <Typography component="h1" sx={pilotTitleSx}>
                   {isNew ? $t('dashboard_create_class') : values.courseName || $t('class_workspace_record')}
                 </Typography>
-                {values.courseCode && (
+                {classContext && (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
-                    {[values.courseCode, values.code].filter(Boolean).join('-')}
+                    {classContext}
                   </Typography>
                 )}
               </Box>
-              {classStatus && <Chip label={classStatus} variant="outlined" size="small" />}
+              {classStatus && (
+                <Typography component="span" variant="caption" sx={{
+                  ...pilotStatusSx,
+                  bgcolor: enrolmentOpen ? pilotColors.successTint : pilotColors.neutralTint,
+                  color: enrolmentOpen ? pilotColors.successText : pilotColors.neutralText,
+                  ...(!enrolmentOpen && { '&::before': { display: 'none' } })
+                }}>
+                  {classStatus}
+                </Typography>
+              )}
             </Stack>
           </Paper>
         )
@@ -623,6 +643,8 @@ const CourseClassEditView: React.FC<Props> = ({
       }}
     />
   );
+
+  return <GippslandAdminTheme enabled={pilotAppearance}>{editor}</GippslandAdminTheme>;
 };
 
 const mapStateToProps = (state: State) => ({

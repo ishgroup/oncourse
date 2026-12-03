@@ -12,8 +12,9 @@ import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Link, Stack
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { formatInTimeZone } from 'date-fns-tz';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { ReactNode, useCallback, useEffect, useState } from 'react';
 import { checkPermissions } from '../../../../../common/actions';
+import { pilotSectionSx, pilotSectionTitleSx, pilotTitleSx } from '../../../../../common/styles/workspaceStyles';
 import { useAppDispatch, useAppSelector } from '../../../../../common/utils/hooks';
 import { getPilotClasses, getTodayNeedsYou, saveTodayView } from '../../../actions';
 import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_WORKSPACE_PATH } from '../../../pilot';
@@ -28,7 +29,7 @@ const dateLabel = (value: string) => {
   return value && !Number.isNaN(date.getTime()) ? formatInTimeZone(date, 'Australia/Sydney', 'EEE d MMM, h:mm a') : '';
 };
 
-const DashboardToday = () => {
+const DashboardToday = ({ quickActions }: { quickActions?: ReactNode }) => {
   const dispatch = useAppDispatch();
   const classAccess = useAppSelector(state => state.access[CLASS_LIST_ACCESS]?.['GET'] === true);
   const fundingAccess = useAppSelector(state => state.access[ENROLMENT_LIST_ACCESS]?.['GET'] === true);
@@ -87,45 +88,49 @@ const DashboardToday = () => {
   useEffect(refreshNeedsYou, [refreshNeedsYou]);
 
   if (!available) {
-    return <Box sx={{ maxWidth: 330, ml: 'auto', mb: 1.5 }}><DashboardUpdates /></Box>;
+    return (
+      <Stack spacing={2.5} sx={{ maxWidth: 360, ml: 'auto', mb: 3 }}>
+        {quickActions}
+        <DashboardUpdates />
+      </Stack>
+    );
   }
 
   return (
     <Box component="section" aria-labelledby="dashboard-today" sx={{ mb: 3 }}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mb: 1.5, '& > aside': { flex: '1 1 16rem', maxWidth: { md: 330 } } }}>
-        <Box sx={theme => ({
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, flex: '1 1 28rem',
-          minWidth: 0, borderRadius: 2.5, px: 2.5, py: 2,
-          backgroundColor: alpha(theme.palette.secondary.main, .08), border: `1px solid ${theme.palette.divider}`
-        })}>
-          <Typography id="dashboard-today" component="h2" sx={{ fontSize: '1.7rem', letterSpacing: '-.04em', fontWeight: 750 }}>
-            {$t('today')}
-          </Typography>
-          <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-            <Chip icon={<CalendarTodayOutlined />} label={formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')} />
-            <Button color="secondary" startIcon={<TuneRounded />} disabled={view?.status !== 'ready'} onClick={() => setEdit({ sessionEpoch })}>
+      <Stack component="header" spacing={2.5} sx={{ mb: 2.5 }}>
+        <Box sx={{ ...pilotSectionSx, px: 2, py: .75, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+          <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+              {$t(showAll ? 'dashboard_today_view_temporary' : 'dashboard_today_view_my_view')}
+            </Typography>
+            {scope && (scope.labels.length ? scope.labels : [$t('dashboard_today_view_all')]).map(label => (
+              <Chip key={label} label={label} variant="outlined" size="small" sx={{
+                height: 'auto', minHeight: 30, borderRadius: '8px', maxWidth: '100%',
+                '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: .5 }
+              }} />
+            ))}
+          </Stack>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            {(showAll || view?.selectedIds.length > 0 || scopeError) && (
+              <Button color="secondary" size="small" onClick={() => setAllViewEpoch(showAll ? undefined : sessionEpoch)}>
+                {$t(showAll ? 'dashboard_today_view_use_saved' : 'dashboard_today_view_show_all')}
+              </Button>
+            )}
+            <Button color="secondary" variant="outlined" size="small" startIcon={<TuneRounded />}
+              disabled={view?.status !== 'ready'} onClick={() => setEdit({ sessionEpoch })}>
               {$t('dashboard_today_view_edit')}
             </Button>
           </Stack>
         </Box>
-        <DashboardUpdates />
-      </Box>
-      <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
-        {scope && (
-          <>
-            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 650 }}>
-              {$t(showAll ? 'dashboard_today_view_temporary' : 'dashboard_today_view_my_view')}
-            </Typography>
-            {(scope.labels.length ? scope.labels : [$t('dashboard_today_view_all')]).map(label => (
-              <Chip key={label} label={label} size="small" variant="outlined" />
-            ))}
-          </>
-        )}
-        {(showAll || view?.selectedIds.length > 0 || scopeError) && (
-          <Button color="secondary" size="small" onClick={() => setAllViewEpoch(showAll ? undefined : sessionEpoch)}>
-            {$t(showAll ? 'dashboard_today_view_use_saved' : 'dashboard_today_view_show_all')}
-          </Button>
-        )}
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Typography id="dashboard-today" component="h2" sx={pilotTitleSx}>{$t('today')}</Typography>
+          <Typography component="time" dateTime={formatInTimeZone(new Date(), 'Australia/Sydney', 'yyyy-MM-dd')}
+            variant="body2" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: .75 }}>
+            <CalendarTodayOutlined aria-hidden fontSize="small" />
+            {formatInTimeZone(new Date(), 'Australia/Sydney', 'EEEE d MMMM')}
+          </Typography>
+        </Stack>
       </Stack>
       {scopeError && (
         <Alert severity="warning" sx={{ mb: 1.5 }} action={<Button color="inherit" onClick={retry}>{$t('dashboard_pilot_retry')}</Button>}>
@@ -143,78 +148,85 @@ const DashboardToday = () => {
         onClose={() => setEdit(undefined)}
         onSave={save}
       />
-      {classAccess && scope && (
-        <Box sx={{ mb: 1.5 }}>
-          <NeedsYou key={scopeKey} rows={currentNeeds?.rows ?? []} status={currentNeeds?.status ?? 'loading'} onRetry={refreshNeedsYou} />
-        </Box>
-      )}
-      <Box sx={{ display: 'grid', gridTemplateColumns: showFunding && classAccess ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.8fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>
+      <Box sx={{
+        display: 'grid', alignItems: 'start', gap: 2.5,
+        gridTemplateColumns: classAccess ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 2fr) minmax(16rem, 1fr)' } : 'minmax(0, 1fr)'
+      }}>
         {classAccess && (
-          <Box sx={{ minWidth: 0, backgroundColor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2.5, p: 2 }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.25 }}>
-              <Typography component="h3" sx={{ fontSize: '1rem', fontWeight: 700 }}>
-                {$t(query ? 'dashboard_pilot_matching_classes' : 'dashboard_pilot_upcoming_classes')}
-              </Typography>
-              {scope && (
-                <Link color="inherit" href={classListHref} underline="hover">
-                  {$t(classFilter ? 'dashboard_today_view_classes' : 'dashboard_pilot_all_classes')}
-                </Link>
-              )}
-            </Stack>
-            <TextField
-              type="search"
-              fullWidth
-              size="small"
-              placeholder={$t('dashboard_pilot_class_search')}
-              value={search}
-              disabled={!scope}
-              onChange={event => setSearch(event.target.value)}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> }, htmlInput: { 'aria-label': $t('dashboard_pilot_class_search'), maxLength: 80 } }}
-            />
-            <Box role="status" aria-live="polite" sx={{ mt: 1.25 }}>
-              {(!current || current.status === 'loading') && !(scopeError || (!scope && hasUnavailableCategories))
-                && <CircularProgress size={19} aria-label={$t('dashboard_pilot_loading_classes')} />}
-              {current?.status === 'error' && (
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <Typography variant="body2">{$t('dashboard_pilot_classes_error')}</Typography>
-                  <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query, scope.ids, sessionEpoch))}>{$t('dashboard_pilot_retry')}</Button>
-                </Stack>
-              )}
-              {current?.status === 'ready' && (current.rows.length ? (
-                <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-                  {current.rows.map(row => (
-                    <Box component="li" key={row.id} sx={{ borderBottom: 1, borderColor: 'divider', '&:last-child': { borderBottom: 0 } }}>
-                      <Link href={classWorkspacePath(row.id)} color="inherit" underline="none" sx={theme => ({
-                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, py: 1, px: .5, borderRadius: 1,
-                        '&:hover': { backgroundColor: alpha(theme.palette.secondary.main, .08) },
-                        '&:focus-visible': { outline: `2px solid ${theme.palette.secondary.main}` }
-                      })}>
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography sx={{ fontSize: '.875rem', fontWeight: 650, overflowWrap: 'anywhere' }}>{row.name}</Typography>
-                          <Typography variant="body2" color="text.secondary">{[row.code, dateLabel(row.start)].filter(Boolean).join(' · ')}</Typography>
-                        </Box>
-                        <ArrowForwardRounded aria-hidden fontSize="small" color="secondary" />
-                      </Link>
-                    </Box>
-                  ))}
-                </Box>
-              ) : <Typography variant="body2">{$t(query ? 'dashboard_pilot_no_matching_classes' : 'dashboard_pilot_no_upcoming_classes')}</Typography>)}
+          <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+            {scope && (
+              <NeedsYou key={scopeKey} rows={currentNeeds?.rows ?? []} status={currentNeeds?.status ?? 'loading'} onRetry={refreshNeedsYou} />
+            )}
+            <Box component="section" aria-labelledby="dashboard-today-upcoming" sx={pilotSectionSx}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.25 }}>
+                <Typography id="dashboard-today-upcoming" component="h3" sx={pilotSectionTitleSx}>
+                  {$t(query ? 'dashboard_pilot_matching_classes' : 'dashboard_pilot_upcoming_classes')}
+                </Typography>
+                {scope && (
+                  <Link color="secondary" href={classListHref} underline="hover" sx={{ display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
+                    {$t(classFilter ? 'dashboard_today_view_classes' : 'dashboard_pilot_all_classes')}
+                  </Link>
+                )}
+              </Stack>
+              <TextField
+                type="search"
+                fullWidth
+                size="small"
+                placeholder={$t('dashboard_pilot_class_search')}
+                value={search}
+                disabled={!scope}
+                onChange={event => setSearch(event.target.value)}
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRounded fontSize="small" /></InputAdornment> }, htmlInput: { 'aria-label': $t('dashboard_pilot_class_search'), maxLength: 80 } }}
+              />
+              <Box role="status" aria-live="polite" sx={{ mt: 1.25 }}>
+                {(!current || current.status === 'loading') && !(scopeError || (!scope && hasUnavailableCategories))
+                  && <CircularProgress size={19} aria-label={$t('dashboard_pilot_loading_classes')} />}
+                {current?.status === 'error' && (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Typography variant="body2">{$t('dashboard_pilot_classes_error')}</Typography>
+                    <Button color="secondary" size="small" onClick={() => dispatch(getPilotClasses(query, scope.ids, sessionEpoch))}>{$t('dashboard_pilot_retry')}</Button>
+                  </Stack>
+                )}
+                {current?.status === 'ready' && (current.rows.length ? (
+                  <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                    {current.rows.map(row => (
+                      <Box component="li" key={row.id} sx={{ borderBottom: 1, borderColor: 'divider', '&:last-child': { borderBottom: 0 } }}>
+                        <Link href={classWorkspacePath(row.id)} color="inherit" underline="none" sx={theme => ({
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, py: 1, px: .5, borderRadius: '8px', minHeight: 44,
+                          '&:hover': { backgroundColor: alpha(theme.palette.secondary.main, .08) },
+                          '&:focus-visible': { outline: `2px solid ${theme.palette.secondary.main}` }
+                        })}>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography sx={{ fontSize: '.875rem', fontWeight: 650, overflowWrap: 'anywhere' }}>{row.name}</Typography>
+                            <Typography variant="body2" color="text.secondary">{[row.code, dateLabel(row.start)].filter(Boolean).join(' · ')}</Typography>
+                          </Box>
+                          <ArrowForwardRounded aria-hidden fontSize="small" color="secondary" />
+                        </Link>
+                      </Box>
+                    ))}
+                  </Box>
+                ) : <Typography variant="body2">{$t(query ? 'dashboard_pilot_no_matching_classes' : 'dashboard_pilot_no_upcoming_classes')}</Typography>)}
+              </Box>
             </Box>
-          </Box>
+          </Stack>
         )}
-        {showFunding && (
-          <Box sx={{ backgroundColor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2.5, p: 2 }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <FactCheckOutlined aria-hidden color="secondary" />
-              <Typography component="h3" sx={{ fontSize: '1rem', fontWeight: 700 }}>{$t('funding_workspace_title')}</Typography>
-            </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ my: 1.25 }}>{$t('dashboard_pilot_funding_detail')}</Typography>
-            <Button href={showAll ? `${FUNDING_WORKSPACE_PATH}?view=all` : FUNDING_WORKSPACE_PATH}
-              color="secondary" variant="outlined" endIcon={<ArrowForwardRounded />}>
-              {$t('dashboard_pilot_review_funding')}
-            </Button>
-          </Box>
-        )}
+        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          {quickActions}
+          {showFunding && (
+            <Box sx={pilotSectionSx}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <FactCheckOutlined aria-hidden color="secondary" />
+                <Typography component="h3" sx={pilotSectionTitleSx}>{$t('funding_workspace_title')}</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ my: 1.25 }}>{$t('dashboard_pilot_funding_detail')}</Typography>
+              <Button href={showAll ? `${FUNDING_WORKSPACE_PATH}?view=all` : FUNDING_WORKSPACE_PATH}
+                color="secondary" variant="outlined" endIcon={<ArrowForwardRounded />}>
+                {$t('dashboard_pilot_review_funding')}
+              </Button>
+            </Box>
+          )}
+          <DashboardUpdates />
+        </Stack>
       </Box>
     </Box>
   );

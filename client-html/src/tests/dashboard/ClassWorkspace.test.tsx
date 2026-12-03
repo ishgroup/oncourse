@@ -133,13 +133,17 @@ it('organises the detailed record into navigable sections with permission-gated 
   const history = renderClass({ managesClass: true });
 
   const tabs = await screen.findByRole('tablist', { name: 'Class record sections' });
+  const breadcrumbs = screen.getByRole('navigation', { name: 'Class workspace' });
   expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
-  expect(screen.getByRole('link', { name: 'Back to class overview' }).getAttribute('href')).toBe('/workspace/class/42');
+  expect(within(breadcrumbs).getByRole('link', { name: 'Back to class overview' }).getAttribute('href')).toBe('/workspace/class/42');
+  expect(within(breadcrumbs).getByText('Class record').getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('link', { name: 'Edit class settings' }).getAttribute('href')).toBe('/class/42');
   expect(screen.getByRole('link', { name: 'Book this class' }).getAttribute('href')).toBe('/checkout?guided=1&courseClassId=42');
   expect(within(tabs).getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
 
-  fireEvent.click(within(tabs).getByRole('tab', { name: 'Enrolments' }));
+  const enrolmentsTab = within(tabs).getByRole('tab', { name: 'Enrolments' });
+  expect(enrolmentsTab.textContent).toBe('Enrolments (3)');
+  fireEvent.click(enrolmentsTab);
   const enrolments = within(screen.getByRole('tabpanel', { name: 'Enrolments' }));
   fireEvent.click(enrolments.getByRole('button', { name: 'Enrolment totals' }));
   expect(enrolments.getByText('3')).toBeTruthy();
@@ -154,7 +158,7 @@ it('organises the detailed record into navigable sections with permission-gated 
 });
 
 it('preserves access to the full class record for viewers without showing edit or enrolment actions', async () => {
-  getClass.mockResolvedValue(classRecord);
+  getClass.mockResolvedValue({ ...classRecord, allEnrolmentsCount: 3 });
   getSessions.mockResolvedValue([]);
   mockCanEditClass = false;
   mockCanViewEnrolments = false;
@@ -162,6 +166,7 @@ it('preserves access to the full class record for viewers without showing edit o
   renderClass({ managesClass: true });
 
   const enrolmentsTab = await screen.findByRole('tab', { name: 'Enrolments' });
+  expect(enrolmentsTab.textContent).toBe('Enrolments');
   expect(screen.queryByRole('link', { name: 'Edit class settings' })).toBeNull();
   expect(screen.getByRole('link', { name: 'View full class record' }).getAttribute('href')).toBe('/class/42');
   fireEvent.click(enrolmentsTab);

@@ -7,6 +7,7 @@ import { Box, Stack } from '@mui/material';
 import Loadable from '@react-loadable/revised';
 import React from 'react';
 import Loading from '../../../../common/components/progress/Loading';
+import { GippslandAdminTheme } from '../../../../common/styles/GippslandAdminTheme';
 import { workspaceContentWidth } from '../../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from './PilotHomeLink';
 
@@ -26,14 +27,17 @@ interface Props {
 
 export default function PilotWorkspace({ match: { params } }: Props) {
   const id = params.id === undefined ? undefined : /^\d+$/.test(params.id) ? Number(params.id) : Number.NaN;
-  if (params.resource !== 'funding') return <ClassWorkspace classId={id} managesClass={params.resource === 'class-record'} />;
 
   return (
-    <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
-      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
-        <PilotHomeLink sx={{ alignSelf: 'flex-start' }} />
-        <FundingWorkspace enrolmentId={id} />
-      </Stack>
-    </Box>
+    <GippslandAdminTheme>
+      {params.resource === 'funding' ? (
+        <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
+          <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
+            <PilotHomeLink sx={{ alignSelf: 'flex-start' }} />
+            <FundingWorkspace enrolmentId={id} />
+          </Stack>
+        </Box>
+      ) : <ClassWorkspace classId={id} managesClass={params.resource === 'class-record'} />}
+    </GippslandAdminTheme>
   );
 }

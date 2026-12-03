@@ -3,6 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -90,6 +91,8 @@ it('offers Home and blocks it while a payment is processing', () => {
   );
   const { rerender } = render(header(true));
   const home = screen.getByRole('link', { name: 'Home' });
+  expect(screen.getByText('Payment').closest('li').getAttribute('aria-current')).toBe('step');
+  expect(screen.getByText('Review').closest('li').getAttribute('aria-current')).toBeNull();
   expect(home).toHaveAttribute('href', '/');
   expect(home).toHaveAttribute('aria-disabled', 'true');
   fireEvent.click(home);
@@ -203,6 +206,8 @@ it('puts learner search and results together with the prefilled class and native
   expect(search).toContainElement(screen.getByRole('textbox', { name: 'Find a learner' }));
   expect(search).toContainElement(screen.getByRole('button', { name: 'Search result' }));
   expect(screen.getByText('ACM20121-DEMO15')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Class and items' })).toBeInTheDocument();
+  expect(screen.getByRole('complementary', { name: 'Review' })).toContainElement(screen.getByRole('button', { name: 'Review booking' }));
   expect(screen.getByText('Gippsland')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to class' })).toHaveAttribute('href', '/workspace/class/42');
   expect(screen.getByRole('button', { name: 'Review booking' })).toBeDisabled();

@@ -4,7 +4,6 @@
  */
 
 import { CourseClass, Session, ValidationError } from '@api/model';
-import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import ArrowOutwardRounded from '@mui/icons-material/ArrowOutwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -12,7 +11,7 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
@@ -22,7 +21,9 @@ import { DD_MMM_YYYY_MINUSED, formatCurrency } from 'ish-ui';
 import React, { useEffect, useId, useState } from 'react';
 import { Link as RouterLink, useHistory, useLocation } from 'react-router-dom';
 import { checkPermissions } from '../../../../common/actions';
-import { pilotActionSx, pilotHeroSx, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth } from '../../../../common/styles/workspaceStyles';
+import {
+  pilotActionSx, pilotColors, pilotNavigationLinkSx, pilotPanelSx, pilotSectionSx, pilotSectionTitleSx, pilotStatusSx, pilotTitleSx, workspaceContentWidth
+} from '../../../../common/styles/workspaceStyles';
 import { useAppDispatch, useAppSelector } from '../../../../common/utils/hooks';
 import CourseClassTimetableService from '../../../entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../../entities/courseClasses/services/CourseClassService';
@@ -76,19 +77,26 @@ interface ClassFact {
   value: string | number;
 }
 
-const ClassFacts = ({ facts, compact = false }: { facts: ClassFact[]; compact?: boolean }) => (
+const workspaceColumns = { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(235px, 300px)' } as const;
+
+const ClassFacts = ({ facts, singleColumn = false }: { facts: ClassFact[]; singleColumn?: boolean }) => (
   <Box component="dl" sx={{
-    display: 'grid', gap: compact ? { xs: 1.25, sm: 2 } : 1.5, m: 0,
-    gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: `repeat(${compact ? 3 : 4}, minmax(0, 1fr))` }
+    display: 'grid', gap: singleColumn ? 0 : { xs: 1, sm: 2 }, m: 0,
+    gridTemplateColumns: singleColumn ? 'minmax(0, 1fr)' : {
+      xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))'
+    }
   }}>
     {facts.map(({ label, value }) => (
       <Box key={label} sx={{
-        minWidth: 0,
-        ...(compact ? { borderBottom: 1, borderColor: 'divider', py: 1.25 }
-          : { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 })
+        minWidth: 0, borderTop: 1, borderColor: 'divider', py: 1.25,
+        ...(singleColumn && { display: 'flex', gap: 1, alignItems: 'baseline', justifyContent: 'space-between' })
       }}>
         <Typography component="dt" variant="body2" color="text.secondary">{label}</Typography>
-        <Typography component="dd" sx={{ m: 0, mt: .5, fontSize: '1.05rem', fontWeight: 650, overflowWrap: 'anywhere' }}>{value}</Typography>
+        <Typography component="dd" variant="body2" sx={{
+          m: 0, mt: singleColumn ? 0 : .5, fontWeight: 600, overflowWrap: 'anywhere', textAlign: singleColumn ? 'end' : 'start'
+        }}>
+          {value}
+        </Typography>
       </Box>
     ))}
   </Box>
@@ -162,6 +170,11 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
     if (focusTab) document.getElementById(`${sectionId}-tab-${next}`)?.focus();
   };
   const sessions = sessionResult?.status === 'ready' ? sessionResult.data : undefined;
+  const enrolmentCount = courseClass.allEnrolmentsCount;
+  const tabCounts: Partial<Record<DetailSection, number>> = {
+    timetable: sessions?.length,
+    enrolments: canViewEnrolments && Number.isSafeInteger(enrolmentCount) && enrolmentCount >= 0 ? enrolmentCount : undefined
+  };
   const firstSession = sessions?.find(session => classSessionTimestamp(session.start) !== undefined);
   const lastSession = sessions?.slice().reverse().find(session => classSessionTimestamp(session.end) !== undefined);
   const capacity = classCapacity(courseClass.successAndQueuedEnrolmentsCount, courseClass.maximumPlaces);
@@ -190,9 +203,9 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
   return (
     <Box sx={{
       display: 'grid', gap: { xs: 2, md: 2.5 }, alignItems: 'start',
-      gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(235px, 288px)' }
+      gridTemplateColumns: workspaceColumns
     }}>
-      <Paper elevation={0} variant="outlined" sx={{ ...pilotPanelSx, overflow: 'hidden' }}>
+      <Paper elevation={0} variant="outlined" sx={{ ...pilotPanelSx, gridColumn: '1 / -1', overflow: 'hidden' }}>
         <Tabs
           value={section}
           onChange={(_event, nextSection: DetailSection) => showSection(nextSection)}
@@ -202,14 +215,30 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
           variant="scrollable"
           allowScrollButtonsMobile
           sx={{
-            borderBottom: 1, borderColor: 'divider', px: { xs: .5, sm: 1.5 },
-            '& .MuiTab-root': { ...pilotActionSx, minHeight: 48, minWidth: { xs: 72, sm: 96 } }
+            px: { xs: .5, sm: 1.5 },
+            '& .MuiTabs-indicator': { height: 3 },
+            '& .MuiTab-root': {
+              ...pilotActionSx, minHeight: 48, minWidth: { xs: 0, sm: 96 }, px: { xs: .875, sm: 2 }
+            },
+            '& .MuiTab-root.Mui-focusVisible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -4 }
           }}
         >
-          {Object.entries(tabs).map(([value, label]) => (
-            <Tab key={value} value={value} id={`${sectionId}-tab-${value}`} aria-controls={`${sectionId}-panel-${value}`} label={label} />
-          ))}
+          {Object.entries(tabs).map(([value, label]) => {
+            const count = tabCounts[value as DetailSection];
+            const countId = `${sectionId}-count-${value}`;
+            return (
+              <Tab
+                key={value} value={value} id={`${sectionId}-tab-${value}`} aria-controls={`${sectionId}-panel-${value}`}
+                aria-label={label} aria-describedby={count === undefined ? undefined : countId}
+                label={count === undefined ? label : (
+                  <Box component="span">{label} <Box component="span" id={countId} sx={{ fontVariantNumeric: 'tabular-nums' }}>({count})</Box></Box>
+                )}
+              />
+            );
+          })}
         </Tabs>
+      </Paper>
+      <Paper elevation={0} variant="outlined" sx={{ ...pilotPanelSx, overflow: 'hidden' }}>
         {Object.entries(tabs).map(([value, label]) => (
           <Box
             key={value}
@@ -219,20 +248,23 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
             aria-labelledby={`${sectionId}-tab-${value}`}
             hidden={value !== section}
             tabIndex={0}
-            sx={{ p: { xs: 2, md: 3 }, '&:focus-visible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -2 } }}
+            sx={{ p: { xs: 2, md: 2.25 }, '&:focus-visible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -2 } }}
           >
-            <Typography component="h2" variant="h6" sx={{ mb: 1.5, fontWeight: 650 }}>{label}</Typography>
+            <Typography component="h2" sx={{ ...pilotSectionTitleSx, mb: 1.5 }}>{label}</Typography>
             {value === section && value === 'overview' && (
               <Stack spacing={2.5}>
                 <Box component="section" aria-labelledby={`${sectionId}-next-session`} sx={theme => ({
+                  ...pilotPanelSx,
                   display: 'flex', alignItems: { xs: 'flex-start', sm: 'center' }, flexWrap: 'wrap', gap: 1.5,
-                  justifyContent: 'space-between', borderRadius: 2.5, p: { xs: 1.75, sm: 2 },
-                  bgcolor: alpha(theme.palette.secondary.main, .075)
+                  justifyContent: 'space-between', p: { xs: 1.75, sm: 2 },
+                  ...(theme.palette.mode === 'dark'
+                    ? { bgcolor: alpha(theme.palette.secondary.main, .12) }
+                    : { bgcolor: pilotColors.primaryTint, color: pilotColors.primaryOnTint })
                 })}>
                   <Stack direction="row" spacing={1.5} sx={{ minWidth: 0, alignItems: 'flex-start' }}>
                     <CalendarMonthOutlined color="secondary" sx={{ mt: .25 }} />
                     <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                      <Typography id={`${sectionId}-next-session`} component="h3" variant="body2" sx={{ fontWeight: 750 }}>
+                      <Typography id={`${sectionId}-next-session`} component="h3" sx={pilotSectionTitleSx}>
                         {$t(upcoming?.status === 'inProgress' ? 'class_workspace_in_progress_session' : 'class_workspace_next_session')}
                       </Typography>
                       {upcoming && (
@@ -260,7 +292,7 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
                     </Button>
                   )}
                 </Box>
-                <ClassFacts compact facts={[
+                <ClassFacts facts={[
                   { label: $t('course'), value: courseClass.courseCode || unavailable },
                   { label: $t('delivery_mode'), value: courseClass.deliveryMode || unavailable },
                   { label: $t('class_workspace_sessions'), value: sessions?.length ?? unavailable },
@@ -292,7 +324,7 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
                     <Typography variant="body2" sx={{ fontWeight: 650 }}>{$t('class_roster_totals')}</Typography>
                   </AccordionSummary>
                   <AccordionDetails>
-                    <ClassFacts compact facts={[
+                    <ClassFacts facts={[
                       { label: $t('class_workspace_enrolments'), value: courseClass.successAndQueuedEnrolmentsCount ?? unavailable },
                       { label: $t('maximum_places'), value: courseClass.maximumPlaces ?? unavailable },
                       { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
@@ -306,7 +338,7 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
             )}
             {value === section && value === 'pricing' && (
               <>
-                <ClassFacts compact facts={[
+                <ClassFacts facts={[
                   { label: $t('class_workspace_standard_fee'), value: amount(courseClass.feeExcludeGST) },
                   { label: $t('class_workspace_deposit'), value: amount(courseClass.deposit) },
                 ]} />
@@ -317,14 +349,14 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
         ))}
       </Paper>
       <Stack component="aside" spacing={2} sx={{ minWidth: 0, position: { md: 'sticky' }, top: { md: 16 } }}>
-        <Paper variant="outlined" sx={{ ...pilotPanelSx, p: 2 }}>
-          <Typography component="h2" variant="subtitle1" sx={{ ...pilotSectionTitleSx, mb: 1.75 }}>
+        <Paper variant="outlined" sx={pilotSectionSx}>
+          <Typography component="h2" sx={{ ...pilotSectionTitleSx, mb: 1.5 }}>
             {$t('class_workspace_class_at_a_glance')}
           </Typography>
-          <Stack spacing={2} divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
+          <Stack spacing={1.5}>
             <Box>
               <Typography component="h3" variant="body2" color="text.secondary">{$t('class_workspace_record_enrolments')}</Typography>
-              <Typography id={`${sectionId}-capacity`} variant="body2" sx={{ mt: .5, fontWeight: 700 }}>
+              <Typography id={`${sectionId}-capacity`} variant="body2" sx={{ mt: .5, fontWeight: 600 }}>
                 {capacityLabel}
               </Typography>
               {capacity.percent !== undefined && (
@@ -332,16 +364,18 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
                   aria-labelledby={`${sectionId}-capacity`} sx={{ mt: 1, height: 6, borderRadius: 5 }} />
               )}
               {section !== 'enrolments' && (
-                <Button size="small" color="secondary" onClick={() => showSection('enrolments', true)} sx={{ mt: .5, p: 0 }}>
+                <Button size="small" color="secondary" onClick={() => showSection('enrolments', true)} sx={{ mt: .5, minHeight: 44 }}>
                   {$t('class_workspace_capacity_details')}
                 </Button>
               )}
             </Box>
             <Box>
-              <Typography component="h3" variant="body2" color="text.secondary">{$t('class_workspace_standard_fee')}</Typography>
-              <Typography variant="body2" sx={{ mt: .5, fontWeight: 700 }}>{fee}</Typography>
+              <ClassFacts singleColumn facts={[
+                { label: $t('minimum_places'), value: courseClass.minimumPlaces ?? unavailable },
+                { label: $t('class_workspace_standard_fee'), value: fee },
+              ]} />
               {section !== 'pricing' && (
-                <Button size="small" color="secondary" onClick={() => showSection('pricing', true)} sx={{ mt: .5, p: 0 }}>
+                <Button size="small" color="secondary" onClick={() => showSection('pricing', true)} sx={{ minHeight: 44 }}>
                   {$t('class_workspace_fee_details')}
                 </Button>
               )}
@@ -349,14 +383,14 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
           </Stack>
         </Paper>
         {!!tasks.length && (
-          <Paper variant="outlined" sx={{ ...pilotPanelSx, p: 2 }}>
-            <Typography component="h2" variant="subtitle1" sx={{ ...pilotSectionTitleSx, mb: .75 }}>
+          <Paper variant="outlined" sx={pilotSectionSx}>
+            <Typography component="h2" sx={{ ...pilotSectionTitleSx, mb: .75 }}>
               {$t('class_workspace_related_tasks')}
             </Typography>
             <Stack sx={{ alignItems: 'flex-start' }}>
               {tasks.map(task => (
                 <Button key={task.href} component={RouterLink} to={task.href} fullWidth color="secondary" startIcon={task.icon}
-                  sx={{ justifyContent: 'flex-start', textAlign: 'left' }}>
+                  sx={{ minHeight: 44, justifyContent: 'flex-start', textAlign: 'left' }}>
                   {task.label}
                 </Button>
               ))}
@@ -437,6 +471,7 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
   const showBookAction = canEnrol && allowsEnrolment;
   const showEditAction = managesClass && canEdit;
   const firstSession = sessions?.find(session => classSessionTimestamp(session.start) !== undefined);
+  const startDateLabel = formatDate(courseClass?.startDateTime ?? firstSession?.start, 'EEE d MMM yyyy', firstSession?.siteTimezone);
   const upcoming = managesClass ? selectClassSession(sessions || []) : undefined;
   const linkedSession = upcoming?.session || firstSession;
   const timetableDate = formatDate(linkedSession?.start, DD_MMM_YYYY_MINUSED, linkedSession?.siteTimezone);
@@ -449,6 +484,10 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
   const classStatus = courseClass?.isCancelled ? $t('class_workspace_cancelled')
     : courseClass?.isActive === false ? $t('class_workspace_closed')
       : allowsEnrolment ? $t(courseClass.isShownOnWeb ? 'class_workspace_online' : 'class_workspace_open') : undefined;
+  const recordLabel = $t(managesClass ? 'class_workspace_record' : 'class_workspace');
+  const statusColors = allowsEnrolment
+    ? { bgcolor: pilotColors.primaryTint, color: pilotColors.primaryOnTint }
+    : { bgcolor: pilotColors.neutralTint, color: pilotColors.neutralText };
   const facts = courseClass && [
     {
       label: $t('class_workspace_enrolments'),
@@ -477,36 +516,36 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
 
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
-      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
-        <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+      <Stack spacing={2.5} sx={{ p: { xs: 2, md: 3.5 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
+        <Breadcrumbs aria-label={$t('class_workspace')} sx={{ '& .MuiBreadcrumbs-li': { minWidth: 0 } }}>
           <PilotHomeLink />
           {managesClass && validId && (
             <Link component={RouterLink} to={classWorkspacePath(classId)} color="secondary" underline="hover"
-              sx={pilotNavigationLinkSx}>
-              <ArrowBackRounded sx={{ fontSize: 18 }} aria-hidden="true" />
-              {$t('class_workspace_back_overview')}
+              aria-label={$t('class_workspace_back_overview')} sx={pilotNavigationLinkSx}>
+              {$t('overview')}
             </Link>
           )}
-        </Stack>
+          <Typography component="span" variant="body2" aria-current="page" color="text.secondary">{recordLabel}</Typography>
+        </Breadcrumbs>
         <Paper elevation={0} component="header" variant="outlined"
-          sx={managesClass ? pilotHeroSx : { ...pilotPanelSx, p: { xs: 2.5, md: 4 } }}>
-          {courseClass && (
-            <Typography color="text.secondary" variant="subtitle2" sx={{ mb: .75, letterSpacing: '.03em' }}>
-              {$t(managesClass ? 'class_workspace_record' : 'class_workspace')}
-            </Typography>
-          )}
-          <Typography component="h1" sx={pilotTitleSx}>
-            {courseClass?.courseName || $t(managesClass ? 'class_workspace_record' : 'class_workspace')}
-          </Typography>
-          {courseClass && (
-            <Stack direction="row" spacing={1.25} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-              {classCode && <Typography variant="body2" color="text.secondary">{classCode}</Typography>}
-              {classStatus && <Chip size="small" label={classStatus} variant="outlined" />}
+          sx={{ ...pilotPanelSx, p: { xs: 2, md: 2.5 }, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 2 }}>
+          <Stack spacing={1} sx={{ minWidth: 0, flex: '1 1 24rem' }}>
+            <Stack direction="row" useFlexGap spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+              <Typography component="h1" sx={pilotTitleSx}>{courseClass?.courseName || recordLabel}</Typography>
+              {classStatus && (
+                <Box component="span" sx={{ ...pilotStatusSx, ...statusColors }}>{classStatus}</Box>
+              )}
             </Stack>
-          )}
+            {(classCode || startDateLabel) && (
+              <Stack direction="row" useFlexGap spacing={1.5} sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
+                {classCode && <Typography variant="body2" color="text.secondary">{classCode}</Typography>}
+                {startDateLabel && <Typography variant="body2" color="text.secondary">{startDateLabel}</Typography>}
+              </Stack>
+            )}
+          </Stack>
           {courseClass && (
             <Stack direction="row" spacing={1.25} useFlexGap sx={{
-              mt: 3, flexWrap: 'wrap', ...(managesClass && { '& .MuiButton-root': pilotActionSx })
+              flexWrap: 'wrap', '& .MuiButton-root': pilotActionSx
             }}>
               {showBookAction && (
                 <Button component={RouterLink} to={`/checkout?guided=1&courseClassId=${classId}`} variant="contained" color="secondary" startIcon={<ShoppingCartOutlined />}>
@@ -514,13 +553,14 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
                 </Button>
               )}
               {managesClass && (
-                <Button component={RouterLink} to={`/class/${classId}`} variant={showEditAction && !showBookAction ? 'contained' : 'outlined'} color="secondary"
+                <Button component={RouterLink} to={`/class/${classId}`} variant={showBookAction ? 'outlined' : 'contained'} color="secondary"
                   startIcon={showEditAction ? <EditOutlined /> : <ArrowOutwardRounded />}>
                   {$t(showEditAction ? 'class_workspace_edit_native' : 'class_workspace_view_full')}
                 </Button>
               )}
               {!managesClass && (
-                <Button component={RouterLink} to={`/workspace/class-record/${classId}`} variant="outlined" color="secondary" endIcon={<ArrowOutwardRounded />}>
+                <Button component={RouterLink} to={`/workspace/class-record/${classId}`} variant={showBookAction ? 'outlined' : 'contained'}
+                  color="secondary" endIcon={<ArrowOutwardRounded />}>
                   {$t('class_workspace_open_record')}
                 </Button>
               )}
@@ -543,15 +583,20 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
             canViewEnrolments={canViewEnrolments} currencySymbol={currencySymbol} />
         )}
         {courseClass && !managesClass && (
-          <>
-            <ClassFacts facts={facts} />
-            <Paper component="section" aria-labelledby="class-workspace-sessions" elevation={0} variant="outlined" sx={{ ...pilotPanelSx, p: { xs: 2, md: 3 } }}>
-              <Typography id="class-workspace-sessions" component="h2" variant="h6" sx={{ mb: 1.5, fontWeight: 650 }}>
+          <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'start', gridTemplateColumns: workspaceColumns }}>
+            <Paper component="section" aria-labelledby="class-workspace-sessions" elevation={0} variant="outlined" sx={pilotSectionSx}>
+              <Typography id="class-workspace-sessions" component="h2" sx={{ ...pilotSectionTitleSx, mb: 1.5 }}>
                 {$t('class_workspace_sessions')}
               </Typography>
               <SessionSchedule result={sessionResult} />
             </Paper>
-          </>
+            <Paper component="aside" elevation={0} variant="outlined" sx={pilotSectionSx}>
+              <Typography component="h2" sx={{ ...pilotSectionTitleSx, mb: 1.25 }}>
+                {$t('class_workspace_class_at_a_glance')}
+              </Typography>
+              <ClassFacts facts={facts} singleColumn />
+            </Paper>
+          </Box>
         )}
       </Stack>
     </Box>

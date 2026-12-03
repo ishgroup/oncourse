@@ -9,6 +9,7 @@ import $t from '@t';
 import { format, isValid, parseISO, startOfDay } from 'date-fns';
 import React, { useId, useState } from 'react';
 import NewsRender from '../../../../../common/components/news/NewsRender';
+import { pilotSectionSx, pilotSectionTitleSx } from '../../../../../common/styles/workspaceStyles';
 import { useAppSelector } from '../../../../../common/utils/hooks';
 
 interface UpdatePost {
@@ -50,19 +51,20 @@ const DashboardUpdates = () => {
   if (!title) return null;
 
   return (
-    <Box component="aside" aria-label={$t('dashboard_updates_latest')} sx={{ minWidth: 0, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2.5, backgroundColor: 'background.paper' }}>
+    <Box component="aside" aria-label={$t('dashboard_updates_latest')} sx={pilotSectionSx}>
       {adminNotice && (
         <Box sx={{ mb: 1, overflowWrap: 'anywhere' }}>
           <Typography component="h3" variant="caption" sx={{ fontWeight: 700 }}>{$t('dashboard_updates_admin_notice')}</Typography>
           <Typography variant="body2" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{adminNotice}</Typography>
         </Box>
       )}
-      <Typography variant="caption" color="text.secondary">
-        {$t('dashboard_updates_latest')}{date && ` · ${date}`}
+      <Typography component="h3" sx={pilotSectionTitleSx}>{$t('dashboard_updates_latest')}</Typography>
+      <Typography variant="body2" sx={{ mt: .75, fontWeight: 600, overflowWrap: 'anywhere' }}>
+        {title}
       </Typography>
-      <Typography variant="body2" title={title} noWrap sx={{ fontWeight: 650 }}>{title}</Typography>
+      {date && <Typography variant="caption" color="text.secondary">{date}</Typography>}
       <Button type="button" color="secondary" size="small" aria-haspopup="dialog" endIcon={<ArrowOutwardRounded />}
-        onClick={() => setOpen(true)} sx={{ p: 0, mt: .75 }}>
+        onClick={() => setOpen(true)} sx={{ display: 'flex', p: 0, mt: .25 }}>
         {$t('dashboard_updates_open')}
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} aria-labelledby={dialogTitle} fullWidth maxWidth="md" scroll="paper">

@@ -43,13 +43,17 @@ jobs:
         run: npm ci
       - name: Generate client API and query models
         run: ./gradlew --no-daemon --max-workers 4 :client-html:queryGrammar -x :client-html:npmInstall
-      - name: Check saved views and the Today queue
+      - name: Check the Gippsland admin workflows
         working-directory: client-html
         run: |
           node node_modules/jest/bin/jest.js --ci --maxWorkers=2 --coverage=false --runTestsByPath \
             src/tests/dashboard/TodayView.test.ts \
             src/tests/dashboard/TodayNeedsYou.test.ts \
-            src/tests/dashboard/NeedsYou.test.tsx
+            src/tests/dashboard/NeedsYou.test.tsx \
+            src/tests/dashboard/DashboardLayout.test.tsx \
+            src/tests/dashboard/DashboardQuickActions.test.tsx \
+            src/tests/dashboard/ClassWorkspace.test.tsx \
+            src/tests/checkout/GuidedCheckout.test.tsx
       - name: Build versioned client assets
         working-directory: client-html
         run: node ../.github/tafevic-preview/build-dashboard.cjs
