@@ -3,6 +3,10 @@ name: Check Gippsland preview
 on:
   pull_request:
     branches: [tafevic-dashboard-image-build]
+  workflow_call:
+    outputs:
+      build_attempt:
+        value: ${{ jobs.review.outputs.build_attempt }}
 
 permissions:
   contents: read
@@ -11,9 +15,12 @@ jobs:
   review:
     if: >-
       github.repository == 'ishgroup/oncourse' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/tafevic-dashboard-image-build'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      build_attempt: ${{ steps.package-id.outputs.attempt }}
     env:
       APP_VERSION: '124.2.2'
       PREVIEW_BUILD_ID: 124.2.2-tafevic.${{ github.run_id }}.${{ github.run_attempt }}
@@ -71,3 +78,6 @@ jobs:
           path: server/build/distributions/onCourseServer-${{ env.APP_VERSION }}.tgz
           if-no-files-found: error
           retention-days: 2
+      - name: Record the verified package attempt
+        id: package-id
+        run: printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"

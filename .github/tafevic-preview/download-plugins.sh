@@ -2,10 +2,6 @@
 set -euo pipefail
 
 : "${PAT:?onCourse plugin release credentials are required}"
-mkdir -p artifacts/unpack
-curl --fail --silent --show-error --location --retry 2 \
-  https://github.com/ishgroup/oncourse/releases/download/v124.2.2/onCourseServer-124.2.2.tgz \
-  | tar -xz --strip-components=1 -C artifacts/unpack
 test -f artifacts/unpack/lib/onCourseServer.jar
 
 plugin_repo="https://api.github.com/repos/ishgroup/oncourse-secret/releases"
