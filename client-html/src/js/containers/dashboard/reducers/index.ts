@@ -15,6 +15,8 @@ import {
   GET_DASHBOARD_STATISTIC_FULFILLED,
   GET_PILOT_CLASSES,
   GET_PILOT_CLASSES_FULFILLED,
+  GET_TODAY_NEEDS_YOU,
+  GET_TODAY_NEEDS_YOU_FULFILLED,
   GET_TODAY_VIEW,
   SAVE_TODAY_VIEW,
   TODAY_VIEW_RESULT
@@ -47,7 +49,7 @@ export const dashboardReducer = (previous: DashboardState | undefined, action: I
     case POST_AUTHENTICATION_FULFILLED:
     case GET_IS_LOGGED_FULFILLED:
       if (action.type === GET_IS_LOGGED_FULFILLED && action.payload !== false) return state;
-      return { ...state, sessionEpoch: state.sessionEpoch + 1, todayView: undefined, pilotClasses: undefined };
+      return { ...state, sessionEpoch: state.sessionEpoch + 1, todayView: undefined, pilotClasses: undefined, needsYou: undefined };
 
     case GET_TODAY_VIEW:
       return state.sessionEpoch === action.payload.sessionEpoch
@@ -68,6 +70,14 @@ export const dashboardReducer = (previous: DashboardState | undefined, action: I
     case GET_PILOT_CLASSES_FULFILLED:
       return state.sessionEpoch === action.payload.sessionEpoch && state.pilotClasses?.requestId === action.payload.requestId
         ? { ...state, pilotClasses: action.payload } : state;
+
+    case GET_TODAY_NEEDS_YOU:
+      return state.sessionEpoch === action.payload.sessionEpoch
+        ? { ...state, needsYou: { ...action.payload, status: 'loading', rows: [] } } : state;
+
+    case GET_TODAY_NEEDS_YOU_FULFILLED:
+      return state.sessionEpoch === action.payload.sessionEpoch && state.needsYou?.requestId === action.payload.requestId
+        ? { ...state, needsYou: action.payload } : state;
 
     case GET_DASHBOARD_SEARCH_FULFILLED:
     case GET_DASHBOARD_STATISTIC_FULFILLED:

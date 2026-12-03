@@ -1,5 +1,5 @@
 name: Build and Push Server to ECR
-run-name: Package Gippsland dashboard preview
+run-name: Publish Gippsland preview from source
 
 on:
   workflow_dispatch:
@@ -28,71 +28,42 @@ jobs:
       inputs.app_version == '124.2.2' &&
       inputs.plugins_version == '1.103.0' &&
       !inputs.build_snapshot
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    outputs:
-      build_id: ${{ steps.version.outputs.build_id }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.13.1
-      - name: Prepare dashboard sources
-        env:
-          npm_config_audit: "false"
-          npm_config_fund: "false"
-        run: ./gradlew --no-daemon --max-workers 4 client-html:queryGrammar
-      - name: Build dashboard assets
-        id: version
-        working-directory: client-html
-        run: |
-          set -euo pipefail
-          export PREVIEW_BUILD_ID="124.2.2-tafevic.${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
-          node ../.github/tafevic-preview/build-dashboard.cjs
-          test -f "build/assets/client.${PREVIEW_BUILD_ID}.js"
-          printf 'build_id=%s\n' "$PREVIEW_BUILD_ID" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tafevic-dashboard-assets
-          path: client-html/build/assets/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tafevic-preference-schema
-          path: server-api/build/generated-sources/src/main/groovy/ish/oncourse/server/api/v1/model/PreferenceEnumDTO.groovy
-          if-no-files-found: error
-          retention-days: 2
+    uses: ./.github/workflows/gippsland-preview-check.yml
 
   preview-image:
     needs: dashboard
+    if: >-
+      github.repository == 'ishgroup/oncourse' &&
+      github.ref == 'refs/heads/tafevic-dashboard-image-build' &&
+      inputs.app_version == '124.2.2' &&
+      inputs.plugins_version == '1.103.0' &&
+      !inputs.build_snapshot
     runs-on: self-hosted
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     env:
-      PREVIEW_BUILD_ID: ${{ needs.dashboard.outputs.build_id }}
+      PREVIEW_BUILD_ID: 124.2.2-tafevic.${{ github.run_id }}.${{ needs.dashboard.outputs.build_attempt }}
       DEPLOYED_JDK: eclipse-temurin:11-jdk-alpine@sha256:1caccc9ade9b6962a76733013084e807279c7d8b4cf396f9a9e19b1639d3779f
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: tafevic-dashboard-assets
-          path: .github/tafevic-preview/assets
-      - uses: actions/download-artifact@v4
-        with:
-          name: tafevic-preference-schema
-          path: .github/tafevic-preview/preference-schema
-      - name: Restore official Angel release and its plugins
+          name: oncourse-gippsland-${{ github.run_id }}.${{ needs.dashboard.outputs.build_attempt }}
+          path: ${{ runner.temp }}/gippsland-package
+      - name: Unpack the verified server archive
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/unpack
+          tar -xzf "$RUNNER_TEMP/gippsland-package/onCourseServer-124.2.2.tgz" -C artifacts/unpack --strip-components=1
+          test "$(cat artifacts/unpack/VERSION)" = 124.2.2
+      - name: Download the pinned onCourse plugins
         env:
           PAT: ${{ secrets.ONCOURSE_SECRET_PAT }}
-        run: bash .github/tafevic-preview/download-release.sh
+        run: bash .github/tafevic-preview/download-plugins.sh
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -109,7 +80,6 @@ jobs:
           push: true
           build-args: |
             DEPLOYED_JDK=${{ env.DEPLOYED_JDK }}
-            PREVIEW_BUILD_ID=${{ env.PREVIEW_BUILD_ID }}
           tags: 196650981908.dkr.ecr.ap-southeast-2.amazonaws.com/angel:${{ env.PREVIEW_BUILD_ID }}
       - name: Record preview image
         env:

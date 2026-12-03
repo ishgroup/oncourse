@@ -9,6 +9,7 @@ import { EpicGetDashboardScripts } from "./EpicGetDashboardScripts";
 import { EpicGetDashboardSearch } from "./EpicGetDashboardSearch";
 import { EpicGetDashboardStatistics } from "./EpicGetDashboardStatistics";
 import { EpicGetPilotClasses } from './EpicGetPilotClasses';
+import { EpicGetTodayNeedsYou } from './EpicGetTodayNeedsYou';
 import { EpicGetTodayView, EpicSaveTodayView } from './EpicTodayView';
 
 export const EpicDashboard = combineEpics(
@@ -17,6 +18,7 @@ export const EpicDashboard = combineEpics(
   EpicGetDashboardBlogPosts,
   EpicGetDashboardScripts,
   EpicGetPilotClasses,
+  EpicGetTodayNeedsYou,
   EpicGetTodayView,
   EpicSaveTodayView
 );
