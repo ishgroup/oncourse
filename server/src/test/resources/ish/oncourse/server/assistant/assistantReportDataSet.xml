@@ -3,10 +3,11 @@
   Report figures of the onCourse Assistant; the tests take now as 2026-12-15 10:00 in the college's time zone.
   Times are in the server's time zone (Australia/Sydney in tests).
 
-  Users: 1 admin (Admin toggle on), 2 Tina with the role Enrolment officer.
-  Roles and their access keys (keycode 4 Enrolment, 22 Invoice; mask 0 none, 1 view):
+  Users: 1 admin (Admin toggle on), 2 Tina with the role Enrolment officer, 3 Carl with the role Class coordinator.
+  Roles and their access keys (keycode 4 Enrolment, 10 Class, 22 Invoice; mask 0 none, 1 view):
     11 Enrolment officer: Enrolment view, Invoice none
-    15 Accounts: Invoice view
+    15 Accounts: Invoice view, Enrolment none
+    16 Class coordinator: Class view, Enrolment none
 
   Classes of course ATT1 (start, places):
     1 ATT1-101 2026-11-10 09:00, 10 places
@@ -57,15 +58,24 @@
   <SystemUser id="2" login="tina" firstName="Tina" surname="Officer" email="tina@example.edu"
               isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
               passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="carl" firstName="Carl" surname="Coordinator" email="carl@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
   <ACLRole id="11" name="Enrolment officer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLRole id="15" name="Accounts" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="16" name="Class coordinator" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
   <ACLAccessKey id="110" role_id="11" keycode="4" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="111" role_id="11" keycode="22" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="150" role_id="15" keycode="22" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
+  <ACLAccessKey id="151" role_id="15" keycode="4" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="160" role_id="16" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="161" role_id="16" keycode="4" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
   <ACLRoleSystemUser role_id="11" user_id="2"/>
+  <ACLRoleSystemUser role_id="16" user_id="3"/>
 
   <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1"
            createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>

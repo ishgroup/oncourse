@@ -48,6 +48,7 @@ class ReportFiguresToolTest extends TestWithDatabase {
 
     private static final Long ADMIN_ID = 1L
     private static final Long TINA_ID = 2L
+    private static final Long CARL_ID = 3L
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 15, 10, 0)
 
     private ISystemUserService users
@@ -90,10 +91,13 @@ class ReportFiguresToolTest extends TestWithDatabase {
     }
 
     private ModelToolResult figures(String metric, String period, String compare) {
+        return figures([metric: metric, period: period, compare: compare] as Map<String, Object>)
+    }
+
+    private ModelToolResult figures(Map<String, Object> input) {
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences,
                 injector.getInstance(ICayenneService), new AssistantToolRegistry([tool() as AssistantTool]))
-        return executor.execute(new ModelToolCall('call-1', ReportFiguresTool.NAME,
-                [metric: metric, period: period, compare: compare] as Map<String, Object>), false)
+        return executor.execute(new ModelToolCall('call-1', ReportFiguresTool.NAME, input), false)
     }
 
     @Test
@@ -238,6 +242,45 @@ class ReportFiguresToolTest extends TestWithDatabase {
     }
 
     /**
+     * A call without compare, or with a blank one, compares with nothing.
+     */
+    @Test
+    void missingCompareIsNone() {
+        loginAs(ADMIN_ID)
+
+        for (Map<String, Object> input : [[metric: 'enrolments', period: 'november'],
+                                          [metric: 'enrolments', period: 'november', compare: ' ']] as List<Map<String, Object>>) {
+            Map data = data(figures(input))
+            Assertions.assertEquals(3, (data.period as Map).enrolments)
+            Assertions.assertNull(data.comparison)
+            Assertions.assertNull(data.change)
+        }
+    }
+
+    /**
+     * Capacity counts enrolments: Carl's role can view classes but not enrolments, so he gets class figures, and
+     * capacity is refused naming the role that can view enrolments.
+     */
+    @Test
+    void capacityNeedsThePermissionToViewEnrolmentsToo() {
+        loginAs(CARL_ID)
+
+        ModelToolResult refused = figures('capacity', 'november', 'none')
+
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.contains("doesn't allow viewing Enrolment records"), refused.content)
+        Assertions.assertTrue(refused.content.contains('Roles that allow it: Enrolment officer.'), refused.content)
+        Assertions.assertFalse(refused.content.contains('filledPercent'), refused.content)
+
+        ModelToolResult enrolments = figures('enrolments', 'november', 'none')
+        Assertions.assertTrue(enrolments.error)
+
+        ModelToolResult classes = figures('classes', 'november', 'none')
+        Assertions.assertFalse(classes.error, classes.content)
+        Assertions.assertEquals(2, (data(classes).period as Map).classes)
+    }
+
+    /**
      * Tina's role can view enrolments but not invoices: she gets enrolment figures, and revenue is refused naming the
      * role that can view invoices.
      */
@@ -309,6 +352,9 @@ class ReportFiguresToolTest extends TestWithDatabase {
         Assertions.assertEquals(['Enrolment'], tool.dataAccess([metric: 'capacity'] as Map<String, Object>).studentDataEntities.toList())
         Assertions.assertFalse(tool.dataAccess([metric: 'classes'] as Map<String, Object>).studentData)
         Assertions.assertEquals(['metric', 'period', 'compare'], AssistantToolRegistry.definition(tool).required)
+        Assertions.assertEquals(['CourseClass', 'Enrolment'], tool.viewedEntities([metric: 'capacity'] as Map<String, Object>))
+        Assertions.assertEquals(['Invoice', 'InvoiceLine'], tool.viewedEntities([metric: 'revenue'] as Map<String, Object>))
+        Assertions.assertEquals([], tool.viewedEntities([metric: 'profit'] as Map<String, Object>))
     }
 
     private static void assertAmount(String expected, Object actual) {

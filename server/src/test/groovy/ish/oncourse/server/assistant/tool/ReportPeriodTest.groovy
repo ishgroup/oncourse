@@ -103,6 +103,19 @@ class ReportPeriodTest {
         assertDays('2026-11-01', '2026-11-11', days.comparedWith(ReportPeriod.PREVIOUS_PERIOD))
     }
 
+    /**
+     * The same day last year is one day, also for 29 February and the day before it in a leap year.
+     */
+    @Test
+    void sameDayLastYearAroundTheLeapDay() {
+        assertDays('2027-02-28', '2027-03-01', ReportPeriod.parse('2028-02-29', TODAY).comparedWith(ReportPeriod.SAME_PERIOD_LAST_YEAR))
+        assertDays('2027-02-28', '2027-03-01', ReportPeriod.parse('2028-02-28', TODAY).comparedWith(ReportPeriod.SAME_PERIOD_LAST_YEAR))
+        assertDays('2027-02-28', '2027-03-01', ReportPeriod.parse('2028-02-28..2028-02-28', TODAY).comparedWith(ReportPeriod.SAME_PERIOD_LAST_YEAR))
+        // a month keeps its length: February 2028 is compared with February 2027
+        assertDays('2027-02-01', '2027-03-01', ReportPeriod.parse('2028-02', TODAY).comparedWith(ReportPeriod.SAME_PERIOD_LAST_YEAR))
+        assertDays('2027-02-01', '2027-03-01', ReportPeriod.parse('2028-02-01..2028-02-29', TODAY).comparedWith(ReportPeriod.SAME_PERIOD_LAST_YEAR))
+    }
+
     @Test
     void status() {
         ReportPeriod december = ReportPeriod.parse('this_month', TODAY)

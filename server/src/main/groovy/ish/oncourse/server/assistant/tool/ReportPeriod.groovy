@@ -122,8 +122,15 @@ class ReportPeriod {
      */
     ReportPeriod comparedWith(String comparison) {
         if (comparison == SAME_PERIOD_LAST_YEAR) {
+            LocalDate lastYear = start.minusYears(1)
+            // a day is one day a year ago, also 28 February after a 29 February; a period ending on 29 February a year
+            // ago ends on 28 February
+            LocalDate lastYearEnd = unit == Unit.DAY ? lastYear.plusDays(1) : end.minusYears(1)
+            if (!lastYearEnd.isAfter(lastYear)) {
+                lastYearEnd = lastYear.plusDays(1)
+            }
             // a week a year ago doesn't start on a Monday: it is the same dates
-            return new ReportPeriod(start.minusYears(1), end.minusYears(1), unit == Unit.WEEK ? Unit.RANGE : unit)
+            return new ReportPeriod(lastYear, lastYearEnd, unit == Unit.WEEK ? Unit.RANGE : unit)
         }
         switch (unit) {
             case Unit.DAY:

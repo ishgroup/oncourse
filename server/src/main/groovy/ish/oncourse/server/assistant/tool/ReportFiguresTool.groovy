@@ -33,6 +33,7 @@ import org.apache.logging.log4j.Logger
 import javax.ws.rs.HttpMethod
 import java.math.RoundingMode
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -59,12 +60,13 @@ import java.time.temporal.ChronoUnit
  *     enrolments created in the period, and counts cancelled enrolments.</li>
  * </ul>
  * Counts are AQL searches built on the server, counted like GET /list/count ({@link EntityFunctions#validateAndCount}),
- * so the user can run the same search in onCourse. The model writes no AQL. A figure is read with the permission
- * to view its entity's records: revenue needs the permission to view invoices, as the revenue of the dashboard does.
+ * so the user can run the same search in onCourse. The model writes no AQL. A figure needs the permission to view the
+ * records of every entity it reads ({@link #READS}): revenue needs the permission to view invoices, as the revenue of
+ * the dashboard does, and capacity the permissions to view classes and enrolments.
  * Times are in the college's time zone: a period is incomplete when it ends after now.
  */
 @CompileStatic
-class ReportFiguresTool implements AssistantTool {
+class ReportFiguresTool implements AssistantViewingTool {
 
     private static final Logger logger = LogManager.logger
 
@@ -79,7 +81,8 @@ class ReportFiguresTool implements AssistantTool {
     static final String REVENUE = 'revenue'
 
     /**
-     * The entity whose view permission each metric needs, by metric
+     * The entity of the API operation of each metric, by metric. The executor also checks the view permission of
+     * every entity in {@link #READS}
      */
     static final Map<String, String> ENTITIES = [
             (ENROLMENTS): 'Enrolment',
@@ -89,7 +92,7 @@ class ReportFiguresTool implements AssistantTool {
     ].asImmutable()
 
     /**
-     * The entities each metric reads, by metric
+     * The entities each metric reads, by metric: the user's role must allow viewing all of them
      */
     static final Map<String, List<String>> READS = [
             (ENROLMENTS): ['Enrolment'],
@@ -155,7 +158,7 @@ figures up yourself across metrics or periods the tool didn't return.'''
         return [
                 (METRIC) : [type: 'string', enum: METRICS, description: 'What to report: enrolments, classes, capacity or revenue'] as Map<String, Object>,
                 (PERIOD) : [type: 'string', description: 'The period, e.g. last_month, november, 2026-11 or 2026-11-01..2026-11-15'] as Map<String, Object>,
-                (COMPARE): [type: 'string', enum: ReportPeriod.COMPARISONS, description: 'Period to compare with: previous_period, same_period_last_year or none'] as Map<String, Object>,
+                (COMPARE): [type: 'string', enum: ReportPeriod.COMPARISONS, description: 'Period to compare with: previous_period, same_period_last_year or none (also if not given)'] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -190,20 +193,26 @@ figures up yourself across metrics or periods the tool didn't return.'''
 
     @Override
     String invalidInput(Map<String, Object> input) {
-        if (!METRICS.contains(metric(input))) {
+        return invalid(metric(input), compare(input), period(input, now().toLocalDate()))
+    }
+
+    /**
+     * @return what is wrong with the input, for the model, or null if it is valid
+     */
+    private static String invalid(String metric, String compare, ReportPeriod period) {
+        if (!METRICS.contains(metric)) {
             return "Give the metric, one of ${METRICS.join(', ')}.".toString()
         }
-        if (!ReportPeriod.COMPARISONS.contains(compare(input))) {
+        if (!ReportPeriod.COMPARISONS.contains(compare)) {
             return "Give compare, one of ${ReportPeriod.COMPARISONS.join(', ')}.".toString()
         }
-        ReportPeriod period = period(input)
         // the period isn't quoted: it comes from the model, which may have read it in untrusted data
         if (period == null) {
             return "Unknown period. Give one of ${ReportPeriod.NAMED.join(', ')}; a month name such as november; " +
                     'a year such as 2026; a month such as 2026-11; a day such as 2026-11-03; or days such as ' +
                     '2026-11-01..2026-11-30.'
         }
-        if (!period.reasonable || (compare(input) != ReportPeriod.NO_COMPARISON && !period.comparedWith(compare(input)).reasonable)) {
+        if (!period.reasonable || (compare != ReportPeriod.NO_COMPARISON && !period.comparedWith(compare).reasonable)) {
             return "The period is too long: a figure covers at most ${ReportPeriod.MAX_YEARS} years.".toString()
         }
         return null
@@ -212,6 +221,15 @@ figures up yourself across metrics or periods the tool didn't return.'''
     @Override
     Map<String, String> apiQuery(Map<String, Object> input) {
         return [(AssistantDenyList.ENTITY_PARAM): ENTITIES.get(metric(input))]
+    }
+
+    /**
+     * Every entity the metric reads: e.g. capacity counts enrolments, so it needs the permission to view them as well
+     * as classes.
+     */
+    @Override
+    List<String> viewedEntities(Map<String, Object> input) {
+        return READS.get(metric(input)) ?: Collections.<String>emptyList()
     }
 
     /**
@@ -239,9 +257,11 @@ figures up yourself across metrics or periods the tool didn't return.'''
         String compare = compare(input)
         ZonedDateTime now = now()
         LocalDateTime localNow = now.toLocalDateTime()
-        ReportPeriod period = ReportPeriod.parse(input.get(PERIOD) as String, localNow.toLocalDate())
-        if (!METRICS.contains(metric) || !ReportPeriod.COMPARISONS.contains(compare) || period == null) {
-            throw new AssistantToolException('Give a metric, a period and compare')
+        // resolved again for the same now as the figures; checked again, as a run may come without invalidInput
+        ReportPeriod period = period(input, localNow.toLocalDate())
+        String invalid = invalid(metric, compare, period)
+        if (invalid) {
+            throw new AssistantToolException(invalid)
         }
         ZoneId zone = now.zone
         ObjectContext context = cayenneService.newReadonlyContext
@@ -482,9 +502,9 @@ figures up yourself across metrics or periods the tool didn't return.'''
         return Date.from(time.atZone(zone).toInstant())
     }
 
-    private ReportPeriod period(Map<String, Object> input) {
+    private static ReportPeriod period(Map<String, Object> input, LocalDate today) {
         Object period = input.get(PERIOD)
-        return period instanceof String ? ReportPeriod.parse(period as String, now().toLocalDate()) : null
+        return period instanceof String ? ReportPeriod.parse(period as String, today) : null
     }
 
     private static String metric(Map<String, Object> input) {
@@ -492,8 +512,14 @@ figures up yourself across metrics or periods the tool didn't return.'''
         return metric instanceof String ? StringUtils.trimToEmpty(metric as String).toLowerCase() : null
     }
 
+    /**
+     * @return the comparison, none if it isn't given or is blank
+     */
     private static String compare(Map<String, Object> input) {
         Object compare = input.get(COMPARE)
+        if (compare == null || (compare instanceof String && StringUtils.isBlank(compare as String))) {
+            return ReportPeriod.NO_COMPARISON
+        }
         return compare instanceof String ? StringUtils.trimToEmpty(compare as String).toLowerCase() : null
     }
 }
