@@ -232,8 +232,8 @@ const Contacts: React.FC<ContactsProps> = props => {
   const location = useLocation();
   const pilot = isGippslandPilot();
   const studentCreationRequested = pilot && isStudentCreationRequest(location.pathname, location.search);
-  const showStudentList = pilot && location.pathname === '/contact'
-    && new URLSearchParams(location.search).get('filter') === '@Students';
+  const studentListScope = pilot && new URLSearchParams(location.search).get('filter') === '@Students';
+  const showStudentList = studentListScope && location.pathname === '/contact';
 
   useEffect(() => {
     if (!pilot || location.pathname === '/contact/new') return;
@@ -359,6 +359,7 @@ const Contacts: React.FC<ContactsProps> = props => {
       rootEntity="Contact"
       onInit={() => onInit(studentCreationRequested)}
       alwaysFullScreenCreateView={studentCreationRequested}
+      alwaysFullScreenRecordView={studentListScope}
       findRelated={findRelatedItems}
       filterGroupsInitial={filterGroups}
       CogwheelAdornment={ContactCogWheel}

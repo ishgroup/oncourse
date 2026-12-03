@@ -161,6 +161,7 @@ interface Props {
   filterGroups?: FilterGroup[];
   filterGroupsInitial?: FilterGroup[];
   onInit?: NoArgFunction;
+  alwaysFullScreenRecordView?: boolean;
   findRelated?: FindRelatedItem[];
   editViewProps?: {
     nameCondition?: EditViewContainerProps["nameCondition"];
@@ -214,6 +215,7 @@ function ListView(props: ListCompProps) {
     sendGAEvent,
     rootEntity,
     pageHeader,
+    alwaysFullScreenRecordView,
     setEntity,
     deleteFilter,
     match: { url, params },
@@ -364,16 +366,17 @@ function ListView(props: ListCompProps) {
     if (
       !fullScreenEditView
       && params.id
-      && (state.threeColumn
-        ? (params.id === 'new' && alwaysFullScreenCreateView && !customOnCreate)
-        : (params.id !== 'new' || !customOnCreate)
+      && ((alwaysFullScreenRecordView && params.id !== 'new')
+        || (state.threeColumn
+          ? (params.id === 'new' && alwaysFullScreenCreateView && !customOnCreate)
+          : (params.id !== 'new' || !customOnCreate))
       )) {
       setListFullScreenEditView(true);
     }
     if (fullScreenEditView && !params.id) {
       setListFullScreenEditView(false);
     }
-  }, [params.id, state.threeColumn, alwaysFullScreenCreateView, fullScreenEditView]);
+  }, [params.id, state.threeColumn, alwaysFullScreenCreateView, alwaysFullScreenRecordView, fullScreenEditView]);
 
   const toggleFullWidthView = (fullScreenState: boolean) => {
     if (alwaysFullScreenCreateView && creatingNew) {
