@@ -26,9 +26,11 @@ export const getPilotClasses = (query: string, categoryIds: number[], sessionEpo
 
 let needsYouRequestId = 0;
 
-export const getTodayNeedsYou = (categoryIds: number[], sessionEpoch: number) => ({
+export type TodayNeedsYouCheck = 'minimumEnrolments' | 'missingTutor';
+
+export const getTodayNeedsYou = (categoryIds: number[], sessionEpoch: number, check: TodayNeedsYouCheck = 'minimumEnrolments') => ({
   type: GET_TODAY_NEEDS_YOU,
-  payload: { requestId: ++needsYouRequestId, categoryIds, sessionEpoch, scopeKey: categoryIds.join(',') }
+  payload: { requestId: ++needsYouRequestId, categoryIds, sessionEpoch, scopeKey: categoryIds.join(','), check }
 });
 
 let todayViewRequestId = 0;

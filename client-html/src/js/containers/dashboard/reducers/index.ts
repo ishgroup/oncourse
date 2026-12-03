@@ -49,7 +49,9 @@ export const dashboardReducer = (previous: DashboardState | undefined, action: I
     case POST_AUTHENTICATION_FULFILLED:
     case GET_IS_LOGGED_FULFILLED:
       if (action.type === GET_IS_LOGGED_FULFILLED && action.payload !== false) return state;
-      return { ...state, sessionEpoch: state.sessionEpoch + 1, todayView: undefined, pilotClasses: undefined, needsYou: undefined };
+      return {
+        ...state, sessionEpoch: state.sessionEpoch + 1, todayView: undefined, pilotClasses: undefined, needsYou: undefined, needsYouTutors: undefined
+      };
 
     case GET_TODAY_VIEW:
       return state.sessionEpoch === action.payload.sessionEpoch
@@ -72,12 +74,14 @@ export const dashboardReducer = (previous: DashboardState | undefined, action: I
         ? { ...state, pilotClasses: action.payload } : state;
 
     case GET_TODAY_NEEDS_YOU:
-      return state.sessionEpoch === action.payload.sessionEpoch
-        ? { ...state, needsYou: { ...action.payload, status: 'loading', rows: [] } } : state;
-
-    case GET_TODAY_NEEDS_YOU_FULFILLED:
-      return state.sessionEpoch === action.payload.sessionEpoch && state.needsYou?.requestId === action.payload.requestId
-        ? { ...state, needsYou: action.payload } : state;
+    case GET_TODAY_NEEDS_YOU_FULFILLED: {
+      if (state.sessionEpoch !== action.payload.sessionEpoch) return state;
+      const key = action.payload.check === 'missingTutor' ? 'needsYouTutors' : 'needsYou';
+      if (action.type === GET_TODAY_NEEDS_YOU) {
+        return { ...state, [key]: { ...action.payload, status: 'loading', rows: [] } };
+      }
+      return state[key]?.requestId === action.payload.requestId ? { ...state, [key]: action.payload } : state;
+    }
 
     case GET_DASHBOARD_SEARCH_FULFILLED:
     case GET_DASHBOARD_STATISTIC_FULFILLED:

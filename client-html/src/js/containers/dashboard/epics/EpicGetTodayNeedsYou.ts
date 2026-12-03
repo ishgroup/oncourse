@@ -7,23 +7,27 @@ import { Epic } from 'redux-observable';
 import * as EpicUtils from '../../../common/epics/EpicUtils';
 import { State } from '../../../reducers/state';
 import { GET_TODAY_NEEDS_YOU, GET_TODAY_NEEDS_YOU_FULFILLED, getTodayNeedsYou } from '../actions';
-import { getNeedsYouClasses, NeedsYouClassRow } from '../needsYou';
-import { CLASS_LIST_ACCESS, isGippslandPilot } from '../pilot';
+import { getNeedsYouClasses, getNeedsYouMissingTutors, NeedsYouClassRow, NeedsYouMissingTutorRow } from '../needsYou';
+import { CLASS_LIST_ACCESS, isGippslandPilot, SESSION_LIST_ACCESS } from '../pilot';
 
 type Query = ReturnType<typeof getTodayNeedsYou>['payload'];
 
 export const EpicGetTodayNeedsYou: Epic<any, any, State> = (action$, state$, dependencies) => {
-  const request: EpicUtils.Request<NeedsYouClassRow[], Query> = {
+  const request: EpicUtils.Request<NeedsYouClassRow[] | NeedsYouMissingTutorRow[], Query> = {
     type: GET_TODAY_NEEDS_YOU,
     hideLoadIndicator: true,
-    getData: ({ categoryIds, requestId, sessionEpoch }) => {
+    getData: ({ categoryIds, requestId, sessionEpoch, check }) => {
+      const missingTutor = check === 'missingTutor';
       const isCurrent = () => {
         const state = state$.value;
+        const active = missingTutor ? state.dashboard.needsYouTutors : state.dashboard.needsYou;
         return state.preferences.isLogged === true && state.access[CLASS_LIST_ACCESS]?.['GET'] === true
-          && state.dashboard.sessionEpoch === sessionEpoch && state.dashboard.needsYou?.requestId === requestId;
+          && (!missingTutor || state.access[SESSION_LIST_ACCESS]?.['GET'] === true)
+          && state.dashboard.sessionEpoch === sessionEpoch && active?.requestId === requestId;
       };
 
-      return isGippslandPilot() ? getNeedsYouClasses(categoryIds, isCurrent) : Promise.resolve([]);
+      if (!isGippslandPilot()) return Promise.resolve([]);
+      return missingTutor ? getNeedsYouMissingTutors(categoryIds, isCurrent) : getNeedsYouClasses(categoryIds, isCurrent);
     },
     processData: (rows, _state, payload) => [{
       type: GET_TODAY_NEEDS_YOU_FULFILLED,

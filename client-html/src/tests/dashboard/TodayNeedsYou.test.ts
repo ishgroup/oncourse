@@ -5,7 +5,7 @@
 
 import EntityService from '../../js/common/services/EntityService';
 import { GET_TODAY_NEEDS_YOU_FULFILLED, getTodayNeedsYou } from '../../js/containers/dashboard/actions';
-import { getNeedsYouClasses } from '../../js/containers/dashboard/needsYou';
+import { getNeedsYouClasses, getNeedsYouMissingTutors } from '../../js/containers/dashboard/needsYou';
 import { dashboardReducer } from '../../js/containers/dashboard/reducers';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 
@@ -19,6 +19,9 @@ const later = '2027-02-04T03:00:00.000Z';
 const earlier = '2027-02-03T03:00:00.000Z';
 const row = (id: number, booked: string, minimum = '5', start = later) => ({
   id: String(id), values: [`Class ${id}`, `DEMO-${id}`, start, minimum, booked, 'Australia/Melbourne']
+});
+const sessionRow = (id: number, tutorsEmpty: string, start = later, zone = 'Australia/Melbourne') => ({
+  id: String(id), values: ['Course 17', 'DEMO-17', start, '17', tutorsEmpty, zone]
 });
 
 beforeEach(() => { getPlainRecords.mockReset(); });
@@ -76,6 +79,43 @@ it('stops an in-flight request after the permission, view or session is no longe
   expect(getPlainRecords).toHaveBeenCalledTimes(1);
 });
 
+it('flags each upcoming session without an actual tutor using the parent course scope', async () => {
+  getPlainRecords.mockResolvedValueOnce({ rows: [
+    sessionRow(2, 'true'), sessionRow(3, 'false'), sessionRow(4, 'true', earlier, null)
+  ] });
+
+  const sessions = await getNeedsYouMissingTutors([34, 12], () => true);
+
+  expect(sessions).toEqual([
+    { id: 4, classId: 17, name: 'Course 17', code: 'DEMO-17', start: earlier, zone: null, reason: 'missingTutor' },
+    { id: 2, classId: 17, name: 'Course 17', code: 'DEMO-17', start: later, zone: 'Australia/Melbourne', reason: 'missingTutor' }
+  ]);
+  expect(getPlainRecords).toHaveBeenCalledWith(
+    'Session', 'courseClass.course.name,courseClass.uniqueCode,startDatetime,courseClass.id,tutors.empty,room.site.localTimezone',
+    'courseClass.isCancelled is false and startDatetime >= now and startDatetime < now + 14 days'
+      + ' and courseClass.course.taggingRelations.tag.id in (12,34) and id > 0',
+    50, 0, 'id', true
+  );
+});
+
+it('keeps paging past staffed sessions and counts overlapping category results once', async () => {
+  getPlainRecords
+    .mockResolvedValueOnce({ rows: Array.from({ length: 50 }, (_, index) => sessionRow(index + 1, 'false')) })
+    .mockResolvedValueOnce({ rows: [sessionRow(51, 'true'), sessionRow(51, 'true')] });
+
+  const sessions = await getNeedsYouMissingTutors([], () => true);
+
+  expect(sessions.map(session => session.id)).toEqual([51]);
+  expect(getPlainRecords).toHaveBeenCalledTimes(2);
+  expect(getPlainRecords.mock.calls[1][2]).toMatch(/id > 50$/);
+});
+
+it('surfaces incomplete tutor data without treating the session as staffed or unstaffed', async () => {
+  getPlainRecords.mockResolvedValueOnce({ rows: [sessionRow(7, '')] });
+
+  await expect(getNeedsYouMissingTutors([], () => true)).rejects.toThrow('Invalid session tutor assignment');
+});
+
 it('does not display a response from an earlier view or signed-in session', () => {
   const first = getTodayNeedsYou([12], 1);
   const second = getTodayNeedsYou([34], 1);
@@ -91,4 +131,26 @@ it('does not display a response from an earlier view or signed-in session', () =
   expect(dashboardReducer(current, firstResult)).toBe(current);
   expect(dashboardReducer(current, secondResult).needsYou?.status).toBe('ready');
   expect(dashboardReducer(signedOut, secondResult).needsYou).toBeUndefined();
+});
+
+it('settles both checks independently and discards a tutor response from an earlier scope', () => {
+  const priorTutor = getTodayNeedsYou([12], 1, 'missingTutor');
+  const minimum = getTodayNeedsYou([34], 1);
+  const tutor = getTodayNeedsYou([34], 1, 'missingTutor');
+  const prior = dashboardReducer(undefined, priorTutor);
+  const withMinimum = dashboardReducer(prior, minimum);
+  const pending = dashboardReducer(withMinimum, tutor);
+  const complete = (request: typeof tutor) => ({
+    type: GET_TODAY_NEEDS_YOU_FULFILLED, payload: { ...request.payload, status: 'ready', rows: [] }
+  });
+
+  expect(dashboardReducer(pending, complete(priorTutor))).toBe(pending);
+
+  const minimumReady = dashboardReducer(pending, complete(minimum));
+  expect(minimumReady.needsYou).toMatchObject({ status: 'ready', scopeKey: '34' });
+  expect(minimumReady.needsYouTutors).toMatchObject({ status: 'loading', scopeKey: '34' });
+
+  const bothReady = dashboardReducer(minimumReady, complete(tutor));
+  expect(bothReady.needsYou).toBe(minimumReady.needsYou);
+  expect(bothReady.needsYouTutors).toMatchObject({ status: 'ready', scopeKey: '34' });
 });

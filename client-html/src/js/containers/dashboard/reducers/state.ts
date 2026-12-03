@@ -4,7 +4,7 @@
  */
 
 import { SearchGroup, StatisticData } from "@api/model";
-import { NeedsYouState } from '../needsYou';
+import { NeedsYouMissingTutorRow, NeedsYouState } from '../needsYou';
 import { PilotClassList } from '../pilot';
 import { TodayViewState } from '../todayView';
 
@@ -28,5 +28,6 @@ export interface DashboardState {
   blogPosts?: any;
   pilotClasses?: PilotClassList;
   needsYou?: NeedsYouState;
+  needsYouTutors?: NeedsYouState<NeedsYouMissingTutorRow>;
   todayView?: TodayViewState;
 }
