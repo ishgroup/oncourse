@@ -37,7 +37,8 @@ import java.nio.charset.StandardCharsets
  * <ul>
  *     <li>the tool is available: in the pilot and, with Guidance only on, of a kind that doesn't change records;</li>
  *     <li>the assistant's deny-list doesn't refuse its API operation, whoever the user is;</li>
- *     <li>the user's permissions allow its API operation, checked by the same permission service as the REST API;</li>
+ *     <li>the user's permissions allow its API operation, checked by the same permission service as the REST API,
+ *     and viewing the records of every entity an {@link AssistantViewingTool} reads;</li>
  *     <li>the data its input reads (e.g. through an AQL search) is neither deny-listed nor data the tool can't check;</li>
  *     <li>it reads and returns no student data, or the college allows the assistant to read student data.</li>
  * </ul>
@@ -153,6 +154,17 @@ class AssistantToolExecutor {
         if (!permission.successful) {
             log(tool.name, entity, 'refused: no permission')
             return error(call, "Refused: the user's role doesn't allow this. ${rolesThatCan(apiPath, tool.httpMethod, roles)}")
+        }
+        if (tool instanceof AssistantViewingTool) {
+            for (String viewed : (tool as AssistantViewingTool).viewedEntities(call.input)) {
+                String viewPath = PermissionServiceFactory.ROOT_API + LIST_COUNT_PATH + queryString([(AssistantDenyList.ENTITY_PARAM): viewed])
+                if (!permissionService.hasAccess(viewPath, HttpMethod.GET).successful) {
+                    log(tool.name, entity, "refused: no permission to view ${safe(viewed)}".toString())
+                    // the entity comes from the tool's own list, not from the input
+                    return error(call, "Refused: the user's role doesn't allow viewing ${safe(viewed)} records, which " +
+                            "this call reads. ${rolesThatCan(viewPath, HttpMethod.GET, roles)}")
+                }
+            }
         }
 
         ToolDataAccess access
