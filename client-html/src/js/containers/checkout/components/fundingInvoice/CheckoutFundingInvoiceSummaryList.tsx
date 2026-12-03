@@ -53,6 +53,7 @@ interface Props {
   currency?: any;
   form?: string;
   selectedItemIndex?: number;
+  guided?: boolean;
 }
 
 const CheckoutFundingInvoiceSummaryList = React.memo<Props>(props => {
@@ -62,7 +63,8 @@ const CheckoutFundingInvoiceSummaryList = React.memo<Props>(props => {
     currency,
     fundingInvoice,
     selectedItemIndex,
-    form
+    form,
+    guided
   } = props;
 
   const onChangeCompany = company => {
@@ -71,7 +73,7 @@ const CheckoutFundingInvoiceSummaryList = React.memo<Props>(props => {
 
   return (
     <Grid container columnSpacing={3} className="align-content-between">
-      <Grid size={6}>
+      <Grid size={guided ? { xs: 12, md: 6 } : 6}>
         <FormField
           type="remoteDataSelect"
           name={`fundingInvoices[${selectedItemIndex}].fundingProviderId`}
@@ -89,7 +91,7 @@ const CheckoutFundingInvoiceSummaryList = React.memo<Props>(props => {
           )}
         />
       </Grid>
-      <Grid size={6}>
+      <Grid size={guided ? { xs: 12, md: 6 } : 6}>
         <FormField
           type="text"
           name={`fundingInvoices[${selectedItemIndex}].vetPurchasingContractID`}
@@ -143,7 +145,6 @@ const CheckoutFundingInvoiceSummaryList = React.memo<Props>(props => {
     </Grid>
   );
 });
-
 
 export default withStyles(
   CheckoutFundingInvoiceSummaryList,

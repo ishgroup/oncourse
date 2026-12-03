@@ -16,7 +16,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { pilotActionSx, pilotNavigationLinkSx, pilotSectionTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
 
-export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
+export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'funding' | 'payment';
 
 export const GuidedCheckoutLayout = ({
   header, workspaceClass, bodyClass, children
@@ -32,7 +32,7 @@ export const GuidedCheckoutLayout = ({
 
 interface HeaderProps {
   stage: GuidedCheckoutStage;
-  funding: boolean;
+  fundingAvailable?: boolean;
   hasItem: boolean;
   hasContact: boolean;
   onHome?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -47,7 +47,7 @@ interface HeaderProps {
 
 export const GuidedCheckoutHeader = ({
   stage,
-  funding,
+  fundingAvailable,
   hasItem,
   hasContact,
   onHome,
@@ -61,12 +61,21 @@ export const GuidedCheckoutHeader = ({
 }: HeaderProps) => {
   const classStep = { key: 'class', label: $t('guided_checkout_class_step'), complete: hasItem };
   const peopleStep = { key: 'people', label: $t('guided_checkout_people_step'), complete: hasContact };
+  const showFundingStep = fundingAvailable || stage === 'funding';
   const steps = [
     ...(studentFirst ? [peopleStep, classStep] : [classStep, peopleStep]),
-    { key: 'review', label: funding ? $t('funding_invoice') : $t('guided_checkout_review_step'), complete: false }
+    { key: 'review', label: $t('guided_checkout_review_step'), complete: false },
+    ...(showFundingStep ? [
+      { key: 'funding', label: $t('guided_checkout_funding_step'), complete: false },
+      { key: 'payment', label: $t('Payment'), complete: false }
+    ] : [])
   ];
-  const currentIndex = steps.findIndex(step => step.key === (stage === 'payment' ? 'review' : stage));
+  const visibleStage = stage === 'payment' && !showFundingStep ? 'review' : stage;
+  const currentIndex = steps.findIndex(step => step.key === visibleStage);
   const isBooking = stage === 'class' || stage === 'people';
+  const continueLabel = isBooking ? 'guided_checkout_review_booking'
+    : stage === 'review' && fundingAvailable ? 'guided_checkout_review_funding_invoice'
+      : noPaymentRequired ? 'guided_checkout_continue_no_payment' : 'guided_checkout_continue_payment';
 
   return (
     <Box component="header" sx={theme => ({
@@ -135,14 +144,13 @@ export const GuidedCheckoutHeader = ({
             {onBack && (
               <Button type="button" size="small" color="secondary" startIcon={<ArrowBackRounded />}
                 disabled={navigationDisabled} onClick={onBack}>
-                {$t('guided_checkout_back_to_booking')}
+                {$t(stage === 'funding' ? 'guided_checkout_back_to_review' : 'guided_checkout_back_to_booking')}
               </Button>
             )}
             {onContinue && (
               <Button type="button" size="small" variant="contained" disableElevation color="secondary" endIcon={<ArrowForwardRounded />}
                 disabled={navigationDisabled || continueDisabled} onClick={onContinue}>
-                {$t(isBooking ? 'guided_checkout_review_booking'
-                  : noPaymentRequired ? 'guided_checkout_continue_no_payment' : 'guided_checkout_continue_payment')}
+                {$t(continueLabel)}
               </Button>
             )}
           </Box>

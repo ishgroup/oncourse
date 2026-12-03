@@ -1081,6 +1081,19 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const hasItem = bookableItems.length > 0;
   const hasContact = selectedContacts.length > 0;
   const isSummaryAvailable = hasContact && (hasItem || Boolean(summary.previousOwing.invoices.length));
+  const selectedFundingClasses = selectedItems.filter(item => item.type === 'course' && item.checked);
+  const fundingClassId = selectedFundingClasses[0]?.class?.id;
+  const fundingContactId = selectedContacts[0]?.id;
+  const fundingInvoices = fundingInvoiceValues?.fundingInvoices;
+  // Calculated funding rows can arrive after the user changes the booking.
+  const currentFundingInvoices = Boolean(fundingContactId && fundingClassId && fundingInvoices?.length)
+    && fundingInvoices.every(invoice => {
+      const enrolment = invoice.item?.enrolment;
+      return enrolment?.contact?.id === fundingContactId && enrolment.items?.length
+        && enrolment.items.every(item => item.class?.id === fundingClassId);
+    });
+  const showFundingInvoices = !hideAUSReporting && isSummaryAvailable && selectedContacts.length === 1
+    && selectedFundingClasses.length === 1 && Boolean(fundingInvoices?.length) && (!guided || currentFundingInvoices);
   
   const isCreateLeadAvailable = useMemo(() => selectedContacts.length === 1
     && selectedItems.length > 0
@@ -1110,7 +1123,12 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     && !openContactEditView && !selectedContact && !openItemEditView && !openedItem && !openClassListView && !selectedCourse);
   const isPeopleStage = activeField === CheckoutPage.contacts || openContactEditView
     || (activeField !== CheckoutPage.items && !openClassListView && (studentFirst ? !hasContact : hasItem || isSummaryAvailable));
-  const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
+  const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class'
+    : isFundingStep ? 'funding' : isPaymentStep ? 'payment' : 'review';
+  const guideNeedsFundingReview = guideStage === 'review' && showFundingInvoices;
+  const guideContinue = isBookingStep ? handleSummmayClick
+    : guideNeedsFundingReview ? handleFundingInvoiceClick : handlePaymentClick;
+  const guideBack = isFundingStep ? handleSummmayClick : handleShoppingCartExpand;
   const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
 
   const confirmExitBooking = (event: React.MouseEvent<HTMLAnchorElement>, destination: string) => {
@@ -1315,7 +1333,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
                     />
                   </CheckoutSectionExpandableRenderer>
 
-                  {!hideAUSReporting && selectedContacts?.length === 1 && Boolean(fundingInvoiceValues?.fundingInvoices?.length && selectedItems.filter(i => i.type === 'course' && i.checked).length === 1) && (
+                  {showFundingInvoices && (
                     <CheckoutSectionExpandableRenderer
                       title={$t('funding_invoices')}
                       expanded={checkoutStep === getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice)}
@@ -1533,6 +1551,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         <div className={clsx("root", { "d-none": checkoutStep !== getCheckoutCurrentStep(CheckoutCurrentStep.fundingInvoice) })}>
           <CheckoutFundingInvoiceForm
             activeField={activeField}
+            guided={guided}
             titles={titles}
           />
         </div>
@@ -1557,7 +1576,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     <GuidedCheckoutLayout workspaceClass={classes.guidedWorkspace} bodyClass={classes.guidedBody} header={guided && (
       <GuidedCheckoutHeader
         stage={guideStage}
-        funding={isFundingStep}
+        fundingAvailable={showFundingInvoices}
         hasItem={hasItem}
         hasContact={hasContact}
         onHome={event => confirmExitBooking(event, PILOT_HOME_PATH)}
@@ -1565,10 +1584,10 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         studentFirst={studentFirst}
         noPaymentRequired={Boolean(prefilledStudent && !isFundingStep && !paymentStepDisabled
           && !fundingInvoiceValues?.fundingInvoices?.length && isFreeStudentBooking(prefilledStudent.id, summary))}
-        onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
-        onContinue={isPaymentStep || showPrefilledBooking ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
+        onBack={isBookingStep || paymentComplete || (summarryInvalid && !isFundingStep) ? undefined : guideBack}
+        onContinue={isPaymentStep || showPrefilledBooking ? undefined : guideContinue}
         navigationDisabled={guideNavigationDisabled}
-        continueDisabled={isBookingStep ? !isSummaryAvailable : !isSummaryAvailable || paymentStepDisabled}
+        continueDisabled={!isSummaryAvailable || (!isBookingStep && !guideNeedsFundingReview && paymentStepDisabled)}
       />
     )}>
       {checkoutContent}

@@ -7,7 +7,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import {
-  GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout,
+  GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout, GuidedCheckoutStage,
   GuidedStudentBookingNotice, GuidedStudentSuccess
 } from '../../js/containers/checkout/components/GuidedCheckout';
 import PrefilledClassBooking from '../../js/containers/checkout/components/PrefilledClassBooking';
@@ -23,7 +23,7 @@ it('opens the native review only when the booking is ready', () => {
   const onSubmit = jest.fn(event => event.preventDefault());
   const view = (continueDisabled: boolean) => (
     <form onSubmit={onSubmit}>
-      <GuidedCheckoutHeader stage="class" funding={false} hasItem={false} hasContact={false} onContinue={onContinue}
+      <GuidedCheckoutHeader stage="class" hasItem={false} hasContact={false} onContinue={onContinue}
         navigationDisabled={false} continueDisabled={continueDisabled} />
     </form>
   );
@@ -42,21 +42,49 @@ it('opens the native review only when the booking is ready', () => {
 it('pauses navigation while checkout is busy and keeps the funding step identifiable', () => {
   const onContinue = jest.fn();
   const onBack = jest.fn();
-  render(<GuidedCheckoutHeader stage="review" funding hasItem hasContact onBack={onBack} onContinue={onContinue}
+  render(<GuidedCheckoutHeader stage="funding" fundingAvailable hasItem hasContact onBack={onBack} onContinue={onContinue}
     navigationDisabled continueDisabled={false} />);
 
-  expect(screen.getByText('Funding Invoice').closest('li').getAttribute('aria-current')).toBe('step');
-  fireEvent.click(screen.getByRole('button', { name: 'Back to booking' }));
+  expect(screen.getByText('Funding').closest('li').getAttribute('aria-current')).toBe('step');
+  fireEvent.click(screen.getByRole('button', { name: 'Back to review' }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
   expect(onBack).not.toHaveBeenCalled();
   expect(onContinue).not.toHaveBeenCalled();
+});
+
+it('offers the Funding step from Review and keeps the native payment action subject to validation', () => {
+  const onContinue = jest.fn();
+  const onBack = jest.fn();
+  const header = (stage: GuidedCheckoutStage, continueDisabled = false) => (
+    <GuidedCheckoutHeader stage={stage} fundingAvailable hasItem hasContact onBack={onBack} onContinue={onContinue}
+      navigationDisabled={false} continueDisabled={continueDisabled} />
+  );
+  const { rerender } = render(header('review'));
+
+  expect(screen.getByText('Review').closest('li').getAttribute('aria-current')).toBe('step');
+  expect(screen.getByText('Funding').closest('li').getAttribute('aria-current')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Review funding invoice' }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Continue to payment' })).toBeNull();
+
+  rerender(header('funding', true));
+  expect(screen.getByText('Review').closest('li').getAttribute('aria-current')).toBeNull();
+  expect(screen.getByText('Funding').closest('li').getAttribute('aria-current')).toBe('step');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Back to review' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+
+  rerender(header('funding'));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
+  expect(onContinue).toHaveBeenCalledTimes(2);
 });
 
 it('offers Home and blocks it while a payment is processing', () => {
   const onHome = jest.fn(event => event.preventDefault());
   const header = (homeDisabled: boolean) => (
     <MemoryRouter initialEntries={['/checkout?guided=1']}>
-      <GuidedCheckoutHeader stage="payment" funding={false} hasItem hasContact onHome={onHome}
+      <GuidedCheckoutHeader stage="payment" hasItem hasContact onHome={onHome}
         homeDisabled={homeDisabled} navigationDisabled continueDisabled />
     </MemoryRouter>
   );
@@ -108,7 +136,7 @@ it('prompts for a learner after a class is ready and keeps the chosen class and 
 });
 
 it('shows the learner-first step without marking an unselected class complete', () => {
-  render(<GuidedCheckoutHeader stage="people" funding={false} hasItem={false} hasContact={false}
+  render(<GuidedCheckoutHeader stage="people" hasItem={false} hasContact={false}
     navigationDisabled={false} continueDisabled />);
 
   expect(screen.getByText('Learner & payer').closest('li').getAttribute('aria-current')).toBe('step');
@@ -117,7 +145,7 @@ it('shows the learner-first step without marking an unselected class complete', 
 
 it('shows the supplied student first and retains the native Continue callback for a free booking', () => {
   const onContinue = jest.fn();
-  render(<GuidedCheckoutHeader stage="review" funding={false} hasItem hasContact studentFirst noPaymentRequired
+  render(<GuidedCheckoutHeader stage="review" hasItem hasContact studentFirst noPaymentRequired
     onContinue={onContinue} navigationDisabled={false} continueDisabled={false} />);
 
   expect(screen.getAllByRole('listitem')[0].textContent).toBe('Learner & payer');
