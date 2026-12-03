@@ -9,6 +9,8 @@
         // no recipient contact (e.g. email to a plain address): send the email without the button
     }
     // the Unsubscribe button is a table-based styled link: email clients (Gmail, Outlook) strip <button> and <form>
+    // it is safe on every email, including invoices: unsubscribing only sets allowEmail = false, which is checked
+    // only by the 'marketing message' option of the Send message dialog and by Mailchimp, never by template or script sends
 %>
 <center>
     <table class="w320" width="100%" cellspacing="0" cellpadding="0">

@@ -12,12 +12,11 @@
 package ish.oncourse.server.messaging
 
 import com.google.inject.Inject
-import com.google.inject.Provider
 import com.google.inject.Singleton
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.cayenne.Contact
-import ish.oncourse.server.http.HttpFactory
 import ish.oncourse.server.license.LicenseService
+import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.commons.lang3.StringUtils
 import org.apache.logging.log4j.LogManager
@@ -33,7 +32,8 @@ import java.security.MessageDigest
  *
  * Builds a signed link for a contact and, when the link is opened, sets the contact's
  * email to 'not accepting marketing' (allowEmail = false). Other emails (invoices, class
- * notices and so on) are still delivered.
+ * notices and so on) are still delivered: allowEmail is only checked by the 'marketing message'
+ * option of the Send message dialog and by the Mailchimp integration, never by template or script sends.
  *
  * The link is signed with the license security key and doesn't expire. The signature covers
  * the contact's email address, so a link stops working once the contact's email changes.
@@ -47,34 +47,40 @@ class UnsubscribeService {
     public static final String CONTACT_PARAM = 'contactId'
     public static final String KEY_PARAM = 'key'
 
-    // same default as application.yml and the user invitation email
-    private static final int DEFAULT_PORT = 8182
-
     private static final String HMAC_ALGORITHM = 'HmacSHA256'
     private static final String SIGNATURE_PREFIX = 'unsubscribe:'
 
     private final ICayenneService cayenneService
     private final LicenseService licenseService
-    private final Provider<HttpFactory> httpFactoryProvider
 
     @Inject
-    UnsubscribeService(ICayenneService cayenneService, LicenseService licenseService, Provider<HttpFactory> httpFactoryProvider) {
+    UnsubscribeService(ICayenneService cayenneService, LicenseService licenseService) {
         this.cayenneService = cayenneService
         this.licenseService = licenseService
-        this.httpFactoryProvider = httpFactoryProvider
     }
 
     /**
-     * @return signed unsubscribe link for the contact, or null if the contact has no email
-     * or the server has no security key configured
+     * @return signed unsubscribe link for the contact, or null if the contact has no email,
+     * the server has no security key or the server has no public address (not hosted by ish)
      */
     String createLink(Contact contact) {
         String secret = licenseService.security_key
-        if (!contact || StringUtils.isBlank(contact.email) || StringUtils.isBlank(contact.uniqueCode) || StringUtils.isBlank(secret)) {
+        // only hosted colleges have a public address: a link to a local or internal address would be broken for recipients
+        String serverUrl = licenseService.currentHostName
+        if (!contact || StringUtils.isAnyBlank(contact.email, contact.uniqueCode, secret, serverUrl)) {
             return null
         }
         String key = sign(contact.uniqueCode, contact.email, secret)
         return "${serverUrl}${PATH}?${CONTACT_PARAM}=${URLEncoder.encode(contact.uniqueCode, StandardCharsets.UTF_8)}&${KEY_PARAM}=${key}".toString()
+    }
+
+    /**
+     * Checks the link parameters without changing anything.
+     *
+     * @return true if the link is valid for an existing contact
+     */
+    boolean isValidLink(String contactCode, String key) {
+        return findContact(contactCode, key, cayenneService.newContext) != null
     }
 
     /**
@@ -84,18 +90,9 @@ class UnsubscribeService {
      * @return true if the link was valid and the contact is now unsubscribed
      */
     boolean unsubscribe(String contactCode, String key) {
-        String secret = licenseService.security_key
-        if (StringUtils.isAnyBlank(contactCode, key, secret)) {
-            return false
-        }
-
         def context = cayenneService.newContext
-        Contact contact = ObjectSelect.query(Contact)
-                .where(Contact.UNIQUE_CODE.eq(contactCode))
-                .selectOne(context)
-
-        if (contact == null || StringUtils.isBlank(contact.email) || !isValidKey(contactCode, contact.email, key, secret)) {
-            logger.warn("Unsubscribe link rejected for contact code {}", contactCode)
+        Contact contact = findContact(contactCode, key, context)
+        if (contact == null) {
             return false
         }
 
@@ -105,6 +102,26 @@ class UnsubscribeService {
             logger.info("Contact {} unsubscribed from marketing emails", contact.id)
         }
         return true
+    }
+
+    /**
+     * @return the contact the link was made for, or null if the link is invalid
+     */
+    private Contact findContact(String contactCode, String key, ObjectContext context) {
+        String secret = licenseService.security_key
+        if (StringUtils.isAnyBlank(contactCode, key, secret)) {
+            return null
+        }
+
+        Contact contact = ObjectSelect.query(Contact)
+                .where(Contact.UNIQUE_CODE.eq(contactCode))
+                .selectOne(context)
+
+        if (contact == null || StringUtils.isBlank(contact.email) || !isValidKey(contactCode, contact.email, key, secret)) {
+            logger.warn("Unsubscribe link rejected for contact code {}", contactCode)
+            return null
+        }
+        return contact
     }
 
     static boolean isValidKey(String contactCode, String email, String key, String secret) {
@@ -118,20 +135,5 @@ class UnsubscribeService {
         String data = SIGNATURE_PREFIX + contactCode + ':' + email.trim().toLowerCase(Locale.ROOT)
         byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8))
         return Base64.urlEncoder.withoutPadding().encodeToString(hash)
-    }
-
-    /**
-     * Public address of this onCourse server: https://<college_key>.cloud.oncourse.cc for hosted colleges,
-     * otherwise the server's own address (local development).
-     */
-    private String getServerUrl() {
-        String hostName = licenseService.currentHostName
-        if (hostName) {
-            return hostName
-        }
-        HttpFactory httpFactory = httpFactoryProvider.get()
-        String ip = httpFactory.ip && httpFactory.ip != '0.0.0.0' ? httpFactory.ip : '127.0.0.1'
-        Integer port = httpFactory.port ?: DEFAULT_PORT
-        return "https://${ip}:${port}".toString()
     }
 }

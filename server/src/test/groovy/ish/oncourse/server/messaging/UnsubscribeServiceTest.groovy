@@ -11,10 +11,8 @@
 
 package ish.oncourse.server.messaging
 
-import com.google.inject.Provider
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.cayenne.Contact
-import ish.oncourse.server.http.HttpFactory
 import ish.oncourse.server.license.LicenseService
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
@@ -28,7 +26,6 @@ class UnsubscribeServiceTest {
     private static final String EMAIL = 'student@example.com'
 
     private LicenseService licenseService
-    private HttpFactory httpFactory
     private UnsubscribeService service
 
     @BeforeEach
@@ -36,8 +33,7 @@ class UnsubscribeServiceTest {
         licenseService = Mockito.mock(LicenseService)
         Mockito.when(licenseService.security_key).thenReturn(SECRET)
         Mockito.when(licenseService.currentHostName).thenReturn('https://college.cloud.oncourse.cc')
-        httpFactory = Mockito.mock(HttpFactory)
-        service = new UnsubscribeService(Mockito.mock(ICayenneService), licenseService, { httpFactory } as Provider<HttpFactory>)
+        service = new UnsubscribeService(Mockito.mock(ICayenneService), licenseService)
     }
 
     private static Contact contact(String code, String email) {
@@ -55,19 +51,16 @@ class UnsubscribeServiceTest {
     }
 
     @Test
-    void testCreateLinkFallsBackToServerAddressWithoutCollegeKey() {
+    void testNoLinkWithoutPublicAddress() {
+        // not hosted by ish: a link to the server's local or internal address would be broken for recipients
         Mockito.when(licenseService.currentHostName).thenReturn(null)
-        Mockito.when(httpFactory.ip).thenReturn('0.0.0.0')
-        Mockito.when(httpFactory.port).thenReturn(8182)
-        Assertions.assertTrue(service.createLink(contact(CONTACT_CODE, EMAIL)).startsWith('https://127.0.0.1:8182/unsubscribe?contactId='))
+        Assertions.assertNull(service.createLink(contact(CONTACT_CODE, EMAIL)))
     }
 
     @Test
-    void testCreateLinkUsesDefaultPortWhenNotConfigured() {
-        Mockito.when(licenseService.currentHostName).thenReturn(null)
-        Mockito.when(httpFactory.ip).thenReturn(null)
-        Mockito.when(httpFactory.port).thenReturn(null)
-        Assertions.assertTrue(service.createLink(contact(CONTACT_CODE, EMAIL)).startsWith('https://127.0.0.1:8182/unsubscribe?contactId='))
+    void testInvalidLinkIsRejectedWithoutLookup() {
+        Assertions.assertFalse(service.isValidLink(null, 'key'))
+        Assertions.assertFalse(service.isValidLink(CONTACT_CODE, ''))
     }
 
     @Test

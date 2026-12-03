@@ -31,6 +31,8 @@ class UnsubscribeServletTest {
 
     UnsubscribeServletTest() {
         Mockito.when(response.getWriter()).thenReturn(new PrintWriter(body))
+        // HEAD is answered by HttpServlet's body-less response wrapper, which reads the charset
+        Mockito.when(response.getCharacterEncoding()).thenReturn('UTF-8')
         Mockito.when(service.unsubscribe(CODE, KEY)).thenReturn(true)
     }
 
@@ -43,31 +45,56 @@ class UnsubscribeServletTest {
     }
 
     @Test
-    void testGetUnsubscribes() {
+    void testGetDoesNotUnsubscribe() {
+        // email security scanners open every link with GET: that must not unsubscribe anyone
+        Mockito.when(service.isValidLink(CODE, KEY)).thenReturn(true)
         call('GET', KEY)
-        Mockito.verify(service).unsubscribe(CODE, KEY)
+        Mockito.verify(service, Mockito.never()).unsubscribe(Mockito.any(), Mockito.any())
         Mockito.verify(response).setStatus(HttpServletResponse.SC_OK)
-        Assertions.assertTrue(body.toString().contains('You have been unsubscribed'))
+        // the page posts the form back straight away, so the person still unsubscribes with one click
+        Assertions.assertTrue(body.toString().contains('<form method="post"'))
+        Assertions.assertTrue(body.toString().contains('document.forms[0].submit()'))
     }
 
     @Test
-    void testOneClickPostUnsubscribes() {
-        call('POST', KEY)
-        Mockito.verify(service).unsubscribe(CODE, KEY)
-        Mockito.verify(response).setStatus(HttpServletResponse.SC_OK)
-    }
-
-    @Test
-    void testInvalidLinkReturnsBadRequest() {
+    void testGetInvalidLinkReturnsBadRequest() {
         call('GET', 'wrong')
         Mockito.verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST)
         Assertions.assertTrue(body.toString().contains('This unsubscribe link is invalid'))
     }
 
     @Test
+    void testPostUnsubscribes() {
+        call('POST', KEY)
+        Mockito.verify(service).unsubscribe(CODE, KEY)
+        Mockito.verify(response).setStatus(HttpServletResponse.SC_OK)
+        Assertions.assertTrue(body.toString().contains('You have been unsubscribed'))
+    }
+
+    @Test
+    void testPostInvalidLinkReturnsBadRequest() {
+        call('POST', 'wrong')
+        Mockito.verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST)
+        Assertions.assertTrue(body.toString().contains('This unsubscribe link is invalid'))
+    }
+
+    @Test
+    void testErrorShowsFriendlyPage() {
+        Mockito.when(service.unsubscribe(CODE, KEY)).thenThrow(new RuntimeException('commit failed'))
+        call('POST', KEY)
+        Mockito.verify(response).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR)
+        Assertions.assertTrue(body.toString().contains("we couldn't unsubscribe you"))
+    }
+
+    @Test
     void testHeadDoesNotUnsubscribe() {
         call('HEAD', KEY)
         Mockito.verify(service, Mockito.never()).unsubscribe(Mockito.any(), Mockito.any())
-        Mockito.verify(response).setStatus(HttpServletResponse.SC_OK)
+    }
+
+    @Test
+    void testPageIsNotCached() {
+        call('POST', KEY)
+        Mockito.verify(response).setHeader('Cache-Control', 'no-store')
     }
 }
