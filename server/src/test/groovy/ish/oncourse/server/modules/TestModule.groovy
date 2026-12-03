@@ -30,6 +30,7 @@ import ish.oncourse.server.querying.QueryService
 import ish.oncourse.server.scripting.GroovyScriptService
 import ish.oncourse.server.services.*
 import ish.oncourse.server.timetable.TimetableClashService
+import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import ish.oncourse.server.upgrades.DataPopulation
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
@@ -86,6 +87,7 @@ class TestModule implements Module {
         binder.bind(ContactMergeService.class).in(Scopes.SINGLETON)
         binder.bind(SessionValidator.class).in(Scopes.SINGLETON)
         binder.bind(TimetableClashService.class).in(Scopes.SINGLETON)
+        binder.bind(TimeSlotAvailabilityService.class).in(Scopes.SINGLETON)
 
         binder.bind(CayenneListenersService.class).asEagerSingleton();
 
