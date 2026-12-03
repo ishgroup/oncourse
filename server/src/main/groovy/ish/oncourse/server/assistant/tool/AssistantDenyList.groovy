@@ -132,6 +132,34 @@ class AssistantDenyList {
     }
 
     /**
+     * The deny-list for a tool's own API operation: {@link #denied(String, String, Map)}, except that
+     * {@link SearchAuditLogTool}, a read-only tool, may read the audit log (logs) through the operation of the Audit
+     * log screen, checked by the user's permission of viewing the audit log. It withholds everything but when, who and
+     * what of the entries about other deny-listed areas. Other tools reading the audit log, e.g. count_records, and
+     * links to it stay refused.
+     *
+     * @param query query parameters the permission of the operation depends on
+     * @return what the denied operation is, or null if the tool may do it
+     */
+    static String denied(AssistantTool tool, Map<String, String> query) {
+        String denied = denied(tool.apiPath, tool.httpMethod, query)
+        if (denied == LOGS && tool instanceof SearchAuditLogTool && tool.kind == AssistantToolKind.READ
+                && AUDIT_LOG_OPERATION == operation(tool.httpMethod, tool.apiPath, query)) {
+            return null
+        }
+        return denied
+    }
+
+    /**
+     * The one deny-listed operation {@link SearchAuditLogTool} may do: the list of the Audit log screen
+     */
+    static final String AUDIT_LOG_OPERATION = 'GET /v1/list?entity=audit'
+
+    private static String operation(String method, String path, Map<String, String> query) {
+        return "${method?.toUpperCase()} ${path}?${ENTITY_PARAM}=${query?.get(ENTITY_PARAM)?.trim()?.toLowerCase()}".toString()
+    }
+
+    /**
      * Whether a link of the assistant may open the screen or record of an API operation: the deny-list applies, except
      * for the screens in {@link #LINKABLE_SCREENS}.
      *
