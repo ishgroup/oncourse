@@ -16,7 +16,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { checkPermissions } from '../../../../../common/actions';
 import { useAppDispatch, useAppSelector } from '../../../../../common/utils/hooks';
 import { getPilotClasses, getTodayNeedsYou, saveTodayView } from '../../../actions';
-import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_WORKSPACE_PATH } from '../../../pilot';
+import { CLASS_LIST_ACCESS, classWorkspacePath, ENROLMENT_LIST_ACCESS, FUNDING_WORKSPACE_PATH, SESSION_LIST_ACCESS } from '../../../pilot';
 import { todayCategoryPredicate } from '../../../todayView';
 import { useTodayView } from '../../../useTodayView';
 import NeedsYou from '../../pilot/NeedsYou';
@@ -31,10 +31,12 @@ const dateLabel = (value: string) => {
 const DashboardToday = () => {
   const dispatch = useAppDispatch();
   const classAccess = useAppSelector(state => state.access[CLASS_LIST_ACCESS]?.['GET'] === true);
+  const sessionAccess = useAppSelector(state => state.access[SESSION_LIST_ACCESS]?.['GET'] === true);
   const fundingAccess = useAppSelector(state => state.access[ENROLMENT_LIST_ACCESS]?.['GET'] === true);
   const ausReporting = useAppSelector(state => state.location.countryCode === 'AU');
   const list = useAppSelector(state => state.dashboard.pilotClasses);
   const needsYou = useAppSelector(state => state.dashboard.needsYou);
+  const needsYouTutors = useAppSelector(state => state.dashboard.needsYouTutors);
   const sessionEpoch = useAppSelector(state => state.dashboard.sessionEpoch);
   const [search, setSearch] = useState('');
   const [allViewEpoch, setAllViewEpoch] = useState<number>();
@@ -47,6 +49,7 @@ const DashboardToday = () => {
   const scopeKey = scope?.ids.join(',');
   const current = scope && list?.query === query && list?.scopeKey === scopeKey && list?.sessionEpoch === sessionEpoch ? list : undefined;
   const currentNeeds = scope && needsYou?.scopeKey === scopeKey && needsYou?.sessionEpoch === sessionEpoch ? needsYou : undefined;
+  const currentTutors = scope && needsYouTutors?.scopeKey === scopeKey && needsYouTutors?.sessionEpoch === sessionEpoch ? needsYouTutors : undefined;
   const hasUnavailableCategories = !showAll && (Boolean(scope?.missingIds.length) || (view?.status === 'ready' && !scope));
   const scopeError = !showAll && view?.status === 'error';
   const editingSave = edit?.saveRequestId && view?.requestId === edit.saveRequestId;
@@ -85,6 +88,18 @@ const DashboardToday = () => {
   }, [available, classAccess, dispatch, scopeKey, sessionEpoch]);
 
   useEffect(refreshNeedsYou, [refreshNeedsYou]);
+
+  useEffect(() => {
+    if (available && classAccess) dispatch(checkPermissions({ path: SESSION_LIST_ACCESS, method: 'GET' }));
+  }, [available, classAccess, dispatch, sessionEpoch]);
+
+  const refreshTutorCheck = useCallback(() => {
+    if (available && classAccess && sessionAccess && scopeKey !== undefined) {
+      dispatch(getTodayNeedsYou(scopeKey ? scopeKey.split(',').map(Number) : [], sessionEpoch, 'missingTutor'));
+    }
+  }, [available, classAccess, dispatch, scopeKey, sessionAccess, sessionEpoch]);
+
+  useEffect(refreshTutorCheck, [refreshTutorCheck]);
 
   if (!available) {
     return <Box sx={{ maxWidth: 330, ml: 'auto', mb: 1.5 }}><DashboardUpdates /></Box>;
@@ -145,7 +160,17 @@ const DashboardToday = () => {
       />
       {classAccess && scope && (
         <Box sx={{ mb: 1.5 }}>
-          <NeedsYou key={scopeKey} rows={currentNeeds?.rows ?? []} status={currentNeeds?.status ?? 'loading'} onRetry={refreshNeedsYou} />
+          <NeedsYou
+            key={scopeKey}
+            rows={currentNeeds?.rows ?? []}
+            status={currentNeeds?.status ?? 'loading'}
+            onRetry={refreshNeedsYou}
+            tutorCheck={sessionAccess ? {
+              rows: currentTutors?.rows ?? [],
+              status: currentTutors?.status ?? 'loading',
+              onRetry: refreshTutorCheck
+            } : undefined}
+          />
         </Box>
       )}
       <Box sx={{ display: 'grid', gridTemplateColumns: showFunding && classAccess ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.8fr) minmax(0, 1fr)' } : 'minmax(0, 1fr)', gap: 1.5, alignItems: 'start' }}>

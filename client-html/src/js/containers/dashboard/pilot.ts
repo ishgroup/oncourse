@@ -9,6 +9,7 @@ export const isGippslandPilot = () => typeof window !== 'undefined' && window.lo
 export const COMPACT_DASHBOARD_QUERY = '(max-width: 700px)';
 
 export const CLASS_LIST_ACCESS = '/a/v1/list/plain?entity=CourseClass';
+export const SESSION_LIST_ACCESS = '/a/v1/list/plain?entity=Session';
 export const ENROLMENT_LIST_ACCESS = '/a/v1/list/plain?entity=Enrolment';
 export const FUNDING_WORKSPACE_PATH = '/workspace/funding';
 export const classWorkspacePath = (id: number) => `/workspace/class/${id}`;
