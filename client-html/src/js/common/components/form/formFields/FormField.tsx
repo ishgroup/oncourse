@@ -21,7 +21,7 @@ const FormField = React.forwardRef<any, FormFieldWrapperProps & { missingValueMe
     ...rest
   } = props;
 
-  const tags = type === "tags" ? props.tags : [];
+  const tags = type === "tags" ? props.tags : undefined;
   const required = type !== "stub" && type !== "color" && type !== "radio" ? props.required : false;
 
   const validateResolver = useMemo(() => {
