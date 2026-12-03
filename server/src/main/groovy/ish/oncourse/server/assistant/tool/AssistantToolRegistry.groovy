@@ -29,10 +29,10 @@ class AssistantToolRegistry {
     AssistantToolRegistry(CountRecordsTool countRecords, LinkToRecordTool linkToRecord, PrefillScreenTool prefillScreen,
                           SearchHelpDocsTool searchHelpDocs, FindFreeRoomsTool findFreeRooms,
                           FindAvailableTutorsTool findAvailableTutors, SearchAuditLogTool searchAuditLog,
-                          ReportFiguresTool reportFigures) {
+                          ReportFiguresTool reportFigures, ShowStepsTool showSteps) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
-              searchAuditLog as AssistantTool, reportFigures as AssistantTool])
+              searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {

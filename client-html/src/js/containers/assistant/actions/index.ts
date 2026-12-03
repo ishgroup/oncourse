@@ -29,9 +29,12 @@ export const setAssistantOpen = (open: boolean) => ({
   payload: open
 });
 
-export const sendAssistantMessage = (text: string) => ({
+/**
+ * @param guidanceOnly Guidance only for this message alone, e.g. for "Show me how"; the switch in the header when omitted
+ */
+export const sendAssistantMessage = (text: string, guidanceOnly?: boolean) => ({
   type: SEND_ASSISTANT_MESSAGE,
-  payload: { text }
+  payload: { text, ...typeof guidanceOnly === "boolean" ? { guidanceOnly } : {} }
 });
 
 export const sendAssistantMessageFulfilled = (reply: AssistantReply) => ({
@@ -100,4 +103,11 @@ export const sendAssistantFeedbackFulfilled = (replyId: number) => ({
 export const sendAssistantFeedbackFailed = (replyId: number, message: string) => ({
   type: SEND_ASSISTANT_FEEDBACK_FAILED,
   payload: { replyId, message }
+});
+
+export const ASSISTANT_SET_GUIDANCE_ONLY = "assistant/setGuidanceOnly";
+
+export const setAssistantGuidanceOnly = (on: boolean) => ({
+  type: ASSISTANT_SET_GUIDANCE_ONLY,
+  payload: on
 });

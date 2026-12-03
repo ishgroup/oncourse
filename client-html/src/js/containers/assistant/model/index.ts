@@ -47,4 +47,6 @@ export interface AssistantState {
   prefill: AssistantPrefill | null;
   // goes up with every link the user opens, so that the screen it opens is shown afresh even if it is open already
   linksOpened: number;
+  // Guidance only: the assistant explains how to do things and doesn't offer to do them; sent with every message
+  guidanceOnly: boolean;
 }

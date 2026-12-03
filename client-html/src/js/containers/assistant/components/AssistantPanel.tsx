@@ -3,6 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantCard } from '@api/model';
 import $t from '@t';
 import CloseIcon from '@mui/icons-material/Close';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
@@ -19,7 +20,7 @@ import { makeAppStyles } from 'ish-ui';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
-import { restartAssistantConversation, sendAssistantMessage } from '../actions';
+import { restartAssistantConversation, sendAssistantMessage, setAssistantGuidanceOnly } from '../actions';
 import {
   ASSISTANT_MAX_TEXT,
   ASSISTANT_PANEL_ID,
@@ -28,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
   ASSISTANT_EASING_IN,
@@ -42,6 +44,9 @@ import {
 import { useDraggable } from '../utils/useDraggable';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantLinkCard from './AssistantLinkCard';
+import AssistantStepsCard from './AssistantStepsCard';
+
+const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -89,6 +94,13 @@ const useStyles = makeAppStyles()(theme => ({
   },
   headerButton: {
     color: theme.palette.text.secondary
+  },
+  // the Guidance only switch, highlighted while it is on
+  guidanceOnly: {
+    height: 26,
+    marginRight: theme.spacing(0.5),
+    fontSize: "0.75rem",
+    fontWeight: 600
   },
   // the panel is moved by its header, also with a finger
   draggableHeader: {
@@ -271,6 +283,7 @@ const AssistantPanel = ({
   const error = useAppSelector(state => state.assistant.error);
   const restarting = useAppSelector(state => state.assistant.restarting);
   const firstName = useAppSelector(state => state.systemUser?.firstName);
+  const guidanceOnly = useAppSelector(state => state.assistant.guidanceOnly);
 
   const [text, setText] = useState("");
   // the user is asked before the conversation is cleared
@@ -359,6 +372,14 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
+  const doItForMe = (card: AssistantCard) => {
+    if (busy) {
+      return;
+    }
+    dispatch(assistantDoItForMe(card.title || $t("assistant_steps")));
+    inputRef.current?.focus();
+  };
+
   const onInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -412,6 +433,17 @@ const AssistantPanel = ({
           {$t("oncourse_assistant")}
         </Typography>
         <div className={classes.headerButtons}>
+          <Chip
+            component="button"
+            size="small"
+            label={$t("assistant_guidance_only")}
+            variant={guidanceOnly ? "filled" : "outlined"}
+            color={guidanceOnly ? "primary" : "default"}
+            onClick={() => dispatch(setAssistantGuidanceOnly(!guidanceOnly))}
+            aria-pressed={guidanceOnly}
+            title={$t("assistant_guidance_only_hint")}
+            className={classes.guidanceOnly}
+          />
           <IconButton
             ref={restartButtonRef}
             size="small"
@@ -498,9 +530,19 @@ const AssistantPanel = ({
               >
                 {message.text}
               </div>
-              {message.cards?.length > 0 && (
+              {message.cards?.filter(isStepsCard).map((card, index) => (
+                <AssistantStepsCard
+                  key={`steps-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // offers to act only under the latest reply, and never with Guidance only on
+                  onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
+                  disabled={busy}
+                />
+              ))}
+              {message.cards?.some(card => !isStepsCard(card)) && (
                 <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
-                  {message.cards.map((card, index) => (
+                  {message.cards.filter(card => !isStepsCard(card)).map((card, index) => (
                     <AssistantLinkCard
                       key={`${card.route}-${index}`}
                       card={card}

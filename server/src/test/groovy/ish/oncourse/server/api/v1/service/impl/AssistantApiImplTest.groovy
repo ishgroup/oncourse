@@ -1,0 +1,89 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.api.v1.service.impl
+
+import ish.oncourse.server.api.v1.model.AssistantCardDTO
+import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.tool.AssistantCard
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
+
+/**
+ * The cards of a reply go to the client as DTOs: a steps card without a route, next to link cards with theirs.
+ * Not statically compiled, to set the injected service.
+ */
+class AssistantApiImplTest {
+
+    private static final List<String> STEPS = ['Go to Classes and open HLTAID011-04 (Sat 19 Dec).', 'Click Cancel class.']
+
+    private static AssistantApiImpl api(AssistantConversationService.Reply reply, boolean guidanceOnly) {
+        AssistantConversationService service = mock(AssistantConversationService)
+        when(service.send('c1', 'How do I cancel a class?', guidanceOnly)).thenReturn(reply)
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@conversationService = service
+        return api
+    }
+
+    private static AssistantMessageRequestDTO request(Boolean guidanceOnly) {
+        return new AssistantMessageRequestDTO(conversationId: 'c1', text: 'How do I cancel a class?', guidanceOnly: guidanceOnly)
+    }
+
+    @Test
+    void stepsCardGoesToTheClientWithoutARoute() {
+        AssistantCard steps = AssistantCard.forSteps('Cancel a class', STEPS, 'https://docs.example.test/docs/cancelling-a-class',
+                'Cancelling a Class', '124.2', true)
+        AssistantCard link = new AssistantCard('Open HLTAID011-04', '/class/12', null, 'CourseClass', 12L, [])
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [steps, link]), true)
+                .sendMessage(request(true))
+
+        Assertions.assertEquals('c1', reply.conversationId)
+        Assertions.assertEquals(2, reply.cards.size())
+
+        AssistantCardDTO stepsDTO = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.STEPS, stepsDTO.type)
+        Assertions.assertEquals('Cancel a class', stepsDTO.title)
+        Assertions.assertNull(stepsDTO.route)
+        Assertions.assertNull(stepsDTO.screen)
+        Assertions.assertNull(stepsDTO.entityId)
+        Assertions.assertEquals(STEPS, stepsDTO.steps)
+        Assertions.assertEquals('https://docs.example.test/docs/cancelling-a-class', stepsDTO.helpUrl)
+        Assertions.assertEquals('Cancelling a Class', stepsDTO.helpTitle)
+        Assertions.assertEquals('124.2', stepsDTO.helpRelease)
+        Assertions.assertTrue(stepsDTO.docsAvailable)
+        Assertions.assertEquals([], stepsDTO.prefilledFields)
+
+        AssistantCardDTO linkDTO = reply.cards[1]
+        Assertions.assertEquals(AssistantCardTypeDTO.LINK, linkDTO.type)
+        Assertions.assertEquals('/class/12', linkDTO.route)
+        Assertions.assertEquals('CourseClass', linkDTO.entity)
+        Assertions.assertEquals(12L, linkDTO.entityId)
+        Assertions.assertNull(linkDTO.steps ?: null)
+        Assertions.assertNull(linkDTO.docsAvailable)
+    }
+
+    @Test
+    void stepsCardWithoutHelpDocsForTheRelease() {
+        AssistantCard steps = AssistantCard.forSteps('Cancel a class', STEPS, null, null, '125.0.1', false)
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [steps]), false)
+                .sendMessage(request(null))
+
+        AssistantCardDTO stepsDTO = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.STEPS, stepsDTO.type)
+        Assertions.assertNull(stepsDTO.route)
+        Assertions.assertNull(stepsDTO.helpUrl)
+        Assertions.assertEquals('125.0.1', stepsDTO.helpRelease)
+        Assertions.assertFalse(stepsDTO.docsAvailable)
+    }
+}

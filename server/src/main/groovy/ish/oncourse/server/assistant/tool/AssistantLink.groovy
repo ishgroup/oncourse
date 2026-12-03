@@ -15,6 +15,7 @@ import groovy.transform.CompileStatic
 
 /**
  * A link an {@link AssistantLinkTool} built: the card for the client, and what the AI model is told about it.
+ * A tool that builds another kind of card, e.g. {@link ShowStepsTool}, returns one from its run too.
  */
 @CompileStatic
 final class AssistantLink {

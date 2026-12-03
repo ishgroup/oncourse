@@ -8,6 +8,7 @@ import { IAction } from "../../../common/actions/IshAction";
 import { GET_IS_LOGGED_FULFILLED } from "../../preferences/actions";
 import {
   ASSISTANT_LINK_OPENED,
+  ASSISTANT_SET_GUIDANCE_ONLY,
   ASSISTANT_SET_OPEN,
   CLEAR_ASSISTANT_PREFILL,
   GET_ASSISTANT_CONVERSATION_FULFILLED,
@@ -21,6 +22,7 @@ import {
   SEND_ASSISTANT_MESSAGE_REJECTED
 } from "../actions";
 import { AssistantChatMessage, AssistantState } from "../model";
+import { readGuidanceOnly } from "../utils/guidanceStorage";
 
 export const AssistantInitialState: AssistantState = {
   open: false,
@@ -32,7 +34,8 @@ export const AssistantInitialState: AssistantState = {
   error: null,
   revision: 0,
   prefill: null,
-  linksOpened: 0
+  linksOpened: 0,
+  guidanceOnly: false
 };
 
 let messageCounter = 0;
@@ -117,7 +120,8 @@ const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
 };
 
 export const assistantReducer = (current: AssistantState | undefined, action: IAction<any>): AssistantState => {
-  const state = current || AssistantInitialState;
+  // Guidance only stays on for the browser session of the tab, also after a reload
+  const state = current || { ...AssistantInitialState, guidanceOnly: readGuidanceOnly() };
 
   switch (action.type) {
     case ASSISTANT_SET_OPEN:
@@ -265,8 +269,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       const card: AssistantCard = action.payload;
       return {
         ...state,
-        // a link to a record prefills nothing
-        prefill: card.screen && card.prefilledFields?.length
+        // a link to a record prefills nothing, nor does a card without a route, e.g. steps
+        prefill: card.route && card.screen && card.prefilledFields?.length
           ? { pathname: assistantRoutePath(card.route), screen: card.screen, fields: card.prefilledFields }
           : null,
         linksOpened: state.linksOpened + 1
@@ -275,6 +279,10 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
 
     case CLEAR_ASSISTANT_PREFILL:
       return state.prefill ? { ...state, prefill: null } : state;
+
+    // kept on restart; logout turns it off
+    case ASSISTANT_SET_GUIDANCE_ONLY:
+      return { ...state, guidanceOnly: Boolean(action.payload) };
 
     default:
       return state;

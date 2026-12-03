@@ -49,6 +49,9 @@ import java.nio.charset.StandardCharsets
  * {@link AssistantDenyList#LINKABLE_SCREENS}) and the user's permissions allow every operation the link needs: opening
  * the screen or record, and viewing the records it is prefilled from. Its card goes to the client; the model gets only
  * a description of it.
+ * <p>
+ * Another tool may build a card that isn't a link, e.g. the steps card of {@link ShowStepsTool}: its run returns an
+ * {@link AssistantLink}, whose card goes to the client and whose result goes to the model.
  */
 @Singleton
 @CompileStatic
@@ -208,6 +211,14 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't look it up.".toString())
         }
+        // a card that isn't a link, e.g. the steps of Guidance mode: one per reply, the latest replaces the one before;
+        // links come only from link tools, which are checked by the operations they open
+        if (result instanceof AssistantLink && (result as AssistantLink).card.type != AssistantCard.LINK) {
+            AssistantLink built = result as AssistantLink
+            cards.removeAll { AssistantCard it -> it.type == built.card.type }
+            cards.add(built.card)
+            result = built.result
+        }
         log(tool.name, entity, 'allowed')
         return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
     }
@@ -250,7 +261,7 @@ class AssistantToolExecutor {
         }
         // the same link again is shown once, so repeated calls don't use up the links of the reply
         if (!cards.any { AssistantCard it -> it.route == link.card.route }) {
-            if (cards.size() >= MAX_CARDS) {
+            if (cards.count { AssistantCard it -> it.type == AssistantCard.LINK } >= MAX_CARDS) {
                 log(tool.name, link.card.entity, 'refused: too many links')
                 return error(call, TOO_MANY_LINKS)
             }

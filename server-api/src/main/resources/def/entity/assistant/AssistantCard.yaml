@@ -11,10 +11,9 @@ properties:
     description: What the link opens, e.g. "Open refund for Invoice 304".
   route:
     type: string
-    required: true
     description: >
       Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
-      Always a path inside the app.
+      Always a path inside the app. Required for a link card, absent for a steps card.
   screen:
     type: string
     description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.
@@ -30,3 +29,26 @@ properties:
     description: Names of the fields the screen prefills, so that it marks them. Empty for a link to a record.
     items:
       type: string
+  steps:
+    type: array
+    description: >
+      Steps of a steps card, in order, as plain text written by the AI model; the title of a steps card is too. Empty
+      for a link. A steps card has no route.
+    items:
+      type: string
+  helpUrl:
+    type: string
+    description: >
+      URL of the help page a steps card links to read more, a page of the onCourse help docs, never one the AI model
+      wrote. Absent when no page matches or no help docs are indexed for the release.
+  helpTitle:
+    type: string
+    description: Title of that help page, e.g. "Cancelling a Class".
+  helpRelease:
+    type: string
+    description: The onCourse release whose help docs a steps card was checked against, e.g. 124.2.
+  docsAvailable:
+    type: boolean
+    description: >
+      For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
+      against them. Absent for a link.
