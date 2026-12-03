@@ -385,6 +385,13 @@ function ListView(props: ListCompProps) {
     }
   };
 
+  const leaveClassEditorForHome = () => {
+    resetEditView();
+    updateSelection([]);
+    setListFullScreenEditView(false);
+    history.push('/');
+  };
+
   const onSelection = newSelection => {
     if (newSelection?.length === 1 && selection?.length === 1 && newSelection[0] === selection[0]) {
       return;
@@ -991,6 +998,7 @@ function ListView(props: ListCompProps) {
         EditViewContent={EditViewContent}
         onSubmit={onSave}
         onSubmitFail={onSubmitFail}
+        onPilotHome={editViewProps.pilotClassEditor ? leaveClassEditorForHome : undefined}
         hasSelected={Boolean(selection.length)}
         creatingNew={creatingNew}
         showConfirm={showConfirm}

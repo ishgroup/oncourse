@@ -70,6 +70,7 @@ import { postCourseClassSessions } from './components/timetable/actions';
 import CourseClassTimetableService from './components/timetable/services/CourseClassTimetableService';
 import { postCourseClassTutor, putCourseClassTutor } from './components/tutors/actions';
 import { validateTutorCreate, validateTutorUpdate } from './components/tutors/utils';
+import { classCodeErrorKey } from './utils/classCreationValidation';
 
 const manualLink = getManualLink("classes");
 
@@ -469,6 +470,11 @@ const getDefaultFieldName = (field: keyof CourseClass) => {
 
 const validate = (values: CourseClassExtended) => {
   const errors: FormErrors<CourseClassExtended> = {};
+
+  if (isGippslandPilot()) {
+    const codeError = classCodeErrorKey(values.code);
+    if (codeError) errors.code = $t(codeError);
+  }
 
   if (values.type === 'Hybrid' && !values.sessions.length) {
     errors.sessions = "At least one timetable session must exist";

@@ -5,6 +5,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { GuidedBookingContext, GuidedBookingPrompt, GuidedCheckoutHeader, GuidedCheckoutLayout } from '../../js/containers/checkout/components/GuidedCheckout';
 import PrefilledClassBooking from '../../js/containers/checkout/components/PrefilledClassBooking';
 import { CheckoutContact, CheckoutCourseClass } from '../../js/model/checkout';
@@ -46,6 +47,26 @@ it('pauses navigation while checkout is busy and keeps the funding step identifi
   fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' }));
   expect(onBack).not.toHaveBeenCalled();
   expect(onContinue).not.toHaveBeenCalled();
+});
+
+it('offers Home and blocks it while a payment is processing', () => {
+  const onHome = jest.fn(event => event.preventDefault());
+  const header = (homeDisabled: boolean) => (
+    <MemoryRouter initialEntries={['/checkout?guided=1']}>
+      <GuidedCheckoutHeader stage="payment" funding={false} hasItem hasContact onHome={onHome}
+        homeDisabled={homeDisabled} navigationDisabled continueDisabled />
+    </MemoryRouter>
+  );
+  const { rerender } = render(header(true));
+  const home = screen.getByRole('link', { name: 'Home' });
+  expect(home).toHaveAttribute('href', '/');
+  expect(home).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(home);
+  expect(onHome).not.toHaveBeenCalled();
+
+  rerender(header(false));
+  fireEvent.click(home);
+  expect(onHome).toHaveBeenCalledTimes(1);
 });
 
 it('starts with class selection and offers a learner-first shortcut', () => {

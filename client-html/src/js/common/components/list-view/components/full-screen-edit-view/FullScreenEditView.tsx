@@ -18,9 +18,11 @@ import { AppBarHelpMenu } from 'ish-ui';
 import React from 'react';
 import { connect } from 'react-redux';
 import { withRouter } from 'react-router-dom';
-import { getFormSyncErrors, getFormValues, reduxForm, touch } from 'redux-form';
+import { getFormSubmitErrors, getFormSyncErrors, getFormValues, reduxForm, touch } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { APPLICATION_THEME_STORAGE_NAME, TAB_LIST_SCROLL_TARGET_ID } from '../../../../../constants/Config';
+import { PilotHomeLink } from '../../../../../containers/dashboard/components/pilot/PilotHomeLink';
+import { classCodeErrorKey } from '../../../../../containers/entities/courseClasses/utils/classCreationValidation';
 import { ClassCreationStep, EditViewContainerProps } from '../../../../../model/common/ListView';
 import { State } from '../../../../../reducers/state';
 import { getSingleEntityDisplayName } from '../../../../utils/getEntityDisplayName';
@@ -77,6 +79,9 @@ const styles = (theme, p, classes) => ({
     }
   },
   pilotTitle: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
     minWidth: 0,
     fontWeight: 700,
     letterSpacing: '-0.02em'
@@ -147,16 +152,31 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
   continueClassCreation = () => {
     const { dispatch, form, values } = this.props;
     if (this.state.creationStep === 'details') {
-      const missing = !values?.courseId ? 'courseId' : !values?.code?.trim() ? 'code' : undefined;
-      if (missing) {
+      const field = !values?.courseId ? 'courseId' : classCodeErrorKey(values?.code) ? 'code' : undefined;
+      if (field) {
         this.setState({ detailsAttempted: true });
-        dispatch(touch(form, missing));
-        this.formElement.current?.querySelector<HTMLElement>(`[name="${missing}"]`)?.focus();
+        dispatch(touch(form, field));
+        this.formElement.current?.querySelector<HTMLElement>(`[name="${field}"]`)?.focus();
         return;
       }
       this.setCreationStep('setup');
     } else {
       this.setCreationStep('review');
+    }
+  };
+
+  onHomeNavigate = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const { creatingNew, dirty, onPilotHome, showConfirm } = this.props;
+    if (!onPilotHome || event.button !== 0) return;
+    event.preventDefault();
+    if (dirty || creatingNew) {
+      showConfirm({
+        confirmMessage: $t('class_editor_leave_prompt'),
+        confirmButtonText: $t('class_editor_leave_discard'),
+        onConfirm: onPilotHome
+      });
+    } else {
+      onPilotHome();
     }
   };
 
@@ -217,6 +237,9 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
       disabledSubmitCondition,
       hideTitle,
       pilotClassEditor,
+      onPilotHome,
+      pending,
+      submitErrors
     } = this.props;
 
     const noTabList = document.getElementById(TAB_LIST_SCROLL_TARGET_ID) === null;
@@ -252,9 +275,12 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
           >
             <div className={clsx("flex-fill", classes.titleWrapper, pilotClassEditor && classes.pilotTitle)}>
               {pilotClassEditor ? (
-                <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
-                  {$t(creatingNew ? 'class' : 'class_workspace_edit_native')}
-                </Typography>
+                <>
+                  {onPilotHome && <PilotHomeLink disabled={pending} onNavigate={this.onHomeNavigate} />}
+                  <Typography variant="subtitle1" noWrap sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 700 }}>
+                    {$t(creatingNew ? 'class' : 'class_workspace_edit_native')}
+                  </Typography>
+                </>
               ) : !hideTitle && (
                 <FullScreenStickyHeader title={title} customStuck={hasScrolling} twoColumn disableInteraction />
               )}
@@ -320,7 +346,8 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               toogleFullScreenEditView={toogleFullScreenEditView}
               classCreationGuide={useClassGuide ? {
                 step: creationStep,
-                showDetailsErrors: detailsAttempted && (!values?.courseId || !values?.code?.trim()),
+                showDetailsErrors: detailsAttempted && (!values?.courseId || Boolean(classCodeErrorKey(values?.code))),
+                submitErrors,
                 onStepChange: this.setCreationStep,
                 onUseStandardForm: this.useStandardClassForm
               } : undefined}
@@ -335,6 +362,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
 const mapStateToProps = (state: State, props) => ({
   values: getFormValues(props.form)(state),
   syncErrors: getFormSyncErrors(props.form)(state),
+  submitErrors: props.pilotClassEditor ? getFormSubmitErrors(props.form)(state) : undefined,
   pending: state.fetch.pending
 });
 

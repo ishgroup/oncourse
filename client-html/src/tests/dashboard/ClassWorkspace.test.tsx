@@ -97,6 +97,8 @@ it('shows the native class and timetable, preserving the selected class in Quick
   expect(screen.getByText('ACM20121-DEMO15')).toBeTruthy();
   expect(screen.getByText('$0.00')).toBeTruthy();
   expect(await screen.findByText('Warragul · Demo training room')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
+  expect(screen.queryByRole('link', { name: 'Back to dashboard' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Book this class' }).getAttribute('href')).toBe('/checkout?guided=1&courseClassId=42');
   expect(screen.getByRole('link', { name: 'Open class record' }).getAttribute('href')).toBe('/workspace/class-record/42');
   expect(screen.getByRole('link', { name: 'Open timetable' }).getAttribute('href')).toBe('/timetable?selectedDate=28-Jan-2027');
@@ -131,6 +133,7 @@ it('organises the detailed record into navigable sections with permission-gated 
   const history = renderClass({ managesClass: true });
 
   const tabs = await screen.findByRole('tablist', { name: 'Class record sections' });
+  expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
   expect(screen.getByRole('link', { name: 'Back to class overview' }).getAttribute('href')).toBe('/workspace/class/42');
   expect(screen.getByRole('link', { name: 'Edit class settings' }).getAttribute('href')).toBe('/class/42');
   expect(screen.getByRole('link', { name: 'Book this class' }).getAttribute('href')).toBe('/checkout?guided=1&courseClassId=42');

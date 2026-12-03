@@ -27,6 +27,7 @@ import CourseClassTimetableService from '../../../entities/courseClasses/compone
 import CourseClassService from '../../../entities/courseClasses/services/CourseClassService';
 import { classWorkspacePath, ENROLMENT_LIST_ACCESS } from '../../pilot';
 import ClassRoster from './ClassRoster';
+import { PilotHomeLink } from './PilotHomeLink';
 import { classCapacity, classSessionTimestamp, formatClassCapacityLabel, selectClassSession } from './classRecordActivity';
 
 type LoadStatus = 'loading' | 'missing' | 'forbidden' | 'error';
@@ -475,11 +476,16 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
       <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
-        <Link component={RouterLink} to={managesClass ? classWorkspacePath(classId) : '/'} color="secondary"
-          sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
-          <ArrowBackRounded fontSize="small" aria-hidden="true" />
-          {$t(managesClass ? 'class_workspace_back_overview' : 'class_workspace_dashboard')}
-        </Link>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <PilotHomeLink />
+          {managesClass && validId && (
+            <Link component={RouterLink} to={classWorkspacePath(classId)} color="secondary" underline="hover"
+              sx={{ display: 'inline-flex', alignItems: 'center', gap: .625, minHeight: 32, fontSize: '.875rem', fontWeight: 650 }}>
+              <ArrowBackRounded sx={{ fontSize: 18 }} aria-hidden="true" />
+              {$t('class_workspace_back_overview')}
+            </Link>
+          )}
+        </Stack>
         <Paper elevation={0} component="header" variant="outlined" sx={theme => ({
           p: { xs: 2.5, md: managesClass ? 3 : 4 }, borderRadius: 3,
           ...(managesClass ? { bgcolor: alpha(theme.palette.secondary.main, .075), borderInlineStart: `4px solid ${theme.palette.secondary.main}` } : {})

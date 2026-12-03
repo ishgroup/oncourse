@@ -12,6 +12,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import React from 'react';
+import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
 
 export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
 
@@ -32,6 +33,8 @@ interface HeaderProps {
   funding: boolean;
   hasItem: boolean;
   hasContact: boolean;
+  onHome?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  homeDisabled?: boolean;
   onBack?: () => void;
   onContinue?: () => void;
   navigationDisabled: boolean;
@@ -43,6 +46,8 @@ export const GuidedCheckoutHeader = ({
   funding,
   hasItem,
   hasContact,
+  onHome,
+  homeDisabled,
   onBack,
   onContinue,
   navigationDisabled,
@@ -70,11 +75,17 @@ export const GuidedCheckoutHeader = ({
         gridTemplateAreas: { xs: '"title actions" "steps steps"', md: '"title steps actions"' },
         columnGap: { xs: 1.25, md: 2.5 }, rowGap: 1
       }}>
-        <Typography component="h1" sx={{
-          gridArea: 'title', fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2, fontWeight: 750
-        }}>
-          {$t('dashboard_quick_enrol')}
-        </Typography>
+        <Box sx={{ gridArea: 'title', display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+          {onHome && (
+            <PilotHomeLink onNavigate={onHome} disabled={homeDisabled}
+              sx={{ pr: 1.5, borderRight: '1px solid', borderColor: 'divider' }} />
+          )}
+          <Typography component="h1" sx={{
+            fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2, fontWeight: 750
+          }}>
+            {$t('dashboard_quick_enrol')}
+          </Typography>
+        </Box>
         <Box component="ol" aria-label={$t('guided_checkout_steps')} sx={{
           gridArea: 'steps', display: 'flex', alignItems: 'center', gap: { xs: .5, md: .75 },
           m: 0, p: 0, minWidth: 0, listStyle: 'none', flexWrap: 'wrap'

@@ -104,6 +104,8 @@ export interface EditViewContainerProps<E = any> extends Partial<InjectedFormPro
   disabledSubmitCondition?: boolean;
   hideTitle?: boolean;
   pilotClassEditor?: boolean;
+  onPilotHome?: NoArgFunction;
+  submitErrors?: Record<string, string>;
 }
 
 export type ClassCreationStep = 'details' | 'setup' | 'review';
@@ -111,6 +113,7 @@ export type ClassCreationStep = 'details' | 'setup' | 'review';
 export interface ClassCreationGuide {
   step: ClassCreationStep;
   showDetailsErrors: boolean;
+  submitErrors?: Record<string, string>;
   onStepChange: (step: ClassCreationStep) => void;
   onUseStandardForm: () => void;
 }

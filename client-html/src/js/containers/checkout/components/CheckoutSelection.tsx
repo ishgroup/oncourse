@@ -43,6 +43,7 @@ import {
 import { CheckoutFundingInvoice } from '../../../model/checkout/fundingInvoice';
 import { EditViewProps } from '../../../model/common/ListView';
 import { State } from '../../../reducers/state';
+import { PILOT_HOME_PATH } from '../../dashboard/components/pilot/PilotHomeLink';
 import { classWorkspacePath } from '../../dashboard/pilot';
 import {
   getContactsConcessionTypes,
@@ -1080,6 +1081,21 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
   const guideStage: GuidedCheckoutStage = isBookingStep ? isPeopleStage ? 'people' : 'class' : isPaymentStep ? 'payment' : 'review';
   const payer = guided ? summary.list.find(item => item.payer)?.contact : null;
 
+  const onHome = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const hasBookingWork = selectedContacts.length > 0 || createNewContact || isContactEditViewDirty || openItemEditView
+      || bookableItems.some(item => item.class?.id !== prefilledClassId);
+    if (!paymentComplete && hasBookingWork) {
+      event.preventDefault();
+      showConfirm({
+        title: $t('guided_checkout_leave_booking'),
+        confirmMessage: $t('guided_checkout_leave_booking_message'),
+        confirmButtonText: $t('guided_checkout_leave_booking'),
+        cancelButtonText: $t('guided_checkout_keep_booking'),
+        onConfirm: () => history.push(PILOT_HOME_PATH)
+      });
+    }
+  };
+
   const switchToStandardCheckout = () => {
     standardCheckoutSelected.current = true;
     setUseStandardCheckout(true);
@@ -1498,6 +1514,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
         funding={isFundingStep}
         hasItem={hasItem}
         hasContact={hasContact}
+        onHome={onHome}
+        homeDisabled={paymentBusy}
         onBack={isBookingStep || summarryInvalid || paymentComplete ? undefined : handleShoppingCartExpand}
         onContinue={isPaymentStep || showPrefilledBooking ? undefined : isBookingStep ? handleSummmayClick : handlePaymentClick}
         navigationDisabled={guideNavigationDisabled}

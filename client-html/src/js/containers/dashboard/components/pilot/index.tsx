@@ -3,12 +3,11 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
-import { Box, Link, Stack } from '@mui/material';
+import { Box, Stack } from '@mui/material';
 import Loadable from '@react-loadable/revised';
-import $t from '@t';
 import React from 'react';
 import Loading from '../../../../common/components/progress/Loading';
+import { PilotHomeLink } from './PilotHomeLink';
 
 const ClassWorkspace = Loadable({
   loader: () => import(/* webpackChunkName: "gippsland-class-workspace" */ './ClassWorkspace'),
@@ -31,10 +30,7 @@ export default function PilotWorkspace({ match: { params } }: Props) {
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
       <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
-        <Link href="/" color="secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, width: 'fit-content' }}>
-          <ArrowBackRounded fontSize="small" aria-hidden="true" />
-          {$t('class_workspace_dashboard')}
-        </Link>
+        <PilotHomeLink sx={{ alignSelf: 'flex-start' }} />
         <FundingWorkspace enrolmentId={id} />
       </Stack>
     </Box>

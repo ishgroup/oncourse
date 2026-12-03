@@ -4,7 +4,7 @@
  */
 
 import { CourseClass } from '@api/model';
-import { reset } from 'redux-form';
+import { reset, stopSubmit } from 'redux-form';
 import { Epic } from 'redux-observable';
 import { showMessage } from '../../../../common/actions';
 import FetchErrorHandler from '../../../../common/api/fetch-errors-handlers/FetchErrorHandler';
@@ -13,6 +13,7 @@ import { LIST_EDIT_VIEW_FORM_NAME } from '../../../../common/components/list-vie
 import { Create, Request } from '../../../../common/epics/EpicUtils';
 import history from '../../../../constants/History';
 import { QueuedAction } from '../../../../model/common/ActionsQueue';
+import { isGippslandPilot } from '../../../dashboard/pilot';
 import { processCustomFields } from '../../customFieldTypes/utils';
 import { CREATE_COURSE_CLASS } from '../actions';
 import CourseClassService from '../services/CourseClassService';
@@ -44,7 +45,16 @@ const request: Request<{ actions: QueuedAction[], createdClassId: number }, { co
       showMessage({ success: true, message: "Class created" })
     ];
   },
-  processError: response => FetchErrorHandler(response, "Class was not created")
+  processError: response => {
+    const actions = FetchErrorHandler(response, "Class was not created");
+    const field = response?.data?.propertyName;
+    const message = response?.data?.errorMessage;
+    if (isGippslandPilot() && response?.status === 400 && typeof field === 'string' && typeof message === 'string'
+      && field && message) {
+      actions.push(stopSubmit(LIST_EDIT_VIEW_FORM_NAME, { [field]: message }));
+    }
+    return actions;
+  }
 };
 
 export const EpicCreateCourseClass: Epic<any, any> = Create(request);

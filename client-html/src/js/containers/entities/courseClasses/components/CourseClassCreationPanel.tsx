@@ -10,6 +10,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import React, { useEffect, useRef } from 'react';
 import { ClassCreationGuide, ClassCreationStep } from '../../../../model/common/ListView';
 import { CourseClassExtended } from '../../../../model/entities/CourseClass';
+import { classCodeErrorKey } from '../utils/classCreationValidation';
 
 const steps = [
   { step: 'details', label: 'class_creation_details' },
@@ -18,6 +19,7 @@ const steps = [
 ] as const;
 
 const detailsSections = ['GENERAL', 'WEB'];
+const detailsFields = ['courseId', 'code', 'courseCode', 'minStudentAge', 'maxStudentAge', 'isActive', 'isShownOnWeb', 'customFields'];
 
 export const classCreationSectionStep = (section: string): ClassCreationStep => detailsSections.includes(section) ? 'details' : 'setup';
 
@@ -41,7 +43,7 @@ interface Props {
 }
 
 const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props) => {
-  const { step, showDetailsErrors, onStepChange, onUseStandardForm } = guide;
+  const { step, showDetailsErrors, submitErrors, onStepChange, onUseStandardForm } = guide;
   const heading = useRef<HTMLHeadingElement>(null);
   const current = steps.findIndex(item => item.step === step);
   const classCode = [values.courseCode, values.code].filter(Boolean).join('-');
@@ -51,7 +53,9 @@ const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props)
   const hasClassDates = values.type === 'Distant Learning' || values.type === 'Hybrid';
   const start = reviewDate(hasClassDates ? values.startDateTime : firstSession?.start, firstSession?.siteTimezone);
   const end = reviewDate(hasClassDates ? values.endDateTime : finalSession?.end, finalSession?.siteTimezone);
-  const needsDetails = Object.keys(syncErrors || {}).some(key => ['courseId', 'code', 'courseCode', 'minStudentAge', 'maxStudentAge', 'customFields'].includes(key));
+  const nativeError = Object.values(submitErrors || {}).find(message => typeof message === 'string' && message.trim());
+  const needsDetails = [...Object.keys(syncErrors || {}), ...Object.keys(submitErrors || {})].some(key => detailsFields.includes(key));
+  const codeError = values.courseId && classCodeErrorKey(values.code);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -93,12 +97,12 @@ const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props)
         <Chip label={$t('draft')} variant="outlined" size="small" />
       </Stack>
       {step !== 'review' && classCode && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{classCode}</Typography>}
-      {step === 'details' && showDetailsErrors && <Alert severity="warning" sx={{ mt: 2 }}>{$t('class_creation_required_details')}</Alert>}
+      {step === 'details' && showDetailsErrors && <Alert severity="warning" sx={{ mt: 2 }}>{$t(codeError || 'class_creation_required_details')}</Alert>}
       {step === 'review' && (
         <>
-          {invalid && (
-            <Alert severity="warning" sx={{ mt: 2 }} action={<Button type="button" color="inherit" onClick={() => onStepChange(needsDetails ? 'details' : 'setup')}>{$t('class_creation_check_sections')}</Button>}>
-              {$t('class_creation_review_errors')}
+          {(nativeError || invalid) && (
+            <Alert severity={nativeError ? 'error' : 'warning'} sx={{ mt: 2 }} action={<Button type="button" color="inherit" onClick={() => onStepChange(needsDetails ? 'details' : 'setup')}>{$t('class_creation_check_sections')}</Button>}>
+              {nativeError || $t('class_creation_review_errors')}
             </Alert>
           )}
           <Box component="dl" sx={{ my: 2, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' } }}>
