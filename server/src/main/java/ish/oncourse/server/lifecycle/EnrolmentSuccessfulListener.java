@@ -34,8 +34,9 @@ import org.apache.logging.log4j.Logger;
  * (or integration scripts) until the daily "Check critical emails sent" script.
  * <p>
  * Inserts are skipped by {@link AbstractPropertyChangeListener}, so the event is not posted twice.
- * Only IN_TRANSACTION or QUEUED -> SUCCESS counts: an enrolment can leave SUCCESS only for a final
- * status ({@link ish.validation.EnrolmentStatusValidator}), so it can't become successful twice.
+ * Any change to SUCCESS counts (from NEW, QUEUED or IN_TRANSACTION). An enrolment can't become successful
+ * twice: it can leave SUCCESS only for a final status, and a final status can't change
+ * ({@link ish.validation.EnrolmentStatusValidator}).
  */
 public class EnrolmentSuccessfulListener extends AbstractPropertyChangeListener<Enrolment, EnrolmentStatus> {
 
@@ -55,8 +56,8 @@ public class EnrolmentSuccessfulListener extends AbstractPropertyChangeListener<
     @Override
     protected boolean changed(AttributeChange attributeChange) {
         return EnrolmentStatus.SUCCESS.equals(attributeChange.getNewValue())
-                && (EnrolmentStatus.IN_TRANSACTION.equals(attributeChange.getOldValue())
-                    || EnrolmentStatus.QUEUED.equals(attributeChange.getOldValue()));
+                && attributeChange.getOldValue() != null
+                && !EnrolmentStatus.SUCCESS.equals(attributeChange.getOldValue());
     }
 
     @Override
