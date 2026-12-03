@@ -18,6 +18,9 @@ import groovy.transform.EqualsAndHashCode
  * A card under a reply of the onCourse Assistant: a link that opens a record or a prefilled screen of onCourse.
  * onCourse builds it from a link tool's checked input, never from text of the AI model, and only for a screen or record
  * the user may open. It goes to the client only: the model gets a description without the record's data.
+ * <p>
+ * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
+ * its help link is a page of the help docs index of the release, never a URL the model wrote.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -25,7 +28,9 @@ final class AssistantCard {
 
     static final String LINK = 'link'
 
-    final String type = LINK
+    static final String STEPS = 'steps'
+
+    final String type
 
     /**
      * What the link opens, e.g. "Open refund for Invoice 304". It may name the record, e.g. a contact, which the user may view
@@ -54,18 +59,76 @@ final class AssistantCard {
      */
     final List<String> prefilledFields
 
+    /**
+     * Numbered steps of a steps card, in order, empty for a link
+     */
+    final List<String> steps
+
+    /**
+     * URL of the help page of a steps card to read more, or null
+     */
+    final String helpUrl
+
+    /**
+     * Title of that help page, e.g. "Cancelling a Class"
+     */
+    final String helpTitle
+
+    /**
+     * The onCourse release whose help docs a steps card was checked against, e.g. 124.2.2, or null for a link
+     */
+    final String helpRelease
+
+    /**
+     * For a steps card: false if no help docs are indexed for the release, so the steps weren't checked against them.
+     * Null for a link
+     */
+    final Boolean docsAvailable
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
+        this.type = LINK
         this.title = title
         this.route = route
         this.screen = screen
         this.entity = entity
         this.entityId = entityId
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
+        this.steps = Collections.<String>emptyList()
+    }
+
+    private AssistantCard(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                          boolean docsAvailable) {
+        this.type = STEPS
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
+        this.helpUrl = helpUrl
+        this.helpTitle = helpTitle
+        this.helpRelease = helpRelease
+        this.docsAvailable = docsAvailable
+    }
+
+    /**
+     * A card with the numbered steps of how to do something in onCourse, and the help page to read more.
+     *
+     * @param helpUrl URL of a page of the help docs index, or null
+     * @param docsAvailable false if no help docs are indexed for the release
+     */
+    static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                                  boolean docsAvailable) {
+        return new AssistantCard(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable)
+    }
+
+    boolean isStepsCard() {
+        return type == STEPS
     }
 
     @Override
     String toString() {
-        // the title may name a contact, keep it out of logs
+        // the title and the steps may name a contact, keep them out of logs
+        if (stepsCard) {
+            return "AssistantCard{steps, ${steps.size()}}"
+        }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }
 }

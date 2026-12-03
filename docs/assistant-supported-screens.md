@@ -4,8 +4,8 @@ The onCourse Assistant can't change records itself. Instead it offers a **link c
 card that opens a record, or a screen for a new record that is already prefilled. The user reviews the screen and
 saves it, and their own permissions apply. The panel stays open with the conversation.
 
-The model never writes URLs of onCourse screens. (It may still give the URL of a help page that `search_help_docs`
-found.) To link to a screen, it calls one of two tools of kind LINK, and the server builds the card:
+The model never writes URLs of onCourse screens. (It passes the URL of a help page that `search_help_docs` found to
+`show_steps`, which shows it as "Read more" under the steps.) To link to a screen, it calls one of two tools of kind LINK, and the server builds the card:
 
 - `link_to_record` opens a record.
 - `prefill_screen` opens one of the screens below, prefilled from a record.

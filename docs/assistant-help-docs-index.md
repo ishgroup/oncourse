@@ -124,6 +124,14 @@ untrusted data, like every tool result.
   every user the assistant is available to has.
 - The query may hold personal data the user typed. It is embedded by Bedrock in Australia and never logged.
 
+**Steps card (Guidance mode).** For a how-to question the model then calls `show_steps(title, steps, helpUrl)`, also
+a GUIDANCE tool. The steps show as a numbered card under the reply, as plain text, filled in with the user's own records
+where the model knows them (it links those records with `link_to_record`). `helpUrl` must be a page of the index: a
+passage's URL, or the page of one. The card takes the URL and title from the index ("Read more: Cancelling a Class"),
+so the model can't link anywhere else, and the client opens only https links. Without an index the card still shows,
+and says the steps weren't checked against the help docs of the release. One reply has at most one steps card; it
+doesn't count against the five links of a reply.
+
 ## Configuration (onCourse.yml)
 
 ```yaml

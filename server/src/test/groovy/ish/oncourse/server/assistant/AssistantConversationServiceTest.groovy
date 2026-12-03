@@ -163,6 +163,31 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertTrue(service.currentConversation().cardsOf(service.currentConversation().messages[3]).isEmpty())
     }
 
+    /**
+     * With Guidance only on, the model gets the note before the user's message, and the same system prompt and tools.
+     * The conversation keeps the message as the user wrote it, so the next message, with Guidance only off, has no
+     * note and the earlier messages stay the same.
+     */
+    @Test
+    void guidanceOnlyNoteGoesToTheModelButIsNotKept() {
+        AssistantConversationService.Reply first = service.send(null, 'How do I cancel a class?', true)
+
+        ModelRequest guided = fake.requests[0]
+        Assertions.assertEquals([ModelMessage.user(AssistantConversationService.GUIDANCE_ONLY_NOTE + 'How do I cancel a class?')],
+                guided.messages)
+        Assertions.assertEquals(AssistantConversationService.SYSTEM_PROMPT, guided.systemPrompt)
+        Assertions.assertEquals([ModelMessage.user('How do I cancel a class?'), ModelMessage.assistant('Hello from fake')],
+                service.currentConversation().messages)
+
+        service.send(first.conversationId, 'Do it for me: Cancel a class', false)
+
+        ModelRequest unguided = fake.requests[1]
+        Assertions.assertEquals([ModelMessage.user('How do I cancel a class?'), ModelMessage.assistant('Hello from fake'),
+                                 ModelMessage.user('Do it for me: Cancel a class')], unguided.messages)
+        Assertions.assertEquals(guided.systemPrompt, unguided.systemPrompt)
+        Assertions.assertEquals(guided.tools*.name, unguided.tools*.name)
+    }
+
     @Test
     void replyComesFromModel() {
         AssistantConversationService.Reply reply = service.send(null, 'Create a course')

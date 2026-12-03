@@ -57,8 +57,8 @@ class SearchHelpDocsTool implements AssistantTool {
         return '''\
 Searches the onCourse help docs of the onCourse release this college runs, for how to do something in onCourse. \
 Returns the best passages with the page title, section and URL. Use it before you explain how to do something, \
-base the steps on the passages, use their exact screen and button names, and give the user the URL of the page \
-as a link to read more. Search with a short description of the task, e.g. "cancel a class" or "transfer an enrolment".
+base the steps on the passages, use their exact screen and button names, and give the URL of the page to show_steps \
+as the link to read more. Search with a short description of the task, e.g. "cancel a class" or "transfer an enrolment".
 If docsAvailable is false, there are no help docs for this release: tell the user you couldn't check the help docs \
 for their onCourse release, and don't present steps as coming from the help docs. If no passage matches, say the \
 help docs don't cover it rather than guess.'''

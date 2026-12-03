@@ -96,7 +96,12 @@ class AssistantApiImpl implements AssistantApi {
 
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
         return cards.collect { AssistantCard card ->
-            new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
+            if (card.stepsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.STEPS, title: card.title, steps: new ArrayList<String>(card.steps),
+                        helpUrl: card.helpUrl, helpTitle: card.helpTitle, helpRelease: card.helpRelease,
+                        docsAvailable: card.docsAvailable, prefilledFields: [])
+            }
+            return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
                     entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
         }
     }
