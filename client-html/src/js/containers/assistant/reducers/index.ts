@@ -269,8 +269,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       const card: AssistantCard = action.payload;
       return {
         ...state,
-        // a link to a record prefills nothing
-        prefill: card.screen && card.prefilledFields?.length
+        // a link to a record prefills nothing, nor does a card without a route, e.g. steps
+        prefill: card.route && card.screen && card.prefilledFields?.length
           ? { pathname: assistantRoutePath(card.route), screen: card.screen, fields: card.prefilledFields }
           : null,
         linksOpened: state.linksOpened + 1

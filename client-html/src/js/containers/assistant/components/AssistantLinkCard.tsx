@@ -83,7 +83,8 @@ const AssistantLinkCard = ({ card, className }: Props) => {
   const dispatch = useAppDispatch();
   const store = useStore<State>();
 
-  if (!isAppRoute(card.route)) {
+  // only a link has a route: a steps card shows as AssistantStepsCard
+  if (card.type === "steps" || !isAppRoute(card.route)) {
     return null;
   }
 

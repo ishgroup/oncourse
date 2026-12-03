@@ -7,10 +7,14 @@
 import '../TestEntry';
 import { StateObservable } from 'redux-observable';
 import { Subject } from 'rxjs';
+import { mockCancelClassSteps } from '../../dev/mock/api/assistant/AssistantApiMock';
 import {
+  assistantLinkOpened,
+  getAssistantConversationFulfilled,
   restartAssistantConversationFulfilled,
   SEND_ASSISTANT_MESSAGE,
   sendAssistantMessage,
+  sendAssistantMessageFulfilled,
   setAssistantGuidanceOnly
 } from '../../js/containers/assistant/actions';
 import { ASSISTANT_GUIDANCE_ONLY_STORAGE_KEY } from '../../js/containers/assistant/constants';
@@ -89,6 +93,27 @@ describe("Guidance only of the onCourse Assistant", () => {
 
     expect(emitted).toEqual([]);
     subscription.unsubscribe();
+  });
+
+  it("keeps a steps card without a route under the reply, and it never prefills a screen", () => {
+    const steps = mockCancelClassSteps();
+    expect(steps.route).toBeUndefined();
+
+    const waiting = assistantReducer({ ...AssistantInitialState }, sendAssistantMessage("How do I cancel a class?"));
+    const answered = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Here's how.", cards: [steps] }));
+    expect(answered.messages[1].cards).toEqual([steps]);
+
+    const loaded = assistantReducer({ ...AssistantInitialState }, getAssistantConversationFulfilled({
+      conversationId: "c1",
+      messages: [
+        { role: "user", text: "How do I cancel a class?" },
+        { role: "assistant", text: "Here's how.", cards: [steps] }
+      ]
+    }, 0));
+    expect(loaded.messages[1].cards).toEqual([steps]);
+
+    const opened = assistantReducer(answered, assistantLinkOpened(steps));
+    expect(opened.prefill).toBeNull();
   });
 
   it("sends the switch with a message unless the message has its own", () => {

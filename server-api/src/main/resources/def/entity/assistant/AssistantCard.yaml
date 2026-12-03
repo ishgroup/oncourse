@@ -11,10 +11,9 @@ properties:
     description: What the link opens, e.g. "Open refund for Invoice 304".
   route:
     type: string
-    required: true
     description: >
       Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
-      Always a path inside the app.
+      Always a path inside the app. Required for a link card, absent for a steps card.
   screen:
     type: string
     description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.

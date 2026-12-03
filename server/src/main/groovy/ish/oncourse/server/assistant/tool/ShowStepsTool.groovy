@@ -160,7 +160,7 @@ the help docs of their onCourse release.'''
     @Override
     Object run(Map<String, Object> input) throws AssistantToolException {
         String title = text(input.get(TITLE))
-        List<String> steps = (input.get(STEPS) as List).collect { Object it -> text(it) }
+        List<String> steps = (input.get(STEPS) as List).collect { Object it -> withoutListMark(text(it)) }
         String helpUrl = text(input.get(HELP_URL))
 
         HelpDocsIndex index = searchService.index()
@@ -229,12 +229,19 @@ the help docs of their onCourse release.'''
     }
 
     /**
-     * @return true for markdown the client would show as it is: bold or code marks, links, headings and numbered or
-     * bulleted list marks at the start
+     * @return true for markdown the client would show as it is: bold or code marks, links and headings. A number or
+     * bullet a step starts with isn't refused, {@link #withoutListMark} drops it
      */
     static boolean hasMarkdown(String text) {
-        return text.contains('**') || text.contains('__') || text.contains('`') || text ==~ /(?s).*\]\(.*/ ||
-                text ==~ /(?s)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s).*/
+        return text.contains('**') || text.contains('`') || text ==~ /(?s).*\]\(.*/ || text ==~ /(?s)\s*#{1,6}\s.*/
+    }
+
+    /**
+     * @return the step without the number or bullet it starts with, as the card numbers the steps itself
+     */
+    static String withoutListMark(String step) {
+        String plain = step.replaceFirst(/^(\d+[.)]|[-*+•])\s+/, '').trim()
+        return plain ?: step
     }
 
     private static String text(Object value) {

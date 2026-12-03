@@ -73,6 +73,9 @@ describe("Guidance mode of the onCourse Assistant", () => {
     expect(help).toHaveAttribute("target", "_blank");
     expect(help).toHaveAttribute("rel", "noopener noreferrer");
     expect(steps).toHaveTextContent("Read more: Cancelling a Class (onCourse help, release 124.2)");
+    // the steps card has no route, so it is never shown as an in-link
+    expect(within(panel).queryByRole("group", { name: "Links from the onCourse Assistant" })).not.toBeInTheDocument();
+    expect(within(panel).queryByText("IN-LINK")).not.toBeInTheDocument();
 
     fireEvent.click(within(steps).getByRole("button", { name: "Do it for me" }));
 

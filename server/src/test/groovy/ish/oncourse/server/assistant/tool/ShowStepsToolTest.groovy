@@ -239,12 +239,24 @@ class ShowStepsToolTest {
         Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Click **Cancel class**.'], '')))
         Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Open the [help](/docs).'], '')))
         Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['Run `cancel`.'], '')))
-        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['1. Go to Classes.'], '')))
-        Assertions.assertEquals(plain, tool.invalidInput(input('Cancel a class', ['- Go to Classes.'], '')))
         Assertions.assertEquals(plain, tool.invalidInput(input('## Cancel a class', CANCEL_STEPS, '')))
-        // ordinary sentences pass: a time, a number in the middle, a hash that isn't a heading
+        // ordinary sentences pass: a time, a number in the middle, a hash that isn't a heading, a field name with __
         Assertions.assertNull(tool.invalidInput(input('Cancel a class', ['Choose 11:00 for the 2 sessions.', 'Click #3 in the list.',
-                                                                         'Enter the fee, e.g. 195.00.'], '')))
+                                                                         'Enter the fee, e.g. 195.00.', 'Fill in the custom field fee__code.'], '')))
+    }
+
+    /**
+     * The card numbers the steps itself, so a number or bullet a step starts with is dropped rather than refused.
+     */
+    @Test
+    void numbersAndBulletsOfTheStepsAreDropped() {
+        ShowStepsTool tool = tool()
+        Map<String, Object> marked = input('Cancel a class', ['1. Go to Classes.', '2) Click Cancel class.', '- Choose a refund.',
+                                                               '• Click Confirm cancellation.', '3. ', '19 Dec is the date.'], '')
+
+        Assertions.assertNull(tool.invalidInput(marked))
+        Assertions.assertEquals(['Go to Classes.', 'Click Cancel class.', 'Choose a refund.', 'Click Confirm cancellation.', '3.',
+                                 '19 Dec is the date.'], (tool.run(marked) as AssistantLink).card.steps)
     }
 
     /**
