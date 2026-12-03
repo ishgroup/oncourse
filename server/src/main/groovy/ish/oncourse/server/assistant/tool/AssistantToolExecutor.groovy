@@ -140,7 +140,7 @@ class AssistantToolExecutor {
         String entity = query.get(AssistantDenyList.ENTITY_PARAM)
         String apiPath = PermissionServiceFactory.ROOT_API + tool.apiPath + queryString(query)
 
-        String denied = AssistantDenyList.denied(tool.apiPath, tool.httpMethod, query)
+        String denied = AssistantDenyList.denied(tool, query)
         if (denied) {
             log(tool.name, entity, "refused: deny-list, ${denied}".toString())
             return error(call, "Refused: the onCourse Assistant never works with ${denied}, for any user, " +
