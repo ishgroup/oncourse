@@ -23,6 +23,8 @@ import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
+import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
+import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.ReportFiguresTool
@@ -188,16 +190,18 @@ class AssistantToolLoopTest {
     void productionToolsChangeNoRecords() {
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
+                new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
                 new ReportFiguresTool(null, null, null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
-                                 ReportFiguresTool.NAME],
+                                 FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, ReportFiguresTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
             Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)
-            Assertions.assertFalse(tool.returnsStudentData, tool.name)
+            // tutors' names are personal data: the executor gives them only when the college allows student data
+            Assertions.assertEquals(tool.name == FindAvailableTutorsTool.NAME, tool.returnsStudentData, tool.name)
             // links are checked by the operations they open, a link tool is never a plain tool
             Assertions.assertEquals(tool.kind == AssistantToolKind.LINK, tool instanceof AssistantLinkTool, tool.name)
         }
