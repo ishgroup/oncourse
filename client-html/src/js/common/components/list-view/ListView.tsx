@@ -153,6 +153,7 @@ interface Props {
   onBeforeSave?: any;
   EditViewContent: any;
   customTabTitle?: string;
+  pageHeader?: React.ReactNode;
   defaultDeleteDisabled?: boolean;
   createButtonDisabled?: boolean;
   scriptsFilterColumn?: string;
@@ -172,7 +173,7 @@ interface Props {
     enableReinitialize?: boolean;
     keepDirtyOnReinitialize?: boolean;
     hideTitle?: EditViewContainerProps["hideTitle"];
-    pilotClassEditor?: EditViewContainerProps["pilotClassEditor"];
+    getPilotEditor?: EditViewContainerProps["getPilotEditor"];
   };
   CogwheelAdornment?: any;
   alwaysFullScreenCreateView?: any;
@@ -212,6 +213,7 @@ function ListView(props: ListCompProps) {
     history,
     sendGAEvent,
     rootEntity,
+    pageHeader,
     setEntity,
     deleteFilter,
     match: { url, params },
@@ -385,7 +387,7 @@ function ListView(props: ListCompProps) {
     }
   };
 
-  const leaveClassEditorForHome = () => {
+  const leaveEditorForHome = () => {
     resetEditView();
     updateSelection([]);
     setListFullScreenEditView(false);
@@ -998,7 +1000,7 @@ function ListView(props: ListCompProps) {
         EditViewContent={EditViewContent}
         onSubmit={onSave}
         onSubmitFail={onSubmitFail}
-        onPilotHome={editViewProps.pilotClassEditor ? leaveClassEditorForHome : undefined}
+        onPilotHome={editViewProps.getPilotEditor ? leaveEditorForHome : undefined}
         hasSelected={Boolean(selection.length)}
         creatingNew={creatingNew}
         showConfirm={showConfirm}
@@ -1048,6 +1050,7 @@ function ListView(props: ListCompProps) {
       )}
 
       <div className="flex-fill d-flex flex-column overflow-hidden user-select-none">
+        {pageHeader}
         <div className="flex-fill d-flex relative">
           {threeColumn ? (
             <ResizableWrapper

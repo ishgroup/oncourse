@@ -22,6 +22,7 @@ import {
 import $t from '@t';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { pilotHeroSx, pilotPanelSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { useTodayView } from '../../useTodayView';
 import {
   FUNDING_INVOICE_LIMIT,
@@ -117,7 +118,7 @@ function FundingDetail({ record }: { record: FundingEnrolment }) {
   ];
 
   return (
-    <Paper component="section" variant="outlined" sx={{ borderRadius: 3, p: { xs: 2, md: 3 }, minWidth: 0 }}>
+    <Paper component="section" variant="outlined" sx={{ ...pilotPanelSx, p: { xs: 2, md: 3 } }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
         gap: 2,
         justifyContent: 'space-between',
@@ -171,15 +172,15 @@ export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number
 
   return (
     <Stack spacing={2.5}>
-      <Box>
-        <Typography component="h1" variant="h4" sx={{ fontWeight: 750, letterSpacing: '-.03em' }}>
+      <Paper component="header" variant="outlined" sx={pilotHeroSx}>
+        <Typography component="h1" sx={pilotTitleSx}>
           {$t('funding_workspace_title')}
         </Typography>
         <Typography color="text.secondary" sx={{ mt: 0.5 }}>
           {$t('funding_workspace_subtitle')}
         </Typography>
-      </Box>
-      <Paper variant="outlined" sx={{ borderRadius: 3, p: 2 }}>
+      </Paper>
+      <Paper variant="outlined" sx={{ ...pilotPanelSx, p: 2 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} sx={{ gap: 2, alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>
@@ -230,7 +231,7 @@ export default function FundingWorkspace({ enrolmentId }: { enrolmentId?: number
           gap: 2
         }}>
           {enrolmentId == null && (
-            <Paper variant="outlined" sx={{ borderRadius: 3, minWidth: 0, alignSelf: 'start' }}>
+            <Paper variant="outlined" sx={{ ...pilotPanelSx, alignSelf: 'start' }}>
               <Typography variant="body2" color="text.secondary" sx={{ pt: 2, px: 2 }}>
                 {$t('funding_workspace_list_scope')}
               </Typography>

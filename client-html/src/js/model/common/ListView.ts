@@ -81,6 +81,8 @@ export interface ListState {
   recepients?: MessageData;
 }
 
+export type PilotEditor = 'class' | 'student';
+
 export interface EditViewContainerProps<E = any> extends Partial<InjectedFormProps> {
   classes?: any;
   EditViewContent: React.FunctionComponent<EditViewProps>;
@@ -103,7 +105,8 @@ export interface EditViewContainerProps<E = any> extends Partial<InjectedFormPro
   syncErrors?: any;
   disabledSubmitCondition?: boolean;
   hideTitle?: boolean;
-  pilotClassEditor?: boolean;
+  getPilotEditor?: (initialValues: E | undefined, creatingNew: boolean) => PilotEditor | undefined;
+  pilotEditor?: PilotEditor;
   onPilotHome?: NoArgFunction;
   submitErrors?: Record<string, string>;
 }
@@ -136,6 +139,7 @@ export interface EditViewProps<V = any> extends Omit<Partial<InjectedFormProps<V
   toogleFullScreenEditView?: BooleanArgFunction;
   asyncValidate?: (field: string, value: any, trigger: "change" | "blur") => any;
   classCreationGuide?: ClassCreationGuide;
+  pilotEditor?: PilotEditor;
 }
 
 export type ListAqlMenuItemsRenderer = (content: React.ReactNode, rowData: any, searchValue: string) => void;

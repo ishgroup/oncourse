@@ -18,7 +18,7 @@ import { AppBarHelpMenu } from 'ish-ui';
 import React from 'react';
 import { connect } from 'react-redux';
 import { withRouter } from 'react-router-dom';
-import { getFormSubmitErrors, getFormSyncErrors, getFormValues, reduxForm, touch } from 'redux-form';
+import { getFormInitialValues, getFormSubmitErrors, getFormSyncErrors, getFormValues, reduxForm, touch } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { APPLICATION_THEME_STORAGE_NAME, TAB_LIST_SCROLL_TARGET_ID } from '../../../../../constants/Config';
 import { PilotHomeLink } from '../../../../../containers/dashboard/components/pilot/PilotHomeLink';
@@ -108,10 +108,10 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
 
   componentDidUpdate(prevProps) {
     const {
-      pending, dispatch, rootEntity, fullScreenEditView, creatingNew, pilotClassEditor
+      pending, dispatch, rootEntity, fullScreenEditView, creatingNew, pilotEditor
     } = this.props;
 
-    if (pilotClassEditor && ((prevProps.fullScreenEditView && !fullScreenEditView) || (prevProps.creatingNew && !creatingNew))) {
+    if (pilotEditor === 'class' && ((prevProps.fullScreenEditView && !fullScreenEditView) || (prevProps.creatingNew && !creatingNew))) {
       this.setState({ creationStep: 'details', standardClassForm: false, detailsAttempted: false });
     }
 
@@ -166,12 +166,12 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
   };
 
   onHomeNavigate = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    const { creatingNew, dirty, onPilotHome, showConfirm } = this.props;
+    const { creatingNew, dirty, onPilotHome, pilotEditor, showConfirm } = this.props;
     if (!onPilotHome || event.button !== 0) return;
     event.preventDefault();
     if (dirty || creatingNew) {
       showConfirm({
-        confirmMessage: $t('class_editor_leave_prompt'),
+        confirmMessage: $t(pilotEditor === 'student' ? 'student_editor_leave_prompt' : 'class_editor_leave_prompt'),
         confirmButtonText: $t('class_editor_leave_discard'),
         onConfirm: onPilotHome
       });
@@ -236,7 +236,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
       asyncValidate,
       disabledSubmitCondition,
       hideTitle,
-      pilotClassEditor,
+      pilotEditor,
       onPilotHome,
       pending,
       submitErrors
@@ -245,8 +245,10 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
     const noTabList = document.getElementById(TAB_LIST_SCROLL_TARGET_ID) === null;
 
     const { hasScrolling, creationStep, standardClassForm, detailsAttempted } = this.state;
-    const useClassGuide = pilotClassEditor && rootEntity === 'CourseClass' && creatingNew && !standardClassForm;
+    const useClassGuide = pilotEditor === 'class' && rootEntity === 'CourseClass' && creatingNew && !standardClassForm;
     const showNativeSave = !useClassGuide || creationStep === 'review';
+    const pilotTitle = pilotEditor === 'student' ? $t('student')
+      : $t(creatingNew ? 'class' : 'class_workspace_edit_native');
 
     const title = values && (nameCondition ? nameCondition(values) : values.name);
 
@@ -270,15 +272,15 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
             elevation={0}
             className={clsx(
               classes.header,
-              { [classes.headerAlternate]: hasScrolling && !pilotClassEditor, [classes.pilotHeader]: pilotClassEditor }
+              { [classes.headerAlternate]: hasScrolling && !pilotEditor, [classes.pilotHeader]: pilotEditor }
             )}
           >
-            <div className={clsx("flex-fill", classes.titleWrapper, pilotClassEditor && classes.pilotTitle)}>
-              {pilotClassEditor ? (
+            <div className={clsx("flex-fill", classes.titleWrapper, pilotEditor && classes.pilotTitle)}>
+              {pilotEditor ? (
                 <>
-                  {onPilotHome && <PilotHomeLink disabled={pending} onNavigate={this.onHomeNavigate} />}
-                  <Typography variant="subtitle1" noWrap sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 700 }}>
-                    {$t(creatingNew ? 'class' : 'class_workspace_edit_native')}
+                  {onPilotHome && <PilotHomeLink disabled={pending || Boolean(asyncValidating)} onNavigate={this.onHomeNavigate} />}
+                  <Typography component="span" variant="subtitle1" noWrap sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 700 }}>
+                    {pilotTitle}
                   </Typography>
                 </>
               ) : !hideTitle && (
@@ -298,7 +300,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               </div>
               <Button
                 onClick={this.onCloseClick}
-                className={clsx("closeAppBarButton", hasScrolling && !pilotClassEditor && classes.closeButtonAlternate)}
+                className={clsx("closeAppBarButton", hasScrolling && !pilotEditor && classes.closeButtonAlternate)}
               >
                 {$t('close')}
               </Button>
@@ -344,6 +346,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
               dirty={dirty}
               showConfirm={showConfirm}
               toogleFullScreenEditView={toogleFullScreenEditView}
+              pilotEditor={pilotEditor}
               classCreationGuide={useClassGuide ? {
                 step: creationStep,
                 showDetailsErrors: detailsAttempted && (!values?.courseId || Boolean(classCodeErrorKey(values?.code))),
@@ -359,12 +362,16 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps,
   }
 }
 
-const mapStateToProps = (state: State, props) => ({
-  values: getFormValues(props.form)(state),
-  syncErrors: getFormSyncErrors(props.form)(state),
-  submitErrors: props.pilotClassEditor ? getFormSubmitErrors(props.form)(state) : undefined,
-  pending: state.fetch.pending
-});
+const mapStateToProps = (state: State, props: EditViewContainerProps) => {
+  const pilotEditor = props.getPilotEditor?.(getFormInitialValues(props.form)(state), props.creatingNew);
+  return {
+    values: getFormValues(props.form)(state),
+    syncErrors: getFormSyncErrors(props.form)(state),
+    pilotEditor,
+    submitErrors: pilotEditor === 'class' ? getFormSubmitErrors(props.form)(state) : undefined,
+    pending: state.fetch.pending
+  };
+};
 
 export default reduxForm<any, EditViewContainerProps>({
   destroyOnUnmount: false

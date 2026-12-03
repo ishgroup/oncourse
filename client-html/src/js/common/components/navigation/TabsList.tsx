@@ -15,6 +15,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RouteComponentProps, withRouter } from 'react-router';
 import { APP_BAR_HEIGHT, TAB_LIST_SCROLL_TARGET_ID } from '../../../constants/Config';
 import { EditViewProps } from '../../../model/common/ListView';
+import { pilotActionSx, pilotPanelSx } from '../../styles/workspaceStyles';
 import { LSGetItem, LSSetItem } from '../../utils/storage';
 import SideBarHeader from '../layout/side-bar-list/SideBarHeader';
 import NewsRender from '../news/NewsRender';
@@ -245,7 +246,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
 
     return presentation ? (
       <Paper key={item.type || item.label} {...contentProps} variant="outlined" component="section"
-        hidden={!visibleIndexes.has(tabIndex)} sx={{ borderRadius: 3, minWidth: 0, p: { xs: 0.5, sm: 1 }, display: visibleIndexes.has(tabIndex) ? undefined : 'none' }}>
+        hidden={!visibleIndexes.has(tabIndex)} sx={{ ...pilotPanelSx, p: { xs: 0.5, sm: 1 }, display: visibleIndexes.has(tabIndex) ? undefined : 'none' }}>
         {controls}
       </Paper>
     ) : <div key={tabIndex} {...contentProps}>{controls}</div>;
@@ -308,7 +309,7 @@ const TabsList = React.memo<Props & RouteComponentProps>((
                     sx={theme => ({
                       whiteSpace: 'nowrap',
                       justifyContent: 'flex-start',
-                      textTransform: 'none',
+                      ...pilotActionSx,
                       fontWeight: active ? 700 : 550,
                       color: 'text.primary',
                       borderRadius: 2,

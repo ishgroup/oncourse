@@ -679,7 +679,7 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
             "notes[].message"
           ],
           hideTitle: true,
-          pilotClassEditor: isGippslandPilot(),
+          getPilotEditor: () => isGippslandPilot() ? 'class' : undefined,
           enableReinitialize: true,
           keepDirtyOnReinitialize: true
         }}

@@ -41,6 +41,7 @@ interface ContactsGeneralProps extends EditViewProps<Contact> {
   tags?: any;
   usiLocked?: boolean;
   sidebarWidth?: number;
+  pilotStudent?: boolean;
 }
 
 export const studentInitial: Student = {
@@ -103,17 +104,15 @@ const ContactsGeneral: React.FC<ContactsGeneralProps> = ({
   showConfirm,
   usiLocked,
   sidebarWidth,
+  pilotStudent
 }) => {
   const isInitiallyStudent = initialValues && !!initialValues.student;
   const isInitiallyTutor = initialValues && !!initialValues.tutor;
   const isInitiallyCompany = initialValues && !!initialValues.isCompany;
 
   const toggleStudentRole = useCallback(() => {
-    if (!isInitiallyStudent) {
+    if (!isInitiallyStudent || isNew) {
       setIsStudent(!isStudent);
-      dispatch(change(form, "student", isStudent ? null : { ...studentInitial }));
-    }
-    if (isNew) {
       dispatch(change(form, "student", isStudent ? null : { ...studentInitial }));
     }
   }, [isInitiallyStudent, isNew, isStudent]);
@@ -179,6 +178,7 @@ const ContactsGeneral: React.FC<ContactsGeneralProps> = ({
     <div className={clsx("pl-3 pr-3", !twoColumn && "pt-3")}>
       <ProfileHeading
         isFixed
+        pilotStudent={pilotStudent}
         isNew={isNew}
         form={form}
         dispatch={dispatch}

@@ -7,6 +7,7 @@ import { Box, Stack } from '@mui/material';
 import Loadable from '@react-loadable/revised';
 import React from 'react';
 import Loading from '../../../../common/components/progress/Loading';
+import { workspaceContentWidth } from '../../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from './PilotHomeLink';
 
 const ClassWorkspace = Loadable({
@@ -29,7 +30,7 @@ export default function PilotWorkspace({ match: { params } }: Props) {
 
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
-      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
+      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
         <PilotHomeLink sx={{ alignSelf: 'flex-start' }} />
         <FundingWorkspace enrolmentId={id} />
       </Stack>

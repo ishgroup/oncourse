@@ -13,6 +13,7 @@ import $t from '@t';
 import { format, isValid } from 'date-fns';
 import { appendTimezone, III_DD_MMM_YYYY_HH_MM_AAAA } from 'ish-ui';
 import React from 'react';
+import { pilotActionSx, pilotHeroSx, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
 import { CheckoutContact, CheckoutCourseClass } from '../../../model/checkout';
 import { getContactFullName } from '../../entities/contacts/utils';
 import CheckoutAlertTextMessage from './CheckoutAlertTextMessage';
@@ -44,11 +45,11 @@ const PrefilledClassBooking = ({
 
   return (
     <Box sx={{
-      maxWidth: 1160, mx: 'auto', display: 'grid', gap: { xs: 2, md: 2.5 }, pb: 4,
-      '& .MuiButton-root': { textTransform: 'none', fontWeight: 650 }
+      maxWidth: workspaceContentWidth, mx: 'auto', display: 'grid', gap: { xs: 2, md: 2.5 }, pb: 4,
+      '& .MuiButton-root': pilotActionSx
     }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
-        <Link href={classWorkspace} color="secondary" underline="hover" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+        <Link href={classWorkspace} color="secondary" underline="hover" sx={pilotNavigationLinkSx}>
           <ArrowBackRounded fontSize="small" aria-hidden="true" />
           {$t('guided_checkout_return_to_class')}
         </Link>
@@ -56,11 +57,8 @@ const PrefilledClassBooking = ({
           {$t('guided_checkout_use_standard_checkout')}
         </Button>
       </Box>
-      <Paper component="header" variant="outlined" sx={theme => ({
-        borderRadius: 3, borderInlineStart: `4px solid ${theme.palette.secondary.main}`,
-        bgcolor: alpha(theme.palette.secondary.main, .075), p: { xs: 2.5, md: 3 }
-      })}>
-        <Typography component="h2" sx={{ fontSize: { xs: 25, md: 36 }, fontWeight: 750, letterSpacing: '-.035em', lineHeight: 1.15 }}>
+      <Paper component="header" variant="outlined" sx={pilotHeroSx}>
+        <Typography component="h2" sx={pilotTitleSx}>
           {$t('guided_checkout_class_booking_title')}
         </Typography>
         {classRecord && <Typography color="text.secondary" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{classRecord.courseName}</Typography>}
@@ -72,21 +70,21 @@ const PrefilledClassBooking = ({
           display: 'grid', alignItems: 'start', gap: { xs: 2, md: 2.5 },
           gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(255px, 320px)' }
         }}>
-          <Paper component="section" variant="outlined" aria-label={$t('guided_checkout_find_learner')} sx={{ borderRadius: 3, p: { xs: 2, md: 3 }, minWidth: 0 }}>
+          <Paper component="section" variant="outlined" aria-label={$t('guided_checkout_find_learner')} sx={{ ...pilotPanelSx, p: { xs: 2, md: 3 } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: .5 }}>
               <PersonSearchOutlined color="secondary" fontSize="small" aria-hidden="true" />
-              <Typography component="h3" variant="h6" sx={{ fontWeight: 750 }}>{$t('guided_checkout_find_learner')}</Typography>
+              <Typography component="h3" variant="h6" sx={pilotSectionTitleSx}>{$t('guided_checkout_find_learner')}</Typography>
             </Box>
             <Typography color="text.secondary" variant="body2" sx={{ mb: 2.25 }}>{$t('guided_checkout_people_detail')}</Typography>
             {search}
             {results}
           </Paper>
           <Paper component="aside" variant="outlined" aria-labelledby="prefilled-class-booking-summary" sx={{
-            borderRadius: 3, p: { xs: 2, md: 2.5 }, minWidth: 0, display: 'grid', gap: 1.75,
+            ...pilotPanelSx, p: { xs: 2, md: 2.5 }, display: 'grid', gap: 1.75,
             position: { md: 'sticky' }, top: { md: 16 },
             '@media (max-height: 700px)': { position: 'static' }
           }}>
-            <Typography id="prefilled-class-booking-summary" component="h3" variant="h6" sx={{ fontWeight: 750 }}>
+            <Typography id="prefilled-class-booking-summary" component="h3" variant="h6" sx={pilotSectionTitleSx}>
               {$t('guided_checkout_booking_context')}
             </Typography>
             <Box component="dl" sx={theme => ({

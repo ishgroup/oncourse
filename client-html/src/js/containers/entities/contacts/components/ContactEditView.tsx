@@ -7,14 +7,18 @@
  */
 
 import { Contact } from '@api/model';
+import { Box, Chip, Paper, Stack, Typography } from '@mui/material';
+import $t from '@t';
 import { formatCurrency, useAppTheme } from 'ish-ui';
 import React, { useMemo, useState } from 'react';
 import AvailabilityFormComponent
   from '../../../../common/components/form/availabilityComponent/AvailabilityFormComponent';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import TabsList, { TabsListItem } from '../../../../common/components/navigation/TabsList';
+import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { useAppSelector } from '../../../../common/utils/hooks';
 import { EditViewProps } from '../../../../model/common/ListView';
+import { getContactFullName } from '../utils';
 import ContactsDetails from './ContactDetails';
 import ContactsDocuments from './ContactsDocuments';
 import ContactsEducation from './ContactsEducation';
@@ -28,6 +32,7 @@ import ContactsVET from './ContactsVET';
 const studentItems: TabsListItem[] = [
   {
     label: "VET",
+    type: "VET",
     component: props => <ContactsVET {...props} />,
     expandable: true
   },
@@ -105,7 +110,8 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
     invalid,
     syncErrors,
     onScroll,
-    sidebarWidth
+    sidebarWidth,
+    pilotEditor
   } = props;
 
   const [isStudent, setIsStudent] = useState(false);
@@ -117,6 +123,11 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
   const currencySymbol = useAppSelector(state => state.location.currency.shortCurrencySymbol);
 
   const theme = useAppTheme();
+  const pilotStudent = pilotEditor === 'student' && !isNested;
+  const studentName = pilotStudent && values
+    ? [values.title?.trim(), getContactFullName(values)?.trim()].filter(Boolean).join(' ')
+    : undefined;
+  const studentNumber = values?.student?.studentNumber;
 
   const getActiveItems = () => {
     let activeItems = [...items];
@@ -154,7 +165,31 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
     <TabsList
       onParentScroll={onScroll}
       items={values ? getActiveItems() : []}
-      newsOffset={twoColumn ? theme.spacing(6) : null}
+      newsOffset={twoColumn && !pilotStudent ? theme.spacing(6) : null}
+      presentation={pilotStudent && values ? {
+        navigationLabel: $t('student_editor_sections'),
+        detailsLabel: $t('details'),
+        header: (
+          <Paper component="header" variant="outlined" sx={pilotHeroSx}>
+            <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5, justifyContent: 'space-between' }}>
+              <Box sx={{ minWidth: 0 }}>
+                {!isNew && studentName && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: .5 }}>{$t('student_editor_record')}</Typography>
+                )}
+                <Typography component="h1" sx={pilotTitleSx}>
+                  {isNew ? $t('student_editor_new') : studentName || $t('student_editor_record')}
+                </Typography>
+                {!isNew && Number.isSafeInteger(studentNumber) && studentNumber > 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>
+                    {$t('student_editor_number', [studentNumber])}
+                  </Typography>
+                )}
+              </Box>
+              {isNew && <Chip label={$t('draft')} size="small" variant="outlined" />}
+            </Stack>
+          </Paper>
+        )
+      } : undefined}
       itemProps={{
         isNew,
         isNested,
@@ -178,7 +213,8 @@ const ContactEditView = (props: Partial<EditViewProps<Contact>> & Props) => {
         setUsiUpdateLocked,
         syncErrors,
         onScroll,
-        sidebarWidth
+        sidebarWidth,
+        pilotStudent
       }}
     />
   );

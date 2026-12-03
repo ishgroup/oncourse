@@ -5,7 +5,7 @@
 
 import ArrowOutwardRounded from '@mui/icons-material/ArrowOutwardRounded';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
-import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import { Box, Link, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
@@ -15,10 +15,12 @@ import { Dispatch } from 'redux';
 import { checkPermissions } from '../../../../../common/actions';
 import { IAction } from '../../../../../common/actions/IshAction';
 import { AccessState } from '../../../../../common/reducers/accessReducer';
+import { pilotNavigationLinkSx, pilotPanelSx } from '../../../../../common/styles/workspaceStyles';
 
 const CREATE_CLASS_PATH = '/a/v1/list/entity/courseClass';
 const CLASS_LIST_PATH = '/a/v1/list/plain?entity=CourseClass';
 const CONTACT_LIST_PATH = '/a/v1/list/plain?entity=Contact';
+const CREATE_CONTACT_PATH = '/a/v1/list/entity/contact';
 const ENROLMENT_PERMISSION = 'ENROLMENT_CREATE';
 
 interface Props {
@@ -29,6 +31,7 @@ interface Props {
 const DashboardQuickActions = ({ access, dispatch }: Props) => {
   useEffect(() => {
     dispatch(checkPermissions({ path: CREATE_CLASS_PATH, method: 'POST' }));
+    dispatch(checkPermissions({ path: CREATE_CONTACT_PATH, method: 'POST' }));
     dispatch(checkPermissions({ keyCode: ENROLMENT_PERMISSION }));
   }, [dispatch]);
 
@@ -50,10 +53,16 @@ const DashboardQuickActions = ({ access, dispatch }: Props) => {
     },
     {
       available: access[CONTACT_LIST_PATH]?.['GET'],
-      href: '/contact',
-      title: $t('dashboard_find_contact'),
-      detail: $t('dashboard_find_contact_detail'),
-      Icon: PersonSearchOutlined
+      href: '/contact?filter=@Students',
+      title: $t('students'),
+      detail: $t('dashboard_students_detail'),
+      Icon: SchoolOutlined,
+      relatedLinks: [
+        { href: '/contact', label: $t('dashboard_find_contact') },
+        ...(access[CREATE_CONTACT_PATH]?.['POST'] === true
+          ? [{ href: '/contact/new?student=1', label: $t('dashboard_create_student') }]
+          : [])
+      ]
     }
   ].filter(action => action.available);
 
@@ -71,49 +80,65 @@ const DashboardQuickActions = ({ access, dispatch }: Props) => {
           gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 15rem), 1fr))'
         }}
       >
-        {actions.map(({ href, title, detail, Icon, featured }) => (
-          <Link
+        {actions.map(({ href, title, detail, Icon, featured, relatedLinks }) => (
+          <Box
             key={href}
-            href={href}
-            target="_blank"
-            rel="noopener"
-            color="inherit"
-            underline="none"
             sx={theme => ({
+              ...pilotPanelSx,
               display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              minWidth: 0,
+              flexDirection: 'column',
               border: `1px solid ${featured ? alpha(theme.palette.secondary.main, .45) : theme.palette.divider}`,
-              borderRadius: 3,
-              minHeight: 82,
-              px: 2,
-              py: 1.5,
-              backgroundColor: featured ? alpha(theme.palette.secondary.main, .08) : theme.palette.background.paper,
-              '&:hover': { borderColor: theme.palette.secondary.main, backgroundColor: alpha(theme.palette.secondary.main, .12) },
-              '&:focus-visible': { outline: `2px solid ${theme.palette.secondary.main}`, outlineOffset: 3 }
+              backgroundColor: featured ? alpha(theme.palette.secondary.main, .08) : theme.palette.background.paper
             })}
           >
-            <Box sx={theme => ({
-              width: 42,
-              height: 42,
-              display: 'grid',
-              placeItems: 'center',
-              flexShrink: 0,
-              borderRadius: 2,
-              color: 'text.primary',
-              backgroundColor: alpha(theme.palette.secondary.main, featured ? .20 : .12)
-            })}>
-              <Icon aria-hidden fontSize="small" />
-            </Box>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography component="span" sx={{ display: 'block', fontWeight: 700 }}>{title}</Typography>
-              <Typography component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '.8125rem' }}>
-                {detail}
-              </Typography>
-            </Box>
-            <ArrowOutwardRounded aria-hidden sx={{ color: 'text.secondary', fontSize: '1rem' }} />
-          </Link>
+            <Link
+              href={href}
+              target="_blank"
+              rel="noopener"
+              color="inherit"
+              underline="none"
+              sx={theme => ({
+                display: 'flex', flex: '1 1 auto', alignItems: 'center', gap: 1.5,
+                minHeight: 80, px: 2, py: 1.5, borderRadius: 'inherit',
+                ...(relatedLinks && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }),
+                '&:hover': { backgroundColor: alpha(theme.palette.secondary.main, .12) },
+                '&:focus-visible': { outline: `2px solid ${theme.palette.secondary.main}`, outlineOffset: 2 }
+              })}
+            >
+              <Box sx={theme => ({
+                width: 42,
+                height: 42,
+                display: 'grid',
+                placeItems: 'center',
+                flexShrink: 0,
+                borderRadius: 2,
+                color: 'text.primary',
+                backgroundColor: alpha(theme.palette.secondary.main, featured ? .20 : .12)
+              })}>
+                <Icon aria-hidden fontSize="small" />
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography component="span" sx={{ display: 'block', fontWeight: 700 }}>{title}</Typography>
+                <Typography component="span" sx={{ display: 'block', color: 'text.secondary', fontSize: '.8125rem' }}>
+                  {detail}
+                </Typography>
+              </Box>
+              <ArrowOutwardRounded aria-hidden sx={{ color: 'text.secondary', fontSize: '1rem' }} />
+            </Link>
+            {relatedLinks && (
+              <Box sx={{
+                display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.75,
+                px: 2, py: .25, borderTop: 1, borderColor: 'divider'
+              }}>
+                {relatedLinks.map(link => (
+                  <Link key={link.href} href={link.href} target="_blank" rel="noopener" color="secondary" underline="hover"
+                    sx={pilotNavigationLinkSx}>
+                    {link.label}
+                  </Link>
+                ))}
+              </Box>
+            )}
+          </Box>
         ))}
       </Box>
     </Box>

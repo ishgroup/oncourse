@@ -9,7 +9,6 @@
 import { ClassCost, CourseClassTutor, DefinedTutorRole, Tax } from '@api/model';
 import Edit from '@mui/icons-material/Edit';
 import { Box, Chip, IconButton, Paper, Stack, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import clsx from 'clsx';
 import { format } from 'date-fns';
@@ -31,6 +30,7 @@ import { IAction } from '../../../../common/actions/IshAction';
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import TabsList, { TabsListItem } from '../../../../common/components/navigation/TabsList';
 import EntityService from '../../../../common/services/EntityService';
+import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { getCustomColumnsMap } from '../../../../common/utils/common';
 import { getCurrentTax, useAppSelector } from '../../../../common/utils/hooks';
 import { getLabelWithCount } from '../../../../common/utils/strings';
@@ -573,17 +573,12 @@ const CourseClassEditView: React.FC<Props> = ({
         header: classCreationGuide ? (
           <CourseClassCreationPanel guide={classCreationGuide} values={values} invalid={invalid} syncErrors={syncErrors} />
         ) : (
-          <Paper component="header" variant="outlined" sx={theme => ({
-            borderRadius: 3,
-            p: { xs: 2, sm: 3 },
-            mt: { xs: 1, sm: 2 },
-            backgroundColor: alpha(theme.palette.secondary.main, 0.08)
-          })}>
+          <Paper component="header" variant="outlined" sx={[pilotHeroSx, { mt: { xs: 1, sm: 2 } }]}>
             <Stack direction={{ xs: 'column', sm: 'row' }} sx={{
               alignItems: { xs: 'flex-start', sm: 'center' }, gap: 1.5, justifyContent: 'space-between'
             }}>
               <Box sx={{ minWidth: 0 }}>
-                <Typography component="h1" variant="h4" sx={{ fontWeight: 750, letterSpacing: '-.035em', overflowWrap: 'anywhere' }}>
+                <Typography component="h1" sx={pilotTitleSx}>
                   {isNew ? $t('dashboard_create_class') : values.courseName || $t('class_workspace_record')}
                 </Typography>
                 {values.courseCode && (

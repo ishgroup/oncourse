@@ -7,10 +7,13 @@
  */
 
 import { Contact } from '@api/model';
+import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
+import $t from '@t';
 import { isBefore } from 'date-fns';
 import React, { useCallback, useEffect, useState } from 'react';
 import { connect } from 'react-redux';
+import { useHistory, useLocation } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { initialize } from 'redux-form';
 import { checkPermissions } from '../../../common/actions';
@@ -20,22 +23,27 @@ import { getFilters, setListEditRecord } from '../../../common/components/list-v
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import ListView from '../../../common/components/list-view/ListView';
 import EntityService from '../../../common/services/EntityService';
+import { pilotHeroSx, pilotTitleSx } from '../../../common/styles/workspaceStyles';
 import { getManualLink } from '../../../common/utils/getManualLink';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { State } from '../../../reducers/state';
+import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
+import { isGippslandPilot } from '../../dashboard/pilot';
 import { getContactRelationTypes, getCountries, getLanguages, getPaymentTypes } from '../../preferences/actions';
 import { PreferencesState } from '../../preferences/reducers/state';
 import { getDefaultInvoiceTerms } from '../invoices/actions';
 import { getContactsConcessionTypes, getContactsRelationTypes, getContactsTaxTypes, getContactTags } from './actions';
 import ContactCogWheel from './components/ContactCogWheel';
 import ContactEditView from './components/ContactEditView';
+import { studentInitial } from './components/ContactsGeneral';
 import { contactColumnFormats, getContactFullName } from './utils';
+import { isStudentCreationRequest, studentEditorScope } from './utils/studentEditor';
 
 export type ContactType = "STUDENT" | "TUTOR" | "COMPANY" | "TUTOR_STUDENT";
 
 export interface ContactsProps {
   dispatch?: Dispatch<any>;
-  onInit?: () => void;
+  onInit?: (asStudent: boolean) => void;
   getRecords?: () => void;
   getFilters?: () => void;
   setCustomTableModel?: () => void;
@@ -166,8 +174,6 @@ const secondaryColumnCondition = row => row.birthDate || "Birthday not specified
 
 const manualLink = getManualLink("creating-and-modifying-contacts");
 
-
-
 export const getDisabledSubmitCondition = (isVerifyingUSI, usiVerificationResult): boolean => (
   isVerifyingUSI || (usiVerificationResult && usiVerificationResult.verifyStatus === "Invalid format")
 );
@@ -222,6 +228,20 @@ const Contacts: React.FC<ContactsProps> = props => {
   } = props;
 
   const [findRelatedItems, setFindRelatedItems] = useState([]);
+  const history = useHistory();
+  const location = useLocation();
+  const pilot = isGippslandPilot();
+  const studentCreationRequested = pilot && isStudentCreationRequest(location.pathname, location.search);
+  const showStudentList = pilot && location.pathname === '/contact'
+    && new URLSearchParams(location.search).get('filter') === '@Students';
+
+  useEffect(() => {
+    if (!pilot || location.pathname === '/contact/new') return;
+    const search = new URLSearchParams(location.search);
+    if (search.get('student') !== '1') return;
+    search.delete('student');
+    history.replace({ ...location, search: search.toString() });
+  }, [history, location, pilot]);
 
   useEffect(() => {
     if (relationTypes) {
@@ -308,6 +328,16 @@ const Contacts: React.FC<ContactsProps> = props => {
 
   return (
     <ListView
+      pageHeader={showStudentList ? (
+        <Paper component="header" variant="outlined" sx={[pilotHeroSx, {
+          display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, flexShrink: 0, m: 1.5, p: { xs: 1.25, md: 1.75 }
+        }]}>
+          <PilotHomeLink />
+          <Typography component="h1" sx={{ ...pilotTitleSx, fontSize: { xs: 20, md: 24 } }}>
+            {$t('students')}
+          </Typography>
+        </Paper>
+      ) : undefined}
       listProps={{
         firstColumnName: "contactType",
         primaryColumn: "fullName",
@@ -322,11 +352,13 @@ const Contacts: React.FC<ContactsProps> = props => {
         disabledSubmitCondition: getDisabledSubmitCondition(isVerifyingUSI, usiVerificationResult),
         asyncValidate: notesAsyncValidate,
         asyncChangeFields: ["notes[].message"],
-        hideTitle: true
+        hideTitle: true,
+        getPilotEditor: (initialValues, creatingNew) => studentEditorScope(pilot, initialValues, creatingNew, studentCreationRequested)
       }}
       EditViewContent={ContactEditView}
       rootEntity="Contact"
-      onInit={onInit}
+      onInit={() => onInit(studentCreationRequested)}
+      alwaysFullScreenCreateView={studentCreationRequested}
       findRelated={findRelatedItems}
       filterGroupsInitial={filterGroups}
       CogwheelAdornment={ContactCogWheel}
@@ -338,9 +370,10 @@ const Contacts: React.FC<ContactsProps> = props => {
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   dispatch,
-  onInit: () => {
-    dispatch(setListEditRecord(ContactInitial));
-    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, ContactInitial));
+  onInit: (asStudent: boolean) => {
+    const initial = asStudent ? { ...ContactInitial, student: { ...studentInitial } } : ContactInitial;
+    dispatch(setListEditRecord(initial));
+    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, initial));
   },
   getTags: () => {
     dispatch(getContactTags());

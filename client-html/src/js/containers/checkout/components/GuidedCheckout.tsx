@@ -12,6 +12,7 @@ import { Box, Button, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import React from 'react';
+import { pilotActionSx, pilotSectionTitleSx, workspaceContentWidth } from '../../../common/styles/workspaceStyles';
 import { PilotHomeLink } from '../../dashboard/components/pilot/PilotHomeLink';
 
 export type GuidedCheckoutStage = 'class' | 'people' | 'review' | 'payment';
@@ -70,7 +71,7 @@ export const GuidedCheckoutHeader = ({
       py: { xs: 1.25, md: 1.5 }
     })}>
       <Box sx={{
-        display: 'grid', alignItems: 'center', maxWidth: 1160, mx: 'auto',
+        display: 'grid', alignItems: 'center', maxWidth: workspaceContentWidth, mx: 'auto',
         gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', md: 'auto minmax(0, 1fr) auto' },
         gridTemplateAreas: { xs: '"title actions" "steps steps"', md: '"title steps actions"' },
         columnGap: { xs: 1.25, md: 2.5 }, rowGap: 1
@@ -81,7 +82,7 @@ export const GuidedCheckoutHeader = ({
               sx={{ pr: 1.5, borderRight: '1px solid', borderColor: 'divider' }} />
           )}
           <Typography component="h1" sx={{
-            fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2, fontWeight: 750
+            ...pilotSectionTitleSx, fontSize: { xs: 18, md: 20 }, letterSpacing: '-.025em', lineHeight: 1.2
           }}>
             {$t('dashboard_quick_enrol')}
           </Typography>
@@ -123,7 +124,7 @@ export const GuidedCheckoutHeader = ({
         {(onBack || onContinue) && (
           <Box sx={{
             gridArea: 'actions', display: 'flex', gap: .75, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap',
-            '& .MuiButton-root': { textTransform: 'none', fontWeight: 650, minHeight: 32 }
+            '& .MuiButton-root': { ...pilotActionSx, minHeight: 32 }
           }}>
             {onBack && (
               <Button type="button" size="small" color="secondary" startIcon={<ArrowBackRounded />}

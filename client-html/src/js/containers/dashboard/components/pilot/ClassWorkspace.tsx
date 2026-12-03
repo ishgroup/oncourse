@@ -22,6 +22,7 @@ import { DD_MMM_YYYY_MINUSED, formatCurrency } from 'ish-ui';
 import React, { useEffect, useId, useState } from 'react';
 import { Link as RouterLink, useHistory, useLocation } from 'react-router-dom';
 import { checkPermissions } from '../../../../common/actions';
+import { pilotActionSx, pilotHeroSx, pilotNavigationLinkSx, pilotPanelSx, pilotSectionTitleSx, pilotTitleSx, workspaceContentWidth } from '../../../../common/styles/workspaceStyles';
 import { useAppDispatch, useAppSelector } from '../../../../common/utils/hooks';
 import CourseClassTimetableService from '../../../entities/courseClasses/components/timetable/services/CourseClassTimetableService';
 import CourseClassService from '../../../entities/courseClasses/services/CourseClassService';
@@ -191,7 +192,7 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
       display: 'grid', gap: { xs: 2, md: 2.5 }, alignItems: 'start',
       gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(235px, 288px)' }
     }}>
-      <Paper elevation={0} variant="outlined" sx={{ borderRadius: 3, minWidth: 0, overflow: 'hidden' }}>
+      <Paper elevation={0} variant="outlined" sx={{ ...pilotPanelSx, overflow: 'hidden' }}>
         <Tabs
           value={section}
           onChange={(_event, nextSection: DetailSection) => showSection(nextSection)}
@@ -202,7 +203,7 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
           allowScrollButtonsMobile
           sx={{
             borderBottom: 1, borderColor: 'divider', px: { xs: .5, sm: 1.5 },
-            '& .MuiTab-root': { textTransform: 'none', fontWeight: 650, minHeight: 48, minWidth: { xs: 72, sm: 96 } }
+            '& .MuiTab-root': { ...pilotActionSx, minHeight: 48, minWidth: { xs: 72, sm: 96 } }
           }}
         >
           {Object.entries(tabs).map(([value, label]) => (
@@ -316,8 +317,8 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
         ))}
       </Paper>
       <Stack component="aside" spacing={2} sx={{ minWidth: 0, position: { md: 'sticky' }, top: { md: 16 } }}>
-        <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-          <Typography component="h2" variant="subtitle1" sx={{ mb: 1.75, fontWeight: 750 }}>
+        <Paper variant="outlined" sx={{ ...pilotPanelSx, p: 2 }}>
+          <Typography component="h2" variant="subtitle1" sx={{ ...pilotSectionTitleSx, mb: 1.75 }}>
             {$t('class_workspace_class_at_a_glance')}
           </Typography>
           <Stack spacing={2} divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
@@ -348,8 +349,8 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
           </Stack>
         </Paper>
         {!!tasks.length && (
-          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
-            <Typography component="h2" variant="subtitle1" sx={{ mb: .75, fontWeight: 750 }}>
+          <Paper variant="outlined" sx={{ ...pilotPanelSx, p: 2 }}>
+            <Typography component="h2" variant="subtitle1" sx={{ ...pilotSectionTitleSx, mb: .75 }}>
               {$t('class_workspace_related_tasks')}
             </Typography>
             <Stack sx={{ alignItems: 'flex-start' }}>
@@ -442,7 +443,8 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
   const timetableParams = new URLSearchParams();
   if (timetableDate) timetableParams.set('selectedDate', timetableDate);
   if (managesClass && validId) timetableParams.set('search', `courseClass.id is ${classId}`);
-  const timetableHref = timetableParams.size ? `/timetable?${timetableParams}` : '/timetable';
+  const timetableQuery = timetableParams.toString();
+  const timetableHref = timetableQuery ? `/timetable?${timetableQuery}` : '/timetable';
   const unavailable = $t('class_workspace_not_recorded');
   const classStatus = courseClass?.isCancelled ? $t('class_workspace_cancelled')
     : courseClass?.isActive === false ? $t('class_workspace_closed')
@@ -475,27 +477,25 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
 
   return (
     <Box component="main" sx={{ width: '100%', height: '100vh', overflowY: 'auto', bgcolor: 'background.default' }}>
-      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1160, mx: 'auto' }}>
+      <Stack spacing={3} sx={{ p: { xs: 2, md: 4 }, maxWidth: workspaceContentWidth, mx: 'auto' }}>
         <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <PilotHomeLink />
           {managesClass && validId && (
             <Link component={RouterLink} to={classWorkspacePath(classId)} color="secondary" underline="hover"
-              sx={{ display: 'inline-flex', alignItems: 'center', gap: .625, minHeight: 32, fontSize: '.875rem', fontWeight: 650 }}>
+              sx={pilotNavigationLinkSx}>
               <ArrowBackRounded sx={{ fontSize: 18 }} aria-hidden="true" />
               {$t('class_workspace_back_overview')}
             </Link>
           )}
         </Stack>
-        <Paper elevation={0} component="header" variant="outlined" sx={theme => ({
-          p: { xs: 2.5, md: managesClass ? 3 : 4 }, borderRadius: 3,
-          ...(managesClass ? { bgcolor: alpha(theme.palette.secondary.main, .075), borderInlineStart: `4px solid ${theme.palette.secondary.main}` } : {})
-        })}>
+        <Paper elevation={0} component="header" variant="outlined"
+          sx={managesClass ? pilotHeroSx : { ...pilotPanelSx, p: { xs: 2.5, md: 4 } }}>
           {courseClass && (
             <Typography color="text.secondary" variant="subtitle2" sx={{ mb: .75, letterSpacing: '.03em' }}>
               {$t(managesClass ? 'class_workspace_record' : 'class_workspace')}
             </Typography>
           )}
-          <Typography component="h1" sx={{ fontSize: { xs: 25, md: 36 }, fontWeight: 750, letterSpacing: '-.035em', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+          <Typography component="h1" sx={pilotTitleSx}>
             {courseClass?.courseName || $t(managesClass ? 'class_workspace_record' : 'class_workspace')}
           </Typography>
           {courseClass && (
@@ -506,7 +506,7 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
           )}
           {courseClass && (
             <Stack direction="row" spacing={1.25} useFlexGap sx={{
-              mt: 3, flexWrap: 'wrap', ...(managesClass && { '& .MuiButton-root': { textTransform: 'none', fontWeight: 650 } })
+              mt: 3, flexWrap: 'wrap', ...(managesClass && { '& .MuiButton-root': pilotActionSx })
             }}>
               {showBookAction && (
                 <Button component={RouterLink} to={`/checkout?guided=1&courseClassId=${classId}`} variant="contained" color="secondary" startIcon={<ShoppingCartOutlined />}>
@@ -545,7 +545,7 @@ const ClassWorkspace = ({ classId, managesClass = false }: { classId: number; ma
         {courseClass && !managesClass && (
           <>
             <ClassFacts facts={facts} />
-            <Paper component="section" aria-labelledby="class-workspace-sessions" elevation={0} variant="outlined" sx={{ p: { xs: 2, md: 3 }, borderRadius: 3 }}>
+            <Paper component="section" aria-labelledby="class-workspace-sessions" elevation={0} variant="outlined" sx={{ ...pilotPanelSx, p: { xs: 2, md: 3 } }}>
               <Typography id="class-workspace-sessions" component="h2" variant="h6" sx={{ mb: 1.5, fontWeight: 650 }}>
                 {$t('class_workspace_sessions')}
               </Typography>

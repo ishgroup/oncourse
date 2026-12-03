@@ -33,6 +33,7 @@ interface Props {
   isNew: boolean;
   isFixed?: boolean;
   sidebarWidth?: number;
+  pilotStudent?: boolean;
 }
 
 const ProfileHeading = (props: Props) => {
@@ -48,6 +49,7 @@ const ProfileHeading = (props: Props) => {
     isNew,
     isFixed,
     sidebarWidth,
+    pilotStudent
   } = props;
 
   const Avatar = useCallback(aProps => (
@@ -68,12 +70,13 @@ const ProfileHeading = (props: Props) => {
 
   return (
     <FullScreenStickyHeader
-      isFixed={isFixed}
+      isFixed={pilotStudent ? false : isFixed}
+      customStuck={pilotStudent ? false : undefined}
       opened={isNew || Object.keys(syncErrors).some(k => ['title', 'firstName', 'middleName', 'lastName'].includes(k))}
       twoColumn={twoColumn}
       Avatar={Avatar}
       sidebarWidth={sidebarWidth}
-      title={(
+      title={pilotStudent ? $t('student_editor_identity') : (
         <>
           {values && !isCompany && values.title && values.title.trim().length > 0 ? `${values.title} ` : ""}
           {values ? (!isCompany ? getContactFullName(values) : values.lastName) : ""}

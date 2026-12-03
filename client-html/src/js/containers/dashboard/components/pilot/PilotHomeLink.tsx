@@ -9,6 +9,7 @@ import { SxProps, Theme } from '@mui/material/styles';
 import $t from '@t';
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
+import { pilotNavigationLinkSx } from '../../../../common/styles/workspaceStyles';
 
 export const PILOT_HOME_PATH = '/';
 
@@ -34,8 +35,7 @@ export const PilotHomeLink = ({ disabled, onNavigate, sx = [] }: Props) => (
     underline="hover"
     sx={[
       {
-        display: 'inline-flex', alignItems: 'center', gap: .625, minHeight: 32,
-        fontSize: '.875rem', fontWeight: 650, whiteSpace: 'nowrap',
+        ...pilotNavigationLinkSx,
         '&[aria-disabled="true"]': { color: 'text.disabled', cursor: 'default' }
       },
       ...(Array.isArray(sx) ? sx : [sx])

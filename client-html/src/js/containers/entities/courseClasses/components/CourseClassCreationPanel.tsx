@@ -4,10 +4,10 @@
  */
 
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
-import { alpha } from '@mui/material/styles';
 import $t from '@t';
 import { formatInTimeZone } from 'date-fns-tz';
 import React, { useEffect, useRef } from 'react';
+import { pilotHeroSx, pilotTitleSx } from '../../../../common/styles/workspaceStyles';
 import { ClassCreationGuide, ClassCreationStep } from '../../../../model/common/ListView';
 import { CourseClassExtended } from '../../../../model/entities/CourseClass';
 import { classCodeErrorKey } from '../utils/classCreationValidation';
@@ -74,9 +74,7 @@ const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props)
   ].filter(item => item.content !== undefined);
 
   return (
-    <Paper component="header" variant="outlined" sx={theme => ({
-      borderRadius: 3, p: { xs: 2, sm: 3 }, mt: { xs: 1, sm: 2 }, backgroundColor: alpha(theme.palette.secondary.main, 0.08)
-    })}>
+    <Paper component="header" variant="outlined" sx={[pilotHeroSx, { mt: { xs: 1, sm: 2 } }]}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 2 }}>
         <Box component="ol" aria-label={$t('class_creation_steps')} sx={{ display: 'flex', flexWrap: 'wrap', listStyle: 'none', gap: .5, m: 0, p: 0 }}>
           {steps.map((item, index) => (
@@ -91,7 +89,7 @@ const CourseClassCreationPanel = ({ guide, values, invalid, syncErrors }: Props)
         <Button type="button" color="secondary" size="small" onClick={onUseStandardForm}>{$t('class_creation_standard_form')}</Button>
       </Box>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, justifyContent: 'space-between' }}>
-        <Typography ref={heading} component="h1" tabIndex={-1} variant="h4" sx={{ fontWeight: 750, letterSpacing: '-.035em' }}>
+        <Typography ref={heading} component="h1" tabIndex={-1} sx={pilotTitleSx}>
           {$t(steps[current].label)}
         </Typography>
         <Chip label={$t('draft')} variant="outlined" size="small" />
