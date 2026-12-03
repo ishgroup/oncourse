@@ -27,9 +27,10 @@ class AssistantToolRegistry {
 
     @Inject
     AssistantToolRegistry(CountRecordsTool countRecords, LinkToRecordTool linkToRecord, PrefillScreenTool prefillScreen,
-                          SearchHelpDocsTool searchHelpDocs) {
+                          SearchHelpDocsTool searchHelpDocs, FindFreeRoomsTool findFreeRooms,
+                          FindAvailableTutorsTool findAvailableTutors) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
-              searchHelpDocs as AssistantTool])
+              searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {
