@@ -178,6 +178,8 @@ const styles = (theme: AppTheme) => ({
   },
   guidedPanel: {
     position: 'relative',
+    // Anchor the native fixed titles below the guided checkout header.
+    contain: 'layout',
     flex: '1 1 0',
     height: '100%',
     minWidth: 0,
