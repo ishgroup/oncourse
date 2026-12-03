@@ -23,6 +23,27 @@ export const mockRefundCard = (invoiceNumber: string): AssistantCard => ({
   prefilledFields: ["payeeName", "invoices", "amount"]
 });
 
+export const MOCK_CANCEL_CLASS_REPLY = "Here's how to cancel HLTAID011-04. Cancelling notifies all 11 enrolled students.";
+
+/**
+ * The steps card the server sends for "How do I cancel a class?", as in the SST-274 mock.
+ */
+export const mockCancelClassSteps = (): AssistantCard => ({
+  type: "steps",
+  title: "Cancel a class",
+  steps: [
+    "Go to Classes and open HLTAID011-04 (Sat 19 Dec).",
+    "Click Cancel class in the cogwheel menu.",
+    "Choose a refund or a transfer for the 11 enrolled students.",
+    "Click Confirm cancellation."
+  ],
+  helpUrl: "https://ishoncourse.readme.io/docs/cancelling-a-class",
+  helpTitle: "Cancelling a Class",
+  helpRelease: "124.2",
+  docsAvailable: true,
+  prefilledFields: []
+});
+
 export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
   currency: "USD",
   thisMonth: {
@@ -77,8 +98,16 @@ export function AssistantApiMock() {
     }
     conversationId = continued || MOCK_CONVERSATION_ID;
     const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
-    const reply = refund ? MOCK_REFUND_REPLY : `Mock reply to: ${text}`;
-    const cards = refund ? [mockRefundCard(refund[1])] : [];
+    const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
+    let reply = `Mock reply to: ${text}`;
+    let cards: AssistantCard[] = [];
+    if (refund) {
+      reply = MOCK_REFUND_REPLY;
+      cards = [mockRefundCard(refund[1])];
+    } else if (howTo) {
+      reply = MOCK_CANCEL_CLASS_REPLY;
+      cards = [mockCancelClassSteps()];
+    }
     replyId++;
     const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };
     messages = [...messages, { role: "user", text }, { role: "assistant", ...answer }];

@@ -59,7 +59,9 @@ export const EpicSendAssistantMessage: Epic<any, any> = (
   ofType(SEND_ASSISTANT_MESSAGE),
   exhaustMap(({ payload }) => from(AssistantService.sendMessage({
     conversationId: state$.value.assistant?.conversationId || undefined,
-    text: payload.text
+    text: payload.text,
+    // the message's own, e.g. for "Show me how", or the switch in the header
+    guidanceOnly: typeof payload.guidanceOnly === "boolean" ? payload.guidanceOnly : Boolean(state$.value.assistant?.guidanceOnly)
   })).pipe(
     // before catchError, which dispatches the logout of a 401 to this message itself
     takeUntil(merge(

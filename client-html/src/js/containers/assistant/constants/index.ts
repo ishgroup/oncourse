@@ -22,6 +22,9 @@ export const ASSISTANT_POSITION_STORAGE_KEY = "assistantPosition";
 // the space kept between the button or the panel and the edges of the window
 export const ASSISTANT_EDGE_MARGIN = 8;
 
+// whether Guidance only is on, kept in session storage for the browser session of the tab
+export const ASSISTANT_GUIDANCE_ONLY_STORAGE_KEY = "assistantGuidanceOnly";
+
 // the server refuses longer messages
 export const ASSISTANT_MAX_TEXT = 4000;
 

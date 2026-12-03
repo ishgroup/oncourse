@@ -60,7 +60,39 @@ describe("Send a message to the onCourse Assistant epic", () => {
       ]
     });
 
-    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "hi" });
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "hi", guidanceOnly: false });
+  });
+
+  it("sends Guidance only with the message while the switch is on", async () => {
+    await DefaultEpic({
+      action: sendAssistantMessage("How do I cancel a class?"),
+      epic: EpicSendAssistantMessage,
+      store: () => ({ assistant: { ...AssistantInitialState, guidanceOnly: true } }),
+      processData: () => [
+        {
+          type: SEND_ASSISTANT_MESSAGE_FULFILLED,
+          payload: expect.objectContaining({ conversationId: MOCK_CONVERSATION_ID })
+        }
+      ]
+    });
+
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "How do I cancel a class?", guidanceOnly: true });
+  });
+
+  it("sends the message's own Guidance only, e.g. for Show me how, whatever the switch", async () => {
+    await DefaultEpic({
+      action: sendAssistantMessage("Show me how: Change the fee", true),
+      epic: EpicSendAssistantMessage,
+      store: () => ({ assistant: { ...AssistantInitialState, guidanceOnly: false } }),
+      processData: () => [
+        {
+          type: SEND_ASSISTANT_MESSAGE_FULFILLED,
+          payload: expect.objectContaining({ conversationId: MOCK_CONVERSATION_ID })
+        }
+      ]
+    });
+
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "Show me how: Change the fee", guidanceOnly: true });
   });
 
   it("shows the server's message and reloads the availability when the assistant is not available", () => {

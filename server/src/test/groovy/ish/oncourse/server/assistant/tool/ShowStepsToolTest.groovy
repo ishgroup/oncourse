@@ -11,10 +11,16 @@ package ish.oncourse.server.assistant.tool
 import groovy.json.JsonSlurper
 import groovy.transform.CompileStatic
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantConfig
+import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.AssistantToolLoop
 import ish.oncourse.server.assistant.helpdocs.HelpDocsChunk
 import ish.oncourse.server.assistant.helpdocs.HelpDocsIndex
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.permission.PermissionCheckingResult
 import org.junit.jupiter.api.Assertions
@@ -166,6 +172,37 @@ class ShowStepsToolTest {
         Assertions.assertNull(built.card.helpUrl)
         Assertions.assertEquals(false, built.result.docsAvailable)
         Assertions.assertTrue((built.result.message as String).contains('No onCourse help docs are indexed for release 125.0.1'))
+    }
+
+    /**
+     * "How do I cancel a class?" with Guidance only on, answered by the scripted fake model: it searches the help docs,
+     * shows the steps with the page it found, and answers. The reply comes with the steps card.
+     */
+    @Test
+    void howToQuestionIsAnsweredWithSteps() {
+        SearchHelpDocsTool search = SearchHelpDocsToolTest.tool()
+        ShowStepsTool steps = tool()
+        ScriptedModelProvider fake = new ScriptedModelProvider(["Here's how to cancel HLTAID011-04."])
+        fake.enqueueToolCall(SearchHelpDocsTool.NAME, SearchHelpDocsToolTest.input('cancel a class', 2))
+        fake.enqueueToolCall(ShowStepsTool.NAME, input('Cancel a class', CANCEL_STEPS, BASE + 'cancelling-a-class'))
+        AssistantToolLoop loop = new AssistantToolLoop(new AssistantConfig(),
+                new AssistantToolRegistry([search as AssistantTool, steps as AssistantTool]), executor(search, steps))
+        List<AssistantCard> cards = []
+
+        ModelReply reply = loop.reply(fake, AssistantConversationService.SYSTEM_PROMPT,
+                [ModelMessage.user(AssistantConversationService.GUIDANCE_ONLY_NOTE + 'How do I cancel a class?')], true, cards)
+
+        Assertions.assertEquals("Here's how to cancel HLTAID011-04.", reply.text)
+        Assertions.assertEquals(3, fake.requests.size())
+        // the passages the model based the steps on, with the page's URL
+        Assertions.assertTrue(fake.requests[1].messages.last().toolResults[0].content.contains(BASE + 'cancelling-a-class'))
+        Assertions.assertFalse(fake.requests[2].messages.last().toolResults[0].error)
+        Assertions.assertEquals(1, cards.size())
+        Assertions.assertEquals(CANCEL_STEPS, cards[0].steps)
+        Assertions.assertEquals('Cancelling a Class', cards[0].helpTitle)
+        // the same tools in every request, so the prompt cache holds
+        Assertions.assertEquals([SearchHelpDocsTool.NAME, ShowStepsTool.NAME], fake.requests[0].tools*.name)
+        Assertions.assertEquals(fake.requests[0].tools, fake.requests[2].tools)
     }
 
     @Test

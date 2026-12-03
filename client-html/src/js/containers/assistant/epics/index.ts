@@ -8,10 +8,12 @@ import { EpicGetAssistantConversation } from "./EpicGetAssistantConversation";
 import { EpicRestartAssistantConversation } from "./EpicRestartAssistantConversation";
 import { EpicSendAssistantFeedback } from "./EpicSendAssistantFeedback";
 import { EpicSendAssistantMessage } from "./EpicSendAssistantMessage";
+import { EpicStoreAssistantGuidanceOnly } from "./EpicStoreAssistantGuidanceOnly";
 
 export const EpicAssistant = combineEpics(
   EpicSendAssistantMessage,
   EpicGetAssistantConversation,
   EpicRestartAssistantConversation,
-  EpicSendAssistantFeedback
+  EpicSendAssistantFeedback,
+  EpicStoreAssistantGuidanceOnly
 );
