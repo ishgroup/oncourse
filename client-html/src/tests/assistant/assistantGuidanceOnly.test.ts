@@ -3,6 +3,8 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+// the mocked API first: the translations ask the server for the location when they are loaded
+import '../TestEntry';
 import { StateObservable } from 'redux-observable';
 import { Subject } from 'rxjs';
 import {

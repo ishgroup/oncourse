@@ -221,7 +221,7 @@ describe("Ask onCourse AI", () => {
 
       // the next message continues it
       await sendMessage("Pottery");
-      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "Pottery" });
+      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "Pottery", guidanceOnly: false });
     });
 
     it("catches up with another tab when the tab is shown again", async () => {

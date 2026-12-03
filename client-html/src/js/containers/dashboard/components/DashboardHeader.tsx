@@ -20,6 +20,7 @@ import {
   APPLICATION_THEME_STORAGE_NAME,
   DASHBOARD_ACTIVITY_STORAGE_NAME
 } from '../../../constants/Config';
+import { storeGuidanceOnly } from '../../assistant/utils/guidanceStorage';
 import { ThemeContext } from '../../ThemeContext';
 import DashboardService from '../services/DashboardService';
 
@@ -83,6 +84,8 @@ const DashboardHeader = (
   const logout = () => {
     LSRemoveItem(APPLICATION_THEME_STORAGE_NAME);
     LSRemoveItem(DASHBOARD_ACTIVITY_STORAGE_NAME);
+    // the next user in this tab starts with Guidance only off
+    storeGuidanceOnly(false);
 
     DashboardService.logout()
       .then(() => {

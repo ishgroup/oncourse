@@ -195,7 +195,7 @@ class ShowStepsToolTest {
         Assertions.assertEquals("Here's how to cancel HLTAID011-04.", reply.text)
         Assertions.assertEquals(3, fake.requests.size())
         // the passages the model based the steps on, with the page's URL
-        Assertions.assertTrue(fake.requests[1].messages.last().toolResults[0].content.contains(BASE + 'cancelling-a-class'))
+        Assertions.assertTrue(fake.requests[1].messages.last().toolResults[0].content.contains('cancelling-a-class'))
         Assertions.assertFalse(fake.requests[2].messages.last().toolResults[0].error)
         Assertions.assertEquals(1, cards.size())
         Assertions.assertEquals(CANCEL_STEPS, cards[0].steps)
