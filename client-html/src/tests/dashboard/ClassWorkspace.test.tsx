@@ -74,7 +74,10 @@ const renderClass = ({ managesClass = false, search = '' } = {}) => {
 };
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  mockDispatch.mockClear();
+  getClass.mockReset();
+  getSessions.mockReset();
+  getRoster.mockReset();
   mockCanEditClass = true;
   mockCanViewEnrolments = true;
   getRoster.mockResolvedValue({ status: 'ready', rows: [], page: 0, hasMore: false });

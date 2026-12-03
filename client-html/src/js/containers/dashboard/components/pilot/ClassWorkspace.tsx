@@ -11,9 +11,10 @@ import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography
+  Accordion, AccordionDetails, AccordionSummary, Alert, Box, Breadcrumbs, Button, LinearProgress, Link, Paper, Stack, Tab, Tabs, Typography,
+  useMediaQuery
 } from '@mui/material';
-import { alpha } from '@mui/material/styles';
+import { alpha, useTheme } from '@mui/material/styles';
 import $t from '@t';
 import { format } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
@@ -151,6 +152,8 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
   const location = useLocation();
   const history = useHistory();
   const sectionId = useId();
+  const theme = useTheme();
+  const compactTabs = useMediaQuery(theme.breakpoints.down('sm'));
   const tabs = {
     overview: $t('overview'),
     timetable: $t('timetable'),
@@ -212,13 +215,14 @@ const ClassRecordDetails = ({ courseClass, sessionResult, upcoming, timetableHre
           aria-label={$t('class_workspace_record_sections')}
           indicatorColor="secondary"
           textColor="secondary"
-          variant="scrollable"
-          allowScrollButtonsMobile
+          variant={compactTabs ? 'fullWidth' : 'scrollable'}
+          scrollButtons={compactTabs ? false : 'auto'}
           sx={{
             px: { xs: .5, sm: 1.5 },
             '& .MuiTabs-indicator': { height: 3 },
             '& .MuiTab-root': {
-              ...pilotActionSx, minHeight: 48, minWidth: { xs: 0, sm: 96 }, px: { xs: .875, sm: 2 }
+              ...pilotActionSx, minHeight: 48, minWidth: { xs: 0, sm: 96 }, px: { xs: .5, sm: 2 },
+              fontSize: { xs: '.8125rem', sm: '.875rem' }, overflowWrap: 'anywhere', lineHeight: 1.25
             },
             '& .MuiTab-root.Mui-focusVisible': { outline: theme => `2px solid ${theme.palette.secondary.main}`, outlineOffset: -4 }
           }}
