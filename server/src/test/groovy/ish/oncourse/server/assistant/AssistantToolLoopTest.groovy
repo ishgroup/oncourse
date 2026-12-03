@@ -25,6 +25,7 @@ import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -186,9 +187,11 @@ class AssistantToolLoopTest {
     @Test
     void productionToolsChangeNoRecords() {
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
-                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null))
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
+                new ReportFiguresTool(null, null, null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME],
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
+                                 ReportFiguresTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
