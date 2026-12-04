@@ -13,6 +13,7 @@ import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
 import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.tool.AssistantAccessRight
 import ish.oncourse.server.assistant.tool.AssistantCard
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -85,5 +86,30 @@ class AssistantApiImplTest {
         Assertions.assertNull(stepsDTO.helpUrl)
         Assertions.assertEquals('125.0.1', stepsDTO.helpRelease)
         Assertions.assertFalse(stepsDTO.docsAvailable)
+    }
+
+    @Test
+    void refusalAndDraftCardsGoToTheClientWithTheirTypes() {
+        AssistantCard steps = AssistantCard.forSteps('Refund Invoice 304', STEPS, null, null, '124.2', true)
+        AssistantCard refusal = AssistantCard.forRefusal(steps, "I can't issue refunds: a person must.",
+                new AssistantAccessRight('Payment out: Create', ['Finance'], true))
+        AssistantCard draft = AssistantCard.forDraft('Students enrolled in HLTAID011-04', null, 'Hi [first name], see you at 9:30am.')
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "I can't.", 7L, [refusal, draft]), false)
+                .sendMessage(request(false))
+
+        AssistantCardDTO refusalDTO = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.REFUSAL, refusalDTO.type)
+        Assertions.assertEquals("I can't issue refunds: a person must.", refusalDTO.reason)
+        Assertions.assertEquals('Payment out: Create', refusalDTO.accessRight)
+        Assertions.assertEquals(['Finance'], refusalDTO.roles)
+        Assertions.assertEquals(STEPS, refusalDTO.steps)
+        Assertions.assertNull(refusalDTO.route)
+
+        AssistantCardDTO draftDTO = reply.cards[1]
+        Assertions.assertEquals(AssistantCardTypeDTO.DRAFT, draftDTO.type)
+        Assertions.assertEquals('Students enrolled in HLTAID011-04', draftDTO.recipients)
+        Assertions.assertNull(draftDTO.subject)
+        Assertions.assertEquals('Hi [first name], see you at 9:30am.', draftDTO.body)
+        Assertions.assertNull(draftDTO.route)
     }
 }

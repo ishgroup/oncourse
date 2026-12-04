@@ -66,6 +66,24 @@ const useStyles = makeAppStyles()(theme => ({
     fontSize: "0.75rem",
     color: theme.palette.text.secondary
   },
+  refusal: {
+    borderColor: alpha(theme.palette.error.main, 0.35)
+  },
+  refusalLabel: {
+    color: theme.palette.error.main
+  },
+  reason: {
+    margin: 0,
+    fontSize: "0.875rem",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere"
+  },
+  whoCan: {
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.secondary,
+    overflowWrap: "anywhere"
+  },
   actions: {
     display: "flex",
     gap: theme.spacing(1),
@@ -93,10 +111,25 @@ export const isHelpUrl = (url: string): boolean => {
   }
 };
 
+/**
+ * @return who can do what a refusal card refused: the access right and the roles with it, from onCourse
+ */
+const whoCan = (card: AssistantCard): string => {
+  if (!card.accessRight) {
+    return $t("assistant_refusal_admin_only");
+  }
+  const roles = (card.roles || []).filter(role => typeof role === "string" && role.trim());
+  return [
+    $t("assistant_refusal_access_right", [card.accessRight]),
+    roles.length ? $t("assistant_refusal_roles", [roles.join(", ")]) : $t("assistant_refusal_no_roles"),
+    $t("assistant_refusal_admins_too")
+  ].join(" ");
+};
+
 interface Props {
   card: AssistantCard;
   className?: string;
-  // "Do it for me" is offered: not with Guidance only on, and only under the latest reply
+  // "Do it for me" is offered: not with Guidance only on, only under the latest reply, and never for a refusal
   onDoItForMe?: () => void;
   // a message can't be sent now
   disabled?: boolean;
@@ -112,10 +145,19 @@ const AssistantStepsCard = ({
     return null;
   }
   const helpLink = isHelpUrl(card.helpUrl);
+  // a refusal: what the assistant won't do, who can, and the steps to do it themselves
+  const refusal = card.type === "refusal";
 
   return (
-    <section aria-label={card.title || $t("assistant_steps")} className={clsx(classes.card, className)}>
-      <span className={classes.label}>{$t("assistant_steps")}</span>
+    <section
+      aria-label={card.title || $t(refusal ? "assistant_refusal" : "assistant_steps")}
+      className={clsx(classes.card, refusal && classes.refusal, className)}
+    >
+      <span className={clsx(classes.label, refusal && classes.refusalLabel)}>
+        {$t(refusal ? "assistant_refusal" : "assistant_steps")}
+      </span>
+      {refusal && card.reason && <p className={classes.reason}>{card.reason}</p>}
+      {refusal && <span role="note" className={classes.whoCan}>{whoCan(card)}</span>}
       {card.title && <h3 className={classes.title}>{card.title}</h3>}
       <ol className={classes.steps}>
         {steps.map((step, index) => (
@@ -143,7 +185,7 @@ const AssistantStepsCard = ({
           {$t("assistant_no_help_docs", [card.helpRelease || "?"])}
         </span>
       )}
-      {onDoItForMe && (
+      {onDoItForMe && !refusal && (
         <div className={classes.actions}>
           <Button
             size="small"

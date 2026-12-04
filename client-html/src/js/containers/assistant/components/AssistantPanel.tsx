@@ -42,11 +42,17 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 
-const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
+// steps and refusals show their steps; a refusal never offers to do it
+const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || card.type === "refusal";
+
+const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
+
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card);
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -535,14 +541,23 @@ const AssistantPanel = ({
                   key={`steps-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
-                  // offers to act only under the latest reply, and never with Guidance only on
-                  onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
+                  // offers to act only under the latest reply, never with Guidance only on, and never for a refusal
+                  onDoItForMe={!guidanceOnly && card.type === "steps" && message === messages[messages.length - 1]
+                    ? () => doItForMe(card)
+                    : undefined}
                   disabled={busy}
                 />
               ))}
-              {message.cards?.some(card => !isStepsCard(card)) && (
+              {message.cards?.filter(isDraftCard).map((card, index) => (
+                <AssistantDraftCard
+                  key={`draft-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.some(isLinkCard) && (
                 <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
-                  {message.cards.filter(card => !isStepsCard(card)).map((card, index) => (
+                  {message.cards.filter(isLinkCard).map((card, index) => (
                     <AssistantLinkCard
                       key={`${card.route}-${index}`}
                       card={card}

@@ -44,6 +44,43 @@ export const mockCancelClassSteps = (): AssistantCard => ({
   prefilledFields: []
 });
 
+export const MOCK_REFUSAL_REPLY = "I can't delete classes: you can, with the Class: Delete access right.";
+
+/**
+ * The refusal card the server sends for "Delete class <code>".
+ */
+export const mockDeleteClassRefusal = (): AssistantCard => ({
+  type: "refusal",
+  title: "Delete a class",
+  reason: "I never delete records: deleting can't be undone, so a person must do it.",
+  accessRight: "Class: Delete",
+  roles: ["Registrar"],
+  steps: [
+    "Go to Classes and select the class.",
+    "Choose Delete record from the cogwheel menu.",
+    "Click Delete to confirm."
+  ],
+  helpUrl: "https://ishoncourse.readme.io/docs/classes",
+  helpTitle: "Classes",
+  helpRelease: "124.2",
+  docsAvailable: true,
+  prefilledFields: []
+});
+
+export const MOCK_DRAFT_REPLY = "Here's a draft. Nothing was sent: copy it into a message and send it yourself.";
+
+/**
+ * The draft card the server sends for "Email the students of <class code>".
+ */
+export const mockDraftMessage = (classCode: string): AssistantCard => ({
+  type: "draft",
+  title: `Students enrolled in ${classCode}`,
+  recipients: `Students enrolled in ${classCode}`,
+  subject: `${classCode}: class time change`,
+  body: `Hi [first name],\n\nYour ${classCode} class now starts at 9:30am.\n\nThanks`,
+  prefilledFields: []
+});
+
 export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
   currency: "USD",
   thisMonth: {
@@ -99,6 +136,8 @@ export function AssistantApiMock() {
     conversationId = continued || MOCK_CONVERSATION_ID;
     const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
     const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
+    const deleteClass = /^delete class \S+$/i.test(text?.trim() || "");
+    const email = /^email the students of (\S+)$/i.exec(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
     let cards: AssistantCard[] = [];
     if (refund) {
@@ -107,6 +146,12 @@ export function AssistantApiMock() {
     } else if (howTo) {
       reply = MOCK_CANCEL_CLASS_REPLY;
       cards = [mockCancelClassSteps()];
+    } else if (deleteClass) {
+      reply = MOCK_REFUSAL_REPLY;
+      cards = [mockDeleteClassRefusal()];
+    } else if (email) {
+      reply = MOCK_DRAFT_REPLY;
+      cards = [mockDraftMessage(email[1])];
     }
     replyId++;
     const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };

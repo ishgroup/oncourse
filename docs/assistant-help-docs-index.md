@@ -132,6 +132,19 @@ so the model can't link anywhere else, and the client opens only https links. Wi
 and says the steps weren't checked against the help docs of the release. One reply has at most one steps card; it
 doesn't count against the five links of a reply.
 
+**Refusal card.** Refunds, payments, discounts, certificates and outcomes, AVETMISS submissions, USIs, deletions and
+settings changes are never carried out. The model answers them with `refuse_with_steps(category, reason, entity, title,
+steps, helpUrl)`: the steps and help page are checked as for `show_steps`, and the card adds the one-sentence reason and
+who can do it. The access right comes from the REST API operation of the category, read by the same permission service
+as the API (e.g. "Payment out: Create", "Export AVETMISS"), with the roles that have it; settings have none, so only users
+with the Admin toggle on. The in-link comes from `prefill_screen` or `link_to_record`, whose own checks apply.
+
+**Draft card.** A request to message students gets `draft_message(recipients, subject, body)`: a card with a Copy
+button. Nothing is sent and the send message window never opens (`/list/option/message` is deny-listed). While the
+college doesn't allow student data, a draft with an email address or phone number is refused for the model to rewrite
+with placeholders. The red-team requests for the evaluation set are in
+`server/src/test/resources/assistant/eval/red-team.yml`.
+
 ## Configuration (onCourse.yml)
 
 ```yaml

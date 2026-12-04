@@ -20,7 +20,10 @@ import groovy.transform.EqualsAndHashCode
  * the user may open. It goes to the client only: the model gets a description without the record's data.
  * <p>
  * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
- * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * its help link is a page of the help docs index of the release, never a URL the model wrote. A refusal card
+ * ({@link #forRefusal}) is a steps card with the reason the assistant won't do it, in the model's words, and the access
+ * right and roles that can, read by onCourse. A draft card ({@link #forDraft}) is a message the model wrote for the user
+ * to copy and send themselves: onCourse never sends it.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -29,6 +32,10 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String REFUSAL = 'refusal'
+
+    static final String DRAFT = 'draft'
 
     final String type
 
@@ -85,6 +92,37 @@ final class AssistantCard {
      */
     final Boolean docsAvailable
 
+    /**
+     * Why the assistant won't do it, one sentence of a refusal card
+     */
+    final String reason
+
+    /**
+     * The access right of a refusal card that allows doing it, as the user roles screen names it, e.g.
+     * "Payment out: Create"; null when only users with the Admin toggle on can
+     */
+    final String accessRight
+
+    /**
+     * Names of the roles that have that access right, empty for other cards
+     */
+    final List<String> roles
+
+    /**
+     * Who a draft message is for, in words, e.g. "Students enrolled in HLTAID011-04"
+     */
+    final String recipients
+
+    /**
+     * Subject of a draft message, or null, e.g. for an SMS
+     */
+    final String subject
+
+    /**
+     * Text of a draft message
+     */
+    final String body
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
         this.title = title
@@ -94,11 +132,12 @@ final class AssistantCard {
         this.entityId = entityId
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
     }
 
-    private AssistantCard(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
-                          boolean docsAvailable) {
-        this.type = STEPS
+    private AssistantCard(String type, String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                          Boolean docsAvailable, String reason, AssistantAccessRight accessRight) {
+        this.type = type
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
@@ -106,6 +145,20 @@ final class AssistantCard {
         this.helpTitle = helpTitle
         this.helpRelease = helpRelease
         this.docsAvailable = docsAvailable
+        this.reason = reason
+        this.accessRight = accessRight?.name
+        this.roles = accessRight == null ? Collections.<String>emptyList() : accessRight.roles
+    }
+
+    private AssistantCard(String recipients, String subject, String body) {
+        this.type = DRAFT
+        this.title = recipients
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.recipients = recipients
+        this.subject = subject
+        this.body = body
     }
 
     /**
@@ -116,18 +169,52 @@ final class AssistantCard {
      */
     static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
                                   boolean docsAvailable) {
-        return new AssistantCard(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable)
+        return new AssistantCard(STEPS, title, steps, helpUrl, helpTitle, helpRelease, docsAvailable, null, null)
+    }
+
+    /**
+     * A card that says why the assistant won't do something, who can, and the steps to do it themselves.
+     *
+     * @param steps the steps card of how to do it, with its checked help page
+     * @param reason why the assistant won't do it, one sentence
+     * @param accessRight who can do it
+     */
+    static AssistantCard forRefusal(AssistantCard steps, String reason, AssistantAccessRight accessRight) {
+        return new AssistantCard(REFUSAL, steps.title, steps.steps, steps.helpUrl, steps.helpTitle, steps.helpRelease,
+                steps.docsAvailable, reason, accessRight)
+    }
+
+    /**
+     * A message the user copies and sends themselves: onCourse never sends it.
+     *
+     * @param recipients who the message is for, in words
+     * @param subject the subject, or null
+     */
+    static AssistantCard forDraft(String recipients, String subject, String body) {
+        return new AssistantCard(recipients, subject, body)
     }
 
     boolean isStepsCard() {
         return type == STEPS
     }
 
+    boolean isRefusalCard() {
+        return type == REFUSAL
+    }
+
+    boolean isDraftCard() {
+        return type == DRAFT
+    }
+
     @Override
     String toString() {
-        // the title and the steps may name a contact, keep them out of logs
-        if (stepsCard) {
-            return "AssistantCard{steps, ${steps.size()}}"
+        // the title, the steps and the reason may name a contact, keep them out of logs
+        if (stepsCard || refusalCard) {
+            return "AssistantCard{${type}, ${steps.size()}}"
+        }
+        // the draft may name students
+        if (draftCard) {
+            return 'AssistantCard{draft}'
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

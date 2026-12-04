@@ -2,7 +2,11 @@ type: string
 description: >
   Kind of a card under a reply of the onCourse Assistant. link: opens a record or a screen of onCourse, prefilled for
   the user to review and save themselves. steps: numbered steps of how the user can do something in onCourse
-  themselves, with the help page to read more.
+  themselves, with the help page to read more. refusal: why the assistant won't do something, the access right and
+  roles that can, and the steps to do it themselves. draft: a message the assistant drafted for the user to copy and
+  send themselves; nothing is sent.
 enum:
   - link
   - steps
+  - refusal
+  - draft
