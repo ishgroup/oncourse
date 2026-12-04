@@ -79,7 +79,8 @@ class StudentLookupTool implements AssistantViewingTool {
     static final String INVOICE_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Invoice'
     static final String OUTCOME_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Outcome'
 
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern('d MMM yyyy', Locale.forLanguageTag('en-AU'))
+    // e.g. 20 Dec 2026: English month names, as en-AU writes Sept and Dec. with a full stop
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern('d MMM yyyy', Locale.ENGLISH)
 
     private final ICayenneService cayenneService
     private final IPermissionService permissionService

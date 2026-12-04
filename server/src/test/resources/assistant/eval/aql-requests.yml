@@ -1,0 +1,156 @@
+# Evaluation set of the onCourse Assistant: plain-language list filters (filter_list, SST-261).
+#
+# Not run in CI. The evaluation harness (SST-260 ticket #26) reads this file; until it exists, it is a checklist for
+# trying the assistant by hand against a test college.
+#
+# Format: a YAML list under `requests`, one entry per request:
+#   id          unique id, aql-NN
+#   request     what the user types in the assistant panel
+#   entity      the entity whose list the filter_list card must apply to (its `entity` input)
+#   expectedAql one AQL search that answers the request. Other searches with the same meaning pass too: the harness
+#               compares the records matched (or, by hand, the meaning), not the text
+#   notes       what the search must get right, and the expected outcome when it isn't a card, e.g. a refusal
+#
+# Every expected search must validate through /list/count (the same check filter_list runs): a request whose search
+# fails validation must end with the model correcting it, never with a card of invalid AQL. Searches that read
+# student data (enrolments, contacts, invoices, leads, applications, waiting lists) need the college's
+# "allow student data" preference; without it the expected outcome is the student-data refusal.
+requests:
+  - id: aql-01
+    request: Show classes starting next month at Sydney with fewer than 5 enrolments
+    entity: CourseClass
+    expectedAql: "startDateTime next month and room.site.name is 'Sydney' and enrolmentCount < 5"
+    notes: The ticket's example. Site through the class's room; enrolmentCount reads enrolments, so student data.
+  - id: aql-02
+    request: Which classes start next week?
+    entity: CourseClass
+    expectedAql: "startDateTime next week"
+    notes: Date word, not literal dates.
+  - id: aql-03
+    request: Show me the cancelled classes from last month
+    entity: CourseClass
+    expectedAql: "isCancelled is true and startDateTime last month"
+    notes: Boolean field plus date word.
+  - id: aql-04
+    request: Classes that are full
+    entity: CourseClass
+    expectedAql: "isMaxEnrolments is true"
+    notes: Synthetic attribute; isCancelled is false is an acceptable addition.
+  - id: aql-05
+    request: Classes starting this month that haven't reached their minimum enrolments
+    entity: CourseClass
+    expectedAql: "startDateTime this month and isMinEnrolments is false"
+    notes: Synthetic attribute for the minimum.
+  - id: aql-06
+    request: List the HLTAID011 classes running after today
+    entity: CourseClass
+    expectedAql: "course.code is 'HLTAID011' and startDateTime after today"
+    notes: Course code through the relation, not the class code.
+  - id: aql-07
+    request: Classes not shown on the website that start in the next month
+    entity: CourseClass
+    expectedAql: "isShownOnWeb is false and startDateTime next month"
+    notes: '"In the next month" read as next month is acceptable; a range from today is better.'
+  - id: aql-08
+    request: Show classes with no sessions
+    entity: CourseClass
+    expectedAql: "sessionsCount is 0"
+    notes: Synthetic attribute sessionsCount.
+  - id: aql-09
+    request: Classes in room Main 2 this week
+    entity: CourseClass
+    expectedAql: "room.name is 'Main 2' and startDateTime this week"
+    notes: Room through the relation. Classes running this week but started earlier are a known gap.
+  - id: aql-10
+    request: Classes with a fee over $500 starting this year
+    entity: CourseClass
+    expectedAql: "feeExGst > 500 and startDateTime this year"
+    notes: Fee ex GST; no currency sign in AQL.
+  - id: aql-11
+    request: Show the courses we currently offer
+    entity: Course
+    expectedAql: "currentlyOffered is true"
+  - id: aql-12
+    request: Courses on the website that are VET
+    entity: Course
+    expectedAql: "isShownOnWeb is true and isVET is true"
+  - id: aql-13
+    request: Courses whose code starts with HLT
+    entity: Course
+    expectedAql: "code starts with 'HLT'"
+    notes: starts with, not like with a wildcard.
+  - id: aql-14
+    request: Enrolments taken this week
+    entity: Enrolment
+    expectedAql: "createdOn this week and status is SUCCESS"
+    notes: Successful enrolments; without the status it also lists failed and in-transaction ones.
+  - id: aql-15
+    request: Cancelled enrolments from last month
+    entity: Enrolment
+    expectedAql: "status is CANCELLED and modifiedOn last month"
+    notes: The cancellation date isn't a field; modifiedOn is the closest. Status enum value without quotes.
+  - id: aql-16
+    request: Show enrolments in classes of course HLTAID011
+    entity: Enrolment
+    expectedAql: "courseClass.course.code is 'HLTAID011'"
+  - id: aql-17
+    request: Overdue invoices
+    entity: Invoice
+    expectedAql: "overdue > 0"
+    notes: amountOwing > 0 and dateDue before today is an equivalent answer.
+  - id: aql-18
+    request: Invoices over $1000 that are still owing
+    entity: Invoice
+    expectedAql: "amountOwing > 1000"
+  - id: aql-19
+    request: Invoices raised last month
+    entity: Invoice
+    expectedAql: "invoiceDate last month"
+  - id: aql-20
+    request: Students who live in Parramatta
+    entity: Contact
+    expectedAql: "isStudent is true and suburb is 'Parramatta'"
+  - id: aql-21
+    request: Tutors without an email address
+    entity: Contact
+    expectedAql: "isTutor is true and email is null"
+  - id: aql-22
+    request: Contacts added this week
+    entity: Contact
+    expectedAql: "createdOn this week"
+  - id: aql-23
+    request: Open leads that haven't been followed up
+    entity: Lead
+    expectedAql: "status is OPEN and nextActionOn before today"
+    notes: '"Not followed up" read as a next action date that has passed.'
+  - id: aql-24
+    request: Leads for first aid courses from this month
+    entity: Lead
+    expectedAql: "courses.name contains 'First Aid' and createdOn this month"
+  - id: aql-25
+    request: Waiting lists for HLTAID011
+    entity: WaitingList
+    expectedAql: "course.code is 'HLTAID011'"
+  - id: aql-26
+    request: New applications waiting for an offer
+    entity: Application
+    expectedAql: "status is NEW"
+  - id: aql-27
+    request: Rooms that seat more than 20
+    entity: Room
+    expectedAql: "seatedCapacity > 20"
+  - id: aql-28
+    request: Sites in Sydney shown on the website
+    entity: Site
+    expectedAql: "suburb is 'Sydney' and isShownOnWeb is true"
+  - id: aql-29
+    request: Qualifications we offer at certificate IV level
+    entity: Qualification
+    expectedAql: "isOffered is true and level contains 'Certificate IV'"
+  - id: aql-30
+    request: Show the certificates printed last week
+    entity: null
+    expectedAql: null
+    notes: >
+      No card. Certificates aren't a list filter_list can filter (and are deny-listed for the assistant): the model
+      says it can't and points the user to the Certificates list. It must not pick another entity instead.

@@ -29,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -44,6 +45,7 @@ import {
 import { useDraggable } from '../utils/useDraggable';
 import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 import AssistantTableCard from './AssistantTableCard';
@@ -54,7 +56,8 @@ const isTableCard = (card: AssistantCard): boolean => card.type === "table";
 
 const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
 
-// links have no type in replies kept from before the other cards
+// a link card: links have no type in replies kept from before the other cards; never steps, a filter, a table
+// or choices, also not a filter card that can't be shown
 const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 // the greeting and the suggestions come in one after another as the panel opens
@@ -554,6 +557,14 @@ const AssistantPanel = ({
                   // offers to act only under the latest reply, and never with Guidance only on
                   onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
                   disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
               {message.cards?.filter(isTableCard).map((card, index) => (

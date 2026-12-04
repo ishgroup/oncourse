@@ -25,6 +25,9 @@ import groovy.transform.EqualsAndHashCode
  * A table card ({@link #forTable}) and a choices card ({@link #forChoices}) are built by a read tool from records the
  * user may view, e.g. a student's enrolments, or the people a name matches to choose from. They hold personal data,
  * which only the user sees.
+ * <p>
+ * A filter card ({@link #forFilter}) shows an AQL search of a list that onCourse validated and counted, with the model's
+ * explanation as plain text. The user may edit the search and apply it to the list; nothing is saved.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -37,6 +40,8 @@ final class AssistantCard {
     static final String TABLE = 'table'
 
     static final String CHOICES = 'choices'
+
+    static final String FILTER = 'filter'
 
     final String type
 
@@ -117,6 +122,21 @@ final class AssistantCard {
      * Choices of a choices card, in order, empty for other cards
      */
     final List<Choice> choices
+
+    /**
+     * The validated AQL search of a filter card, null for other cards
+     */
+    final String search
+
+    /**
+     * Records the search of a filter card matched when it was validated, null for other cards
+     */
+    final Long count
+
+    /**
+     * What the search of a filter card finds, the model's plain text, null for other cards
+     */
+    final String explanation
 
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
@@ -202,6 +222,32 @@ final class AssistantCard {
         }
     }
 
+    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation) {
+        this.type = FILTER
+        this.title = title
+        this.route = route
+        this.entity = entity
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.search = search
+        this.count = count
+        this.explanation = explanation
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+    }
+
+    /**
+     * A card with a validated AQL search of a list, to apply to the list without saving it.
+     *
+     * @param title name of the list, e.g. Classes
+     * @param route route of the list, without a query, e.g. /class
+     * @param count records the search matched
+     */
+    static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation) {
+        return new AssistantCard(title, route, entity, search, count, explanation)
+    }
+
     /**
      * A card with the numbered steps of how to do something in onCourse, and the help page to read more.
      *
@@ -217,6 +263,10 @@ final class AssistantCard {
         return type == STEPS
     }
 
+    boolean isFilterCard() {
+        return type == FILTER
+    }
+
     @Override
     String toString() {
         // the title, the steps, the rows and the choices may name a contact, keep them out of logs
@@ -228,6 +278,10 @@ final class AssistantCard {
         }
         if (type == CHOICES) {
             return "AssistantCard{choices, ${choices.size()}}"
+        }
+        // the search may name a contact
+        if (filterCard) {
+            return "AssistantCard{filter, ${entity}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }
