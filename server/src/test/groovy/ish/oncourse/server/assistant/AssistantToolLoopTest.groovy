@@ -17,6 +17,8 @@ import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantLinkTool
+import ish.oncourse.server.assistant.tool.AssistantProposeTool
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
@@ -27,6 +29,7 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
@@ -55,7 +58,7 @@ class AssistantToolLoopTest {
     private final AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
         @Override
         ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
-                                    List<AssistantCard> cards) {
+                                    List<AssistantCard> cards, AssistantRequest request) {
             executed.add(call)
             guidanceFlags.add(guidanceOnly)
             return new ModelToolResult(call.id, "data of ${call.name}".toString(), false)
@@ -137,6 +140,49 @@ class AssistantToolLoopTest {
         Assertions.assertEquals([true], guidanceFlags)
     }
 
+    /**
+     * Propose tools are offered only while the server allows data changes, and never with Guidance only on: the
+     * executor refuses them then too.
+     */
+    @Test
+    void proposeToolsAreOfferedOnlyWithDataChangesAndWithoutGuidanceOnly() {
+        AssistantConfig config = new AssistantConfig()
+        ProposeClassFeeTool propose = new ProposeClassFeeTool(null, null, config)
+        AssistantToolRegistry withPropose = new AssistantToolRegistry([read, propose] as List<AssistantTool>)
+        AssistantToolLoop proposing = new AssistantToolLoop(config, withPropose, executor)
+        ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
+
+        // off by default: the pilot stays read-only
+        proposing.reply(fake, 'system', QUESTION, false)
+        config.dataChanges = true
+        proposing.reply(fake, 'system', QUESTION, false)
+        proposing.reply(fake, 'system', QUESTION, true)
+
+        Assertions.assertEquals(['read_tool'], fake.requests[0].tools*.name)
+        Assertions.assertEquals(['read_tool', ProposeClassFeeTool.NAME], fake.requests[1].tools*.name)
+        Assertions.assertEquals(['read_tool'], fake.requests[2].tools*.name)
+    }
+
+    @Test
+    void theMessageGoesToTheExecutor() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['ok'])
+        fake.enqueueToolCall('read_tool', [entity: 'Room'] as Map<String, Object>)
+        AssistantRequest request = new AssistantRequest(1L, 'session-1', 'How many rooms?')
+        List<AssistantRequest> requests = []
+        AssistantToolExecutor recording = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest sent) {
+                requests.add(sent)
+                return new ModelToolResult(call.id, 'data', false)
+            }
+        }
+
+        new AssistantToolLoop(new AssistantConfig(), registry, recording).reply(fake, 'system', QUESTION, false, [], request)
+
+        Assertions.assertEquals([request], requests)
+    }
+
     @Test
     void stepLimitStopsTheLoop() {
         ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {"entity": "Room"}'])
@@ -190,16 +236,35 @@ class AssistantToolLoopTest {
 
     @Test
     void productionToolsChangeNoRecords() {
+        AssistantConfig config = new AssistantConfig()
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
-                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null))
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new ProposeClassFeeTool(null, null, config))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
-                                 ReportFiguresTool.NAME, ShowStepsTool.NAME],
+                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, ProposeClassFeeTool.NAME],
                 production.tools*.name)
-        production.tools.each { AssistantTool tool ->
+        // Confirm is never a tool: only the user confirms a change, through the REST API
+        Assertions.assertFalse(production.tools.any { AssistantTool it -> it.name.contains('confirm') || it.name.contains('apply') })
+
+        // the propose tools change no records until the user confirms: they only build change sets, never run,
+        // and are offered only while the server allows data changes, off by default
+        List<AssistantTool> proposing = production.tools.findAll { AssistantTool it -> it.kind == AssistantToolKind.PROPOSE }
+        Assertions.assertEquals([ProposeClassFeeTool.NAME], proposing*.name)
+        proposing.each { AssistantTool tool ->
+            Assertions.assertTrue(tool instanceof AssistantProposeTool, tool.name)
+            Assertions.assertFalse(tool.kind.allowedInGuidanceOnly, tool.name)
+            Assertions.assertFalse(tool.pilotAllowed, tool.name)
+            Assertions.assertEquals('GET', tool.httpMethod, tool.name)
+            Assertions.assertThrows(UnsupportedOperationException, { tool.run([:]) } as Executable)
+        }
+        Assertions.assertFalse(production.definitions()*.name.contains(ProposeClassFeeTool.NAME))
+
+        // the other tools read records or give guidance
+        production.tools.findAll { AssistantTool it -> it.kind != AssistantToolKind.PROPOSE }.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
             Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)

@@ -1,0 +1,187 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import com.google.inject.Inject
+import com.google.inject.Singleton
+import groovy.transform.CompileStatic
+import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.v1.model.ValidationErrorDTO
+import ish.oncourse.server.api.validation.EntityValidator
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantProposeTool
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.cayenne.SystemUser
+import ish.oncourse.server.services.AuditContext
+import ish.oncourse.server.services.ISystemUserService
+import org.apache.cayenne.ObjectContext
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
+
+import javax.ws.rs.ClientErrorException
+import javax.ws.rs.NotAuthorizedException
+import javax.ws.rs.core.MediaType
+import javax.ws.rs.core.Response
+
+/**
+ * Confirms and cancels the changes the onCourse Assistant proposed on review cards. Only the user does it, through the
+ * REST API: the AI model is never offered a tool for it.
+ * <p>
+ * Confirm checks again that the assistant is available to the user, that the server allows data changes and that the
+ * user's role allows every change; refuses the change set, changing nothing, when any of its records changed since the
+ * proposal; and applies all the changes in one commit, so in one transaction: all of them are saved, or none. Their
+ * audit entries have the source assistant, the user's message, the values before and after and the change set's id.
+ */
+@Singleton
+@CompileStatic
+class AssistantChangeSetService {
+
+    private static final Logger logger = LogManager.logger
+
+    static final String NOT_FOUND_MSG = 'This proposal of the onCourse Assistant has expired. Ask it again.'
+    static final String DATA_CHANGES_OFF_MSG = "The onCourse Assistant can't change records on this server."
+    static final String NOT_CONFIRMABLE_MSG = "This proposal can't be confirmed:"
+    static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
+    static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
+            'make them yourself in onCourse.'
+
+    private final PreferenceController preferenceController
+    private final ISystemUserService systemUserService
+    private final AssistantConversationStore conversationStore
+    private final AssistantToolRegistry registry
+    private final AssistantConfig config
+    private final ICayenneService cayenneService
+
+    @Inject
+    AssistantChangeSetService(PreferenceController preferenceController, ISystemUserService systemUserService,
+                              AssistantConversationStore conversationStore, AssistantToolRegistry registry,
+                              AssistantConfig config, ICayenneService cayenneService) {
+        this.preferenceController = preferenceController
+        this.systemUserService = systemUserService
+        this.conversationStore = conversationStore
+        this.registry = registry
+        this.config = config
+        this.cayenneService = cayenneService
+    }
+
+    /**
+     * Applies the current user's change set, if it may still be applied.
+     *
+     * @return the change set, applied, or stale when a record changed since the proposal and nothing was changed
+     */
+    AssistantChangeSet confirm(String changeSetId) {
+        AssistantChangeSet changeSet = find(changeSetId)
+        if (!config.dataChanges) {
+            EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
+        }
+        AssistantTool tool = registry.find(changeSet.toolName)
+        if (!(tool instanceof AssistantProposeTool) || !tool.pilotAllowed) {
+            EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
+        }
+        if (!changeSet.confirmable) {
+            EntityValidator.throwForbiddenErrorException(null, null, "${NOT_CONFIRMABLE_MSG} ${changeSet.problems.join(' ')}".toString())
+        }
+        // two requests can't both apply it, e.g. after a double click
+        if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING)) {
+            throw clientError(Response.Status.CONFLICT.statusCode, NOT_PROPOSED_MSG)
+        }
+        try {
+            apply(tool as AssistantProposeTool, changeSet)
+        } finally {
+            // refused or failed: it can still be confirmed, e.g. once the user's role allows it
+            changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED)
+        }
+        return changeSet
+    }
+
+    private void apply(AssistantProposeTool tool, AssistantChangeSet changeSet) {
+        String refusal = tool.refusal(changeSet)
+        if (refusal) {
+            logger.info("onCourse Assistant change set of {} refused at Confirm: no permission", tool.name)
+            EntityValidator.throwForbiddenErrorException(null, null, refusal)
+        }
+        ObjectContext context = cayenneService.newContext
+        boolean applied
+        try {
+            applied = tool.apply(changeSet, context)
+            if (applied) {
+                AuditContext.Scope scope = AuditContext.open(AuditContext.assistant(changeSet.requestText, changeSet.id))
+                try {
+                    commit(context)
+                } finally {
+                    scope.close()
+                }
+            }
+        } catch (Exception e) {
+            // one commit is one transaction: nothing was saved
+            logger.warn("onCourse Assistant change set of {} could not be saved: {}", tool.name, e.class.name)
+            logger.debug("onCourse Assistant change set of {} could not be saved", tool.name, e)
+            context.rollbackChanges()
+            throw clientError(Response.Status.BAD_REQUEST.statusCode, SAVE_FAILED_MSG)
+        }
+        if (applied) {
+            changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
+            logger.info("onCourse Assistant change set of {} applied: {} changes", tool.name, changeSet.changes.size())
+        } else {
+            changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE)
+            logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
+        }
+    }
+
+    /**
+     * Saves all the changes in one transaction.
+     */
+    protected void commit(ObjectContext context) {
+        context.commitChanges()
+    }
+
+    /**
+     * Cancels the current user's change set, if it still waits to be confirmed. Nothing is changed.
+     *
+     * @return the change set, cancelled
+     */
+    AssistantChangeSet cancel(String changeSetId) {
+        AssistantChangeSet changeSet = find(changeSetId)
+        if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)) {
+            throw clientError(Response.Status.CONFLICT.statusCode, NOT_PROPOSED_MSG)
+        }
+        return changeSet
+    }
+
+    /**
+     * @return the current user's change set of this login session, once checked that the assistant is available to them
+     */
+    private AssistantChangeSet find(String changeSetId) {
+        SystemUser user = systemUserService.currentUser
+        if (user == null) {
+            throw new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build())
+        }
+        // AssistantAvailablePermission refuses the request first
+        if (!preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+            EntityValidator.throwForbiddenErrorException(null, null, AssistantConversationService.NOT_AVAILABLE_MSG)
+        }
+        AssistantChangeSet changeSet = conversationStore.findChangeSet(changeSetId, user.id, systemUserService.currentSessionId)
+        if (changeSet == null) {
+            throw clientError(Response.Status.NOT_FOUND.statusCode, NOT_FOUND_MSG)
+        }
+        return changeSet
+    }
+
+    private static ClientErrorException clientError(int status, String message) {
+        return new ClientErrorException(Response.status(status)
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .entity(new ValidationErrorDTO(null, null, message))
+                .build())
+    }
+}

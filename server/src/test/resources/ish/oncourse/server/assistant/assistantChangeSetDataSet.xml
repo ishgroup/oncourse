@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Class fees the onCourse Assistant proposes on review cards.
+
+  Users: 1 admin (Admin toggle on), 2 Bella with the role Budget editor, 3 Vic with the role Budget viewer.
+  Roles and their access keys (keycode 10 Class, 12 Budget; mask 1 view, 5 view and edit):
+    10 Budget editor: Class view, Budget view and edit
+    20 Budget viewer: Class view, Budget view
+
+  Course 1 ATT1 (Basic computer skills) with classes 1 ATT1-123, 2 ATT1-124 and 3 ATT1-125, each with a student fee of
+  200.00 ex tax, GST 10%: 220.00 inc tax.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="bella" firstName="Bella" surname="Budget" email="bella@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="vic" firstName="Vic" surname="Viewer" email="vic@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Budget editor" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="20" name="Budget viewer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="100" role_id="10" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="12" mask="5" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="200" role_id="20" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="201" role_id="20" keycode="12" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="10" user_id="2"/>
+  <ACLRoleSystemUser role_id="20" user_id="3"/>
+
+  <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1"
+           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Account id="2" accountCode="41000" description="Course fees" isEnabled="1" type="4"
+           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Course id="1" code="ATT1" willowId="1" name="Basic computer skills" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Tax id="3" isGSTTaxType="1" payableToSupplierAccountId="1" receivableFromStudentAccountId="1" taxCode="GST"
+       taxrate="0.1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <CourseClass id="1" code="123" taxAdjustment="0.00" taxId="3" minimumPlaces="1" maximumPlaces="100"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="2" deliveryMode="1" courseId="1" feeExGst="200.00" deposit="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="2" code="124" taxAdjustment="0.00" taxId="3" minimumPlaces="1" maximumPlaces="100"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="2" deliveryMode="1" courseId="1" feeExGst="200.00" deposit="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="3" code="125" taxAdjustment="0.00" taxId="3" minimumPlaces="1" maximumPlaces="100"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="2" deliveryMode="1" courseId="1" feeExGst="200.00" deposit="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ClassCost id="11" courseClassId="1" description="Student fee" isFunding="1" type="3" payableOnEnrolment="1"
+             invoiceToStudent="1" isSunk="0" perUnitAmountExTax="200.00" taxAdjustment="0.00" taxId="3"
+             createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ClassCost id="12" courseClassId="2" description="Student fee" isFunding="1" type="3" payableOnEnrolment="1"
+             invoiceToStudent="1" isSunk="0" perUnitAmountExTax="200.00" taxAdjustment="0.00" taxId="3"
+             createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ClassCost id="13" courseClassId="3" description="Student fee" isFunding="1" type="3" payableOnEnrolment="1"
+             invoiceToStudent="1" isSunk="0" perUnitAmountExTax="200.00" taxAdjustment="0.00" taxId="3"
+             createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

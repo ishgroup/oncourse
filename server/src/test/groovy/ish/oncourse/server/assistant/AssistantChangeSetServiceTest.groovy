@@ -1,0 +1,427 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import com.google.inject.AbstractModule
+import com.google.inject.Guice
+import com.google.inject.Provider
+import groovy.transform.CompileStatic
+import ish.DatabaseSetup
+import ish.TestWithDatabase
+import ish.common.types.SystemEventType
+import ish.math.Money
+import ish.oncourse.common.SystemEvent
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantRequest
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.Audit
+import ish.oncourse.server.cayenne.ClassCost
+import ish.oncourse.server.cayenne.CourseClass
+import ish.oncourse.server.cayenne.SystemUser
+import ish.oncourse.server.integration.EventService
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.services.AuditService
+import ish.oncourse.server.services.ISystemUserService
+import ish.oncourse.types.AuditAction
+import ish.oncourse.types.AuditSource
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.ObjectId
+import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SelectById
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.function.Executable
+
+import javax.ws.rs.ClientErrorException
+import javax.ws.rs.ForbiddenException
+import java.util.concurrent.TimeUnit
+
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
+
+/**
+ * Proposing and confirming a change on a review card, with class fees: the proposal changes no records, Confirm applies
+ * every change or none, refuses a stale proposal, checks the permissions again and audits the changes as the
+ * assistant's. Change sets expire with the session, and nothing is proposed while the server doesn't allow data
+ * changes or with Guidance only on. Users, roles and classes: see assistantChangeSetDataSet.xml.
+ */
+@CompileStatic
+@DatabaseSetup(value = 'ish/oncourse/server/assistant/assistantChangeSetDataSet.xml')
+class AssistantChangeSetServiceTest extends TestWithDatabase {
+
+    private static final Long BELLA_ID = 2L
+    private static final Long VIC_ID = 3L
+
+    private static final String SESSION = 'session-1'
+    private static final String REQUEST = 'Raise the fees of ATT1-123 and ATT1-124 to $250'
+    private static final List<String> CLASSES = ['ATT1-123', 'ATT1-124']
+
+    private ISystemUserService users
+    private IPermissionService permissionService
+    private PreferenceController preferences
+    private AssistantConfig config
+    private AssistantConversationStore store
+    private AssistantToolRegistry registry
+    private AssistantToolExecutor executor
+    private AssistantChangeSetService service
+
+    @BeforeEach
+    void createServices() {
+        users = mock(ISystemUserService)
+        when(users.getCurrentSessionId()).thenReturn(SESSION)
+        preferences = injector.getInstance(PreferenceController)
+        preferences.setAssistantEnabled(true)
+        preferences.setAssistantAdminOnly(false)
+
+        // permissions of the real REST API, as configured in application.yml
+        PermissionServiceFactory factory = new PermissionServiceFactory()
+        factory.setApiPackage('ish.oncourse.server.api.v1.service')
+        IPermissionService[] created = new IPermissionService[1]
+        ISystemUserService currentUsers = users
+        permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(ISystemUserService).toInstance(currentUsers)
+                bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
+                    @Override
+                    IPermissionService get() {
+                        return created[0]
+                    }
+                })
+            }
+        }))
+        created[0] = permissionService
+
+        config = new AssistantConfig(dataChanges: true)
+        store = new AssistantConversationStore()
+        registry = new AssistantToolRegistry([new ProposeClassFeeTool(cayenneService, permissionService, config) as AssistantTool])
+        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
+        service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
+    }
+
+    @Test
+    void proposalShowsBeforeAndAfterAndChangesNoRecords() {
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(AssistantToolExecutor.PROPOSED_MESSAGE), result.content)
+        Assertions.assertEquals(1, cards.size())
+        AssistantCard card = cards[0]
+        Assertions.assertTrue(card.reviewCard)
+        AssistantChangeSet changeSet = card.changeSet
+        Assertions.assertEquals('Change the fee of 2 classes to 250.00', card.title)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals(REQUEST, changeSet.requestText)
+        Assertions.assertEquals(['ATT1-123 Basic computer skills', 'ATT1-124 Basic computer skills'], changeSet.changes*.record)
+        Assertions.assertEquals([ProposeClassFeeTool.FIELD, ProposeClassFeeTool.FIELD], changeSet.changes*.field)
+        Assertions.assertEquals(['220.00', '220.00'], changeSet.changes*.before)
+        Assertions.assertEquals(['250.00', '250.00'], changeSet.changes*.after)
+        Assertions.assertEquals([1L, 2L], changeSet.changes*.entityId)
+        // what the change doesn't touch: the budget's other items and the course's other class
+        Assertions.assertTrue(changeSet.notAffected.contains('Discounts and the other budget items of the classes.'), changeSet.notAffected.toString())
+        Assertions.assertTrue(changeSet.notAffected.contains('The 1 other class of the same course.'), changeSet.notAffected.toString())
+        Assertions.assertEquals([], changeSet.warnings)
+        // kept for the user and the session
+        Assertions.assertSame(changeSet, store.findChangeSet(changeSet.id, BELLA_ID, SESSION))
+
+        // nothing is saved and nothing is audited until the user confirms
+        assertFees('220.00', '220.00', '220.00')
+        Assertions.assertTrue(auditsOf('CourseClass', [1L, 2L]).empty)
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
+    }
+
+    @Test
+    void confirmAppliesEveryChangeAndAuditsItAsTheAssistant() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+
+        AssistantChangeSet confirmed = service.confirm(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirmed.status)
+        // both classes, and only them
+        assertFees('250.00', '250.00', '220.00')
+        CourseClass first = courseClass(1L)
+        Assertions.assertEquals(Money.of(new BigDecimal('227.27')), first.feeExGst)
+
+        Audit cost = lastAudit('ClassCost', 11L)
+        Assertions.assertEquals(AuditSource.ASSISTANT, cost.source)
+        Assertions.assertEquals(REQUEST, cost.requestText)
+        Assertions.assertEquals(changeSet.id, cost.changeSetRef)
+        assertAmount('200.00', cost.before['perUnitAmountExTax'])
+        assertAmount('227.27', cost.after['perUnitAmountExTax'])
+
+        // the class's own fee, worked out again from the cost, is audited with the same change set
+        Audit courseClass = lastAudit('CourseClass', 2L)
+        Assertions.assertEquals(AuditSource.ASSISTANT, courseClass.source)
+        Assertions.assertEquals(REQUEST, courseClass.requestText)
+        Assertions.assertEquals(changeSet.id, courseClass.changeSetRef)
+        assertAmount('200.00', courseClass.before['feeExGst'])
+        assertAmount('227.27', courseClass.after['feeExGst'])
+        Assertions.assertTrue(auditsOf('CourseClass', [3L]).empty)
+
+        // applied once: a second Confirm, e.g. a double click, is refused
+        ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, again.response.status)
+    }
+
+    @Test
+    void staleProposalIsRefusedAndNothingIsChanged() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        // someone changes one of the classes meanwhile
+        ObjectContext other = cayenneService.newContext
+        CourseClass changed = SelectById.query(CourseClass, 2L).selectOne(other)
+        changed.maximumPlaces = 50
+        other.commitChanges()
+
+        AssistantChangeSet refused = service.confirm(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.STALE, refused.status)
+        // not even the class that didn't change
+        assertFees('220.00', '220.00', '220.00')
+        Assertions.assertEquals(50, courseClass(2L).maximumPlaces)
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
+        ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, again.response.status)
+    }
+
+    @Test
+    void permissionsAreCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        // Bella's role can no longer edit budgets
+        ObjectContext other = cayenneService.newContext
+        ACLAccessKey budget = SelectById.query(ACLAccessKey, 101L).selectOne(other)
+        budget.mask = 1
+        other.commitChanges()
+        loginAs(BELLA_ID)
+
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(403, refused.response.status)
+        assertFees('220.00', '220.00', '220.00')
+        // it still waits: it can be confirmed once the role allows it again
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    @Test
+    void cardOffersNoConfirmWhenTheRoleCantMakeTheChange() {
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(VIC_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(AssistantToolExecutor.NOT_CONFIRMABLE_MESSAGE), result.content)
+        AssistantChangeSet changeSet = cards[0].changeSet
+        Assertions.assertFalse(changeSet.confirmable)
+        Assertions.assertEquals([ProposeClassFeeTool.NOT_ALLOWED], changeSet.problems)
+
+        Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    @Test
+    void failedSaveChangesNothing() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        // the second class's fee can't be saved
+        AssistantChangeSetService failing = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService) {
+            @Override
+            protected void commit(ObjectContext context) {
+                ClassCost broken = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(12L)).selectOne(context)
+                broken.flowType = null
+                context.commitChanges()
+            }
+        }
+
+        ClientErrorException failed = Assertions.assertThrows(ClientErrorException, { failing.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(400, failed.response.status)
+        Assertions.assertEquals(AssistantChangeSetService.SAVE_FAILED_MSG, (failed.response.entity as ish.oncourse.server.api.v1.model.ValidationErrorDTO).errorMessage)
+        // all or nothing: the first class keeps its fee too
+        assertFees('220.00', '220.00', '220.00')
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
+        Assertions.assertTrue(auditsOf('CourseClass', [1L, 2L]).empty)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    @Test
+    void changeSetsExpireWithTheSession() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+
+        // never found in another session of the user, nor by another user
+        Assertions.assertNull(store.findChangeSet(changeSet.id, BELLA_ID, 'session-2'))
+        Assertions.assertNull(store.findChangeSet(changeSet.id, VIC_ID, SESSION))
+        when(users.getCurrentSessionId()).thenReturn('session-2')
+        ClientErrorException otherSession = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(404, otherSession.response.status)
+        when(users.getCurrentSessionId()).thenReturn(SESSION)
+
+        // the session ends: logout, kicked out or expired
+        EventService events = new EventService()
+        new AssistantLogoutListener(events, store)
+        events.postEvent(SystemEvent.valueOf(SystemEventType.USER_LOGGED_OUT, new ObjectId(SystemUser.simpleName, SystemUser.ID_PK_COLUMN, BELLA_ID)))
+
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, changeSet.status)
+        Assertions.assertNull(store.findChangeSet(changeSet.id, BELLA_ID, SESSION))
+        ClientErrorException expired = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(404, expired.response.status)
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    @Test
+    void cancelledChangeSetCantBeConfirmed() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+
+        Assertions.assertEquals(AssistantChangeSet.Status.CANCELLED, service.cancel(changeSet.id).status)
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, refused.response.status)
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    @Test
+    void nothingIsProposedOrConfirmedWhileDataChangesAreOff() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        config.dataChanges = false
+
+        // the model isn't offered the tool, and a call of it is refused
+        Assertions.assertTrue(registry.definitions().empty)
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '260.00', false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.startsWith('There is no such tool'), result.content)
+        Assertions.assertEquals(1, store.changeSetCount(BELLA_ID))
+
+        // nor can a change set proposed before be confirmed
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(AssistantChangeSetService.DATA_CHANGES_OFF_MSG,
+                (refused.response.entity as ish.oncourse.server.api.v1.model.ValidationErrorDTO).errorMessage)
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    @Test
+    void guidanceOnlyIsEnforcedOnTheServer() {
+        // the model isn't offered the tool with Guidance only on
+        Assertions.assertEquals([ProposeClassFeeTool.NAME], registry.definitions(false)*.name)
+        Assertions.assertTrue(registry.definitions(true).empty)
+
+        // and a call of it is refused, whatever the client sends
+        List<AssistantCard> cards = []
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', true, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertEquals(AssistantToolExecutor.GUIDANCE_ONLY_REFUSED, result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
+    }
+
+    @Test
+    void proposalNeedsTheUsersMessage() {
+        loginAs(BELLA_ID)
+
+        ModelToolResult result = executor.execute(call(CLASSES, '250.00'), false, new AssistantToolExecutor.RoleCache(), [])
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertEquals(AssistantToolExecutor.NO_REQUEST_REFUSED, result.content)
+        Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
+    }
+
+    @Test
+    void atMostFiftyRecordsPerChangeSet() {
+        List<String> many = (1..AssistantChangeSet.MAX_RECORDS + 1).collect { int it -> "ATT1-${it}".toString() }
+
+        ModelToolResult result = propose(BELLA_ID, many, '250.00', false, [])
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains("at most ${AssistantChangeSet.MAX_RECORDS} classes".toString()), result.content)
+        Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
+    }
+
+    private ModelToolResult propose(Long userId, List<String> classes, String fee, boolean guidanceOnly, List<AssistantCard> cards) {
+        loginAs(userId)
+        return executor.execute(call(classes, fee), guidanceOnly, new AssistantToolExecutor.RoleCache(), cards,
+                new AssistantRequest(userId, SESSION, REQUEST))
+    }
+
+    private AssistantChangeSet proposed(Long userId, List<String> classes, String fee) {
+        List<AssistantCard> cards = []
+        ModelToolResult result = propose(userId, classes, fee, false, cards)
+        Assertions.assertFalse(result.error, result.content)
+        return cards[0].changeSet
+    }
+
+    private static ModelToolCall call(List<String> classes, String fee) {
+        return new ModelToolCall('call-1', ProposeClassFeeTool.NAME, [classes: classes, fee: fee] as Map<String, Object>)
+    }
+
+    /**
+     * Logs the user in with their roles as they are now in the database.
+     */
+    private void loginAs(Long id) {
+        SystemUser user = SelectById.query(SystemUser, id).selectOne(cayenneService.newContext)
+        when(users.getCurrentUser()).thenReturn(user)
+    }
+
+    private CourseClass courseClass(Long id) {
+        return SelectById.query(CourseClass, id).selectOne(cayenneService.newContext)
+    }
+
+    /**
+     * Checks the fees of classes 1, 2 and 3 including tax, as saved.
+     */
+    private void assertFees(String first, String second, String third) {
+        Assertions.assertEquals([first, second, third], [1L, 2L, 3L].collect { Long id ->
+            courseClass(id).feeIncGst.toBigDecimal().setScale(2).toPlainString()
+        })
+    }
+
+    private static void assertAmount(String expected, Object actual) {
+        Assertions.assertNotNull(actual)
+        Assertions.assertEquals(0, new BigDecimal(expected).compareTo(new BigDecimal(actual.toString())), "${actual}".toString())
+    }
+
+    private Audit lastAudit(String entityName, Long entityId) {
+        flushAudits()
+        Audit audit = ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq(entityName))
+                .and(Audit.ENTITY_ID.eq(entityId))
+                .and(Audit.ACTION.eq(AuditAction.UPDATE))
+                .orderBy(Audit.ID.desc())
+                .selectFirst(cayenneService.newContext)
+        Assertions.assertNotNull(audit, "No update audit for $entityName $entityId".toString())
+        return audit
+    }
+
+    private List<Audit> auditsOf(String entityName, List<Long> entityIds) {
+        flushAudits()
+        return ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq(entityName))
+                .and(Audit.ENTITY_ID.in(entityIds))
+                .select(cayenneService.newContext)
+    }
+
+    /**
+     * Audit entries are inserted by a single thread executor: once a task submitted now has run, all earlier ones have too.
+     */
+    private void flushAudits() {
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+    }
+}

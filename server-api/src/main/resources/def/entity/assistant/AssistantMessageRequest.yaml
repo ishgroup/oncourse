@@ -11,4 +11,5 @@ properties:
     type: boolean
     description: >
       Guidance only: the assistant may use only tools that read records, build links or give guidance, never tools that
-      change records. False when omitted.
+      change records or propose changes. The server enforces it: the AI model isn't offered the tools that propose
+      changes, and any call of them is refused. False when omitted.

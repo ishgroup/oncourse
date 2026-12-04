@@ -27,6 +27,7 @@ import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
@@ -111,7 +112,7 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
             @Override
             ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
-                                    List<AssistantCard> cards) {
+                                    List<AssistantCard> cards, AssistantRequest request) {
                 if (call.name == 'link_tool') {
                     cards.add(REFUND_CARD)
                 }

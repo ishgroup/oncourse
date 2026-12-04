@@ -3,7 +3,13 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversationMessage, AssistantFeedbackRequest, AssistantUsage } from "@api/model";
+import {
+  AssistantCard,
+  AssistantChangeSetStatus,
+  AssistantConversationMessage,
+  AssistantFeedbackRequest,
+  AssistantUsage
+} from "@api/model";
 import { parseJson, promiseResolve } from "../../MockAdapter";
 
 export const MOCK_CONVERSATION_ID = "mock-conversation";
@@ -82,6 +88,34 @@ export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
   ]
 };
 
+export const MOCK_FEE_REPLY = "I've proposed the new fee on the card below. Nothing changes until you confirm it.";
+
+/**
+ * The review card the server sends for "Change the fee of <class> to <fee>", when the server allows data changes.
+ */
+export const mockFeeReview = (classCode: string, fee: string, changeSetId: string): AssistantCard => ({
+  type: "review",
+  title: `Change the fee of ${classCode} Basic computer skills to ${fee}`,
+  changeSetId,
+  changes: [{
+    entity: "CourseClass",
+    entityId: 1,
+    record: `${classCode} Basic computer skills`,
+    field: "Fee (inc tax)",
+    before: "220.00",
+    after: fee
+  }],
+  notAffected: [
+    "The 3 existing enrolments and their invoices keep the fees the students were charged.",
+    "Discounts and the other budget items of the classes."
+  ],
+  warnings: [],
+  problems: [],
+  canConfirm: true,
+  status: "proposed",
+  prefilledFields: []
+});
+
 export function AssistantApiMock() {
   // the conversation of the logged in user, kept like on the server until it is restarted
   let conversationId: string = null;
@@ -89,6 +123,8 @@ export function AssistantApiMock() {
   let replyId = 0;
   // the feedback the server got, by reply
   const feedback: { [replyId: number]: AssistantFeedbackRequest } = {};
+  // the change sets proposed on review cards, by id
+  const changeSets: { [changeSetId: string]: AssistantChangeSetStatus } = {};
 
   this.api.onPost("/v1/assistant/message").reply(config => {
     const { conversationId: continued, text } = parseJson(config.data);
@@ -99,6 +135,7 @@ export function AssistantApiMock() {
     conversationId = continued || MOCK_CONVERSATION_ID;
     const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
     const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
+    const fee = /^change the fee of (\S+) to \$?(\d+(?:\.\d{1,2})?)$/i.exec(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
     let cards: AssistantCard[] = [];
     if (refund) {
@@ -107,6 +144,11 @@ export function AssistantApiMock() {
     } else if (howTo) {
       reply = MOCK_CANCEL_CLASS_REPLY;
       cards = [mockCancelClassSteps()];
+    } else if (fee) {
+      const changeSetId = `mock-change-set-${replyId + 1}`;
+      changeSets[changeSetId] = "proposed";
+      reply = MOCK_FEE_REPLY;
+      cards = [mockFeeReview(fee[1], Number(fee[2]).toFixed(2), changeSetId)];
     }
     replyId++;
     const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };
@@ -138,4 +180,20 @@ export function AssistantApiMock() {
   ));
 
   this.api.onGet("/v1/assistant/usage").reply(config => promiseResolve(config, MOCK_ASSISTANT_USAGE));
+
+  const decide = (config, status: AssistantChangeSetStatus) => {
+    const { changeSetId } = parseJson(config.data);
+    if (!changeSets[changeSetId]) {
+      return [404, { errorMessage: "This proposal of the onCourse Assistant has expired. Ask it again." }];
+    }
+    if (changeSets[changeSetId] !== "proposed") {
+      return [409, { errorMessage: "This proposal is no longer waiting to be confirmed." }];
+    }
+    changeSets[changeSetId] = status;
+    return promiseResolve(config, { changeSetId, status });
+  };
+
+  this.api.onPost("/v1/assistant/changeSet/confirm").reply(config => decide(config, "applied"));
+
+  this.api.onPost("/v1/assistant/changeSet/cancel").reply(config => decide(config, "cancelled"));
 }

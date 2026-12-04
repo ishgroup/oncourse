@@ -10,10 +10,15 @@ package ish.oncourse.server.api.v1.service.impl
 
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -85,5 +90,63 @@ class AssistantApiImplTest {
         Assertions.assertNull(stepsDTO.helpUrl)
         Assertions.assertEquals('125.0.1', stepsDTO.helpRelease)
         Assertions.assertFalse(stepsDTO.docsAvailable)
+    }
+
+    private static AssistantChangeSet changeSet() {
+        return new AssistantChangeSet('change-set-1', new AssistantRequest(1L, 's1', 'Raise the ATT1-123 fee to 250'),
+                'propose_class_fee', 'Change the fee of ATT1-123 Basic computer skills to 250.00',
+                [new AssistantChangeSet.Change('CourseClass', 1L, 'ATT1-123 Basic computer skills', 'Fee (inc tax)',
+                        '220.00', '250.00', [classCostId: 11L], [:])],
+                ['Discounts and the other budget items of the classes.'], ['ATT1-123 is cancelled.'], [], 0L)
+    }
+
+    @Test
+    void reviewCardGoesToTheClientWithTheStatusOfItsChangeSetNow() {
+        AssistantChangeSet changeSet = changeSet()
+        AssistantApiImpl api = api(new AssistantConversationService.Reply('c1', 'I proposed the new fee.', 7L,
+                [AssistantCard.forReview(changeSet)]), false)
+
+        AssistantCardDTO review = api.sendMessage(request(null)).cards[0]
+
+        Assertions.assertEquals(AssistantCardTypeDTO.REVIEW, review.type)
+        Assertions.assertEquals('Change the fee of ATT1-123 Basic computer skills to 250.00', review.title)
+        Assertions.assertEquals('change-set-1', review.changeSetId)
+        Assertions.assertNull(review.route)
+        Assertions.assertEquals(1, review.changes.size())
+        Assertions.assertEquals('CourseClass', review.changes[0].entity)
+        Assertions.assertEquals(1L, review.changes[0].entityId)
+        Assertions.assertEquals('ATT1-123 Basic computer skills', review.changes[0].record)
+        Assertions.assertEquals('Fee (inc tax)', review.changes[0].field)
+        Assertions.assertEquals('220.00', review.changes[0].before)
+        Assertions.assertEquals('250.00', review.changes[0].after)
+        Assertions.assertEquals(['Discounts and the other budget items of the classes.'], review.notAffected)
+        Assertions.assertEquals(['ATT1-123 is cancelled.'], review.warnings)
+        Assertions.assertEquals([], review.problems)
+        Assertions.assertTrue(review.canConfirm)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.PROPOSED, review.status)
+
+        // e.g. the conversation loaded again after Confirm: the card no longer offers it
+        changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, api.sendMessage(request(null)).cards[0].status)
+    }
+
+    @Test
+    void confirmAndCancelGoToTheChangeSetService() {
+        AssistantChangeSet changeSet = changeSet()
+        AssistantChangeSetService service = mock(AssistantChangeSetService)
+        when(service.confirm('change-set-1')).thenAnswer({
+            changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED)
+            return changeSet
+        })
+        when(service.cancel('change-set-2')).thenReturn(changeSet)
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@changeSetService = service
+
+        def confirmed = api.confirmChangeSet(new AssistantChangeSetRequestDTO(changeSetId: 'change-set-1'))
+
+        Assertions.assertEquals('change-set-1', confirmed.changeSetId)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, confirmed.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED,
+                api.cancelChangeSet(new AssistantChangeSetRequestDTO(changeSetId: 'change-set-2')).status)
     }
 }

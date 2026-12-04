@@ -31,6 +31,12 @@ export interface AssistantPrefill {
   fields: string[];
 }
 
+// a review card in this tab: its decision is on its way to the server, or failed
+export interface AssistantReviewState {
+  pending?: boolean;
+  error?: string;
+}
+
 export interface AssistantState {
   open: boolean;
   conversationId: string | null;
@@ -49,4 +55,6 @@ export interface AssistantState {
   linksOpened: number;
   // Guidance only: the assistant explains how to do things and doesn't offer to do them; sent with every message
   guidanceOnly: boolean;
+  // the review cards being confirmed or cancelled, or whose decision failed, by change set
+  reviews: { [changeSetId: string]: AssistantReviewState };
 }

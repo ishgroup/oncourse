@@ -1,0 +1,9 @@
+type: object
+properties:
+  changeSetId:
+    type: string
+    required: true
+    description: Id of the change set.
+  status:
+    $ref: '../../enum/AssistantChangeSetStatus.yaml'
+    required: true

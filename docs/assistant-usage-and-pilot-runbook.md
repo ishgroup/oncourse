@@ -88,6 +88,7 @@ assistant:
   region: ap-southeast-2
   modelId: au.anthropic.claude-sonnet-5-5          # names the model and its price
   inferenceProfileArn: arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>
+  dataChanges: false                               # the default; leave it off in the pilot (section 3)
   # optional: prices in USD per 1M tokens, added to the defaults above
   # prices:
   #   au.anthropic.claude-sonnet-5-5: {input: 2.20, output: 11.00, cacheRead: 0.11, cacheWrite: 2.75}
@@ -113,7 +114,9 @@ Pilot instances: Sttrinians, Testish and the TAFE, admin users only. For each in
    - **Enable onCourse Assistant**: on.
    - **Available to**: on, users with the Admin toggle on (the pilot restriction, and the default).
    - **Allow student data to be sent to the AI model**: off (default).
-3. **Data changes off.** This release has no setting for it. The assistant can't change records: its only tools read (count records), and the system prompt makes it explain how to make a change instead. Don't deploy a build with data-changing tools (A-0x, Sprint 7+) to a pilot instance before the go/no-go.
+3. **Data changes off.** Leave `assistant.dataChanges` out of `onCourse.yml` or set it to `false` (the default). With it off, the AI model isn't offered the tools that propose changes (the first one is `propose_class_fee`, class fees), a call of them is refused, and no change can be confirmed: `POST /a/v1/assistant/changeSet/confirm` answers 403. The assistant then only reads and explains how to make a change. Turn it on only after the go/no-go, and restart the instance.
+
+   With it on, a proposed change shows on a review card with the values before and after, what it doesn't affect and any warnings. Nothing changes until the user clicks **Confirm** on the card, which is offered only when their role allows every change. Confirm checks the permissions again, refuses the change when a record changed since the proposal, and saves all the changes in one transaction or none. The audit log shows them with source `ASSISTANT`, the user's message, the values before and after, and the change set's id (`changeSetRef`). Proposals expire with the login session, and when the user restarts the chat. Guidance only is enforced by the server: with it on, nothing is proposed.
 4. Send a test message as an admin and rate the reply. Check that Preferences shows 1 reply and the feedback count.
 
 To switch off: turn **Enable onCourse Assistant** off. Conversations are cleared, and usage and feedback stay.

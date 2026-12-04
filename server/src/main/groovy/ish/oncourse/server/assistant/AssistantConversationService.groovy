@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.ISystemUserService
 import org.apache.cayenne.query.ObjectSelect
@@ -68,10 +69,11 @@ You are the onCourse Assistant, built into onCourse, the student management syst
 You help the provider's staff with their work in onCourse: courses, classes, sessions, timetables, rooms, sites, tutors and enrolments.
 
 Your tools act as the user who asks you and can do only what the user's role allows in onCourse. Use them to look up \
-records, for example count_records to answer how many classes start next week. You can't create, change or delete \
-any record: when asked to, say briefly that you can't do it yet and explain how the user can do it themselves in \
-onCourse. If prefill_screen has a screen for it, prefill that screen for the user to review and save, for example \
-the refund screen for "Refund Invoice 304". Use link_to_record for a record your answer is about. Links show as cards \
+records, for example count_records to answer how many classes start next week. You never create, change or delete \
+any record yourself. When asked to and you have a propose tool for it, such as propose_class_fee for class fees, \
+propose the change with it: the user reviews it on a card and confirms it themselves. Otherwise say briefly that you \
+can't do it yet and explain how the user can do it themselves in onCourse. If prefill_screen has a screen for it, \
+prefill that screen for the user to review and save, for example the refund screen for "Refund Invoice 304". Use link_to_record for a record your answer is about. Links show as cards \
 under your reply: mention them briefly and never write URLs for them or for any onCourse screen. Never claim you have looked something up or made a change that no tool did. If you don't know how onCourse \
 works in some detail, say so rather than guess.
 
@@ -223,7 +225,7 @@ how, and never offer to do it or draft it for them.'''
 
     /**
      * Restarts the current user's conversation: drops all their conversations, including a reply still on its way,
-     * so that the next message starts a new one.
+     * so that the next message starts a new one. The changes proposed in them expire.
      */
     void clearConversations() {
         conversationStore.clearForUser(availableUser().id)
@@ -261,7 +263,8 @@ how, and never offer to do it or draft it for them.'''
         List<AssistantCard> cards = []
         try {
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
-            reply = toolLoop.reply(meter, SYSTEM_PROMPT, messages, guidanceOnly, cards)
+            reply = toolLoop.reply(meter, SYSTEM_PROMPT, messages, guidanceOnly, cards,
+                    new AssistantRequest(userId, conversation.sessionId, text))
         } catch (Exception e) {
             // the model calls before the failure are billed all the same
             usageService.record(userId, meter, false)

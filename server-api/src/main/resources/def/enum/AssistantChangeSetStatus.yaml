@@ -1,0 +1,13 @@
+type: string
+description: >
+  Where a change set the onCourse Assistant proposed on a review card is. proposed: waits for the user to confirm or
+  cancel it. applying: being applied after the user confirmed it. applied: all its changes were saved. cancelled: the
+  user cancelled it, or a newer proposal of the same reply replaced it. stale: refused at Confirm because a record
+  changed since the proposal, nothing was changed. expired: the login session ended or the conversation was restarted.
+enum:
+  - proposed
+  - applying
+  - applied
+  - cancelled
+  - stale
+  - expired

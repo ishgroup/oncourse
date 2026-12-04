@@ -1,0 +1,76 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { mockFeeReview } from '../../dev/mock/api/assistant/AssistantApiMock';
+import {
+  assistantChangeSetDecided,
+  assistantChangeSetFailed,
+  cancelAssistantChangeSet,
+  confirmAssistantChangeSet,
+  restartAssistantConversationFulfilled,
+  sendAssistantMessage,
+  sendAssistantMessageFulfilled
+} from '../../js/containers/assistant/actions';
+import { AssistantInitialState, assistantReducer } from '../../js/containers/assistant/reducers';
+import { AssistantState } from '../../js/containers/assistant/model';
+
+// a reply with a review card of change set cs-1
+const withReview = (): AssistantState => {
+  const waiting = assistantReducer({ ...AssistantInitialState, open: true }, sendAssistantMessage("Change the fee of ATT1-123 to 250"));
+  return assistantReducer(waiting, sendAssistantMessageFulfilled({
+    conversationId: "c1",
+    text: "I've proposed the new fee.",
+    cards: [mockFeeReview("ATT1-123", "250.00", "cs-1")]
+  }));
+};
+
+const reviewCard = (state: AssistantState) => state.messages[1].cards[0];
+
+describe("Review cards in the onCourse Assistant reducer", () => {
+  it("marks the card as waiting while it is confirmed", () => {
+    const confirming = assistantReducer(withReview(), confirmAssistantChangeSet("cs-1"));
+
+    expect(confirming.reviews).toEqual({ "cs-1": { pending: true } });
+    expect(reviewCard(confirming).status).toBe("proposed");
+  });
+
+  it("shows the new status once the server confirmed it", () => {
+    const confirming = assistantReducer(withReview(), confirmAssistantChangeSet("cs-1"));
+
+    const applied = assistantReducer(confirming, assistantChangeSetDecided("cs-1", "applied"));
+
+    expect(reviewCard(applied).status).toBe("applied");
+    expect(applied.reviews).toEqual({});
+    // the rest of the card stays as it was
+    expect(reviewCard(applied).changes).toEqual(reviewCard(confirming).changes);
+  });
+
+  it("shows a cancelled card", () => {
+    const cancelling = assistantReducer(withReview(), cancelAssistantChangeSet("cs-1"));
+
+    expect(reviewCard(assistantReducer(cancelling, assistantChangeSetDecided("cs-1", "cancelled"))).status).toBe("cancelled");
+  });
+
+  it("shows the error under the card and keeps it waiting", () => {
+    const confirming = assistantReducer(withReview(), confirmAssistantChangeSet("cs-1"));
+
+    const failed = assistantReducer(confirming, assistantChangeSetFailed("cs-1", "Your role doesn't allow it"));
+
+    expect(failed.reviews).toEqual({ "cs-1": { error: "Your role doesn't allow it" } });
+    expect(reviewCard(failed).status).toBe("proposed");
+  });
+
+  it("shows an expired card when the server no longer has it", () => {
+    const failed = assistantReducer(withReview(), assistantChangeSetFailed("cs-1", "This proposal has expired.", "expired"));
+
+    expect(reviewCard(failed).status).toBe("expired");
+  });
+
+  it("forgets the cards' decisions on restart", () => {
+    const failed = assistantReducer(withReview(), assistantChangeSetFailed("cs-1", "Failed"));
+
+    expect(assistantReducer(failed, restartAssistantConversationFulfilled()).reviews).toEqual({});
+  });
+});

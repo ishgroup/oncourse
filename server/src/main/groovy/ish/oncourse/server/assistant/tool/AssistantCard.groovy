@@ -21,6 +21,9 @@ import groovy.transform.EqualsAndHashCode
  * <p>
  * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
  * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * <p>
+ * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
+ * confirm or cancel. Its status is the change set's current one.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -29,6 +32,8 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String REVIEW = 'review'
 
     final String type
 
@@ -85,6 +90,11 @@ final class AssistantCard {
      */
     final Boolean docsAvailable
 
+    /**
+     * The change set of a review card, null for other cards
+     */
+    final AssistantChangeSet changeSet
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
         this.title = title
@@ -119,8 +129,27 @@ final class AssistantCard {
         return new AssistantCard(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable)
     }
 
+    private AssistantCard(AssistantChangeSet changeSet) {
+        this.type = REVIEW
+        this.title = changeSet.title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.changeSet = changeSet
+    }
+
+    /**
+     * A card that shows the change set for the user to review, and to confirm when they may make every change.
+     */
+    static AssistantCard forReview(AssistantChangeSet changeSet) {
+        return new AssistantCard(changeSet)
+    }
+
     boolean isStepsCard() {
         return type == STEPS
+    }
+
+    boolean isReviewCard() {
+        return type == REVIEW
     }
 
     @Override
@@ -128,6 +157,9 @@ final class AssistantCard {
         // the title and the steps may name a contact, keep them out of logs
         if (stepsCard) {
             return "AssistantCard{steps, ${steps.size()}}"
+        }
+        if (reviewCard) {
+            return "AssistantCard{review, ${changeSet.changes.size()}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

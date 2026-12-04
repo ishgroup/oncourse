@@ -29,10 +29,11 @@ class AssistantToolRegistry {
     AssistantToolRegistry(CountRecordsTool countRecords, LinkToRecordTool linkToRecord, PrefillScreenTool prefillScreen,
                           SearchHelpDocsTool searchHelpDocs, FindFreeRoomsTool findFreeRooms,
                           FindAvailableTutorsTool findAvailableTutors, SearchAuditLogTool searchAuditLog,
-                          ReportFiguresTool reportFigures, ShowStepsTool showSteps) {
+                          ReportFiguresTool reportFigures, ShowStepsTool showSteps, ProposeClassFeeTool proposeClassFee) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
-              searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool])
+              searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
+              proposeClassFee as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {
@@ -55,14 +56,31 @@ class AssistantToolRegistry {
     }
 
     /**
-     * The same tools in every request, in a fixed order, so the prompt cache holds: they come before the system prompt
-     * in the cached prefix. With Guidance only on, the tools that change records are still offered, and the executor
-     * refuses them, as a different list of tools would miss the cache whenever the user toggles it.
-     *
-     * @return definitions of the tools of the pilot
+     * @return definitions of the tools offered with Guidance only off
      */
     List<ModelTool> definitions() {
-        return tools.values().findAll { AssistantTool it -> it.pilotAllowed }.collect { AssistantTool it -> definition(it) }
+        return definitions(false)
+    }
+
+    /**
+     * The same tools in every request, in a fixed order, so the prompt cache holds: they come before the system prompt
+     * in the cached prefix. With Guidance only on, the tools that change records are still offered, and the executor
+     * refuses them, as a different list of tools would miss the cache whenever the user toggles it. The tools that
+     * propose changes are the exception: they aren't offered with Guidance only on, and the executor refuses them too.
+     *
+     * @param guidanceOnly true if the user wants only guidance for this message
+     * @return definitions of the tools offered for the message
+     */
+    List<ModelTool> definitions(boolean guidanceOnly) {
+        return tools.values().findAll { AssistantTool it -> offered(it, guidanceOnly) }.collect { AssistantTool it -> definition(it) }
+    }
+
+    /**
+     * Whether the model is offered the tool, and so may call it: a tool of the pilot (a propose tool only while the
+     * server allows data changes), and not a propose tool with Guidance only on.
+     */
+    static boolean offered(AssistantTool tool, boolean guidanceOnly) {
+        return tool.pilotAllowed && !(guidanceOnly && tool.kind == AssistantToolKind.PROPOSE)
     }
 
     static ModelTool definition(AssistantTool tool) {
