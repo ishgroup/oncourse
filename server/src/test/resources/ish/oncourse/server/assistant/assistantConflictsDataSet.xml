@@ -35,8 +35,8 @@
 
   <!-- Classes only: Class view, no Site view -->
   <ACLAccessKey id="300" role_id="30" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
-  <!-- Sites only: Site view, no Class view -->
-  <ACLAccessKey id="310" role_id="31" keycode="10" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <!-- Sites only: Site view, no Class view. A Class key always allows viewing (KeyCode.CLASS), even with mask 0, so
+       the role has none -->
   <ACLAccessKey id="311" role_id="31" keycode="6" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
   <ACLRoleSystemUser role_id="30" user_id="2"/>

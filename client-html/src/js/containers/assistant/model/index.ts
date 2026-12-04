@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantFeedbackRating } from "@api/model";
+import { AssistantCard, AssistantFeedbackRating, SearchError } from "@api/model";
 
 export type AssistantRole = "user" | "assistant";
 
@@ -31,6 +31,19 @@ export interface AssistantPrefill {
   fields: string[];
 }
 
+// the check of the edited search of a filter card, before it is applied to the list
+export interface AssistantFilterCheck {
+  // the check's id: only its own result is taken, and opens the list
+  id: number;
+  // the search checked: its result is shown only while the card holds this search
+  search: string;
+  // the route of the list to open with the search once it is valid, e.g. /class
+  route: string;
+  pending: boolean;
+  // why the search wasn't applied; empty while checking and once applied
+  errors: SearchError[];
+}
+
 export interface AssistantState {
   open: boolean;
   conversationId: string | null;
@@ -49,4 +62,6 @@ export interface AssistantState {
   linksOpened: number;
   // Guidance only: the assistant explains how to do things and doesn't offer to do them; sent with every message
   guidanceOnly: boolean;
+  // the last check of the edited search of each filter card, by the card's key, shown under the card
+  filterChecks: Record<string, AssistantFilterCheck>;
 }

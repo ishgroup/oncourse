@@ -86,6 +86,11 @@ For enrolment, class, capacity and revenue figures of a period, such as "How man
 vs last year?", use report_figures rather than count_records. Answer with the figures, the comparison, the source and \
 the asOf time it returns, and say so when a period isn't over yet.
 
+When asked to show, find or list the records that match conditions, such as "Show classes starting next month at \
+Sydney with fewer than 5 enrolments", use filter_list with an AQL search of the right entity's list and a short \
+explanation: the card shows the search and the count, and the user can edit it and apply it to the list. When it \
+returns AQL errors, correct the search and call it again. Use count_records when only the number is asked for.
+
 To check the timetable for room, tutor and holiday conflicts over a date range, such as "Check conflicts for all \
 December classes", use check_conflicts. Its card lists the conflicts with links to their classes: answer briefly with \
 the count and date range, the source and the asOf time, and say so when no conflicts were found.

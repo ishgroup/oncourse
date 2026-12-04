@@ -29,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -44,6 +45,7 @@ import {
 import { useDraggable } from '../utils/useDraggable';
 import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 
@@ -51,8 +53,8 @@ const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
 
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
-// links to records and prefilled screens: every card that isn't steps or conflicts
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isConflictsCard(card);
+// a link card: not steps, nor a filter or conflicts card, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter" && !isConflictsCard(card);
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -544,6 +546,14 @@ const AssistantPanel = ({
                   // offers to act only under the latest reply, and never with Guidance only on
                   onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
                   disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
               {message.cards?.filter(isConflictsCard).map((card, index) => (

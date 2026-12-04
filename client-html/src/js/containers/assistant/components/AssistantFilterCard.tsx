@@ -1,0 +1,223 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { AssistantCard } from '@api/model';
+import $t from '@t';
+import Button from '@mui/material/Button';
+import { alpha } from '@mui/material/styles';
+import clsx from 'clsx';
+import { makeAppStyles } from 'ish-ui';
+import React, { useState } from 'react';
+import { useStore } from 'react-redux';
+import { isDirty, reset } from 'redux-form';
+import { showConfirm } from '../../../common/actions';
+import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
+import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
+import { State } from '../../../reducers/state';
+import { cancelAssistantFilterCheck, checkAssistantFilter } from '../actions';
+import { describeSearchError, isFilterCard, openFilteredList } from '../utils/filters';
+import { stopWaitingForLink } from '../utils/links';
+import { assistantAppearStyle } from '../utils/motion';
+
+// the look follows the steps card: an outlined card with a label, the list's name and the explanation, then the search
+const useStyles = makeAppStyles()(theme => ({
+  card: {
+    ...assistantAppearStyle("bottom left"),
+    alignSelf: "flex-start",
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(0.75),
+    width: "88%",
+    padding: theme.spacing(1.25, 2),
+    borderRadius: 12,
+    color: theme.palette.text.primary,
+    backgroundColor: theme.palette.background.paper,
+    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+  },
+  label: {
+    fontSize: "0.6875rem",
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    color: theme.palette.primary.main
+  },
+  title: {
+    margin: 0,
+    fontSize: "0.9rem",
+    fontWeight: 600,
+    lineHeight: 1.4,
+    overflowWrap: "anywhere"
+  },
+  explanation: {
+    margin: 0,
+    fontSize: "0.875rem",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere"
+  },
+  count: {
+    fontSize: "0.8125rem",
+    color: theme.palette.text.secondary
+  },
+  search: {
+    width: "100%",
+    boxSizing: "border-box",
+    minHeight: 56,
+    resize: "vertical",
+    padding: theme.spacing(1),
+    borderRadius: 8,
+    border: `1px solid ${alpha(theme.palette.text.primary, 0.23)}`,
+    fontFamily: "monospace",
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.primary,
+    backgroundColor: alpha(theme.palette.text.primary, 0.03),
+    "&:focus-visible": {
+      outline: `2px solid ${theme.palette.primary.main}`,
+      outlineOffset: 1
+    }
+  },
+  note: {
+    fontSize: "0.75rem",
+    color: theme.palette.text.secondary
+  },
+  errors: {
+    fontSize: "0.8125rem",
+    color: theme.palette.error.main,
+    overflowWrap: "anywhere"
+  },
+  errorList: {
+    margin: 0,
+    paddingLeft: theme.spacing(2.5)
+  },
+  actions: {
+    display: "flex",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(0.5)
+  },
+  action: {
+    height: 30,
+    borderRadius: 8,
+    textTransform: "none",
+    fontWeight: 600
+  }
+}));
+
+interface Props {
+  card: AssistantCard;
+  // the card's key in the conversation, which the check of its edited search is kept by
+  cardKey: string;
+  className?: string;
+}
+
+/**
+ * A list search the onCourse Assistant offers under its reply: the AQL search the server validated, what it finds and
+ * how many records it matched. "Apply to list" opens the list with the search, without saving anything. The user may
+ * edit the search first: an edited search is checked again through /list/count, and an invalid one isn't applied.
+ */
+const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
+  const { classes } = useStyles();
+  const dispatch = useAppDispatch();
+  const store = useStore<State>();
+  const check = useAppSelector(state => state.assistant.filterChecks[cardKey]);
+  const [search, setSearch] = useState(card.search || "");
+
+  if (!isFilterCard(card)) {
+    return null;
+  }
+
+  const edited = search.trim() !== card.search.trim();
+  // the check of the search the card holds now: a check of an earlier text doesn't tell about it
+  const current = check?.search === search.trim() ? check : null;
+  const checking = Boolean(current?.pending);
+  const errors = !checking && current?.errors?.length ? current.errors : [];
+  const searchId = `${cardKey}-search`;
+
+  const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    setSearch(value);
+    // the search being checked is no longer the card's: its result mustn't open the list
+    if (check?.pending && check.search !== value.trim()) {
+      dispatch(cancelAssistantFilterCheck(cardKey));
+    }
+  };
+
+  const apply = () => {
+    // the search the server validated is applied as it is; an edited one only once it is checked again
+    if (edited) {
+      dispatch(checkAssistantFilter(cardKey, card.entity, card.route, search.trim()));
+    } else {
+      openFilteredList(card.route, card.search);
+    }
+  };
+
+  const onApply = () => {
+    // a link followed before stops waiting to open
+    stopWaitingForLink();
+    // the edit views of records don't guard leaving them: the user is asked first, as a link card asks
+    if (isDirty(LIST_EDIT_VIEW_FORM_NAME)(store.getState())) {
+      dispatch(showConfirm({
+        cancelButtonText: "DISCARD CHANGES",
+        onCancelCustom: () => {
+          dispatch(reset(LIST_EDIT_VIEW_FORM_NAME));
+          apply();
+        },
+        confirmButtonText: $t("cancel"),
+        onConfirm: () => undefined
+      }));
+      return;
+    }
+    apply();
+  };
+
+  return (
+    <section aria-label={card.title || $t("assistant_filter")} className={clsx(classes.card, className)}>
+      <span className={classes.label}>{$t("assistant_filter")}</span>
+      {card.title && <h3 className={classes.title}>{card.title}</h3>}
+      {card.explanation && <p className={classes.explanation}>{card.explanation}</p>}
+      {typeof card.count === "number" && (
+        <span className={classes.count}>
+          {card.count === 1 ? $t("assistant_filter_one_record") : $t("assistant_filter_records", [card.count])}
+        </span>
+      )}
+      <label htmlFor={searchId} className={classes.note}>{$t("assistant_filter_search")}</label>
+      <textarea
+        id={searchId}
+        value={search}
+        onChange={onChange}
+        spellCheck={false}
+        rows={2}
+        className={classes.search}
+        aria-invalid={errors.length > 0}
+        aria-describedby={errors.length ? `${cardKey}-errors` : undefined}
+      />
+      {edited && <span className={classes.note}>{$t("assistant_filter_edited")}</span>}
+      {errors.length > 0 && (
+        <div id={`${cardKey}-errors`} role="alert" className={classes.errors}>
+          {$t("assistant_filter_invalid")}
+          <ul className={classes.errorList}>
+            {errors.map((error, index) => (
+              <li key={index}>{describeSearchError(error)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className={classes.actions}>
+        <Button
+          size="small"
+          variant="contained"
+          color="primary"
+          disableElevation
+          disabled={checking || !search.trim()}
+          onClick={onApply}
+          className={classes.action}
+        >
+          {$t("assistant_filter_apply")}
+        </Button>
+      </div>
+      <span className={classes.note}>{$t("assistant_filter_applies_without_saving")}</span>
+    </section>
+  );
+};
+
+export default AssistantFilterCard;
