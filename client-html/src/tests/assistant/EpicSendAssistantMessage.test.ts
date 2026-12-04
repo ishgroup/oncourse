@@ -12,6 +12,7 @@ import { lastValueFrom, of, Subject } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 import { GET_USER_PREFERENCES } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
+import history from '../../js/constants/History';
 import TestStore from '../../js/constants/Store';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { AssistantApiMock, MOCK_CONVERSATION_ID } from '../../dev/mock/api/assistant/AssistantApiMock';
@@ -60,7 +61,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
       ]
     });
 
-    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "hi", guidanceOnly: false });
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "hi", guidanceOnly: false, page: expect.any(String) });
   });
 
   it("sends Guidance only with the message while the switch is on", async () => {
@@ -76,7 +77,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
       ]
     });
 
-    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "How do I cancel a class?", guidanceOnly: true });
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "How do I cancel a class?", guidanceOnly: true, page: expect.any(String) });
   });
 
   it("sends the message's own Guidance only, e.g. for Show me how, whatever the switch", async () => {
@@ -92,7 +93,29 @@ describe("Send a message to the onCourse Assistant epic", () => {
       ]
     });
 
-    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "Show me how: Change the fee", guidanceOnly: true });
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "Show me how: Change the fee", guidanceOnly: true, page: expect.any(String) });
+  });
+
+  it("sends the page the user is on, so that this student means the one on the page", async () => {
+    const before = history.location.pathname;
+    history.push("/contact/12");
+    try {
+      await DefaultEpic({
+        action: sendAssistantMessage("Show me this student's enrolments"),
+        epic: EpicSendAssistantMessage,
+        store: () => ({ assistant: { ...AssistantInitialState } }),
+        processData: () => [
+          {
+            type: SEND_ASSISTANT_MESSAGE_FULFILLED,
+            payload: expect.objectContaining({ conversationId: MOCK_CONVERSATION_ID })
+          }
+        ]
+      });
+    } finally {
+      history.push(before);
+    }
+
+    expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual(expect.objectContaining({ page: "/contact/12" }));
   });
 
   it("shows the server's message and reloads the availability when the assistant is not available", () => {

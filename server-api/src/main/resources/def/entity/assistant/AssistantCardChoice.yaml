@@ -1,0 +1,14 @@
+type: object
+description: >
+  A choice of a choices card of the onCourse Assistant, e.g. one of the students a name matches.
+properties:
+  label:
+    type: string
+    required: true
+    description: What the choice shows, e.g. "Jane Smith · b. 1992 · Parramatta".
+  message:
+    type: string
+    required: true
+    description: >
+      The message the choice sends as the user's next message when clicked. It tells the record chosen, e.g.
+      "Jane Smith · b. 1992 · Parramatta (contact 12)".

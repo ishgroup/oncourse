@@ -12,3 +12,8 @@ properties:
     description: >
       Guidance only: the assistant may use only tools that read records, build links or give guidance, never tools that
       change records. False when omitted.
+  page:
+    type: string
+    description: >
+      Route of the onCourse screen the user is on when sending the message, e.g. /contact/12, so that "this student"
+      means the student on the page. Omit it when not known.

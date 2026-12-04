@@ -8,7 +8,9 @@ properties:
   title:
     type: string
     required: true
-    description: What the link opens, e.g. "Open refund for Invoice 304".
+    description: >
+      What the link opens, e.g. "Open refund for Invoice 304"; for a table card, whose records it shows, e.g.
+      "Jane Smith · 1992"; for a choices card, what to choose, e.g. "Which student?".
   route:
     type: string
     description: >
@@ -52,3 +54,29 @@ properties:
     description: >
       For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
       against them. Absent for a link.
+  columns:
+    type: array
+    description: Column headings of a table card, e.g. Class, Date, Paid. Empty for other cards.
+    items:
+      type: string
+  rows:
+    type: array
+    description: >
+      Rows of a table card, each with a cell for every column, empty for no value. Empty for other cards.
+    items:
+      type: array
+      items:
+        type: string
+  source:
+    type: string
+    description: For a table card, the records it comes from, e.g. "Jane Smith contact record".
+  asOf:
+    type: string
+    description: For a table card, the time it is as of, as an ISO 8601 date and time with its offset.
+  choices:
+    type: array
+    description: >
+      Choices of a choices card, e.g. the students a name matches, with their birth year and suburb. Clicking one
+      sends its message as the user's next message. Empty for other cards.
+    items:
+      $ref: './AssistantCardChoice.yaml'

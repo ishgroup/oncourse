@@ -42,11 +42,20 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
+import AssistantTableCard from './AssistantTableCard';
 
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
+
+const isTableCard = (card: AssistantCard): boolean => card.type === "table";
+
+const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
+
+// links have no type in replies kept from before the other cards
+const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -372,6 +381,13 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
+  // a choice is sent as the user's next message, and what they are typing stays
+  const choose = (message: string) => {
+    if (!busy) {
+      dispatch(sendAssistantMessage(message));
+    }
+  };
+
   const doItForMe = (card: AssistantCard) => {
     if (busy) {
       return;
@@ -540,9 +556,26 @@ const AssistantPanel = ({
                   disabled={busy}
                 />
               ))}
-              {message.cards?.some(card => !isStepsCard(card)) && (
+              {message.cards?.filter(isTableCard).map((card, index) => (
+                <AssistantTableCard
+                  key={`table-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isChoicesCard).map((card, index) => (
+                <AssistantChoicesCard
+                  key={`choices-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // a choice answers the latest reply only
+                  onChoose={message === messages[messages.length - 1] ? choose : undefined}
+                  disabled={busy}
+                />
+              ))}
+              {message.cards?.some(isLinkCard) && (
                 <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
-                  {message.cards.filter(card => !isStepsCard(card)).map((card, index) => (
+                  {message.cards.filter(isLinkCard).map((card, index) => (
                     <AssistantLinkCard
                       key={`${card.route}-${index}`}
                       card={card}

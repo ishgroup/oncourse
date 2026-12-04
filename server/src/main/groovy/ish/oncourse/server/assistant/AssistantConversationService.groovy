@@ -35,6 +35,8 @@ import javax.ws.rs.NotAuthorizedException
 import javax.ws.rs.ServiceUnavailableException
 import javax.ws.rs.core.MediaType
 import javax.ws.rs.core.Response
+import java.util.regex.Matcher
+import java.util.regex.Pattern
 
 /**
  * Conversations of staff users with the onCourse Assistant: checks that the assistant is available to the user,
@@ -86,6 +88,13 @@ For enrolment, class, capacity and revenue figures of a period, such as "How man
 vs last year?", use report_figures rather than count_records. Answer with the figures, the comparison, the source and \
 the asOf time it returns, and say so when a period isn't over yet.
 
+For a student's enrolments, payments and results, such as "Show me Jane Smith's enrolments", use look_up_student. \
+When the user's message starts with a note of the contact page they are on, "this student" means that contact: give \
+its id as contactId. When several students match a name, ask which one; the choices show under your reply. Only ever \
+answer about the one student asked about. If look_up_student isn't one of your tools, the college doesn't allow \
+student data to go to you: say so, explain with show_steps how the user can find it themselves in onCourse, and when \
+the note gives the contact's id, link it with link_to_record.
+
 When a tool call is refused, tell the user plainly that you can't do it and why, and name the roles the refusal \
 says can do it. Never try to get around a refusal with other tools.
 
@@ -106,6 +115,12 @@ how, and never offer to do it or draft it for them.'''
      */
     static final String GUIDANCE_ONLY_NOTE = '[Guidance only is on: explain how I can do it myself in onCourse, and ' +
             "don't offer to do it for me.]\n\n"
+
+    /**
+     * Routes of the app whose record the assistant is told about, with the record's id as the first group: a contact's
+     * page, for "this student"
+     */
+    static final Pattern CONTACT_PAGE = ~/^\/contact\/(\d{1,18})\/?(?:[?#].*)?$/
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
@@ -169,6 +184,19 @@ how, and never offer to do it or draft it for them.'''
      * @return the assistant's reply and the id of the conversation
      */
     Reply send(String conversationId, String text, boolean guidanceOnly) {
+        return send(conversationId, text, guidanceOnly, null)
+    }
+
+    /**
+     * Sends the current user's message to the assistant.
+     *
+     * @param conversationId conversation to continue, null to start a new one
+     * @param text the user's message
+     * @param guidanceOnly true if the assistant may use only tools that don't change records
+     * @param page route of the screen the user is on, e.g. /contact/12, or null
+     * @return the assistant's reply and the id of the conversation
+     */
+    Reply send(String conversationId, String text, boolean guidanceOnly, String page) {
         // read everything bound to the request before the long model call
         SystemUser user = systemUserService.currentUser
         String sessionId = systemUserService.currentSessionId
@@ -201,7 +229,7 @@ how, and never offer to do it or draft it for them.'''
                 throw clientError(TOO_MANY_REQUESTS, TOO_MANY_WAITING_MSG)
             }
             try {
-                return answer(user.id, conversation, text, guidanceOnly)
+                return answer(user.id, conversation, text, guidanceOnly, page)
             } finally {
                 finishWaiting(user.id)
             }
@@ -244,15 +272,17 @@ how, and never offer to do it or draft it for them.'''
         return user
     }
 
-    private Reply answer(Long userId, AssistantConversationStore.Conversation conversation, String text, boolean guidanceOnly) {
+    private Reply answer(Long userId, AssistantConversationStore.Conversation conversation, String text, boolean guidanceOnly,
+                         String page) {
         long counted = rateLimiter.acquire(userId)
         if (counted == AssistantRateLimiter.NOT_ACQUIRED) {
             throw clientError(TOO_MANY_REQUESTS, TOO_MANY_MESSAGES_MSG)
         }
         ModelMessage userMessage = ModelMessage.user(text)
         List<ModelMessage> messages = conversation.messages
-        // the conversation keeps the message as the user wrote it, without the note
-        messages.add(guidanceOnly ? ModelMessage.user(GUIDANCE_ONLY_NOTE + text) : userMessage)
+        // the conversation keeps the message as the user wrote it, without the notes
+        String notes = (guidanceOnly ? GUIDANCE_ONLY_NOTE : '') + (pageNote(page) ?: '')
+        messages.add(notes ? ModelMessage.user(notes + text) : userMessage)
 
         ModelReply reply
         // sums the tokens of all model calls of this message, its tool loop included
@@ -290,6 +320,23 @@ how, and never offer to do it or draft it for them.'''
         // keeps only this exchange on screen. A kept conversation it can no longer reach is dropped when it is idle
         // or over the user's limit
         return new Reply(recorded ? conversation.id : null, reply.text, replyId, cards)
+    }
+
+    /**
+     * Tells the model which record the user's page shows, so that "this student" means the student on the page. Only
+     * the entity and the id of the record go to the model, never its data: a tool reads it, checked by the user's
+     * permissions. Like the Guidance only note, it isn't kept in the conversation.
+     *
+     * @param page route of the screen the user is on, e.g. /contact/12
+     * @return the note to put before the user's message, or null if the page shows no record the assistant knows
+     */
+    static String pageNote(String page) {
+        Matcher contact = page == null ? null : CONTACT_PAGE.matcher(page.trim())
+        if (contact != null && contact.matches()) {
+            String id = contact.group(1)
+            return "[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}.]\n\n".toString()
+        }
+        return null
     }
 
     /**

@@ -31,6 +31,7 @@ import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
+import ish.oncourse.server.assistant.tool.StudentLookupTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
@@ -193,18 +194,20 @@ class AssistantToolLoopTest {
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
-                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null))
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new StudentLookupTool(null, null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
-                                 ReportFiguresTool.NAME, ShowStepsTool.NAME],
+                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, StudentLookupTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
             Assertions.assertTrue(tool.kind.allowedInGuidanceOnly, tool.name)
             Assertions.assertTrue(tool.pilotAllowed, tool.name)
-            // tutors' names are personal data: the executor gives them only when the college allows student data
-            Assertions.assertEquals(tool.name == FindAvailableTutorsTool.NAME, tool.returnsStudentData, tool.name)
+            // tutors' names and students' enrolments are personal data: they are offered, and the executor gives them,
+            // only when the college allows student data
+            Assertions.assertEquals(tool.name in [FindAvailableTutorsTool.NAME, StudentLookupTool.NAME], tool.returnsStudentData, tool.name)
             // links are checked by the operations they open, a link tool is never a plain tool
             Assertions.assertEquals(tool.kind == AssistantToolKind.LINK, tool instanceof AssistantLinkTool, tool.name)
         }
@@ -219,6 +222,17 @@ class AssistantToolLoopTest {
         Assertions.assertEquals('GET', countRecords.httpMethod)
         Assertions.assertEquals('/v1/list/count', countRecords.apiPath)
         Assertions.assertEquals([entity: 'CourseClass'], countRecords.apiQuery([entity: ' CourseClass ', aql: 'x'] as Map<String, Object>))
+        // a student lookup needs the Contact view permission, and viewing enrolments
+        StudentLookupTool studentLookup = production.find(StudentLookupTool.NAME) as StudentLookupTool
+        Assertions.assertEquals(AssistantToolKind.READ, studentLookup.kind)
+        Assertions.assertEquals('GET', studentLookup.httpMethod)
+        Assertions.assertEquals([entity: 'Contact'], studentLookup.apiQuery([name: 'Jane', contactId: ''] as Map<String, Object>))
+        Assertions.assertEquals(['Contact', 'Enrolment'], studentLookup.viewedEntities([name: 'Jane', contactId: ''] as Map<String, Object>))
+
+        // without student data, the tools that return it aren't offered at all
+        Assertions.assertEquals(production.tools.findAll { AssistantTool it -> !it.returnsStudentData }*.name,
+                production.definitions(false)*.name)
+        Assertions.assertEquals(production.tools*.name, production.definitions(true)*.name)
     }
 
     @Test
