@@ -2,7 +2,9 @@ type: string
 description: >
   Kind of a card under a reply of the onCourse Assistant. link: opens a record or a screen of onCourse, prefilled for
   the user to review and save themselves. steps: numbered steps of how the user can do something in onCourse
-  themselves, with the help page to read more.
+  themselves, with the help page to read more. filter: an AQL search of a list, with its explanation and the number of
+  records it matches, that the user can edit and apply to the list without saving it.
 enum:
   - link
   - steps
+  - filter

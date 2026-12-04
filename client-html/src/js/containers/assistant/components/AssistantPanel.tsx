@@ -29,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -43,10 +44,14 @@ import {
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
 import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
+
+// a link card: not steps, nor a filter, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -540,9 +545,17 @@ const AssistantPanel = ({
                   disabled={busy}
                 />
               ))}
-              {message.cards?.some(card => !isStepsCard(card)) && (
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.some(isLinkCard) && (
                 <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
-                  {message.cards.filter(card => !isStepsCard(card)).map((card, index) => (
+                  {message.cards.filter(isLinkCard).map((card, index) => (
                     <AssistantLinkCard
                       key={`${card.route}-${index}`}
                       card={card}
