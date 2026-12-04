@@ -93,7 +93,7 @@ describe("Student lookup of the onCourse Assistant", () => {
   });
 
   it("shows the table with the source and the time it is as of", () => {
-    render(<AssistantTableCard card={mockStudentTable()} />);
+    render(<TestEntry><AssistantTableCard card={mockStudentTable()} /></TestEntry>);
 
     const table = screen.getByRole("region", { name: "Jane Smith · 1992" });
     expect(within(table).getByRole("heading", { name: "Jane Smith · 1992" })).toBeInTheDocument();
@@ -111,23 +111,25 @@ describe("Student lookup of the onCourse Assistant", () => {
   });
 
   it("shows nothing for a table without columns or choices without any", () => {
-    const { container } = render(
-      <>
+    render(
+      <TestEntry>
         <AssistantTableCard card={{ ...mockStudentTable(), columns: [] }} />
         <AssistantChoicesCard card={{ ...mockStudentChoices(), choices: [] }} onChoose={() => undefined} />
-      </>
+      </TestEntry>
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("WHICH ONE?")).not.toBeInTheDocument();
   });
 
   it("sends a choice only while one can be chosen", () => {
     const onChoose = jest.fn();
-    const { rerender } = render(<AssistantChoicesCard card={mockStudentChoices()} onChoose={onChoose} />);
+    const { rerender } = render(<TestEntry><AssistantChoicesCard card={mockStudentChoices()} onChoose={onChoose} /></TestEntry>);
 
     fireEvent.click(screen.getByRole("button", { name: "Jane Smith · b. 1978 · Sydney" }));
     expect(onChoose).toHaveBeenCalledWith("Jane Smith · b. 1978 · Sydney (contact 2)");
 
-    rerender(<AssistantChoicesCard card={mockStudentChoices()} onChoose={onChoose} disabled />);
+    rerender(<TestEntry><AssistantChoicesCard card={mockStudentChoices()} onChoose={onChoose} disabled /></TestEntry>);
     fireEvent.click(screen.getByRole("button", { name: "Jane Smith · b. 1978 · Sydney" }));
     expect(onChoose).toHaveBeenCalledTimes(1);
   });
