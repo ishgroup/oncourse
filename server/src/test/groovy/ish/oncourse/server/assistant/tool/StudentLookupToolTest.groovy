@@ -191,8 +191,25 @@ class StudentLookupToolTest extends TestWithDatabase {
         Assertions.assertFalse(result.error, result.content)
         Map data = data(result)
         Assertions.assertEquals(3, data.contactId)
-        Assertions.assertEquals([[Class: 'Provide First Aid (HLTAID011-1)', Date: '19 Dec 2026', Status: 'Active',
-                                  Paid: '$55.00 owing', Result: 'Competency not achieved/fail']], data.enrolments)
+        Assertions.assertEquals('Ben Jones', data.name)
+    }
+
+    /**
+     * One invoice covers Ben's two enrolments: each row says it is part of the invoice and what is owing on the whole
+     * invoice, rather than each owing it, so the rows don't add up to twice what is owed.
+     */
+    @Test
+    void invoiceOfTwoEnrolmentsIsntOwedTwice() {
+        loginAs(ADMIN_ID)
+
+        Map data = data(lookUp('', '3', []))
+
+        Assertions.assertEquals([
+                [Class: 'Excel Basics (EXCEL-1)', Date: '20 Dec 2026', Status: 'Active',
+                 Paid: 'Part of invoice 404, $55.00 owing on the invoice', Result: ''],
+                [Class: 'Provide First Aid (HLTAID011-1)', Date: '19 Dec 2026', Status: 'Active',
+                 Paid: 'Part of invoice 404, $55.00 owing on the invoice', Result: 'Competency not achieved/fail'],
+        ], data.enrolments)
     }
 
     @Test
@@ -208,13 +225,21 @@ class StudentLookupToolTest extends TestWithDatabase {
     }
 
     @Test
-    void contactThatIsntAStudentHasNoEnrolments() {
+    void contactThatIsntAStudentIsRefusedWithoutDetails() {
         loginAs(ADMIN_ID)
 
-        Map data = data(lookUp('', '4', []))
+        // a company and a tutor
+        ['4', '5'].each { String id ->
+            List<AssistantCard> cards = []
+            ModelToolResult result = lookUp('', id, cards)
 
-        Assertions.assertEquals([], data.enrolments)
-        Assertions.assertNotNull(data.note)
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(result.content.contains(StudentLookupTool.NOT_A_STUDENT), result.content)
+            ['Acme', 'Tom', 'Teacher', 'Glebe', '1980', 'Sydney'].each { String it ->
+                Assertions.assertFalse(result.content.contains(it), "${it}: ${result.content}")
+            }
+            Assertions.assertEquals([], cards)
+        }
     }
 
     @Test

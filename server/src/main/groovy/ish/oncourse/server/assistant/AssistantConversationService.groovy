@@ -120,7 +120,14 @@ how, and never offer to do it or draft it for them.'''
      * Routes of the app whose record the assistant is told about, with the record's id as the first group: a contact's
      * page, for "this student"
      */
-    static final Pattern CONTACT_PAGE = ~/^\/contact\/(\d{1,18})\/?(?:[?#].*)?$/
+    static final Pattern CONTACT_PAGE = ~/^(?:\/[^\/?#\s]+)*\/contact\/(\d{1,18})\/?(?:[?#].*)?$/
+
+    /**
+     * A message that names a contact itself, e.g. a choice of the students a name matches
+     */
+    static final int MAX_PAGE_LENGTH = 500
+
+    static final Pattern NAMES_CONTACT = ~/\(contact \d{1,18}\)/
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
@@ -281,7 +288,7 @@ how, and never offer to do it or draft it for them.'''
         ModelMessage userMessage = ModelMessage.user(text)
         List<ModelMessage> messages = conversation.messages
         // the conversation keeps the message as the user wrote it, without the notes
-        String notes = (guidanceOnly ? GUIDANCE_ONLY_NOTE : '') + (pageNote(page) ?: '')
+        String notes = (guidanceOnly ? GUIDANCE_ONLY_NOTE : '') + (pageNote(page, text) ?: '')
         messages.add(notes ? ModelMessage.user(notes + text) : userMessage)
 
         ModelReply reply
@@ -328,13 +335,20 @@ how, and never offer to do it or draft it for them.'''
      * permissions. Like the Guidance only note, it isn't kept in the conversation.
      *
      * @param page route of the screen the user is on, e.g. /contact/12
+     * @param text the user's message: one that names a contact itself, e.g. a choice "(contact 7)", gets no note, so
+     * the page's contact isn't taken for the one chosen
      * @return the note to put before the user's message, or null if the page shows no record the assistant knows
      */
-    static String pageNote(String page) {
-        Matcher contact = page == null ? null : CONTACT_PAGE.matcher(page.trim())
+    static String pageNote(String page, String text) {
+        if (text != null && NAMES_CONTACT.matcher(text).find()) {
+            return null
+        }
+        // a route is short: anything longer isn't one
+        Matcher contact = page == null || page.length() > MAX_PAGE_LENGTH ? null : CONTACT_PAGE.matcher(page.trim())
         if (contact != null && contact.matches()) {
             String id = contact.group(1)
-            return "[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}.]\n\n".toString()
+            return ("[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}, " +
+                    'unless my message names another contact.]\n\n').toString()
         }
         return null
     }

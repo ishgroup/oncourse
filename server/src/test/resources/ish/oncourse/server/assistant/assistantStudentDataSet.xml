@@ -7,6 +7,7 @@
     student 2, contact 2 Jane Smith, 1978-05-06, Sydney
     student 3, contact 3 Ben Jones, 1990-01-02, Newtown
   Contact 4 Acme Training Pty Ltd, a company that isn't a student, pays for Jane Smith's WHS Induction.
+  Contact 5 Tom Teacher, 1980-07-08, Glebe, a tutor who isn't a student.
 
   Classes: 1 HLTAID011-1 Provide First Aid 2026-12-19; 2 EXCEL-1 Excel Basics 2026-12-20; 3 WHS-1 WHS Induction
   2026-08-10.
@@ -14,8 +15,10 @@
     1 class 1, Jane Smith 1992, 2026-11-03; invoice 1 of Jane, paid
     2 class 2, Jane Smith 1992, 2026-11-04; invoice 2 of Jane, 120.00 owing
     3 class 3, Jane Smith 1992, 2026-08-01; invoice 3 of Acme, 300.00 owing; outcome Competency achieved/pass
-    4 class 1, Ben Jones, 2026-11-03; invoice 4 of Ben, 55.00 owing; outcome Competency not achieved/fail
+    4 class 1, Ben Jones, 2026-11-03; invoice 4 (number 404) of Ben, 55.00 owing on the invoice; outcome
+      Competency not achieved/fail
     5 class 2, Jane Smith 1978, 2026-11-05; no invoice
+    6 class 2, Ben Jones, 2026-11-06; a second line of invoice 4, which covers enrolments 4 and 6
 
   Users: 1 admin (Admin toggle on), 2 Cleo with the role Enrolments clerk, 3 Tina with the role Room booker.
   Roles and their access keys (keycode 4 Enrolment, 7 Room, 16 Contact, 22 Invoice; mask 0 none, 1 view):
@@ -68,6 +71,10 @@
            allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0"
            deliveryStatusSms="0" street="Main" postcode="2000" suburb="Sydney" state="NSW" uniqueCode="C4"
            isStudent="0" isTutor="0"/>
+  <Contact id="5" firstName="Tom" lastName="Teacher" isMale="1" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" birthDate="1980-07-08 00:00:00" deliveryStatusEmail="0"
+           deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000" suburb="Glebe" state="NSW"
+           uniqueCode="C5" isStudent="0" isTutor="1"/>
 
   <Student id="1" contactId="1" studentNumber="1" disabilityType="1" englishProficiency="1"
            highestSchoolLevel="1" indigenousStatus="1" isOverseasClient="0" isStillAtSchool="0" usiStatus="1"
@@ -125,6 +132,10 @@
              modifiedOn="2026-11-05 10:00:00" eligibilityExemptionIndicator="0" source="O" studyReason="0"
              vetFeeIndicator="0" vetIsFullTime="0" fundingSource="1" confirmationStatus="2" feeHelpAmount="0"
              attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="6" courseClass_id="2" studentId="3" status="3" createdOn="2026-11-06 10:00:00"
+             modifiedOn="2026-11-06 10:00:00" eligibilityExemptionIndicator="0" source="O" studyReason="0"
+             vetFeeIndicator="0" vetIsFullTime="0" fundingSource="1" confirmationStatus="2" feeHelpAmount="0"
+             attendanceType="9" isHybridCompleted="0"/>
 
   <Invoice id="1" type="1" invoiceNumber="401" createdOn="2026-11-05 10:00:00" invoiceDate="2026-11-05 00:00:00"
            allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="1" amoutOwing="0.00" source="O"
@@ -156,6 +167,10 @@
                prepaidFeesRemaining="0.00" taxId="3" title="Fee" createdOn="2026-11-05 10:00:00"
                modifiedOn="2026-11-05 10:00:00"/>
   <InvoiceLine id="4" invoiceId="4" enrolmentId="4" priceEachExTax="100.00"
+               discountEachExTax="0.00" taxEach="10.00" quantity="1" accountId="1" prepaidFeesAccountId="1"
+               prepaidFeesRemaining="0.00" taxId="3" title="Fee" createdOn="2026-11-05 10:00:00"
+               modifiedOn="2026-11-05 10:00:00"/>
+  <InvoiceLine id="5" invoiceId="4" enrolmentId="6" priceEachExTax="100.00"
                discountEachExTax="0.00" taxEach="10.00" quantity="1" accountId="1" prepaidFeesAccountId="1"
                prepaidFeesRemaining="0.00" taxId="3" title="Fee" createdOn="2026-11-05 10:00:00"
                modifiedOn="2026-11-05 10:00:00"/>

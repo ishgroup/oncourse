@@ -74,6 +74,8 @@ class StudentLookupTool implements AssistantViewingTool {
     static final String NO_INVOICE = 'No invoice'
     static final String OTHER_PAYER = 'Invoiced to another contact'
 
+    static final String NOT_A_STUDENT = 'This contact isn\'t a student. Ask the user which student they mean.'
+
     static final String INVOICE_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Invoice'
     static final String OUTCOME_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Outcome'
 
@@ -104,7 +106,8 @@ one short sentence which one they mean, and don't pick one yourself. The user's 
 with the contact id, e.g. "Jane Smith · b. 1992 · Parramatta (contact 12)": call again with that contactId.
 For one student, their enrolments are shown as a table card under your reply, with whether each is paid and its \
 results. Don't repeat the table: sum it up in a sentence or two, e.g. what is still owing, and give the source and \
-asOf time from the result. Link the student with link_to_record, entity Contact and their contactId.'''
+asOf time from the result. A row that is part of an invoice gives what is owing on the whole invoice: count each \
+invoice once. Link the student with link_to_record, entity Contact and their contactId.'''
     }
 
     @Override
@@ -192,6 +195,10 @@ asOf time from the result. Link the student with link_to_record, entity Contact 
             Contact contact = SelectById.query(Contact, Long.valueOf(id)).selectOne(context)
             if (contact == null) {
                 throw new AssistantToolException('There is no contact with this id.')
+            }
+            // the same students as a name finds: nothing of a tutor or a company that isn't one
+            if (!isStudent(contact)) {
+                throw new AssistantToolException(NOT_A_STUDENT)
             }
             return summary(contact, context)
         }
@@ -289,9 +296,7 @@ asOf time from the result. Link the student with link_to_record, entity Contact 
                 source    : source,
                 asOf      : asOf,
         ] as Map<String, Object>
-        if (student == null) {
-            result.note = 'The contact isn\'t a student, so they have no enrolments.'
-        } else if (enrolments.empty) {
+        if (enrolments.empty) {
             result.note = 'The student has no enrolments.'
         }
         if (enrolments.size() > MAX_ENROLMENTS) {
@@ -324,7 +329,9 @@ asOf time from the result. Link the student with link_to_record, entity Contact 
     }
 
     /**
-     * Whether the enrolment is paid, from the student's own invoices for it. An invoice of another contact, e.g. an
+     * Whether the enrolment is paid, from the student's own invoices for it. An invoice of this enrolment alone tells
+     * what is owing for it; an invoice that also covers other lines, e.g. two enrolments, tells its number and what is
+     * owing on the whole invoice, so the rows aren't added up as if each owed it. An invoice of another contact, e.g. an
      * employer who pays, isn't the student's data: it only shows that someone else was invoiced.
      */
     static String paid(Enrolment enrolment, Contact contact) {
@@ -338,17 +345,30 @@ asOf time from the result. Link the student with link_to_record, entity Contact 
         if (own.empty) {
             return OTHER_PAYER
         }
-        Money owing = Money.ZERO
-        for (Invoice invoice : own) {
-            owing = owing.add(invoice.amountOwing ?: Money.ZERO)
+        List<Invoice> alone = own.findAll { Invoice it -> onlyFor(it, enrolment) }
+        List<String> parts = []
+        if (alone) {
+            Money owing = Money.ZERO
+            for (Invoice invoice : alone) {
+                owing = owing.add(invoice.amountOwing ?: Money.ZERO)
+            }
+            parts.add(owing.isGreaterThan(Money.ZERO) ? "\$${amount(owing)} owing".toString()
+                    : owing.isLessThan(Money.ZERO) ? "\$${amount(owing.negate())} credit".toString() : PAID)
         }
-        if (owing.isGreaterThan(Money.ZERO)) {
-            return "\$${amount(owing)} owing".toString()
+        for (Invoice invoice : own.findAll { Invoice it -> !onlyFor(it, enrolment) }) {
+            Money owing = invoice.amountOwing ?: Money.ZERO
+            String state = owing.isGreaterThan(Money.ZERO) ? "\$${amount(owing)} owing on the invoice".toString()
+                    : owing.isLessThan(Money.ZERO) ? "\$${amount(owing.negate())} credit on the invoice".toString() : 'paid'
+            parts.add("Part of invoice ${invoice.invoiceNumber}, ${state}".toString())
         }
-        if (owing.isLessThan(Money.ZERO)) {
-            return "\$${amount(owing.negate())} credit".toString()
-        }
-        return PAID
+        return parts.join('; ')
+    }
+
+    /**
+     * @return true if every line of the invoice is for the enrolment
+     */
+    private static boolean onlyFor(Invoice invoice, Enrolment enrolment) {
+        return invoice.invoiceLines.every { InvoiceLine it -> it.enrolment?.objectId == enrolment.objectId }
     }
 
     private static String amount(Money money) {
@@ -385,6 +405,10 @@ asOf time from the result. Link the student with link_to_record, entity Contact 
             parts.add(contact.suburb.trim())
         }
         return parts.join(' · ')
+    }
+
+    private static boolean isStudent(Contact contact) {
+        return Boolean.TRUE == contact.isStudent && contact.student != null
     }
 
     private static Expression nameMatches(List<String> words) {

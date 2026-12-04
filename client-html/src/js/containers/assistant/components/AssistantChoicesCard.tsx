@@ -44,6 +44,13 @@ const useStyles = makeAppStyles()(theme => ({
     "& .MuiChip-label": {
       whiteSpace: "normal",
       overflowWrap: "anywhere"
+    },
+    // a choice of an earlier question, or while a reply is on its way
+    "&.Mui-disabled": {
+      opacity: 1,
+      color: theme.palette.text.disabled,
+      backgroundColor: alpha(theme.palette.text.primary, 0.03),
+      borderColor: theme.palette.divider
     }
   }
 }));

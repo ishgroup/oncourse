@@ -63,7 +63,8 @@ export const EpicSendAssistantMessage: Epic<any, any> = (
     text: payload.text,
     // the message's own, e.g. for "Show me how", or the switch in the header
     guidanceOnly: typeof payload.guidanceOnly === "boolean" ? payload.guidanceOnly : Boolean(state$.value.assistant?.guidanceOnly),
-    // the screen the user is on, e.g. /contact/12 for "this student"
+    // the screen the user is on, e.g. /contact/12 for "this student": the path of the router's own history, which
+    // the routes match; the server also finds /contact/<id> under a base path
     page: history.location.pathname
   })).pipe(
     // before catchError, which dispatches the logout of a 401 to this message itself
