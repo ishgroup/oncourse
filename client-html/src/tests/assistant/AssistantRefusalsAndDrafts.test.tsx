@@ -3,6 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantCard } from '@api/model';
 import {
   act, fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
@@ -84,28 +85,38 @@ describe("Refusals and message drafts of the onCourse Assistant", () => {
     expect(within(panel).queryByRole("group", { name: "Links from the onCourse Assistant" })).not.toBeInTheDocument();
   });
 
-  it("names the Admin toggle when no access right allows it, and asks an administrator when no role has it", () => {
-    const { rerender } = render(
+  it.each([
+    [
+      "only the Admin toggle allows it",
+      { accessRight: undefined, accessRightStatus: "admin_only", roles: [] },
+      "Only users with the Admin toggle on can do it."
+    ],
+    [
+      "the access right couldn't be read",
+      { accessRight: undefined, accessRightStatus: "unknown", roles: [] },
+      "Ask an administrator who can do it. Users with the Admin toggle on can do it too."
+    ],
+    [
+      "the roles couldn't be read",
+      { accessRightStatus: "roles_unknown", roles: [] },
+      "It needs the Class: Delete access right. Ask an administrator which roles have it. Users with the Admin toggle on can do it too."
+    ],
+    [
+      "no role has the access right",
+      { accessRightStatus: "known", roles: [] },
+      "It needs the Class: Delete access right. No role has it yet: an administrator can add it to a role. "
+      + "Users with the Admin toggle on can do it too."
+    ]
+  ] as [string, Partial<AssistantCard>, string][])("says who can do it when %s", (_, who, text) => {
+    render(
       <TestEntry>
-        <AssistantStepsCard
-          card={{ ...mockDeleteClassRefusal(), accessRight: undefined, roles: [] }}
-          onDoItForMe={jest.fn()}
-        />
+        <AssistantStepsCard card={{ ...mockDeleteClassRefusal(), ...who }} onDoItForMe={jest.fn()} />
       </TestEntry>
     );
 
-    expect(screen.getByRole("note")).toHaveTextContent("Only users with the Admin toggle on can do it.");
+    expect(screen.getByRole("note")).toHaveTextContent(text);
+    // a refusal is never offered to be done
     expect(screen.queryByRole("button", { name: "Do it for me" })).not.toBeInTheDocument();
-
-    rerender(
-      <TestEntry>
-        <AssistantStepsCard card={{ ...mockDeleteClassRefusal(), roles: [] }} />
-      </TestEntry>
-    );
-
-    expect(screen.getByRole("note")).toHaveTextContent(
-      "It needs the Class: Delete access right. Ask an administrator for a role with it. Users with the Admin toggle on can do it too."
-    );
   });
 
   it("shows a message draft that the user copies, and sends nothing", async () => {

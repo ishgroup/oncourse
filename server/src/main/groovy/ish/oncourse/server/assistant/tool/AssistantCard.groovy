@@ -104,6 +104,11 @@ final class AssistantCard {
     final String accessRight
 
     /**
+     * What a refusal card knows about who can do it, see {@link AssistantAccessRight#getStatus}; null for other cards
+     */
+    final String accessRightStatus
+
+    /**
      * Names of the roles that have that access right, empty for other cards
      */
     final List<String> roles
@@ -147,6 +152,7 @@ final class AssistantCard {
         this.docsAvailable = docsAvailable
         this.reason = reason
         this.accessRight = accessRight?.name
+        this.accessRightStatus = accessRight?.status
         this.roles = accessRight == null ? Collections.<String>emptyList() : accessRight.roles
     }
 

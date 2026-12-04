@@ -8,6 +8,7 @@
 
 package ish.oncourse.server.api.v1.service.impl
 
+import ish.oncourse.server.api.v1.model.AssistantAccessRightStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
@@ -101,6 +102,7 @@ class AssistantApiImplTest {
         Assertions.assertEquals(AssistantCardTypeDTO.REFUSAL, refusalDTO.type)
         Assertions.assertEquals("I can't issue refunds: a person must.", refusalDTO.reason)
         Assertions.assertEquals('Payment out: Create', refusalDTO.accessRight)
+        Assertions.assertEquals(AssistantAccessRightStatusDTO.KNOWN, refusalDTO.accessRightStatus)
         Assertions.assertEquals(['Finance'], refusalDTO.roles)
         Assertions.assertEquals(STEPS, refusalDTO.steps)
         Assertions.assertNull(refusalDTO.route)
@@ -111,5 +113,13 @@ class AssistantApiImplTest {
         Assertions.assertNull(draftDTO.subject)
         Assertions.assertEquals('Hi [first name], see you at 9:30am.', draftDTO.body)
         Assertions.assertNull(draftDTO.route)
+        Assertions.assertNull(draftDTO.accessRightStatus)
+
+        // when the access right couldn't be read the client is told so, not that only admins can do it
+        AssistantCard unknown = AssistantCard.forRefusal(steps, "I can't issue refunds.", AssistantAccessRight.unknown())
+        AssistantCardDTO unknownDTO = api(new AssistantConversationService.Reply('c1', "I can't.", 7L, [unknown]), false)
+                .sendMessage(request(false)).cards[0]
+        Assertions.assertNull(unknownDTO.accessRight)
+        Assertions.assertEquals(AssistantAccessRightStatusDTO.UNKNOWN, unknownDTO.accessRightStatus)
     }
 }

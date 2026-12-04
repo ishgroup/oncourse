@@ -61,10 +61,17 @@ class AssistantDenyList {
             '/list/entity/priorLearning'    : CERTIFICATES,
             '/export/avetmiss8'             : AVETMISS_EXPORT,
             '/list/entity/contact/usi'      : USI,
-            // the send message window: the assistant only drafts messages for the user to copy
-            '/list/option/message'          : MESSAGES,
             '/list/plain/bulkDelete'        : DELETIONS,
             '/list/entity/script/execute'   : SCRIPT_EXECUTION,
+    ] as Map<String, String>
+
+    /**
+     * API paths under /v1 denied by themselves, without the paths below them.
+     */
+    static final Map<String, String> EXACT_PATHS = [
+            // sending from the send message window: the assistant only drafts messages for the user to copy. Counting
+            // the recipients below it only reads; deleting a message is a deletion
+            '/list/option/message': MESSAGES,
     ] as Map<String, String>
 
     /**
@@ -127,6 +134,11 @@ class AssistantDenyList {
             return DELETIONS
         }
         String relative = path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path
+        for (Map.Entry<String, String> denied : EXACT_PATHS.entrySet()) {
+            if (relative.equalsIgnoreCase(denied.key)) {
+                return denied.value
+            }
+        }
         for (Map.Entry<String, String> denied : PATHS.entrySet()) {
             if (relative.equalsIgnoreCase(denied.key) || relative.toLowerCase().startsWith(denied.key.toLowerCase() + '/')) {
                 return denied.value

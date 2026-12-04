@@ -319,7 +319,7 @@ class AssistantToolExecutor {
     private AssistantLink refuse(AssistantRefusalTool tool, Map<String, Object> input, RoleCache roles) {
         LinkOperation operation = tool.refusedOperation(input)
         return tool.refuse(input, operation == null
-                ? AssistantAccessRight.unknown()
+                ? AssistantAccessRight.adminOnly()
                 : accessRight(PermissionServiceFactory.ROOT_API + operation.path, operation.method, roles))
     }
 
@@ -327,7 +327,8 @@ class AssistantToolExecutor {
      * Reads who can do the API operation, as {@link #rolesThatCan} does: its access right, as the user roles screen
      * names it, and the roles that have it.
      *
-     * @return the access right; unknown when it can't be read, admin only when no access right allows the operation
+     * @return the access right; unknown when it can't be read, e.g. the operation has no permission of a role, admin
+     * only when no role may be given the right
      */
     AssistantAccessRight accessRight(String apiPath, String httpMethod, RoleCache cache) {
         RequiredAccess access
@@ -338,9 +339,11 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant couldn't read the access right for a refusal", e)
             return AssistantAccessRight.unknown()
         }
-        // an operation without a permission of its own is for users with the Admin toggle on, as is a right no role
-        // may be given, e.g. deleting enrolments
-        if (access == null || (access.keyCode.neverAllowedMask & access.mask) != 0) {
+        if (access == null) {
+            return AssistantAccessRight.unknown()
+        }
+        // a right no role may be given, e.g. deleting enrolments, is for users with the Admin toggle on
+        if ((access.keyCode.neverAllowedMask & access.mask) != 0) {
             return AssistantAccessRight.adminOnly()
         }
         String name = AssistantAccessRight.name(access)

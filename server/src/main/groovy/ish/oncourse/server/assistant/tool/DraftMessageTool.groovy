@@ -16,6 +16,8 @@ import groovy.transform.CompileStatic
 import ish.oncourse.server.PreferenceController
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Matcher
+import java.util.regex.Pattern
 
 /**
  * Shows a message the model drafted, e.g. to the students of a class, as a draft card under the reply with a Copy
@@ -39,9 +41,15 @@ class DraftMessageTool implements AssistantTool {
             'so the draft must not hold email addresses, phone numbers or other personal details. Rewrite it with ' +
             'placeholders such as [first name] for the user to fill in.'
 
-    private static final String EMAIL = /(?s).*[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+.*/
-    // 8 or more digits, with spaces, dots, dashes or brackets between them, e.g. 0412 345 678 or +61 2 9999 0000
-    private static final String PHONE = /(?s).*\+?\d(?:[\s.()-]*\d){7,}.*/
+    private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+')
+
+    /**
+     * Phone numbers as they are written: international with a leading +, e.g. +61 2 9999 0000, Australian with a
+     * leading 0, e.g. 0412 345 678 or (02) 9999 0000, and 1300 or 1800 numbers. Digits run on from a word, an amount
+     * or a date, e.g. HLTAID011-04, $0.50 or 04/12/2026, aren't one. {@link #hasContactDetails} also counts the digits.
+     */
+    private static final Pattern PHONE = Pattern.compile(
+            '(?<![\\w$.,/+-])(\\+\\d[\\d ().-]{6,22}\\d|\\(?0\\d\\)?[\\d .-]{6,14}\\d|1[38]00[\\d .-]{4,10}\\d)(?![\\w/]|[.,]\\d)')
 
     private final PreferenceController preferenceController
 
@@ -142,7 +150,19 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
      * @return true if the text has an email address or a phone number
      */
     static boolean hasContactDetails(String text) {
-        return text ==~ EMAIL || text ==~ PHONE
+        if (EMAIL.matcher(text).find()) {
+            return true
+        }
+        Matcher phone = PHONE.matcher(text)
+        while (phone.find()) {
+            String number = phone.group()
+            int digits = number.replaceAll('\\D', '').length()
+            // international numbers have 8 to 15 digits, Australian ones 10
+            if (number.startsWith('+') ? digits >= 8 && digits <= 15 : digits == 10) {
+                return true
+            }
+        }
+        return false
     }
 
     @Override

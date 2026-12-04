@@ -54,6 +54,7 @@ export const mockDeleteClassRefusal = (): AssistantCard => ({
   title: "Delete a class",
   reason: "I never delete records: deleting can't be undone, so a person must do it.",
   accessRight: "Class: Delete",
+  accessRightStatus: "known",
   roles: ["Registrar"],
   steps: [
     "Go to Classes and select the class.",

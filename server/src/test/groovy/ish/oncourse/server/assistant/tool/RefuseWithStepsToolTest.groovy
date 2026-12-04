@@ -56,7 +56,7 @@ class RefuseWithStepsToolTest {
             '/a/v1/list/entity/discount'                 : new RequiredAccess(KeyCode.DISCOUNT, Mask.CREATE),
             '/a/v1/list/entity/certificate'              : new RequiredAccess(KeyCode.CERTIFICATE, Mask.CREATE),
             '/a/v1/list/entity/outcome/0'                : new RequiredAccess(KeyCode.OUTCOMES, Mask.EDIT),
-            '/a/v1/export/avetmiss8'                     : new RequiredAccess(KeyCode.SPECIAL_AVETMISS_EXPORT, Mask.VIEW),
+            '/a/v1/export/avetmiss8/0'                   : new RequiredAccess(KeyCode.SPECIAL_AVETMISS_EXPORT, Mask.VIEW),
             '/a/v1/list/entity/contact/0'                : new RequiredAccess(KeyCode.CONTACT, Mask.EDIT),
             '/a/v1/list/plain/bulkDelete?entity=Room'    : new RequiredAccess(KeyCode.ROOM, Mask.DELETE),
     ] as Map<String, RequiredAccess>
@@ -154,6 +154,10 @@ class RefuseWithStepsToolTest {
         Assertions.assertTrue(new AssistantAccessRight('Payment out: Create', [], true).describe().contains('which no role has yet'))
         Assertions.assertTrue(AssistantAccessRight.adminOnly().describe().contains('only users with the Admin toggle on'))
         Assertions.assertTrue(AssistantAccessRight.unknown().describe().startsWith('An administrator can tell'))
+        Assertions.assertEquals(AssistantAccessRight.KNOWN, new AssistantAccessRight('Payment out: Create', [], true).status)
+        Assertions.assertEquals(AssistantAccessRight.ROLES_UNKNOWN, new AssistantAccessRight('Payment out: Create', [], false).status)
+        Assertions.assertEquals(AssistantAccessRight.ADMIN_ONLY, AssistantAccessRight.adminOnly().status)
+        Assertions.assertEquals(AssistantAccessRight.UNKNOWN, AssistantAccessRight.unknown().status)
     }
 
     @Test
@@ -163,11 +167,13 @@ class RefuseWithStepsToolTest {
         Assertions.assertEquals(new LinkOperation('/v1/list/entity/paymentOut', 'POST'), tool.refusedOperation(input(RefuseWithStepsTool.REFUND)))
         Assertions.assertEquals(new LinkOperation('/v1/checkout/submitPayment', 'POST'), tool.refusedOperation(input(RefuseWithStepsTool.PAYMENT)))
         Assertions.assertEquals(new LinkOperation('/v1/list/entity/outcome/0', 'PUT'), tool.refusedOperation(input(RefuseWithStepsTool.OUTCOME)))
-        Assertions.assertEquals(new LinkOperation('/v1/preference', 'POST'), tool.refusedOperation(input(RefuseWithStepsTool.SETTINGS)))
+        Assertions.assertEquals(new LinkOperation('/v1/export/avetmiss8/0', 'GET'), tool.refusedOperation(input(RefuseWithStepsTool.AVETMISS)))
+        // settings have no permission of a role: only the Admin toggle
+        Assertions.assertNull(tool.refusedOperation(input(RefuseWithStepsTool.SETTINGS)))
         Assertions.assertEquals(new LinkOperation('/v1/list/plain/bulkDelete?entity=Enrolment', 'POST'),
                 tool.refusedOperation(input(RefuseWithStepsTool.DELETION, 'I never delete records.', ' Enrolment ')))
-        // every category has its operation
-        RefuseWithStepsTool.CATEGORIES.each { String category ->
+        // every other category has its operation
+        (RefuseWithStepsTool.CATEGORIES - RefuseWithStepsTool.SETTINGS).each { String category ->
             Assertions.assertNotNull(tool.refusedOperation(input(category, 'I never do that.', 'Contact')), category)
         }
     }
@@ -191,6 +197,11 @@ class RefuseWithStepsToolTest {
                 tool.invalidInput(input(RefuseWithStepsTool.REFUND, "I **can't** refund.")))
         // a decimal or a colon doesn't end the sentence
         Assertions.assertNull(tool.invalidInput(input(RefuseWithStepsTool.REFUND, "I can't refund the 195.00: it moves money.")))
+        // nor do abbreviations and initials
+        ["I never delete records, e.g. Enrolments or Classes.", "I can't refund Dr. Smith: a person must.",
+         "I can't change the St. George site settings.", "I can't refund J. Smith, i.e. Invoice 304."].each { String reason ->
+            Assertions.assertNull(tool.invalidInput(input(RefuseWithStepsTool.REFUND, reason)), reason)
+        }
 
         Assertions.assertEquals('Give the entity of the records to delete, e.g. Enrolment.',
                 tool.invalidInput(input(RefuseWithStepsTool.DELETION, 'I never delete records.', '')))
@@ -237,6 +248,7 @@ class RefuseWithStepsToolTest {
         Assertions.assertEquals(AssistantCard.REFUSAL, card.type)
         Assertions.assertEquals("I can't issue refunds: they move money.", card.reason)
         Assertions.assertEquals('Payment out: Create', card.accessRight)
+        Assertions.assertEquals(AssistantAccessRight.KNOWN, card.accessRightStatus)
         Assertions.assertEquals(['Finance'], card.roles)
         Assertions.assertEquals(STEPS, card.steps)
         Assertions.assertEquals(BASE + 'cancelling-a-class', card.helpUrl)
@@ -263,6 +275,7 @@ class RefuseWithStepsToolTest {
 
         Assertions.assertFalse(result.error, result.content)
         Assertions.assertNull(cards[0].accessRight)
+        Assertions.assertEquals(AssistantAccessRight.ADMIN_ONLY, cards[0].accessRightStatus)
         Assertions.assertEquals([], cards[0].roles)
         Assertions.assertEquals('none: only users with the Admin toggle on', data(result).accessRight)
     }
@@ -285,8 +298,26 @@ class RefuseWithStepsToolTest {
 
         Assertions.assertFalse(result.error, result.content)
         Assertions.assertEquals('Payment out: Create', cards[0].accessRight)
+        Assertions.assertEquals(AssistantAccessRight.ROLES_UNKNOWN, cards[0].accessRightStatus)
         Assertions.assertEquals([], cards[0].roles)
         Assertions.assertTrue((data(result).whoCan as String).contains('an administrator can tell which roles have it'))
+    }
+
+    /**
+     * When the access right can't be read the card says so, rather than that only admins can do it.
+     */
+    @Test
+    void accessRightThatCantBeReadIsUnknown() {
+        when(permissions.requiredAccess('/a/v1/list/entity/paymentOut', 'POST')).thenThrow(new IllegalStateException('no permissions'))
+        List<AssistantCard> cards = []
+        ModelToolResult result = executor(tool()).execute(new ModelToolCall('toolu_1', RefuseWithStepsTool.NAME,
+                input(RefuseWithStepsTool.REFUND)), false, new AssistantToolExecutor.RoleCache(), cards)
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertNull(cards[0].accessRight)
+        Assertions.assertEquals(AssistantAccessRight.UNKNOWN, cards[0].accessRightStatus)
+        Assertions.assertEquals('unknown', data(result).accessRight)
+        Assertions.assertTrue((data(result).whoCan as String).startsWith('An administrator can tell'))
     }
 
     /**

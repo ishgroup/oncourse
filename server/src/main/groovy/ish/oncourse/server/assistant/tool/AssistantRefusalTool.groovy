@@ -24,7 +24,8 @@ interface AssistantRefusalTool extends AssistantTool {
 
     /**
      * @return the REST API operation the user asked for, for this valid input, e.g. POST /v1/list/entity/paymentOut
-     * for a refund. Its access right and roles are named on the card
+     * for a refund. Its access right and roles are named on the card. Null when no access right of a role allows it,
+     * only the Admin toggle, e.g. changing settings
      */
     LinkOperation refusedOperation(Map<String, Object> input)
 

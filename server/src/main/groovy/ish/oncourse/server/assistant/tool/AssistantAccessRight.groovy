@@ -76,6 +76,22 @@ final class AssistantAccessRight {
         return name == null && rolesKnown
     }
 
+    static final String KNOWN = 'known'
+    static final String ROLES_UNKNOWN = 'roles_unknown'
+    static final String ADMIN_ONLY = 'admin_only'
+    static final String UNKNOWN = 'unknown'
+
+    /**
+     * @return what is known about who can do it: {@link #KNOWN}, {@link #ROLES_UNKNOWN}, {@link #ADMIN_ONLY} or
+     * {@link #UNKNOWN}
+     */
+    String getStatus() {
+        if (name == null) {
+            return rolesKnown ? ADMIN_ONLY : UNKNOWN
+        }
+        return rolesKnown ? KNOWN : ROLES_UNKNOWN
+    }
+
     /**
      * @return a sentence for the model naming the access right and the roles that have it
      */

@@ -37,6 +37,7 @@ class AssistantRefusalAccessTest extends TestWithDatabase {
 
     private AssistantToolExecutor executor
     private RefuseWithStepsTool tool
+    private IPermissionService permissionService
 
     @BeforeEach
     void createExecutor() {
@@ -45,7 +46,7 @@ class AssistantRefusalAccessTest extends TestWithDatabase {
         factory.setApiPackage('ish.oncourse.server.api.v1.service')
         IPermissionService[] created = new IPermissionService[1]
         ISystemUserService users = mock(ISystemUserService)
-        IPermissionService permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
+        permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
                 bind(ISystemUserService).toInstance(users)
@@ -65,6 +66,9 @@ class AssistantRefusalAccessTest extends TestWithDatabase {
 
     private AssistantAccessRight accessRight(String category, String entity = '') {
         LinkOperation operation = tool.refusedOperation(RefuseWithStepsToolTest.input(category, 'I never do that.', entity))
+        if (operation == null) {
+            return AssistantAccessRight.adminOnly()
+        }
         return executor.accessRight(PermissionServiceFactory.ROOT_API + operation.path, operation.method,
                 new AssistantToolExecutor.RoleCache())
     }
@@ -75,6 +79,8 @@ class AssistantRefusalAccessTest extends TestWithDatabase {
             AssistantAccessRight right = accessRight(category, 'Room')
             Assertions.assertEquals(name, right.name, category)
             Assertions.assertTrue(right.rolesKnown, category)
+            // every category resolves: only settings are for the Admin toggle
+            Assertions.assertEquals(name == null ? AssistantAccessRight.ADMIN_ONLY : AssistantAccessRight.KNOWN, right.status, category)
         }
     }
 
@@ -95,6 +101,18 @@ class AssistantRefusalAccessTest extends TestWithDatabase {
 
         Assertions.assertTrue(right.adminOnly)
         Assertions.assertNull(right.name)
+        // saving preferences has no permission of a role, so the REST API lets only the Admin toggle do it
+        Assertions.assertNull(permissionService.requiredAccess('/a/v1/preference', 'POST'))
+    }
+
+    /**
+     * An operation whose access right can't be read is unknown, not taken for one only admins can do.
+     */
+    @Test
+    void unresolvedAccessRightIsUnknown() {
+        AssistantAccessRight noSuchPath = executor.accessRight('/a/v1/no/such/path', 'POST', new AssistantToolExecutor.RoleCache())
+        Assertions.assertEquals(AssistantAccessRight.UNKNOWN, noSuchPath.status)
+        Assertions.assertNull(noSuchPath.name)
     }
 
     @Test

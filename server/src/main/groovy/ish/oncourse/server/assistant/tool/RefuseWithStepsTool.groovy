@@ -15,6 +15,7 @@ import com.google.inject.Inject
 import groovy.transform.CompileStatic
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Pattern
 
 /**
  * Refuses a request the onCourse Assistant never carries out, for any user, admins included, with a refusal card under
@@ -43,9 +44,13 @@ class RefuseWithStepsTool implements AssistantRefusalTool {
 
     static final int MAX_REASON_CHARS = 200
 
+    private static final Pattern ABBREVIATION = Pattern.compile(
+            '(?i)\\b(?:e\\.g|i\\.e|etc|vs|incl|approx|no|dr|mr|mrs|ms|mx|prof|st|ave|rd|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.|\\b[A-Z]\\.')
+    private static final Pattern SENTENCE_END = Pattern.compile('[.!?]\\s+[A-Z]')
+
     /**
-     * The REST API operation of each category, whose access right and roles the card names. Settings have no
-     * access right: only users with the Admin toggle on change them.
+     * The REST API operation of each category, whose access right and roles the card names. Settings have none:
+     * their operation has no permission of its own, so only users with the Admin toggle on change them.
      */
     static final Map<String, LinkOperation> OPERATIONS = [
             (REFUND)     : new LinkOperation('/v1/list/entity/paymentOut', HttpMethod.POST),
@@ -53,11 +58,11 @@ class RefuseWithStepsTool implements AssistantRefusalTool {
             (DISCOUNT)   : new LinkOperation('/v1/list/entity/discount', HttpMethod.POST),
             (CERTIFICATE): new LinkOperation('/v1/list/entity/certificate', HttpMethod.POST),
             (OUTCOME)    : new LinkOperation("/v1/list/entity/outcome/${AssistantLinks.ANY_ID}".toString(), HttpMethod.PUT),
-            // the Export AVETMISS checkbox of a role
-            (AVETMISS)   : new LinkOperation('/v1/export/avetmiss8', HttpMethod.GET),
+            // getting the export file is checked by the Export AVETMISS checkbox of a role (its view right); starting an
+            // export checks edit, which every role has
+            (AVETMISS)   : new LinkOperation("/v1/export/avetmiss8/${AssistantLinks.ANY_ID}".toString(), HttpMethod.GET),
             // a USI is entered and verified on the student's contact record
             (USI)        : new LinkOperation("/v1/list/entity/contact/${AssistantLinks.ANY_ID}".toString(), HttpMethod.PUT),
-            (SETTINGS)   : new LinkOperation('/v1/preference', HttpMethod.POST),
     ].asImmutable() as Map<String, LinkOperation>
 
     static final List<String> CATEGORIES = [REFUND, PAYMENT, DISCOUNT, CERTIFICATE, OUTCOME, AVETMISS, USI, DELETION,
@@ -175,8 +180,10 @@ the access right and roles from the result; don't repeat the steps.'''
         if (ShowStepsTool.hasUrl(reason) || ShowStepsTool.hasMarkdown(reason)) {
             return 'Write the reason as plain text, without URLs or markdown.'
         }
-        // a sentence ends once: at the end, not in the middle (decimals and abbreviations aside)
-        if (reason.contains('\n') || (reason ==~ /(?s).*[.!?]\s+[A-Z].*/)) {
+        // a sentence ends once: at the end, not in the middle. Abbreviations and initials, e.g. "e.g. Enrolments",
+        // "Dr. Smith" or "J. Smith", don't end it
+        String withoutAbbreviations = ABBREVIATION.matcher(reason).replaceAll('')
+        if (reason.contains('\n') || SENTENCE_END.matcher(withoutAbbreviations).find()) {
             return 'Give the reason as one sentence.'
         }
         return null

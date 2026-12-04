@@ -13,6 +13,7 @@ package ish.oncourse.server.api.v1.service.impl
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantAccessRightStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationDTO
@@ -101,6 +102,7 @@ class AssistantApiImpl implements AssistantApi {
                         title: card.title, steps: new ArrayList<String>(card.steps),
                         helpUrl: card.helpUrl, helpTitle: card.helpTitle, helpRelease: card.helpRelease,
                         docsAvailable: card.docsAvailable, reason: card.reason, accessRight: card.accessRight,
+                        accessRightStatus: card.accessRightStatus ? AssistantAccessRightStatusDTO.fromValue(card.accessRightStatus) : null,
                         roles: new ArrayList<String>(card.roles), prefilledFields: [])
             }
             if (card.draftCard) {

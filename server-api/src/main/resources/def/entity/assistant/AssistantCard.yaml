@@ -61,10 +61,15 @@ properties:
     type: string
     description: >
       For a refusal card: the access right that allows doing it, as Preferences > Security > User roles names it, e.g.
-      "Payment out: Create", read by onCourse. Absent when only users with the Admin toggle on can do it.
+      "Payment out: Create", read by onCourse. Absent when only users with the Admin toggle on can do it, or when it
+      couldn't be read (see accessRightStatus, set for refusal cards only).
+  accessRightStatus:
+    $ref: '../../enum/AssistantAccessRightStatus.yaml'
   roles:
     type: array
-    description: For a refusal card, the roles that have that access right. Empty for other cards.
+    description: >
+      For a refusal card, the roles that have that access right; empty when none has it or they couldn't be read (see
+      accessRightStatus). Empty for other cards.
     items:
       type: string
   recipients:

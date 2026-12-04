@@ -114,14 +114,24 @@ export const isHelpUrl = (url: string): boolean => {
 /**
  * @return who can do what a refusal card refused: the access right and the roles with it, from onCourse
  */
-const whoCan = (card: AssistantCard): string => {
-  if (!card.accessRight) {
+export const whoCan = (card: AssistantCard): string => {
+  if (card.accessRightStatus === "admin_only") {
     return $t("assistant_refusal_admin_only");
   }
+  // the access right couldn't be read: an administrator knows who can
+  if (!card.accessRight || card.accessRightStatus === "unknown") {
+    return `${$t("assistant_refusal_ask_admin")} ${$t("assistant_refusal_admins_too")}`;
+  }
   const roles = (card.roles || []).filter(role => typeof role === "string" && role.trim());
+  let rolesText = $t("assistant_refusal_no_roles");
+  if (card.accessRightStatus === "roles_unknown") {
+    rolesText = $t("assistant_refusal_roles_unknown");
+  } else if (roles.length) {
+    rolesText = $t("assistant_refusal_roles", [roles.join(", ")]);
+  }
   return [
     $t("assistant_refusal_access_right", [card.accessRight]),
-    roles.length ? $t("assistant_refusal_roles", [roles.join(", ")]) : $t("assistant_refusal_no_roles"),
+    rolesText,
     $t("assistant_refusal_admins_too")
   ].join(" ");
 };
