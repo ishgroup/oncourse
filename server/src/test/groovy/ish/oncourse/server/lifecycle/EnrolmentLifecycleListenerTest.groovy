@@ -4,12 +4,17 @@
  */
 package ish.oncourse.server.lifecycle
 
+import groovy.transform.CompileDynamic
 import groovy.transform.CompileStatic
 import ish.TestWithDatabase
 import ish.DatabaseSetup
 import ish.common.types.*
 import ish.oncourse.server.ISHDataContext
+import ish.oncourse.common.SystemEvent
 import ish.oncourse.server.cayenne.*
+import ish.oncourse.server.integration.EventService
+import ish.oncourse.server.integration.OnCourseEventListener
+import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.PersistenceState
 import org.apache.cayenne.access.DataContext
 import org.apache.cayenne.annotation.PreRemove
@@ -20,6 +25,8 @@ import org.apache.commons.lang3.time.DateUtils
 import org.dbunit.dataset.ReplacementDataSet
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentCaptor
+import org.mockito.Mockito
 
 @CompileStatic
 @DatabaseSetup(value = "ish/oncourse/server/lifecycle/enrolmentLifecycleTest.xml")
@@ -197,5 +204,86 @@ class EnrolmentLifecycleListenerTest extends TestWithDatabase {
         Assertions.assertFalse(enrol1.getOutcomes().isEmpty())
         Assertions.assertNotNull(enrol1.getOutcomes().get(0).getCertificateOutcomes())
         Assertions.assertFalse(enrol2.getOutcomes().isEmpty())
+    }
+
+    /**
+     * A web enrolment replicated while its payment was in progress arrives as IN_TRANSACTION
+     * and is updated to SUCCESS by a later replication: the confirmation event must be posted then.
+     */
+    @CompileDynamic
+    @Test
+    void testEnrolmentSuccessfulEventWhenReplicatedWebEnrolmentBecomesSuccessful() {
+        OnCourseEventListener listener = registerEnrolmentSuccessfulListener()
+        DataContext inboundContext = cayenneService.getNewNonReplicatingContext()
+
+        Enrolment enrol = newEnrolment(inboundContext, PaymentSource.SOURCE_WEB, EnrolmentStatus.IN_TRANSACTION)
+        inboundContext.commitChanges()
+        Mockito.verify(listener, Mockito.never()).dispatchEvent(Mockito.any())
+
+        enrol.setStatus(EnrolmentStatus.SUCCESS)
+        inboundContext.commitChanges()
+
+        ArgumentCaptor<SystemEvent> event = ArgumentCaptor.forClass(SystemEvent.class)
+        Mockito.verify(listener, Mockito.times(1)).dispatchEvent(event.capture())
+        Assertions.assertEquals(SystemEventType.ENROLMENT_SUCCESSFUL, event.value.eventType)
+        // SystemEvent keeps ObjectIds of Cayenne objects
+        Assertions.assertEquals(enrol.objectId, event.value.value)
+
+        // further changes of the successful enrolment don't post it again
+        enrol.setConfirmationStatus(ConfirmationStatus.SENT)
+        inboundContext.commitChanges()
+        Mockito.verify(listener, Mockito.times(1)).dispatchEvent(Mockito.any())
+    }
+
+    /**
+     * A web enrolment replicated as SUCCESS gets the event once, from postPersist.
+     */
+    @CompileDynamic
+    @Test
+    void testEnrolmentSuccessfulEventPostedOnceForWebEnrolmentCreatedSuccessful() {
+        OnCourseEventListener listener = registerEnrolmentSuccessfulListener()
+        DataContext inboundContext = cayenneService.getNewNonReplicatingContext()
+
+        newEnrolment(inboundContext, PaymentSource.SOURCE_WEB, EnrolmentStatus.SUCCESS)
+        inboundContext.commitChanges()
+
+        Mockito.verify(listener, Mockito.times(1)).dispatchEvent(Mockito.any())
+    }
+
+    /**
+     * Office checkout posts the event itself, the status listener must not post it for non-web enrolments.
+     */
+    @CompileDynamic
+    @Test
+    void testNoEnrolmentSuccessfulEventForOfficeEnrolmentBecomingSuccessful() {
+        OnCourseEventListener listener = registerEnrolmentSuccessfulListener()
+
+        Enrolment enrol = newEnrolment(cayenneContext, PaymentSource.SOURCE_ONCOURSE, EnrolmentStatus.IN_TRANSACTION)
+        cayenneContext.commitChanges()
+        enrol.setStatus(EnrolmentStatus.SUCCESS)
+        cayenneContext.commitChanges()
+
+        Mockito.verify(listener, Mockito.never()).dispatchEvent(Mockito.any())
+    }
+
+    private OnCourseEventListener registerEnrolmentSuccessfulListener() {
+        OnCourseEventListener listener = Mockito.mock(OnCourseEventListener.class)
+        injector.getInstance(EventService.class).registerListener(listener, SystemEventType.ENROLMENT_SUCCESSFUL)
+        return listener
+    }
+
+    private static Enrolment newEnrolment(ObjectContext context, PaymentSource source, EnrolmentStatus status) {
+        Enrolment enrol = context.newObject(Enrolment.class)
+        enrol.setStudent(SelectById.query(Student.class, 1).selectOne(context))
+        enrol.setCourseClass(SelectById.query(CourseClass.class, 1).selectOne(context))
+        enrol.setEligibilityExemptionIndicator(false)
+        enrol.setSource(source)
+        enrol.setStudyReason(StudyReason.STUDY_REASON_NOT_STATED)
+        enrol.setVetFeeIndicator(false)
+        enrol.setVetIsFullTime(false)
+        enrol.setStatus(status)
+        enrol.setConfirmationStatus(ConfirmationStatus.NOT_SENT)
+        enrol.setAttendanceType(CourseClassAttendanceType.NO_INFORMATION)
+        return enrol
     }
 }

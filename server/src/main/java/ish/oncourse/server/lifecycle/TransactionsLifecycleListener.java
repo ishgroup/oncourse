@@ -12,6 +12,7 @@ package ish.oncourse.server.lifecycle;
 
 import ish.common.types.PaymentStatus;
 import ish.oncourse.server.accounting.AccountTransactionService;
+import ish.oncourse.server.accounting.DeadlockRetry;
 import ish.oncourse.server.accounting.builder.DepositTransactionsBuilder;
 import ish.oncourse.server.accounting.builder.PaymentInTransactionsBuilder;
 import ish.oncourse.server.accounting.builder.PaymentOutTransactionsBuilder;
@@ -51,7 +52,7 @@ public class TransactionsLifecycleListener {
 			// QueuedTransaction as PaymentIn/PaymentInLine, preventing FK violations on willow.
 			var ctx = payment.getObjectContext();
 			payment.getPaymentInLines().forEach(line -> createInitialTransactions(line, ctx));
-			ctx.commitChanges();
+			DeadlockRetry.commit(ctx);
 		}
 	}
 
@@ -62,7 +63,7 @@ public class TransactionsLifecycleListener {
 			// QueuedTransaction as PaymentOut/PaymentOutLine, preventing FK violations on willow.
 			var ctx = payment.getObjectContext();
 			payment.getPaymentOutLines().forEach(line -> createInitialTransactions(line, ctx));
-			ctx.commitChanges();
+			DeadlockRetry.commit(ctx);
 		}
 	}
 
