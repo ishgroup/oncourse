@@ -138,6 +138,21 @@ describe("Conflicts card on its own", () => {
     expect(screen.getByRole("region")).toHaveTextContent("1 conflict · 25 Dec 2026");
   });
 
+  it("shows a tutor clash without the tutor's name when the user can't view contacts", () => {
+    const december = mockDecemberConflicts();
+    renderCard({
+      card: {
+        ...december, conflictCount: 1, conflicts: [{ ...december.conflicts[1], name: undefined }]
+      }
+    });
+
+    const card = screen.getByRole("region");
+    expect(card).toHaveTextContent("Wed 2 Dec Tutor not named: your role can't view contacts");
+    expect(card).not.toHaveTextContent("John Smith");
+    expect(within(card).getAllByRole("link", { name: /^Open class / }).map(link => link.getAttribute("href")))
+      .toEqual(["/class/1", "/class/3"]);
+  });
+
   it("links only to routes inside the app", () => {
     const december = mockDecemberConflicts();
     const holiday = december.conflicts[2];

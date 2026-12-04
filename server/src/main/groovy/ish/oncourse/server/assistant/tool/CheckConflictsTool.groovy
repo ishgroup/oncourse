@@ -14,18 +14,24 @@ package ish.oncourse.server.assistant.tool
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.cayenne.Site
 import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.timetable.TimetableClash
 import ish.oncourse.server.timetable.TimetableClashService
 import ish.oncourse.server.timetable.TimetableClashSession
 import ish.oncourse.server.timetable.TimetableClashType
 import org.apache.commons.lang3.StringUtils
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
 
 import javax.ws.rs.HttpMethod
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -34,10 +40,14 @@ import java.time.temporal.ChronoUnit
  * booked by two classes, tutors rostered twice and sessions on holidays the college entered, found by
  * {@link TimetableClashService}, each with links that open its classes. Needs the Class view permission, and the Site
  * view permission to check only a site's rooms. The model gets the counts and the classes and rooms of the conflicts,
- * never the tutors' names, which only the card shows the user.
+ * never the tutors' names. Only the card shows them, and only to a user whose role allows viewing contacts: for others
+ * a tutor clash shows without the tutor's name.
+ * Today, for the date range, and the as-of time are in the college's time zone.
  */
 @CompileStatic
 class CheckConflictsTool implements AssistantTool {
+
+    private static final Logger logger = LogManager.logger
 
     static final String NAME = 'check_conflicts'
     static final String PERIOD = 'period'
@@ -70,15 +80,21 @@ class CheckConflictsTool implements AssistantTool {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern('HH:mm')
 
+    // viewing tutors' names: the Contact view permission, as find_available_tutors needs
+    static final String CONTACT_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Contact'
+
     private final ICayenneService cayenneService
     private final TimetableClashService clashService
     private final IPermissionService permissionService
+    private final PreferenceController preferenceController
 
     @Inject
-    CheckConflictsTool(ICayenneService cayenneService, TimetableClashService clashService, IPermissionService permissionService) {
+    CheckConflictsTool(ICayenneService cayenneService, TimetableClashService clashService, IPermissionService permissionService,
+                       PreferenceController preferenceController) {
         this.cayenneService = cayenneService
         this.clashService = clashService
         this.permissionService = permissionService
+        this.preferenceController = preferenceController
     }
 
     @Override
@@ -141,7 +157,8 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
 
     @Override
     String invalidInput(Map<String, Object> input) {
-        String invalid = invalid(period(input.get(PERIOD), today()), today())
+        LocalDate today = today()
+        String invalid = invalid(period(input.get(PERIOD), today), today)
         if (invalid) {
             return invalid
         }
@@ -193,7 +210,8 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
      */
     @Override
     Object run(Map<String, Object> input) throws AssistantToolException {
-        LocalDate today = today()
+        ZonedDateTime now = now()
+        LocalDate today = now.toLocalDate()
         // checked again, as a run may come without invalidInput
         ReportPeriod period = period(input.get(PERIOD), today)
         String invalid = invalid(period, today)
@@ -203,9 +221,11 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
         String siteText = site(input)
         Site site = siteText ? TimeSlotInput.findSite(siteText, cayenneService.newReadonlyContext) : null
 
+        // the card names tutors only for a user who may view contacts
+        boolean tutorNames = permissionService.hasAccess(CONTACT_VIEW_PATH, HttpMethod.GET).successful
         List<TimetableClash> clashes = clashService.check(period.start, period.lastDay, site?.id)
                 .findAll { TimetableClash it -> TYPES.containsKey(it.type) }
-        List<AssistantConflict> conflicts = clashes.take(MAX_CARD_CONFLICTS).collect { TimetableClash it -> conflict(it) }
+        List<AssistantConflict> conflicts = clashes.take(MAX_CARD_CONFLICTS).collect { TimetableClash it -> conflict(it, tutorNames) }
 
         String title = site == null ? "Conflicts in ${period.label}".toString() : "Conflicts in ${period.label} at ${site.name}".toString()
         AssistantCard card = AssistantCard.forConflicts(title, clashes.size(), period.start, period.lastDay, site?.name, conflicts)
@@ -235,16 +255,20 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
             result.note = 'The range has started: sessions that had finished by asOf aren\'t checked.'
         }
         result.source = SOURCE
-        result.asOf = TimeSlotInput.asOf()
+        result.asOf = now.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         return new AssistantLink(card, result)
     }
 
-    private static AssistantConflict conflict(TimetableClash clash) {
+    /**
+     * @param tutorNames false to leave the tutor's name out of a tutor clash
+     */
+    private static AssistantConflict conflict(TimetableClash clash, boolean tutorNames) {
         List<AssistantConflict.Session> sessions = [session(clash.session)]
         if (clash.otherSession != null) {
             sessions << session(clash.otherSession)
         }
-        return new AssistantConflict(TYPES[clash.type], clash.date, name(clash), sessions)
+        String name = clash.type == TimetableClashType.TUTOR && !tutorNames ? null : name(clash)
+        return new AssistantConflict(TYPES[clash.type], clash.date, name, sessions)
     }
 
     private static AssistantConflict.Session session(TimetableClashSession session) {
@@ -312,10 +336,29 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
     }
 
     /**
-     * @return today in the server time zone, the college's
+     * @return the college's time zone, from its preferences; the server's when it isn't set or isn't valid
      */
-    protected LocalDate today() {
-        return LocalDate.now(TimeZone.getDefault().toZoneId())
+    protected ZoneId zone() {
+        String timezone = preferenceController?.oncourseServerDefaultTimezone
+        if (timezone) {
+            try {
+                return ZoneId.of(timezone)
+            } catch (Exception ignored) {
+                logger.warn("onCourse Assistant can't use the college's time zone {}, the server's is used", timezone)
+            }
+        }
+        return ZoneId.systemDefault()
+    }
+
+    /**
+     * @return now in the college's time zone
+     */
+    protected ZonedDateTime now() {
+        return ZonedDateTime.now(zone())
+    }
+
+    private LocalDate today() {
+        return now().toLocalDate()
     }
 
     private static String site(Map<String, Object> input) {

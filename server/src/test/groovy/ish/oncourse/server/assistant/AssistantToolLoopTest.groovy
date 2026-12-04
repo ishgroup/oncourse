@@ -195,7 +195,7 @@ class AssistantToolLoopTest {
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
-                new CheckConflictsTool(null, null, null))
+                new CheckConflictsTool(null, null, null, null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,

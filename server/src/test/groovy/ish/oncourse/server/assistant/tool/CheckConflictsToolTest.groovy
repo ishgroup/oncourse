@@ -56,7 +56,7 @@ import static org.mockito.Mockito.when
 class CheckConflictsToolTest extends TestWithDatabase {
 
     private static final Long ADMIN_ID = 1L
-    // Classes only: Class view, no Site view
+    // Classes only: Class view, no Site or Contact view
     private static final Long CLARA_ID = 2L
     // Sites only: Site view, no Class view
     private static final Long NORA_ID = 3L
@@ -95,7 +95,7 @@ class CheckConflictsToolTest extends TestWithDatabase {
         created[0] = permissionService
 
         ICayenneService cayenneService = injector.getInstance(ICayenneService)
-        checkConflicts = new CheckConflictsTool(cayenneService, injector.getInstance(TimetableClashService), permissionService)
+        checkConflicts = new CheckConflictsTool(cayenneService, injector.getInstance(TimetableClashService), permissionService, preferences)
         linkToRecord = new LinkToRecordTool(cayenneService)
     }
 
@@ -227,6 +227,29 @@ class CheckConflictsToolTest extends TestWithDatabase {
         ModelToolResult oneSite = check('2120-12', 'Perth campus', [])
         Assertions.assertTrue(oneSite.error)
         Assertions.assertEquals("Refused: ${TimeSlotInput.SITE_VIEW_REFUSED}".toString(), oneSite.content)
+    }
+
+    /**
+     * Tutors' names need the Contact view permission: without it, a tutor clash shows without the tutor's name, and
+     * the model never gets it either.
+     */
+    @Test
+    void userWithoutContactViewSeesTutorClashesWithoutNames() {
+        loginAs(CLARA_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = check('2120-12', '', cards)
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertEquals([roomDoubleBookings: 6, tutorsRosteredTwice: 1, sessionsOnHolidays: 4], data(result).byKind)
+        Assertions.assertFalse(result.content.contains('John Smith'), result.content)
+        AssistantConflict tutor = cards[0].conflicts.find { AssistantConflict it -> it.type == AssistantConflict.TUTOR }
+        Assertions.assertNull(tutor.name)
+        Assertions.assertEquals(['CLASH-1', 'CLASH-2'], tutor.sessions*.classCode)
+        Assertions.assertEquals(['10:00', '11:00'], tutor.sessions*.start)
+        Assertions.assertFalse(cards[0].conflicts.any { AssistantConflict it -> it.name?.contains('John') || it.name?.contains('Smith') })
+        // rooms and holidays still show
+        Assertions.assertEquals('Room S1', cards[0].conflicts[0].name)
     }
 
     @Test

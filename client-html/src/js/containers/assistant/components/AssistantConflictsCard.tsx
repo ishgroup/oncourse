@@ -175,7 +175,7 @@ const AssistantConflictsCard = ({ card, className }: Props) => {
                 <li key={index} className={classes.row}>
                   <span className={classes.date}>{formatDay(conflict.date, "EEE d MMM")}</span>
                   {" "}
-                  <span>{conflict.name}</span>
+                  <span>{conflict.name || (type === "tutor" ? $t("assistant_conflict_tutor_unnamed") : "")}</span>
                   <ul className={classes.sessions}>
                     {(conflict.sessions || []).map((session, sessionIndex) => (
                       <li key={sessionIndex} className={classes.session}>

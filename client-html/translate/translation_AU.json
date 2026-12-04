@@ -171,6 +171,7 @@
   "assistant_no_conflicts": "No conflicts were found in this date range.",
   "assistant_conflict_room": "Room double-booked",
   "assistant_conflict_tutor": "Tutor rostered twice",
+  "assistant_conflict_tutor_unnamed": "Tutor not named: your role can't view contacts",
   "assistant_conflict_holiday": "Session on a college holiday",
   "assistant_conflicts_listed": "Showing the first {{count}} conflicts.",
   "assistant_open": "Open",

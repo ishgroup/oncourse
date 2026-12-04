@@ -9,7 +9,9 @@ properties:
     description: Day of the clash, in the time zone of the site of its first session.
   name:
     type: string
-    description: What clashes, e.g. the room name, the tutor's name or the holiday's description.
+    description: >
+      What clashes, e.g. the room name, the tutor's name or the holiday's description. Absent for a tutor clash when
+      the user's role doesn't allow viewing contacts.
   sessions:
     type: array
     description: >

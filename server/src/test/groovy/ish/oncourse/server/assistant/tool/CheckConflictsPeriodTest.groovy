@@ -39,6 +39,14 @@ class CheckConflictsPeriodTest {
     }
 
     @Test
+    void labelHasTheYear() {
+        Assertions.assertEquals('December 2026', CheckConflictsTool.period('december', TODAY).label)
+        // a month of next year says so
+        Assertions.assertEquals('January 2027', CheckConflictsTool.period('january', TODAY).label)
+        Assertions.assertEquals('November 2027', CheckConflictsTool.period('november', TODAY).label)
+    }
+
+    @Test
     void namedRanges() {
         assertRange('2026-11-30', '2026-12-06', 'this_week')
         assertRange('2026-12-07', '2026-12-13', 'next_week')
