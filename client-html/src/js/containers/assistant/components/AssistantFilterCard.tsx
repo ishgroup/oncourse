@@ -119,7 +119,7 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
   const { classes } = useStyles();
   const dispatch = useAppDispatch();
   const store = useStore<State>();
-  const check = useAppSelector(state => (state.assistant.filterCheck?.key === cardKey ? state.assistant.filterCheck : null));
+  const check = useAppSelector(state => state.assistant.filterChecks[cardKey]);
   const [search, setSearch] = useState(card.search || "");
 
   if (!isFilterCard(card)) {
@@ -127,8 +127,10 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
   }
 
   const edited = search.trim() !== card.search.trim();
-  const checking = Boolean(check?.pending);
-  const errors = !checking && check?.errors?.length ? check.errors : [];
+  // the check of the search the card holds now: a check of an earlier text doesn't tell about it
+  const current = check?.search === search.trim() ? check : null;
+  const checking = Boolean(current?.pending);
+  const errors = !checking && current?.errors?.length ? current.errors : [];
   const searchId = `${cardKey}-search`;
 
   const apply = () => {
@@ -165,7 +167,9 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
       {card.title && <h3 className={classes.title}>{card.title}</h3>}
       {card.explanation && <p className={classes.explanation}>{card.explanation}</p>}
       {typeof card.count === "number" && (
-        <span className={classes.count}>{$t("assistant_filter_records", [card.count])}</span>
+        <span className={classes.count}>
+          {card.count === 1 ? $t("assistant_filter_one_record") : $t("assistant_filter_records", [card.count])}
+        </span>
       )}
       <label htmlFor={searchId} className={classes.note}>{$t("assistant_filter_search")}</label>
       <textarea

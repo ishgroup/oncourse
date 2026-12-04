@@ -33,8 +33,8 @@ export interface AssistantPrefill {
 
 // the check of the edited search of a filter card, before it is applied to the list
 export interface AssistantFilterCheck {
-  // the card's key in the conversation
-  key: string;
+  // the search checked: its result is shown only while the card holds this search
+  search: string;
   pending: boolean;
   // why the search wasn't applied; empty while checking and once applied
   errors: SearchError[];
@@ -58,6 +58,6 @@ export interface AssistantState {
   linksOpened: number;
   // Guidance only: the assistant explains how to do things and doesn't offer to do them; sent with every message
   guidanceOnly: boolean;
-  // the last check of an edited filter search, shown under its card
-  filterCheck: AssistantFilterCheck | null;
+  // the last check of the edited search of each filter card, by the card's key, shown under the card
+  filterChecks: Record<string, AssistantFilterCheck>;
 }

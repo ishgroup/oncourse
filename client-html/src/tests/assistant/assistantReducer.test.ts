@@ -437,21 +437,36 @@ describe("onCourse Assistant reducer", () => {
     expect(again.messages[1]).toEqual(expect.objectContaining({ feedback: "down", feedbackError: null }));
   });
 
-  it("keeps the check of an edited filter search under its card", () => {
+  it("keeps the check of an edited filter search under its own card", () => {
     const checking = assistantReducer(AssistantInitialState, checkAssistantFilter("card-1", "Room", "/room", "seatedCapacity >"));
-    expect(checking.filterCheck).toEqual({ key: "card-1", pending: true, errors: [] });
+    expect(checking.filterChecks).toEqual({ "card-1": { search: "seatedCapacity >", pending: true, errors: [] } });
 
     const errors = [{ message: "Unexpected end of the search", line: 1, position: 16 }];
-    const invalid = assistantReducer(checking, checkAssistantFilterFulfilled("card-1", errors));
-    expect(invalid.filterCheck).toEqual({ key: "card-1", pending: false, errors });
+    const invalid = assistantReducer(checking, checkAssistantFilterFulfilled("card-1", "seatedCapacity >", errors));
+    expect(invalid.filterChecks["card-1"]).toEqual({ search: "seatedCapacity >", pending: false, errors });
 
-    // a check of another card replaced it: a late result of this one is dropped
+    // checking another card leaves this card's errors as they are
     const other = assistantReducer(invalid, checkAssistantFilter("card-2", "Room", "/room", "seatedCapacity > 20"));
-    expect(assistantReducer(other, checkAssistantFilterFulfilled("card-1", []))).toBe(other);
-    const applied = assistantReducer(other, checkAssistantFilterFulfilled("card-2", []));
-    expect(applied.filterCheck).toEqual({ key: "card-2", pending: false, errors: [] });
+    expect(other.filterChecks["card-1"]).toEqual({ search: "seatedCapacity >", pending: false, errors });
 
-    expect(assistantReducer(applied, restartAssistantConversationFulfilled()).filterCheck).toBeNull();
-    expect(assistantReducer(applied, { type: GET_IS_LOGGED_FULFILLED, payload: false }).filterCheck).toBeNull();
+    // the results of both cards come in, whichever comes first
+    const recheck = assistantReducer(other, checkAssistantFilter("card-1", "Room", "/room", "seatedCapacity > 30"));
+    const both = assistantReducer(
+      assistantReducer(recheck, checkAssistantFilterFulfilled("card-2", "seatedCapacity > 20", [])),
+      checkAssistantFilterFulfilled("card-1", "seatedCapacity > 30", [])
+    );
+    expect(both.filterChecks).toEqual({
+      "card-1": { search: "seatedCapacity > 30", pending: false, errors: [] },
+      "card-2": { search: "seatedCapacity > 20", pending: false, errors: [] }
+    });
+
+    // a late result of a search the card no longer checks is dropped
+    expect(assistantReducer(recheck, checkAssistantFilterFulfilled("card-1", "seatedCapacity >", errors))).toBe(recheck);
+
+    expect(assistantReducer(both, restartAssistantConversationFulfilled()).filterChecks).toEqual({});
+    expect(assistantReducer(both, { type: GET_IS_LOGGED_FULFILLED, payload: false }).filterChecks).toEqual({});
+    // a result that comes after the conversation was cleared is dropped
+    const cleared = assistantReducer(recheck, restartAssistantConversationFulfilled());
+    expect(assistantReducer(cleared, checkAssistantFilterFulfilled("card-1", "seatedCapacity > 30", []))).toBe(cleared);
   });
 });

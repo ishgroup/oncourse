@@ -29,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -49,10 +50,8 @@ import AssistantStepsCard from './AssistantStepsCard';
 
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
 
-const isFilterCard = (card: AssistantCard): boolean => card.type === "filter";
-
-// a link card: not steps, nor a filter
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isFilterCard(card);
+// a link card: not steps, nor a filter, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;

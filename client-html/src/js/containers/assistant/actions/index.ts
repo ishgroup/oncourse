@@ -129,9 +129,10 @@ export const checkAssistantFilter = (key: string, entity: string, route: string,
 });
 
 /**
+ * @param search the search that was checked, so that the result is shown only while the card holds that search
  * @param errors why the search wasn't applied; empty when it was valid and applied
  */
-export const checkAssistantFilterFulfilled = (key: string, errors: SearchError[]) => ({
+export const checkAssistantFilterFulfilled = (key: string, search: string, errors: SearchError[]) => ({
   type: CHECK_ASSISTANT_FILTER_FULFILLED,
-  payload: { key, errors }
+  payload: { key, search, errors }
 });

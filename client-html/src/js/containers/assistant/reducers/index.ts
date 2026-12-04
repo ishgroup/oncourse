@@ -38,7 +38,7 @@ export const AssistantInitialState: AssistantState = {
   prefill: null,
   linksOpened: 0,
   guidanceOnly: false,
-  filterCheck: null
+  filterChecks: {}
 };
 
 let messageCounter = 0;
@@ -240,7 +240,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         restarting: false,
         error: null,
         revision: state.revision + 1,
-        filterCheck: null
+        filterChecks: {}
       };
 
     case RESTART_ASSISTANT_CONVERSATION_FAILED:
@@ -281,17 +281,27 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       };
     }
 
+    // each card keeps its own check: checking one card leaves the others' as they are
     case CHECK_ASSISTANT_FILTER:
       return {
         ...state,
-        filterCheck: { key: action.payload.key, pending: true, errors: [] }
+        filterChecks: {
+          ...state.filterChecks,
+          [action.payload.key]: { search: action.payload.search, pending: true, errors: [] }
+        }
       };
 
-    case CHECK_ASSISTANT_FILTER_FULFILLED:
-      // a check of another card since then replaced this one
-      return state.filterCheck?.key === action.payload.key
-        ? { ...state, filterCheck: { key: action.payload.key, pending: false, errors: action.payload.errors || [] } }
-        : state;
+    case CHECK_ASSISTANT_FILTER_FULFILLED: {
+      const { key, search, errors } = action.payload;
+      // the card's search was checked again since then, or the conversation was cleared: this result is out of date
+      if (state.filterChecks[key]?.search !== search) {
+        return state;
+      }
+      return {
+        ...state,
+        filterChecks: { ...state.filterChecks, [key]: { search, pending: false, errors: errors || [] } }
+      };
+    }
 
     case CLEAR_ASSISTANT_PREFILL:
       return state.prefill ? { ...state, prefill: null } : state;

@@ -166,6 +166,7 @@
   "assistant_show_me_how": "Show me how",
   "assistant_filter": "FILTER",
   "assistant_filter_records": "Matches {{count}} records",
+  "assistant_filter_one_record": "Matches 1 record",
   "assistant_filter_search": "AQL search",
   "assistant_filter_apply": "Apply to list",
   "assistant_filter_applies_without_saving": "Opens the list with this search. Nothing is saved.",

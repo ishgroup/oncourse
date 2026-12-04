@@ -131,6 +131,61 @@ describe("Filter card of the onCourse Assistant", () => {
     expect(changingRequests()).toHaveLength(0);
   });
 
+  it("shows the errors only while the card holds the search that was checked", async () => {
+    mockedAPI.api.onGet(COUNT_URL).reply(200, {
+      valid: false,
+      errors: [{ message: "Can't resolve component 'spaceship' of path 'spaceship'", line: 1, position: 0 }]
+    });
+    const card = renderCard();
+
+    fireEvent.change(searchInput(card), { target: { value: "spaceship is 'big'" } });
+    fireEvent.click(applyButton(card));
+    await within(card).findByRole("alert");
+
+    // the errors were of the text before: the corrected search isn't marked invalid
+    fireEvent.change(searchInput(card), { target: { value: "seatedCapacity > 20" } });
+    expect(within(card).queryByRole("alert")).not.toBeInTheDocument();
+    expect(searchInput(card)).toHaveAttribute("aria-invalid", "false");
+    expect(applyButton(card)).toBeEnabled();
+
+    // back to the checked text, its errors show again
+    fireEvent.change(searchInput(card), { target: { value: "spaceship is 'big'" } });
+    expect(within(card).getByRole("alert")).toHaveTextContent("Can't resolve component 'spaceship'");
+  });
+
+  it("keeps the errors of one card when another card is checked", async () => {
+    mockedAPI.api.onGet(COUNT_URL).reply(200, {
+      valid: false,
+      errors: [{ message: "Can't resolve component 'spaceship' of path 'spaceship'" }]
+    });
+    render(
+      <TestEntry>
+        <AssistantFilterCard card={filterCard} cardKey="message-1-filter-0" />
+        <AssistantFilterCard card={{ ...filterCard, title: "Rooms", route: "/room", entity: "Room" }} cardKey="message-2-filter-0" />
+      </TestEntry>
+    );
+    const classes = screen.getByRole("region", { name: "Classes" });
+    const rooms = screen.getByRole("region", { name: "Rooms" });
+
+    fireEvent.change(searchInput(classes), { target: { value: "spaceship is 'big'" } });
+    fireEvent.click(applyButton(classes));
+    await within(classes).findByRole("alert");
+
+    fireEvent.change(searchInput(rooms), { target: { value: "spaceship is 'small'" } });
+    fireEvent.click(applyButton(rooms));
+    await within(rooms).findByRole("alert");
+
+    expect(within(classes).getByRole("alert")).toHaveTextContent("Can't resolve component 'spaceship'");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("counts a single record", () => {
+    const card = renderCard({ ...filterCard, count: 1 });
+
+    expect(card).toHaveTextContent("Matches 1 record");
+    expect(card).not.toHaveTextContent("Matches 1 records");
+  });
+
   it("can't apply an empty search", () => {
     const card = renderCard();
 
