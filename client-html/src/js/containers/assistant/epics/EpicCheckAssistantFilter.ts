@@ -7,39 +7,23 @@ import $t from '@t';
 import { Epic, ofType } from "redux-observable";
 import { from, Observable, of } from "rxjs";
 import {
-  catchError, groupBy, map, mergeMap, switchMap, tap
+  catchError, groupBy, map, mergeMap, switchMap
 } from "rxjs/operators";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
-import { CHECK_ASSISTANT_FILTER, CHECK_ASSISTANT_FILTER_FULFILLED, checkAssistantFilterFulfilled } from "../actions";
+import { CHECK_ASSISTANT_FILTER, checkAssistantFilterFulfilled } from "../actions";
 import AssistantService from "../services/AssistantService";
-import { openFilteredList } from "../utils/filters";
 
+// only the result: the list is opened by EpicOpenAssistantFilter, once the result is known to be the card's current one
 const check = (payload: any): Observable<any> => from(AssistantService.validateSearch(payload.entity, payload.search)).pipe(
-  map(result => {
-    if (result?.valid) {
-      return checkAssistantFilterFulfilled(payload.key, payload.search, []);
-    }
+  map(result => checkAssistantFilterFulfilled(payload.id, payload.key, payload.search, result?.valid
+    ? []
     // an invalid search is never applied
-    return checkAssistantFilterFulfilled(payload.key, payload.search, result?.errors?.length
-      ? result.errors
-      : [{ message: $t("assistant_filter_check_failed") }]);
-  }),
+    : result?.errors?.length ? result.errors : [{ message: $t("assistant_filter_check_failed") }])),
   catchError(response => {
-    const failed = checkAssistantFilterFulfilled(payload.key, payload.search, [{
+    const failed = checkAssistantFilterFulfilled(payload.id, payload.key, payload.search, [{
       message: response?.data?.errorMessage || $t("assistant_filter_check_failed")
     }]);
     return response?.status === 401 ? of(failed, ...FetchErrorHandler(response)) : of(failed);
-  }),
-  // opens the list once the search is known to be valid, apart from the check: a failure to open it isn't a failed check
-  tap(action => {
-    if (action.type !== CHECK_ASSISTANT_FILTER_FULFILLED || action.payload.errors.length) {
-      return;
-    }
-    try {
-      openFilteredList(payload.route, payload.search);
-    } catch (e) {
-      console.error(e);
-    }
   })
 );
 

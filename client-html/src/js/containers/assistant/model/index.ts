@@ -33,8 +33,12 @@ export interface AssistantPrefill {
 
 // the check of the edited search of a filter card, before it is applied to the list
 export interface AssistantFilterCheck {
+  // the check's id: only its own result is taken, and opens the list
+  id: number;
   // the search checked: its result is shown only while the card holds this search
   search: string;
+  // the route of the list to open with the search once it is valid, e.g. /class
+  route: string;
   pending: boolean;
   // why the search wasn't applied; empty while checking and once applied
   errors: SearchError[];

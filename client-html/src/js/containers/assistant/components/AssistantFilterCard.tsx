@@ -16,7 +16,7 @@ import { showConfirm } from '../../../common/actions';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { State } from '../../../reducers/state';
-import { checkAssistantFilter } from '../actions';
+import { cancelAssistantFilterCheck, checkAssistantFilter } from '../actions';
 import { describeSearchError, isFilterCard, openFilteredList } from '../utils/filters';
 import { stopWaitingForLink } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
@@ -133,6 +133,15 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
   const errors = !checking && current?.errors?.length ? current.errors : [];
   const searchId = `${cardKey}-search`;
 
+  const onChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const value = e.target.value;
+    setSearch(value);
+    // the search being checked is no longer the card's: its result mustn't open the list
+    if (check?.pending && check.search !== value.trim()) {
+      dispatch(cancelAssistantFilterCheck(cardKey));
+    }
+  };
+
   const apply = () => {
     // the search the server validated is applied as it is; an edited one only once it is checked again
     if (edited) {
@@ -175,7 +184,7 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
       <textarea
         id={searchId}
         value={search}
-        onChange={e => setSearch(e.target.value)}
+        onChange={onChange}
         spellCheck={false}
         rows={2}
         className={classes.search}

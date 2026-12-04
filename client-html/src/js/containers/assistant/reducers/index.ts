@@ -10,6 +10,7 @@ import {
   ASSISTANT_LINK_OPENED,
   ASSISTANT_SET_GUIDANCE_ONLY,
   ASSISTANT_SET_OPEN,
+  CANCEL_ASSISTANT_FILTER_CHECK,
   CHECK_ASSISTANT_FILTER,
   CHECK_ASSISTANT_FILTER_FULFILLED,
   CLEAR_ASSISTANT_PREFILL,
@@ -23,7 +24,7 @@ import {
   SEND_ASSISTANT_MESSAGE_FULFILLED,
   SEND_ASSISTANT_MESSAGE_REJECTED
 } from "../actions";
-import { AssistantChatMessage, AssistantState } from "../model";
+import { AssistantChatMessage, AssistantFilterCheck, AssistantState } from "../model";
 import { readGuidanceOnly } from "../utils/guidanceStorage";
 
 export const AssistantInitialState: AssistantState = {
@@ -60,6 +61,11 @@ const chatMessage = (
  * @return the path of the card's route, without its query, e.g. /paymentOut/new
  */
 export const assistantRoutePath = (route: string): string => route.split(/[?#]/)[0];
+
+/**
+ * @return true if the check is the card's current one and still waits for its result
+ */
+const isCurrentFilterCheck = (check: AssistantFilterCheck, id: number): boolean => Boolean(check) && check.id === id && check.pending;
 
 /**
  * @return the messages with the changes to the reply with the id
@@ -287,20 +293,35 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         filterChecks: {
           ...state.filterChecks,
-          [action.payload.key]: { search: action.payload.search, pending: true, errors: [] }
+          [action.payload.key]: {
+            id: action.payload.id,
+            search: action.payload.search,
+            route: action.payload.route,
+            pending: true,
+            errors: []
+          }
         }
       };
 
     case CHECK_ASSISTANT_FILTER_FULFILLED: {
-      const { key, search, errors } = action.payload;
-      // the card's search was checked again since then, or the conversation was cleared: this result is out of date
-      if (state.filterChecks[key]?.search !== search) {
+      const { id, key, errors } = action.payload;
+      const check = state.filterChecks[key];
+      // the card was checked again since then, its check was cancelled, or the conversation was cleared: out of date
+      if (!isCurrentFilterCheck(check, id)) {
         return state;
       }
       return {
         ...state,
-        filterChecks: { ...state.filterChecks, [key]: { search, pending: false, errors: errors || [] } }
+        filterChecks: { ...state.filterChecks, [key]: { ...check, pending: false, errors: errors || [] } }
       };
+    }
+
+    case CANCEL_ASSISTANT_FILTER_CHECK: {
+      if (!state.filterChecks[action.payload.key]) {
+        return state;
+      }
+      const { [action.payload.key]: cancelled, ...others } = state.filterChecks;
+      return { ...state, filterChecks: others };
     }
 
     case CLEAR_ASSISTANT_PREFILL:

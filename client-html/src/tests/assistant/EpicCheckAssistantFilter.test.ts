@@ -16,7 +16,6 @@ import {
 } from '../../js/containers/assistant/actions';
 import { EpicCheckAssistantFilter } from '../../js/containers/assistant/epics/EpicCheckAssistantFilter';
 import { AssistantInitialState } from '../../js/containers/assistant/reducers';
-import { filteredListRoute } from '../../js/containers/assistant/utils/filters';
 
 const COUNT_URL = "/v1/list/count";
 
@@ -35,48 +34,59 @@ describe("Check an edited filter search of the onCourse Assistant epic", () => {
     AssistantApiMock.apply(mockedAPI);
   });
 
-  it("applies a valid search to the list", async () => {
+  it("reports a valid search, and leaves opening the list to EpicOpenAssistantFilter", async () => {
     mockedAPI.api.onGet(COUNT_URL).reply(200, { valid: true, count: 3, errors: [] });
+    const action = checkAssistantFilter("card-1", "Room", "/room", SEARCH);
 
     await DefaultEpic({
-      action: checkAssistantFilter("card-1", "Room", "/room", SEARCH),
-      epic: EpicCheckAssistantFilter,
-      store: () => ({ assistant: { ...AssistantInitialState } }),
-      processData: () => [{ type: CHECK_ASSISTANT_FILTER_FULFILLED, payload: { key: "card-1", search: SEARCH, errors: [] } }]
-    });
-
-    expect(mockedAPI.api.history.get.at(-1).params).toMatchObject({ entity: "Room", search: SEARCH });
-    expect(push).toHaveBeenCalledWith(filteredListRoute("/room", SEARCH));
-    expect(mockedAPI.api.history.post).toHaveLength(0);
-  });
-
-  it("never applies an invalid search", async () => {
-    const errors = [{ message: "Unexpected end of the search", line: 1, position: 16 }];
-    mockedAPI.api.onGet(COUNT_URL).reply(200, { valid: false, errors });
-
-    await DefaultEpic({
-      action: checkAssistantFilter("card-1", "Room", "/room", "seatedCapacity >"),
+      action,
       epic: EpicCheckAssistantFilter,
       store: () => ({ assistant: { ...AssistantInitialState } }),
       processData: () => [{
         type: CHECK_ASSISTANT_FILTER_FULFILLED,
-        payload: { key: "card-1", search: "seatedCapacity >", errors }
+        payload: {
+          id: action.payload.id, key: "card-1", search: SEARCH, errors: []
+        }
+      }]
+    });
+
+    expect(mockedAPI.api.history.get.at(-1).params).toMatchObject({ entity: "Room", search: SEARCH });
+    expect(push).not.toHaveBeenCalled();
+    expect(mockedAPI.api.history.post).toHaveLength(0);
+  });
+
+  it("reports the errors of an invalid search", async () => {
+    const errors = [{ message: "Unexpected end of the search", line: 1, position: 16 }];
+    mockedAPI.api.onGet(COUNT_URL).reply(200, { valid: false, errors });
+    const action = checkAssistantFilter("card-1", "Room", "/room", "seatedCapacity >");
+
+    await DefaultEpic({
+      action,
+      epic: EpicCheckAssistantFilter,
+      store: () => ({ assistant: { ...AssistantInitialState } }),
+      processData: () => [{
+        type: CHECK_ASSISTANT_FILTER_FULFILLED,
+        payload: {
+          id: action.payload.id, key: "card-1", search: "seatedCapacity >", errors
+        }
       }]
     });
 
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("doesn't apply the search when it can't be checked", async () => {
+  it("reports why the search couldn't be checked", async () => {
     mockedAPI.api.onGet(COUNT_URL).reply(403, { errorMessage: "Sorry, you have no permissions to view this entity." });
+    const action = checkAssistantFilter("card-1", "Enrolment", "/enrolment", "status is SUCCESS");
 
     await DefaultEpic({
-      action: checkAssistantFilter("card-1", "Enrolment", "/enrolment", "status is SUCCESS"),
+      action,
       epic: EpicCheckAssistantFilter,
       store: () => ({ assistant: { ...AssistantInitialState } }),
       processData: () => [{
         type: CHECK_ASSISTANT_FILTER_FULFILLED,
         payload: {
+          id: action.payload.id,
           key: "card-1",
           search: "status is SUCCESS",
           errors: [{ message: "Sorry, you have no permissions to view this entity." }]
@@ -85,24 +95,6 @@ describe("Check an edited filter search of the onCourse Assistant epic", () => {
     });
 
     expect(push).not.toHaveBeenCalled();
-  });
-
-  it("still reports a valid search as valid when the list can't be opened", async () => {
-    mockedAPI.api.onGet(COUNT_URL).reply(200, { valid: true, count: 3, errors: [] });
-    push.mockImplementation(() => {
-      throw new Error("navigation blocked");
-    });
-    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
-
-    await DefaultEpic({
-      action: checkAssistantFilter("card-1", "Room", "/room", SEARCH),
-      epic: EpicCheckAssistantFilter,
-      store: () => ({ assistant: { ...AssistantInitialState } }),
-      processData: () => [{ type: CHECK_ASSISTANT_FILTER_FULFILLED, payload: { key: "card-1", search: SEARCH, errors: [] } }]
-    });
-
-    expect(push).toHaveBeenCalledTimes(1);
-    error.mockRestore();
   });
 
   it("checks each card on its own: checking another card doesn't cancel the first", async () => {

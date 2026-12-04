@@ -114,9 +114,13 @@ export const setAssistantGuidanceOnly = (on: boolean) => ({
 
 export const CHECK_ASSISTANT_FILTER = _toRequestType("get/assistant/filter/count");
 export const CHECK_ASSISTANT_FILTER_FULFILLED = FULFILLED(CHECK_ASSISTANT_FILTER);
+export const CANCEL_ASSISTANT_FILTER_CHECK = "assistant/cancelFilterCheck";
+
+let filterCheckCounter = 0;
 
 /**
- * Validates the edited search of a filter card through /list/count, and applies it to the list only when it is valid.
+ * Validates the edited search of a filter card through /list/count, and applies it to the list only when it is valid
+ * and still the card's current check.
  *
  * @param key the card's key in the conversation, which its errors are shown under
  * @param route the list's route, without a query, e.g. /class
@@ -124,15 +128,27 @@ export const CHECK_ASSISTANT_FILTER_FULFILLED = FULFILLED(CHECK_ASSISTANT_FILTER
 export const checkAssistantFilter = (key: string, entity: string, route: string, search: string) => ({
   type: CHECK_ASSISTANT_FILTER,
   payload: {
-    key, entity, route, search
+    id: ++filterCheckCounter, key, entity, route, search
   }
 });
 
 /**
- * @param search the search that was checked, so that the result is shown only while the card holds that search
- * @param errors why the search wasn't applied; empty when it was valid and applied
+ * @param id the id of the check, so that only the card's current check is taken
+ * @param search the search that was checked
+ * @param errors why the search isn't applied; empty when it is valid
  */
-export const checkAssistantFilterFulfilled = (key: string, search: string, errors: SearchError[]) => ({
+export const checkAssistantFilterFulfilled = (id: number, key: string, search: string, errors: SearchError[]) => ({
   type: CHECK_ASSISTANT_FILTER_FULFILLED,
-  payload: { key, search, errors }
+  payload: {
+    id, key, search, errors
+  }
+});
+
+/**
+ * The user changed the search of a card while it was being checked: the result of the check is dropped, and the list
+ * doesn't open with the search the card no longer holds.
+ */
+export const cancelAssistantFilterCheck = (key: string) => ({
+  type: CANCEL_ASSISTANT_FILTER_CHECK,
+  payload: { key }
 });
