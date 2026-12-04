@@ -1,0 +1,22 @@
+type: object
+description: A session in a timetable clash on a conflicts card of the onCourse Assistant, with the link to its class.
+properties:
+  classId:
+    type: integer
+    format: int64
+    description: Id of the session's class.
+  classCode:
+    type: string
+    description: Code of the class with the course code, e.g. HLTAID011-3.
+  route:
+    type: string
+    description: Route inside the app that opens the class, e.g. /class/12.
+  start:
+    type: string
+    description: Start time of the session in its site's time zone, 24-hour, e.g. 09:00.
+  end:
+    type: string
+    description: End time of the session in its site's time zone, 24-hour, e.g. 16:30.
+  roomName:
+    type: string
+    description: Name of the session's room. Absent for a session without a room.

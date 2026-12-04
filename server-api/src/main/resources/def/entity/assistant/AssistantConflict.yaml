@@ -1,0 +1,18 @@
+type: object
+description: A timetable clash on a conflicts card of the onCourse Assistant.
+properties:
+  type:
+    $ref: '../../enum/AssistantConflictType.yaml'
+  date:
+    type: string
+    format: date
+    description: Day of the clash, in the time zone of the site of its first session.
+  name:
+    type: string
+    description: What clashes, e.g. the room name, the tutor's name or the holiday's description.
+  sessions:
+    type: array
+    description: >
+      The sessions that clash, the one that starts first first: two for a room or tutor clash, one for a holiday.
+    items:
+      $ref: './AssistantConflictSession.yaml'

@@ -21,6 +21,7 @@ import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.CheckConflictsTool
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
@@ -193,11 +194,12 @@ class AssistantToolLoopTest {
         AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
-                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null))
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new CheckConflictsTool(null, null, null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
-                                 ReportFiguresTool.NAME, ShowStepsTool.NAME],
+                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, CheckConflictsTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
@@ -219,6 +221,9 @@ class AssistantToolLoopTest {
         Assertions.assertEquals('GET', countRecords.httpMethod)
         Assertions.assertEquals('/v1/list/count', countRecords.apiPath)
         Assertions.assertEquals([entity: 'CourseClass'], countRecords.apiQuery([entity: ' CourseClass ', aql: 'x'] as Map<String, Object>))
+        // the conflict check reads classes: the Class view permission
+        Assertions.assertEquals(AssistantToolKind.READ, production.find(CheckConflictsTool.NAME).kind)
+        Assertions.assertEquals([entity: 'CourseClass'], production.find(CheckConflictsTool.NAME).apiQuery([period: 'december', site: ''] as Map<String, Object>))
     }
 
     @Test

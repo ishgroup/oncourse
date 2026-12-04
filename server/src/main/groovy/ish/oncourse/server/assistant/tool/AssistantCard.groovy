@@ -14,6 +14,8 @@ package ish.oncourse.server.assistant.tool
 import groovy.transform.CompileStatic
 import groovy.transform.EqualsAndHashCode
 
+import java.time.LocalDate
+
 /**
  * A card under a reply of the onCourse Assistant: a link that opens a record or a prefilled screen of onCourse.
  * onCourse builds it from a link tool's checked input, never from text of the AI model, and only for a screen or record
@@ -21,6 +23,9 @@ import groovy.transform.EqualsAndHashCode
  * <p>
  * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
  * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * <p>
+ * A conflicts card ({@link #forConflicts}) lists the timetable clashes of a date range that onCourse found, each with
+ * links to its classes, which the user may view.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -29,6 +34,8 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String CONFLICTS = 'conflicts'
 
     final String type
 
@@ -85,6 +92,28 @@ final class AssistantCard {
      */
     final Boolean docsAvailable
 
+    /**
+     * For a conflicts card: how many clashes the date range has, which may be more than {@link #conflicts} lists.
+     * Null for other cards
+     */
+    final Integer conflictCount
+
+    /**
+     * For a conflicts card: the first and last days of the date range checked
+     */
+    final LocalDate fromDate
+    final LocalDate toDate
+
+    /**
+     * For a conflicts card: the site whose rooms were checked, or null for every site
+     */
+    final String siteName
+
+    /**
+     * For a conflicts card: its clashes by date and time. Empty for other cards
+     */
+    final List<AssistantConflict> conflicts
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
         this.title = title
@@ -94,6 +123,7 @@ final class AssistantCard {
         this.entityId = entityId
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
         this.steps = Collections.<String>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
     }
 
     private AssistantCard(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
@@ -106,6 +136,35 @@ final class AssistantCard {
         this.helpTitle = helpTitle
         this.helpRelease = helpRelease
         this.docsAvailable = docsAvailable
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    private AssistantCard(String title, int conflictCount, LocalDate fromDate, LocalDate toDate, String siteName,
+                          List<AssistantConflict> conflicts) {
+        this.type = CONFLICTS
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.conflictCount = conflictCount
+        this.fromDate = fromDate
+        this.toDate = toDate
+        this.siteName = siteName
+        this.conflicts = Collections.unmodifiableList(new ArrayList<AssistantConflict>(conflicts))
+    }
+
+    /**
+     * A card with the timetable clashes of a date range, each with links to its classes.
+     *
+     * @param conflictCount how many clashes the range has, at least as many as are listed
+     * @param siteName the site whose rooms were checked, or null for every site
+     */
+    static AssistantCard forConflicts(String title, int conflictCount, LocalDate fromDate, LocalDate toDate,
+                                      String siteName, List<AssistantConflict> conflicts) {
+        return new AssistantCard(title, conflictCount, fromDate, toDate, siteName, conflicts)
+    }
+
+    boolean isConflictsCard() {
+        return type == CONFLICTS
     }
 
     /**
@@ -128,6 +187,9 @@ final class AssistantCard {
         // the title and the steps may name a contact, keep them out of logs
         if (stepsCard) {
             return "AssistantCard{steps, ${steps.size()}}"
+        }
+        if (conflictsCard) {
+            return "AssistantCard{conflicts, ${conflictCount}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

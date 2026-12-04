@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  ~ Copyright ish group pty ltd 2026.
+  ~
+  ~ This program is free software: you can redistribute it and/or modify it under the terms of the
+  ~ GNU Affero General Public License version 3 as published by the Free Software Foundation.
+  ~
+  ~ This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+  ~ without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+  ~ See the GNU Affero General Public License for more details.
+  -->
+
+<!--
+  Loaded after ish/oncourse/server/timetable/TimetableClashServiceTest.xml, whose classes, sessions and holidays the
+  conflict check finds: users and roles for the onCourse Assistant, and a session on a public holiday the college
+  hasn't entered.
+-->
+<dataset>
+  <!-- Australia Day 2121, a public holiday that isn't among the college's holidays: no conflict -->
+  <CourseSession ID="130" STARTDATETIME="2121-01-26 10:00:00.0" ENDDATETIME="2121-01-26 12:00:00.0" COURSECLASS_ID="1"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="2"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="clara" firstName="Clara" surname="Classes" email="clara@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="nora" firstName="Nora" surname="Noclasses" email="nora@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="30" name="Classes only" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="31" name="Sites only" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <!-- Classes only: Class view, no Site view -->
+  <ACLAccessKey id="300" role_id="30" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <!-- Sites only: Site view, no Class view -->
+  <ACLAccessKey id="310" role_id="31" keycode="10" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="311" role_id="31" keycode="6" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="30" user_id="2"/>
+  <ACLRoleSystemUser role_id="31" user_id="3"/>
+</dataset>
