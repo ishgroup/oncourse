@@ -10,6 +10,8 @@ import {
   ASSISTANT_LINK_OPENED,
   ASSISTANT_SET_GUIDANCE_ONLY,
   ASSISTANT_SET_OPEN,
+  CHECK_ASSISTANT_FILTER,
+  CHECK_ASSISTANT_FILTER_FULFILLED,
   CLEAR_ASSISTANT_PREFILL,
   GET_ASSISTANT_CONVERSATION_FULFILLED,
   RESTART_ASSISTANT_CONVERSATION,
@@ -35,7 +37,8 @@ export const AssistantInitialState: AssistantState = {
   revision: 0,
   prefill: null,
   linksOpened: 0,
-  guidanceOnly: false
+  guidanceOnly: false,
+  filterCheck: null
 };
 
 let messageCounter = 0;
@@ -236,7 +239,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         pending: false,
         restarting: false,
         error: null,
-        revision: state.revision + 1
+        revision: state.revision + 1,
+        filterCheck: null
       };
 
     case RESTART_ASSISTANT_CONVERSATION_FAILED:
@@ -276,6 +280,18 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         linksOpened: state.linksOpened + 1
       };
     }
+
+    case CHECK_ASSISTANT_FILTER:
+      return {
+        ...state,
+        filterCheck: { key: action.payload.key, pending: true, errors: [] }
+      };
+
+    case CHECK_ASSISTANT_FILTER_FULFILLED:
+      // a check of another card since then replaced this one
+      return state.filterCheck?.key === action.payload.key
+        ? { ...state, filterCheck: { key: action.payload.key, pending: false, errors: action.payload.errors || [] } }
+        : state;
 
     case CLEAR_ASSISTANT_PREFILL:
       return state.prefill ? { ...state, prefill: null } : state;

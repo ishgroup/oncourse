@@ -21,6 +21,9 @@ import groovy.transform.EqualsAndHashCode
  * <p>
  * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
  * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * <p>
+ * A filter card ({@link #forFilter}) shows an AQL search of a list that onCourse validated and counted, with the model's
+ * explanation as plain text. The user may edit the search and apply it to the list; nothing is saved.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -29,6 +32,8 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String FILTER = 'filter'
 
     final String type
 
@@ -85,6 +90,21 @@ final class AssistantCard {
      */
     final Boolean docsAvailable
 
+    /**
+     * The validated AQL search of a filter card, null for other cards
+     */
+    final String search
+
+    /**
+     * Records the search of a filter card matched when it was validated, null for other cards
+     */
+    final Long count
+
+    /**
+     * What the search of a filter card finds, the model's plain text, null for other cards
+     */
+    final String explanation
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
         this.title = title
@@ -108,6 +128,29 @@ final class AssistantCard {
         this.docsAvailable = docsAvailable
     }
 
+    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation) {
+        this.type = FILTER
+        this.title = title
+        this.route = route
+        this.entity = entity
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.search = search
+        this.count = count
+        this.explanation = explanation
+    }
+
+    /**
+     * A card with a validated AQL search of a list, to apply to the list without saving it.
+     *
+     * @param title name of the list, e.g. Classes
+     * @param route route of the list, without a query, e.g. /class
+     * @param count records the search matched
+     */
+    static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation) {
+        return new AssistantCard(title, route, entity, search, count, explanation)
+    }
+
     /**
      * A card with the numbered steps of how to do something in onCourse, and the help page to read more.
      *
@@ -123,11 +166,19 @@ final class AssistantCard {
         return type == STEPS
     }
 
+    boolean isFilterCard() {
+        return type == FILTER
+    }
+
     @Override
     String toString() {
         // the title and the steps may name a contact, keep them out of logs
         if (stepsCard) {
             return "AssistantCard{steps, ${steps.size()}}"
+        }
+        // the search may name a contact
+        if (filterCard) {
+            return "AssistantCard{filter, ${entity}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

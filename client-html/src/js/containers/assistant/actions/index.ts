@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversation, AssistantFeedbackRating, AssistantReply } from "@api/model";
+import { AssistantCard, AssistantConversation, AssistantFeedbackRating, AssistantReply, SearchError } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
@@ -110,4 +110,28 @@ export const ASSISTANT_SET_GUIDANCE_ONLY = "assistant/setGuidanceOnly";
 export const setAssistantGuidanceOnly = (on: boolean) => ({
   type: ASSISTANT_SET_GUIDANCE_ONLY,
   payload: on
+});
+
+export const CHECK_ASSISTANT_FILTER = _toRequestType("get/assistant/filter/count");
+export const CHECK_ASSISTANT_FILTER_FULFILLED = FULFILLED(CHECK_ASSISTANT_FILTER);
+
+/**
+ * Validates the edited search of a filter card through /list/count, and applies it to the list only when it is valid.
+ *
+ * @param key the card's key in the conversation, which its errors are shown under
+ * @param route the list's route, without a query, e.g. /class
+ */
+export const checkAssistantFilter = (key: string, entity: string, route: string, search: string) => ({
+  type: CHECK_ASSISTANT_FILTER,
+  payload: {
+    key, entity, route, search
+  }
+});
+
+/**
+ * @param errors why the search wasn't applied; empty when it was valid and applied
+ */
+export const checkAssistantFilterFulfilled = (key: string, errors: SearchError[]) => ({
+  type: CHECK_ASSISTANT_FILTER_FULFILLED,
+  payload: { key, errors }
 });

@@ -9,12 +9,16 @@ import {
   AssistantFeedbackRequest,
   AssistantMessageRequest,
   AssistantReply,
-  AssistantUsage
+  AssistantUsage,
+  EntityApi,
+  SearchCount
 } from "@api/model";
 import { DefaultHttpService } from "../../../common/services/HttpService";
 
 class AssistantService {
   readonly assistantApi = new AssistantApi(new DefaultHttpService());
+
+  readonly entityApi = new EntityApi(new DefaultHttpService());
 
   public sendMessage(request: AssistantMessageRequest): Promise<AssistantReply> {
     return this.assistantApi.sendMessage(request);
@@ -34,6 +38,14 @@ class AssistantService {
 
   public getUsage(): Promise<AssistantUsage> {
     return this.assistantApi.getUsage();
+  }
+
+  /**
+   * Validates an AQL search of the entity's list and counts the records it matches (/list/count), as the server
+   * validated the search of a filter card
+   */
+  public validateSearch(entity: string, search: string): Promise<SearchCount> {
+    return this.entityApi.count(entity, search);
   }
 }
 
