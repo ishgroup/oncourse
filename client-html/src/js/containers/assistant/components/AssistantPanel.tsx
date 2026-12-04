@@ -35,6 +35,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantChatMessage, AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe, assistantShowMeHow } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -49,6 +50,7 @@ import {
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
 import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantStepsCard from './AssistantStepsCard';
@@ -57,8 +59,8 @@ const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
 
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
-// links are the cards that are neither steps nor a review
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isReviewCard(card);
+// a link card: not steps, a filter nor a review, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter" && !isReviewCard(card);
 
 /**
  * @return the user's message the reply answers, the one before it
@@ -577,6 +579,14 @@ const AssistantPanel = ({
                   // offers to act only under the latest reply, and never with Guidance only on
                   onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
                   disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
               {message.cards?.filter(isReviewCard).map(card => (

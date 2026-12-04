@@ -8,7 +8,8 @@ import {
   AssistantChangeSetStatus,
   AssistantConversation,
   AssistantFeedbackRating,
-  AssistantReply
+  AssistantReply,
+  SearchError
 } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
@@ -116,6 +117,47 @@ export const ASSISTANT_SET_GUIDANCE_ONLY = "assistant/setGuidanceOnly";
 export const setAssistantGuidanceOnly = (on: boolean) => ({
   type: ASSISTANT_SET_GUIDANCE_ONLY,
   payload: on
+});
+
+export const CHECK_ASSISTANT_FILTER = _toRequestType("get/assistant/filter/count");
+export const CHECK_ASSISTANT_FILTER_FULFILLED = FULFILLED(CHECK_ASSISTANT_FILTER);
+export const CANCEL_ASSISTANT_FILTER_CHECK = "assistant/cancelFilterCheck";
+
+let filterCheckCounter = 0;
+
+/**
+ * Validates the edited search of a filter card through /list/count, and applies it to the list only when it is valid
+ * and still the card's current check.
+ *
+ * @param key the card's key in the conversation, which its errors are shown under
+ * @param route the list's route, without a query, e.g. /class
+ */
+export const checkAssistantFilter = (key: string, entity: string, route: string, search: string) => ({
+  type: CHECK_ASSISTANT_FILTER,
+  payload: {
+    id: ++filterCheckCounter, key, entity, route, search
+  }
+});
+
+/**
+ * @param id the id of the check, so that only the card's current check is taken
+ * @param search the search that was checked
+ * @param errors why the search isn't applied; empty when it is valid
+ */
+export const checkAssistantFilterFulfilled = (id: number, key: string, search: string, errors: SearchError[]) => ({
+  type: CHECK_ASSISTANT_FILTER_FULFILLED,
+  payload: {
+    id, key, search, errors
+  }
+});
+
+/**
+ * The user changed the search of a card while it was being checked: the result of the check is dropped, and the list
+ * doesn't open with the search the card no longer holds.
+ */
+export const cancelAssistantFilterCheck = (key: string) => ({
+  type: CANCEL_ASSISTANT_FILTER_CHECK,
+  payload: { key }
 });
 
 export const CONFIRM_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/confirm");
