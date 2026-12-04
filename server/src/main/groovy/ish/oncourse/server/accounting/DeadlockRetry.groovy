@@ -13,10 +13,12 @@ package ish.oncourse.server.accounting
 
 import groovy.transform.CompileStatic
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.tx.BaseTransaction
 import org.apache.commons.lang3.exception.ExceptionUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
+import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
 import java.util.concurrent.ThreadLocalRandom
 
@@ -28,7 +30,8 @@ import java.util.concurrent.ThreadLocalRandom
  * ENROLMENT_SUCCESSFUL event), although the outer commit is already in the database.
  * <p>
  * A deadlock victim's transaction is rolled back as a whole and the context keeps its uncommitted changes,
- * so committing the same context again sends the same changes.
+ * so committing the same context again sends the same changes. That holds only when the commit runs its own
+ * transaction: inside an outer transaction the rollback also discards the outer changes, so it is not retried.
  */
 @CompileStatic
 class DeadlockRetry {
@@ -39,7 +42,12 @@ class DeadlockRetry {
     private static final long BASE_DELAY_MS = 50
 
     static void commit(ObjectContext context) {
-        run { context.commitChanges() }
+        if (BaseTransaction.threadTransaction != null) {
+            // joins an outer transaction: a retry would commit these changes without the rolled back outer ones
+            context.commitChanges()
+        } else {
+            run { context.commitChanges() }
+        }
     }
 
     static void run(Runnable action) {
@@ -51,7 +59,7 @@ class DeadlockRetry {
                 if (attempt >= MAX_ATTEMPTS || !isDeadlock(e)) {
                     throw e
                 }
-                logger.warn("Commit failed with a deadlock, retrying (attempt {} of {})", attempt + 1, MAX_ATTEMPTS)
+                logger.warn("Commit failed with a deadlock, retrying (attempt {} of {})", attempt + 1, MAX_ATTEMPTS, e)
                 try {
                     Thread.sleep(BASE_DELAY_MS * attempt + ThreadLocalRandom.current().nextLong(BASE_DELAY_MS))
                 } catch (InterruptedException ie) {
@@ -63,9 +71,14 @@ class DeadlockRetry {
     }
 
     /**
-     * MariaDB reports a deadlock victim (SQLSTATE 40001) as {@link SQLTransactionRollbackException}.
+     * A deadlock victim: SQLSTATE 40001 or MariaDB error 1213, which the driver reports as
+     * {@link SQLTransactionRollbackException}. Lock wait timeouts (1205) are not retried: each one already waited
+     * innodb_lock_wait_timeout.
      */
     static boolean isDeadlock(Throwable e) {
-        ExceptionUtils.indexOfType(e, SQLTransactionRollbackException) >= 0
+        ExceptionUtils.getThrowableList(e).any { Throwable t ->
+            t instanceof SQLTransactionRollbackException ||
+                    (t instanceof SQLException && (((SQLException) t).SQLState == '40001' || ((SQLException) t).errorCode == 1213))
+        }
     }
 }
