@@ -151,6 +151,38 @@ class DraftMessageToolTest {
     }
 
     /**
+     * Phone numbers as they are written, and email addresses, also with more digits after them
+     */
+    static final List<String> CONTACT_DETAILS = [
+            'Call 0412 345 678.', 'Call 0412345678 now', 'Call 0412-345-678', 'Call 0412.345.678', '+61 412 345 678',
+            'Ring (02) 9999 0000', 'Ring 02 9999 0000, thanks', 'Ring 02-9999-0000', 'Call +61 2 9999 0000',
+            '+44 20 7946 0958', 'Call 1300 123 456', 'Call 1800 123 456', 'Call 13 14 50', 'Write to ann@example.test',
+            'Call 0412 345 678 2 days before', '0412345678 9', '(02) 9876 5432 ext 12', 'Ref 13 0412 345 678',
+            'Call +44 20 7946 0958 2 days before',
+    ].asImmutable()
+
+    /**
+     * Dates, times, codes, amounts, ABNs, scores and invoice numbers, which aren't contact details
+     */
+    static final List<String> NOT_CONTACT_DETAILS = [
+            'Class 13 2026', 'Invoice 130456', '13 12 2026', 'Scores 0 1 2 3 4 5 6 7 8 9', 'Class on 04.12.2026 10:00',
+            '13 students in 2 classes', 'Sat 19 Dec 2026 at 9:30am', '$1,234.56', 'ABN 51 824 753 556', 'HLTAID011-04',
+            'INV-0045123', 'Class on 2026-12-04', 'Class on 04/12/2026', 'Class on 04.12.2026', 'It costs $0.50 a page',
+            'Invoice 304', 'Invoice 00012345', 'HLTAID011-04 from 09:30-17:00', 'Reference 2026 1204 0000 0001',
+            'Enrolments 1234 5678 90', 'Mixed separators 0412 345-678', '+1 23 45',
+    ].asImmutable()
+
+    @Test
+    void contactDetailsByFormat() {
+        CONTACT_DETAILS.each { String text ->
+            Assertions.assertTrue(DraftMessageTool.hasContactDetails(text), text)
+        }
+        NOT_CONTACT_DETAILS.each { String text ->
+            Assertions.assertFalse(DraftMessageTool.hasContactDetails(text), text)
+        }
+    }
+
+    /**
      * While the college doesn't allow student data, a draft with contact details is refused for the model to rewrite
      * with placeholders; with student data allowed it is shown.
      */
@@ -167,19 +199,8 @@ class DraftMessageToolTest {
         // dates, times, codes, amounts, ABNs and invoice numbers aren't contact details
         Assertions.assertNull(withoutStudentData.invalidInput(input('Students of HLTAID011-04', 'Class on 19/12/2026',
                 'Your class on Sat 19 Dec 2026 starts at 9:30 and costs $1,195.00.')))
-        ['Class on 2026-12-04', 'Class on 04/12/2026', 'Class on 04.12.2026', 'Class on 04.12.2026 10:00', 'It costs $1,195.00',
-         'It costs $0.50 a page', 'ABN 51 824 753 556', 'Invoice 304', 'Invoice 00012345', 'HLTAID011-04 from 09:30-17:00',
-         'Reference 2026 1204 0000 0001', 'Enrolments 1234 5678 90', '13 students in 2 classes',
-         'Sat 19 Dec 2026 at 9:30am'].each { String text ->
-            Assertions.assertFalse(DraftMessageTool.hasContactDetails(text), text)
+        NOT_CONTACT_DETAILS.each { String text ->
             Assertions.assertNull(withoutStudentData.invalidInput(input('Students', '', text)), text)
-        }
-        // phone numbers as they are written, and email addresses
-        ['Call 0412 345 678.', 'Call 0412345678 now', 'Ring (02) 9999 0000', 'Ring 02 9999 0000, thanks', 'Call +61 2 9999 0000',
-         'Call +44 20 7946 0958', 'Call 1300 123 456', 'Call 1800 123 456', 'Call 13 14 50', 'Write to ann@example.test',
-         // digits after the number don't hide it
-         'Call 0412 345 678 2 days before', '0412345678 9', '(02) 9876 5432 ext 12', 'Ref 13 0412 345 678'].each { String text ->
-            Assertions.assertTrue(DraftMessageTool.hasContactDetails(text), text)
         }
 
         List<AssistantCard> cards = []

@@ -90,6 +90,7 @@ class AssistantDenyListTest {
         // counting the recipients of a message only reads
         Assertions.assertNull(denied('/v1/list/option/message/recipients', 'POST', [entity: 'Contact']))
         Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message', 'POST', [entity: 'Contact']))
+        Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message/', 'POST', [entity: 'Contact']))
         // a path that only starts like a denied one
         Assertions.assertNull(denied('/v1/userguide', 'GET', NO_QUERY))
         Assertions.assertNull(denied('/v1/list/count', 'GET', NO_QUERY))

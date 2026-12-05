@@ -136,8 +136,10 @@ class AssistantDenyList {
             return DELETIONS
         }
         String relative = path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path
+        // with or without a trailing slash
+        String exact = relative.endsWith('/') ? relative.substring(0, relative.length() - 1) : relative
         for (Map.Entry<String, String> denied : EXACT_PATHS.entrySet()) {
-            if (relative.equalsIgnoreCase(denied.key)) {
+            if (exact.equalsIgnoreCase(denied.key)) {
                 return denied.value
             }
         }
