@@ -26,8 +26,11 @@ const decide = (type: string, changeSetId: string): Observable<any> => from(type
     const message = response?.data?.errorMessage || $t(type === CONFIRM_ASSISTANT_CHANGE_SET
       ? "assistant_change_confirm_failed"
       : "assistant_change_cancel_failed");
-    // the server no longer has it: the session ended or the conversation was restarted
-    const failed = assistantChangeSetFailed(changeSetId, message, response?.status === 404 ? "expired" : undefined);
+    // 404: the server no longer has it, the session ended or the conversation was restarted; 409: it is out of date,
+    // e.g. a record changed since the proposal, or it was confirmed or cancelled in another tab. Either way it can't
+    // be confirmed any more, so the card stops offering it
+    const status = response?.status === 404 ? "expired" : response?.status === 409 ? "stale" : undefined;
+    const failed = assistantChangeSetFailed(changeSetId, message, status);
     switch (response?.status) {
       case 401:
         return of(failed, ...FetchErrorHandler(response));

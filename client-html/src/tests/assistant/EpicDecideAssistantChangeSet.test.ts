@@ -45,14 +45,29 @@ describe("Confirm or cancel a change the onCourse Assistant proposed epic", () =
     expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ changeSetId: "cs-1" });
   });
 
-  it("shows a stale change set, which changed nothing", () => {
-    mockedAPI.api.onPost(CONFIRM_URL).reply(200, { changeSetId: "cs-1", status: "stale" });
+  it("makes the card out of date when the server refuses it as stale", () => {
+    const message = "Nothing was changed: some of these records changed since the proposal. Ask the onCourse Assistant again.";
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, { errorMessage: message });
 
     return DefaultEpic({
       action: confirmAssistantChangeSet("cs-1"),
       epic: EpicDecideAssistantChangeSet,
       store,
-      processData: () => [{ type: ASSISTANT_CHANGE_SET_DECIDED, payload: { changeSetId: "cs-1", status: "stale" } }]
+      processData: () => [{ type: ASSISTANT_CHANGE_SET_FAILED, payload: { changeSetId: "cs-1", message, status: "stale" } }]
+    });
+  });
+
+  it("makes the card out of date when it was decided in another tab", () => {
+    mockedAPI.api.onPost(CANCEL_URL).reply(409, { errorMessage: "This proposal is no longer waiting to be confirmed." });
+
+    return DefaultEpic({
+      action: cancelAssistantChangeSet("cs-1"),
+      epic: EpicDecideAssistantChangeSet,
+      store,
+      processData: () => [{
+        type: ASSISTANT_CHANGE_SET_FAILED,
+        payload: { changeSetId: "cs-1", message: "This proposal is no longer waiting to be confirmed.", status: "stale" }
+      }]
     });
   });
 

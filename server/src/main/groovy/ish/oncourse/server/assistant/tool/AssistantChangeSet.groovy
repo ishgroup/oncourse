@@ -117,6 +117,11 @@ final class AssistantChangeSet {
     final String sessionId
 
     /**
+     * The conversation it was proposed in, which it goes with; null outside a conversation
+     */
+    final String conversationId
+
+    /**
      * The user's message the change set was proposed for, quoted by its audit entries
      */
     final String requestText
@@ -151,6 +156,11 @@ final class AssistantChangeSet {
 
     final long created
 
+    /**
+     * When it was proposed or looked up last, for the user's Confirm or Cancel: it expires when idle for too long
+     */
+    volatile long lastUsed
+
     private final AtomicReference<Status> status = new AtomicReference<>(Status.PROPOSED)
 
     AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
@@ -158,6 +168,7 @@ final class AssistantChangeSet {
         this.id = id
         this.userId = request.userId
         this.sessionId = request.sessionId
+        this.conversationId = request.conversationId
         this.requestText = request.text
         this.toolName = toolName
         this.title = title
@@ -166,6 +177,7 @@ final class AssistantChangeSet {
         this.warnings = Collections.unmodifiableList(new ArrayList<String>(warnings))
         this.problems = Collections.unmodifiableList(new ArrayList<String>(problems))
         this.created = created
+        this.lastUsed = created
     }
 
     /**

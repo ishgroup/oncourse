@@ -95,9 +95,13 @@ class AssistantToolExecutor {
     private final AssistantToolRegistry registry
     private final AssistantConversationStore conversationStore
 
+    /**
+     * An executor without the store of change sets, for tools that never propose: it refuses every proposal, as
+     * Confirm couldn't find it.
+     */
     AssistantToolExecutor(IPermissionService permissionService, PreferenceController preferenceController,
                           ICayenneService cayenneService, AssistantToolRegistry registry) {
-        this(permissionService, preferenceController, cayenneService, registry, new AssistantConversationStore())
+        this(permissionService, preferenceController, cayenneService, registry, null)
     }
 
     @Inject
@@ -316,7 +320,7 @@ class AssistantToolExecutor {
      */
     private ModelToolResult executePropose(AssistantProposeTool tool, ModelToolCall call, String entity,
                                            AssistantRequest request, List<AssistantCard> cards) {
-        if (request == null || request.userId == null) {
+        if (request == null || request.userId == null || conversationStore == null) {
             log(tool.name, entity, 'refused: no request')
             return error(call, NO_REQUEST_REFUSED)
         }
@@ -332,11 +336,10 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        conversationStore.addChangeSet(changeSet)
-        for (AssistantCard replaced : cards.findAll { AssistantCard it -> it.reviewCard }) {
-            replaced.changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
-        }
+        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed
+        discardProposals(cards)
         cards.removeAll { AssistantCard it -> it.reviewCard }
+        conversationStore.addChangeSet(changeSet)
         cards.add(AssistantCard.forReview(changeSet))
         log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
 
@@ -351,6 +354,17 @@ class AssistantToolExecutor {
                 message    : changeSet.confirmable ? PROPOSED_MESSAGE : "${NOT_CONFIRMABLE_MESSAGE} ${changeSet.problems.join(' ')}".toString(),
         ] as Map<String, Object>
         return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * Drops the change sets of the review cards, which the user never sees, e.g. when the reply fails or is replaced:
+     * they are cancelled and leave the store, so they neither take the place of other proposals nor can be confirmed.
+     */
+    void discardProposals(List<AssistantCard> cards) {
+        for (AssistantCard card : cards.findAll { AssistantCard it -> it.reviewCard }) {
+            card.changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+            conversationStore?.removeChangeSet(card.changeSet)
+        }
     }
 
     /**

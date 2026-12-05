@@ -29,10 +29,21 @@ final class AssistantRequest {
 
     final String text
 
+    /**
+     * The conversation the message belongs to: the change sets proposed for it go when the conversation does. Null
+     * outside a conversation
+     */
+    final String conversationId
+
     AssistantRequest(Long userId, String sessionId, String text) {
+        this(userId, sessionId, text, null)
+    }
+
+    AssistantRequest(Long userId, String sessionId, String text, String conversationId) {
         this.userId = userId
         this.sessionId = sessionId
         this.text = text
+        this.conversationId = conversationId
     }
 
     @Override

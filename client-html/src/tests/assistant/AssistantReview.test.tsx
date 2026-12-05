@@ -81,6 +81,22 @@ describe("Review card of the onCourse Assistant in the panel", () => {
     expect(within(card).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
   });
 
+  it("stops offering Confirm when the server refuses the change as out of date", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
+      errorMessage: "Nothing was changed: some of these records changed since the proposal. Ask the onCourse Assistant again."
+    });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(within(card).getByRole("status"))
+      .toHaveTextContent("This proposal is out of date and can no longer be confirmed."));
+    expect(within(card).getByRole("alert")).toHaveTextContent("some of these records changed since the proposal");
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("cancels the change", async () => {
     const panel = openPanel();
     send(REQUEST);
@@ -169,7 +185,7 @@ describe("Review card of the onCourse Assistant", () => {
     );
 
     const card = screen.getByRole("region", { name: TITLE });
-    expect(within(card).getByRole("status")).toHaveTextContent("Nothing was changed: some of these records changed since the proposal.");
+    expect(within(card).getByRole("status")).toHaveTextContent("This proposal is out of date and can no longer be confirmed.");
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
   });
 });

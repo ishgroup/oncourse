@@ -110,6 +110,28 @@ class AssistantToolLoop {
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         List<AssistantCard> made = []
+        boolean[] answered = [false] as boolean[]
+        try {
+            ModelReply reply = answer(model, systemPrompt, messages, tools, guidanceOnly, roles, made, request, deadline, answered)
+            if (answered[0]) {
+                cards.addAll(made)
+            }
+            return reply
+        } finally {
+            // the step limit, the timeout or a failure: the reply has no cards, so its proposals are never shown
+            if (!answered[0]) {
+                executor.discardProposals(made)
+            }
+        }
+    }
+
+    /**
+     * @param answered set to true when the model answers
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     */
+    private ModelReply answer(AssistantModelProvider model, String systemPrompt, List<ModelMessage> messages,
+                              List<ModelTool> tools, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                              List<AssistantCard> made, AssistantRequest request, long deadline, boolean[] answered) {
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
@@ -118,7 +140,7 @@ class AssistantToolLoop {
             }
             ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
             if (!reply.hasToolCalls()) {
-                cards.addAll(made)
+                answered[0] = true
                 return reply
             }
             if (step >= maxSteps) {
@@ -138,6 +160,14 @@ class AssistantToolLoop {
                 return timedOut()
             }
         }
+    }
+
+    /**
+     * @return true if the model is offered a tool that proposes changes for a message: the server allows data changes
+     * and Guidance only is off
+     */
+    boolean offersProposals(boolean guidanceOnly) {
+        return registry.offersProposals(guidanceOnly)
     }
 
     protected long nanoTime() {

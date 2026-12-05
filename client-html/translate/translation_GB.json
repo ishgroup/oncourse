@@ -200,7 +200,7 @@
   "assistant_change_applying": "Saving the changes...",
   "assistant_change_applied": "Done: the changes are saved.",
   "assistant_change_cancelled": "Cancelled: nothing was changed.",
-  "assistant_change_stale": "Nothing was changed: some of these records changed since the proposal. Ask the assistant again.",
+  "assistant_change_stale": "This proposal is out of date and can no longer be confirmed. Ask the assistant again.",
   "assistant_change_expired": "This proposal has expired. Ask the assistant again.",
   "assistant_change_confirm_failed": "The changes couldn't be confirmed. Please try again.",
   "assistant_change_cancel_failed": "The proposal couldn't be cancelled. Please try again.",

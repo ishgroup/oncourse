@@ -53,7 +53,14 @@ import org.junit.jupiter.api.function.Executable
 
 import javax.ws.rs.ClientErrorException
 import javax.ws.rs.ForbiddenException
+import java.sql.Connection
+import java.sql.PreparedStatement
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -194,15 +201,85 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         changed.maximumPlaces = 50
         other.commitChanges()
 
-        AssistantChangeSet refused = service.confirm(changeSet.id)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
 
-        Assertions.assertEquals(AssistantChangeSet.Status.STALE, refused.status)
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetService.STALE_MSG, message(refused))
+        Assertions.assertEquals(AssistantChangeSet.Status.STALE, changeSet.status)
         // not even the class that didn't change
         assertFees('220.00', '220.00', '220.00')
         Assertions.assertEquals(50, courseClass(2L).maximumPlaces)
         Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
         ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
         Assertions.assertEquals(409, again.response.status)
+    }
+
+    /**
+     * The check and the commit are one transaction, with the records locked from the check on: a change saved
+     * meanwhile waits for the commit and is saved after it, so neither change is lost and Confirm never applies over it.
+     */
+    @Test
+    void changeSavedWhileConfirmingWaitsForTheCommit() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        ExecutorService other = Executors.newSingleThreadExecutor()
+        // the other user's thread starts before the Confirm: a thread started in it would inherit its transaction
+        other.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        List<Future<Integer>> edits = []
+        AssistantChangeSetService racing = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService) {
+            @Override
+            protected void commit(ObjectContext context) {
+                // someone saves class 2 after the check, before the commit
+                edits.add(other.submit({ updateMaximumPlaces(2L, 50) } as Callable<Integer>))
+                // it waits for the lock the check took
+                Assertions.assertThrows(TimeoutException, { edits[0].get(1, TimeUnit.SECONDS) } as Executable)
+                context.commitChanges()
+            }
+        }
+
+        try {
+            AssistantChangeSet confirmed = racing.confirm(changeSet.id)
+
+            Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirmed.status)
+            // saved after the commit, on top of it
+            Assertions.assertEquals(1, edits[0].get(30, TimeUnit.SECONDS))
+            assertFees('250.00', '250.00', '220.00')
+            Assertions.assertEquals(50, courseClass(2L).maximumPlaces)
+        } finally {
+            other.shutdownNow()
+        }
+    }
+
+    @Test
+    void replacedProposalCantBeConfirmed() {
+        List<AssistantCard> cards = []
+        propose(BELLA_ID, CLASSES, '250.00', false, cards)
+        AssistantChangeSet first = cards[0].changeSet
+
+        // the model proposes again in the same reply: its card replaces the first one
+        propose(BELLA_ID, CLASSES, '260.00', false, cards)
+
+        Assertions.assertEquals(1, cards.size())
+        Assertions.assertEquals(AssistantChangeSet.Status.CANCELLED, first.status)
+        Assertions.assertNull(store.findChangeSet(first.id, BELLA_ID, SESSION))
+        Assertions.assertEquals(1, store.changeSetCount(BELLA_ID))
+        ClientErrorException gone = Assertions.assertThrows(ClientErrorException, { service.confirm(first.id) } as Executable)
+        Assertions.assertEquals(404, gone.response.status)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(cards[0].changeSet.id).status)
+        assertFees('260.00', '260.00', '220.00')
+    }
+
+    @Test
+    void executorWithoutTheStoreProposesNothing() {
+        AssistantToolExecutor withoutStore = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry)
+        loginAs(BELLA_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = withoutStore.execute(call(CLASSES, '250.00'), false, new AssistantToolExecutor.RoleCache(), cards,
+                new AssistantRequest(BELLA_ID, SESSION, REQUEST))
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertEquals(AssistantToolExecutor.NO_REQUEST_REFUSED, result.content)
+        Assertions.assertTrue(cards.empty)
     }
 
     @Test
@@ -255,7 +332,9 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         ClientErrorException failed = Assertions.assertThrows(ClientErrorException, { failing.confirm(changeSet.id) } as Executable)
 
         Assertions.assertEquals(400, failed.response.status)
-        Assertions.assertEquals(AssistantChangeSetService.SAVE_FAILED_MSG, (failed.response.entity as ish.oncourse.server.api.v1.model.ValidationErrorDTO).errorMessage)
+        // the user is told why
+        Assertions.assertTrue(message(failed).startsWith(AssistantChangeSetService.NOT_VALID_MSG), message(failed))
+        Assertions.assertTrue(message(failed).length() > AssistantChangeSetService.NOT_VALID_MSG.length() + 2, message(failed))
         // all or nothing: the first class keeps its fee too
         assertFees('220.00', '220.00', '220.00')
         Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
@@ -366,6 +445,26 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         ModelToolResult result = propose(userId, classes, fee, false, cards)
         Assertions.assertFalse(result.error, result.content)
         return cards[0].changeSet
+    }
+
+    private static String message(ClientErrorException e) {
+        return (e.response.entity as ish.oncourse.server.api.v1.model.ValidationErrorDTO).errorMessage
+    }
+
+    /**
+     * Saves the class's places on a connection of its own, as another user's request would.
+     */
+    private int updateMaximumPlaces(Long id, int places) {
+        Connection connection = cayenneService.dataSource.connection
+        try {
+            connection.autoCommit = true
+            PreparedStatement statement = connection.prepareStatement('UPDATE CourseClass SET maximumPlaces = ? WHERE id = ?')
+            statement.setInt(1, places)
+            statement.setLong(2, id)
+            return statement.executeUpdate()
+        } finally {
+            connection.close()
+        }
     }
 
     private static ModelToolCall call(List<String> classes, String fee) {

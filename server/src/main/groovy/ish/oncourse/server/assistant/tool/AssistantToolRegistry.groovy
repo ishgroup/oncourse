@@ -77,6 +77,13 @@ class AssistantToolRegistry {
     }
 
     /**
+     * @return true if a tool that proposes changes is offered for a message
+     */
+    boolean offersProposals(boolean guidanceOnly) {
+        return tools.values().any { AssistantTool it -> it.kind == AssistantToolKind.PROPOSE && offered(it, guidanceOnly) }
+    }
+
+    /**
      * Whether the model is offered the tool, and so may call it: a tool of the pilot (a propose tool only while the
      * server allows data changes), and not a propose tool with Guidance only on.
      */

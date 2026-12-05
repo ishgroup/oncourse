@@ -26,6 +26,10 @@ import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.AuditContext
 import ish.oncourse.server.services.ISystemUserService
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.tx.TransactionalOperation
+import org.apache.cayenne.validation.ValidationException
+import org.apache.cayenne.validation.ValidationFailure
+import org.apache.cayenne.validation.ValidationResult
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
@@ -55,6 +59,11 @@ class AssistantChangeSetService {
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
+    static final String NOT_VALID_MSG = "Nothing was changed: onCourse can't save these changes:"
+    static final String STALE_MSG = 'Nothing was changed: some of these records changed since the proposal. Ask the ' +
+            'onCourse Assistant again.'
+    static final int MAX_FAILURES = 5
+    static final int MAX_FAILURE_LENGTH = 200
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
@@ -76,9 +85,10 @@ class AssistantChangeSetService {
     }
 
     /**
-     * Applies the current user's change set, if it may still be applied.
+     * Applies the current user's change set, if it may still be applied. When a record changed since the proposal,
+     * nothing is changed: the change set is stale, and the request is refused with 409.
      *
-     * @return the change set, applied, or stale when a record changed since the proposal and nothing was changed
+     * @return the change set, applied
      */
     AssistantChangeSet confirm(String changeSetId) {
         AssistantChangeSet changeSet = find(changeSetId)
@@ -114,36 +124,62 @@ class AssistantChangeSetService {
         ObjectContext context = cayenneService.newContext
         boolean applied
         try {
-            applied = tool.apply(changeSet, context)
-            if (applied) {
+            // the check and the commit in one transaction: the tool locks the records before it checks them, so none
+            // can change before the commit, and every change is saved or none
+            applied = cayenneService.serverRuntime.performInTransaction({
+                if (!tool.apply(changeSet, context)) {
+                    return false
+                }
                 AuditContext.Scope scope = AuditContext.open(AuditContext.assistant(changeSet.requestText, changeSet.id))
                 try {
                     commit(context)
                 } finally {
                     scope.close()
                 }
-            }
+                return true
+            } as TransactionalOperation<Boolean>)
+        } catch (ValidationException e) {
+            logger.info("onCourse Assistant change set of {} not valid at Confirm", tool.name)
+            context.rollbackChanges()
+            throw clientError(Response.Status.BAD_REQUEST.statusCode, "${NOT_VALID_MSG} ${describe(e.validationResult)}".toString())
         } catch (Exception e) {
-            // one commit is one transaction: nothing was saved
+            // nothing was saved: the transaction rolled back
             logger.warn("onCourse Assistant change set of {} could not be saved: {}", tool.name, e.class.name)
             logger.debug("onCourse Assistant change set of {} could not be saved", tool.name, e)
             context.rollbackChanges()
             throw clientError(Response.Status.BAD_REQUEST.statusCode, SAVE_FAILED_MSG)
         }
-        if (applied) {
-            changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
-            logger.info("onCourse Assistant change set of {} applied: {} changes", tool.name, changeSet.changes.size())
-        } else {
+        if (!applied) {
             changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE)
             logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
+            throw clientError(Response.Status.CONFLICT.statusCode, STALE_MSG)
         }
+        changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
+        logger.info("onCourse Assistant change set of {} applied: {} changes", tool.name, changeSet.changes.size())
     }
 
     /**
-     * Saves all the changes in one transaction.
+     * Saves all the changes, in the transaction of the check.
      */
     protected void commit(ObjectContext context) {
         context.commitChanges()
+    }
+
+    /**
+     * @return why the records aren't valid, for the user: the descriptions of the failures, one line each, without
+     * control characters and at most {@link #MAX_FAILURES} of them, each at most {@link #MAX_FAILURE_LENGTH} characters
+     */
+    static String describe(ValidationResult result) {
+        List<ValidationFailure> all = result?.failures ?: Collections.<ValidationFailure>emptyList()
+        List<String> failures = all.collect { ValidationFailure it ->
+            String text = String.valueOf(it.description).replaceAll(/[\p{Cntrl}]+/, ' ').trim()
+            text.length() > MAX_FAILURE_LENGTH ? text.substring(0, MAX_FAILURE_LENGTH) + '...' : text
+        }.findAll { String it -> it }.unique()
+        if (failures.empty) {
+            return 'onCourse refused the changes.'
+        }
+        List<String> shown = failures.take(MAX_FAILURES)
+        return shown.join('; ') + (failures.size() > shown.size() ? " (and ${failures.size() - shown.size()} more)" : '') + '.'
     }
 
     /**

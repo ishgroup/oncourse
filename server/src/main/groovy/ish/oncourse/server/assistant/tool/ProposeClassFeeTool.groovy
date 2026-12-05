@@ -31,6 +31,7 @@ import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.Persistent
 import org.apache.cayenne.access.DataContext
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SQLSelect
 import org.apache.cayenne.validation.ValidationFailure
 import org.apache.cayenne.validation.ValidationResult
 
@@ -361,6 +362,10 @@ its warnings, and never say the fee has changed.""".toString()
     @Override
     boolean apply(AssistantChangeSet changeSet, ObjectContext context) {
         DataContext dataContext = context as DataContext
+        // locks the rows until the transaction ends, before they are read: no one can change them between the check
+        // below and the commit, and a change saved before is read and refuses the change set
+        lock('CourseClass', changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId }, context)
+        lock('ClassCost', changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long }, context)
         Map<AssistantChangeSet.Change, ClassCost> costs = [:]
         // every record is checked before any is changed
         for (AssistantChangeSet.Change change : changeSet.changes) {
@@ -380,6 +385,19 @@ its warnings, and never say the fee has changed.""".toString()
             cost.courseClass.modifiedOn = new Date()
         }
         return true
+    }
+
+    /**
+     * Locks the rows of the table for update, in the order of their ids, so that two change sets lock them in the
+     * same order.
+     *
+     * @param table a table of this tool, never from the input
+     * @param ids ids from the change set, numbers
+     */
+    private static void lock(String table, List<Long> ids, ObjectContext context) {
+        String list = ids.collect { Long it -> String.valueOf(it.longValue()) }.unique().sort().join(', ')
+        SQLSelect.scalarQuery("SELECT id FROM ${table} WHERE id IN (${list}) ORDER BY id FOR UPDATE".toString(), Long)
+                .select(context)
     }
 
     /**

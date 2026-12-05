@@ -16,6 +16,7 @@ import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantLinkTool
 import ish.oncourse.server.assistant.tool.AssistantProposeTool
 import ish.oncourse.server.assistant.tool.AssistantRequest
@@ -50,6 +51,9 @@ import java.util.concurrent.TimeUnit
 class AssistantToolLoopTest {
 
     private static final List<ModelMessage> QUESTION = [ModelMessage.user('How many classes next week?')]
+
+    private static final AssistantCard REVIEW = AssistantCard.forReview(new AssistantChangeSet('change-set-1',
+            new AssistantRequest(1L, 's1', 'Raise the fee'), ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], 0L))
 
     private final FakeTool read = new FakeTool(name: 'read_tool')
     private final FakeTool change = new FakeTool(name: 'change_tool', kind: AssistantToolKind.CHANGE, httpMethod: 'POST')
@@ -163,6 +167,38 @@ class AssistantToolLoopTest {
         Assertions.assertEquals(['read_tool'], fake.requests[0].tools*.name)
         Assertions.assertEquals(['read_tool', ProposeClassFeeTool.NAME], fake.requests[1].tools*.name)
         Assertions.assertEquals(['read_tool'], fake.requests[2].tools*.name)
+        // the system prompt tells about proposing exactly when a propose tool is offered
+        Assertions.assertTrue(proposing.offersProposals(false))
+        Assertions.assertFalse(proposing.offersProposals(true))
+        config.dataChanges = false
+        Assertions.assertFalse(proposing.offersProposals(false))
+    }
+
+    @Test
+    void proposalsOfARepliesThatNeverComeAreDiscarded() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {"entity": "Room"}'])
+        List<List<AssistantCard>> discarded = []
+        AssistantToolExecutor discarding = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                cards.add(REVIEW)
+                return new ModelToolResult(call.id, 'proposed', false)
+            }
+
+            @Override
+            void discardProposals(List<AssistantCard> cards) {
+                discarded.add(new ArrayList<AssistantCard>(cards))
+            }
+        }
+        List<AssistantCard> cards = []
+
+        ModelReply reply = new AssistantToolLoop(new AssistantConfig(maxToolSteps: 2), registry, discarding)
+                .reply(fake, 'system', QUESTION, false, cards, null)
+
+        Assertions.assertEquals(AssistantToolLoop.STEP_LIMIT_MSG, reply.text)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals([[REVIEW]], discarded)
     }
 
     @Test

@@ -41,7 +41,9 @@ interface AssistantProposeTool extends AssistantTool {
     String refusal(AssistantChangeSet changeSet)
 
     /**
-     * Applies the change set to the records read in the context, without committing it.
+     * Applies the change set to the records read in the context, without committing it. Called in the transaction
+     * that commits it: the tool locks the records it writes before it reads them, so none can change between its
+     * check and the commit.
      *
      * @return false, changing nothing, if any record it writes changed since the proposal
      */

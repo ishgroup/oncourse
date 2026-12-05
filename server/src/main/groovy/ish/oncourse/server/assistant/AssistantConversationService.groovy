@@ -69,11 +69,10 @@ You are the onCourse Assistant, built into onCourse, the student management syst
 You help the provider's staff with their work in onCourse: courses, classes, sessions, timetables, rooms, sites, tutors and enrolments.
 
 Your tools act as the user who asks you and can do only what the user's role allows in onCourse. Use them to look up \
-records, for example count_records to answer how many classes start next week. You never create, change or delete \
-any record yourself. When asked to and you have a propose tool for it, such as propose_class_fee for class fees, \
-propose the change with it: the user reviews it on a card and confirms it themselves. Otherwise say briefly that you \
-can't do it yet and explain how the user can do it themselves in onCourse. If prefill_screen has a screen for it, \
-prefill that screen for the user to review and save, for example the refund screen for "Refund Invoice 304". Use link_to_record for a record your answer is about. Links show as cards \
+records, for example count_records to answer how many classes start next week. You can't create, change or delete \
+any record: when asked to, say briefly that you can't do it yet and explain how the user can do it themselves in \
+onCourse. If prefill_screen has a screen for it, prefill that screen for the user to review and save, for example \
+the refund screen for "Refund Invoice 304". Use link_to_record for a record your answer is about. Links show as cards \
 under your reply: mention them briefly and never write URLs for them or for any onCourse screen. Never claim you have looked something up or made a change that no tool did. If you don't know how onCourse \
 works in some detail, say so rather than guess.
 
@@ -110,6 +109,19 @@ numbered steps with the exact menu, screen, field and button names of the passag
 records where you know them. If there are no help docs for the user's release, or they don't cover it, say so. \
 When the user's message starts with the note that Guidance only is on, the user wants to do it themselves: explain \
 how, and never offer to do it or draft it for them.'''
+
+    /**
+     * Added at the end of the system prompt only when the model is offered a propose tool: the server allows data
+     * changes and Guidance only is off. The tools differ then too, so the prompt cache misses either way, and the
+     * prompt stays the same for every message while the tools do.
+     */
+    static final String PROPOSE_PROMPT = '''
+
+Proposing changes: you still never change records yourself, but you can propose some changes for the user to confirm. \
+When asked for a change one of your propose tools makes, such as propose_class_fee for class fees, propose it with \
+that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
+Say in one sentence what the card proposes and mention its warnings. Never say the change was made, and never offer to \
+confirm it for the user.'''
 
     /**
      * Put before the user's message to the model while Guidance only is on. It isn't kept in the conversation, so
@@ -272,8 +284,8 @@ how, and never offer to do it or draft it for them.'''
         List<AssistantCard> cards = []
         try {
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
-            reply = toolLoop.reply(meter, SYSTEM_PROMPT, messages, guidanceOnly, cards,
-                    new AssistantRequest(userId, conversation.sessionId, text))
+            reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
+                    new AssistantRequest(userId, conversation.sessionId, text, conversation.id))
         } catch (Exception e) {
             // the model calls before the failure are billed all the same
             usageService.record(userId, meter, false)
@@ -302,6 +314,13 @@ how, and never offer to do it or draft it for them.'''
         // keeps only this exchange on screen. A kept conversation it can no longer reach is dropped when it is idle
         // or over the user's limit
         return new Reply(recorded ? conversation.id : null, reply.text, replyId, cards)
+    }
+
+    /**
+     * @return the system prompt, with {@link #PROPOSE_PROMPT} when the model is offered a propose tool
+     */
+    String systemPrompt(boolean guidanceOnly) {
+        return toolLoop.offersProposals(guidanceOnly) ? SYSTEM_PROMPT + PROPOSE_PROMPT : SYSTEM_PROMPT
     }
 
     /**
