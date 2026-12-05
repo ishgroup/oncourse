@@ -73,11 +73,9 @@ const useStyles = makeAppStyles()(theme => ({
 }));
 
 /**
- * @return the text the Copy button puts on the clipboard: the subject, if any, then the message
+ * @return the text the Copy button puts on the clipboard, as the card shows it: the subject, if any, then the message
  */
-export const draftText = (card: AssistantCard): string => (card.subject
-  ? `${$t("assistant_draft_subject", [card.subject])}\n\n${card.body}`
-  : card.body);
+export const draftText = (card: AssistantCard): string => (card.subject ? `${card.subject}\n\n${card.body}` : card.body);
 
 interface Props {
   card: AssistantCard;

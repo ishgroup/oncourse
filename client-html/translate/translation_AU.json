@@ -175,7 +175,6 @@
   "assistant_draft": "DRAFT MESSAGE",
   "assistant_draft_message": "Draft message",
   "assistant_draft_to": "To: {{recipients}}",
-  "assistant_draft_subject": "Subject: {{subject}}",
   "assistant_draft_not_sent": "Nothing has been sent. Copy it into a message and send it yourself.",
   "assistant_draft_copy": "Copy",
   "assistant_draft_copied": "Copied",

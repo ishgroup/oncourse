@@ -143,7 +143,7 @@ describe("Refusals and message drafts of the onCourse Assistant", () => {
       fireEvent.click(within(draft).getByRole("button", { name: "Copy" }));
     });
 
-    expect(writeText).toHaveBeenCalledWith(`Subject: ${card.subject}\n\n${card.body}`);
+    expect(writeText).toHaveBeenCalledWith(`${card.subject}\n\n${card.body}`);
     expect(within(draft).getByRole("button", { name: "Copied" })).toBeInTheDocument();
     // nothing is sent and no screen opens: no action, no other request, no route change
     expect(dispatch.mock.calls.length).toBe(dispatched);

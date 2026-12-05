@@ -167,15 +167,18 @@ class DraftMessageToolTest {
         // dates, times, codes, amounts, ABNs and invoice numbers aren't contact details
         Assertions.assertNull(withoutStudentData.invalidInput(input('Students of HLTAID011-04', 'Class on 19/12/2026',
                 'Your class on Sat 19 Dec 2026 starts at 9:30 and costs $1,195.00.')))
-        ['Class on 2026-12-04', 'Class on 04/12/2026', 'Class on 04.12.2026', 'It costs $1,195.00', 'It costs $0.50 a page',
-         'ABN 51 824 753 556', 'Invoice 304', 'Invoice 00012345', 'HLTAID011-04 from 09:30-17:00',
-         'Reference 2026 1204 0000 0001', 'Enrolments 1234 5678 90'].each { String text ->
+        ['Class on 2026-12-04', 'Class on 04/12/2026', 'Class on 04.12.2026', 'Class on 04.12.2026 10:00', 'It costs $1,195.00',
+         'It costs $0.50 a page', 'ABN 51 824 753 556', 'Invoice 304', 'Invoice 00012345', 'HLTAID011-04 from 09:30-17:00',
+         'Reference 2026 1204 0000 0001', 'Enrolments 1234 5678 90', '13 students in 2 classes',
+         'Sat 19 Dec 2026 at 9:30am'].each { String text ->
             Assertions.assertFalse(DraftMessageTool.hasContactDetails(text), text)
             Assertions.assertNull(withoutStudentData.invalidInput(input('Students', '', text)), text)
         }
         // phone numbers as they are written, and email addresses
         ['Call 0412 345 678.', 'Call 0412345678 now', 'Ring (02) 9999 0000', 'Ring 02 9999 0000, thanks', 'Call +61 2 9999 0000',
-         'Call +44 20 7946 0958', 'Call 1300 123 456', 'Write to ann@example.test'].each { String text ->
+         'Call +44 20 7946 0958', 'Call 1300 123 456', 'Call 1800 123 456', 'Call 13 14 50', 'Write to ann@example.test',
+         // digits after the number don't hide it
+         'Call 0412 345 678 2 days before', '0412345678 9', '(02) 9876 5432 ext 12', 'Ref 13 0412 345 678'].each { String text ->
             Assertions.assertTrue(DraftMessageTool.hasContactDetails(text), text)
         }
 
