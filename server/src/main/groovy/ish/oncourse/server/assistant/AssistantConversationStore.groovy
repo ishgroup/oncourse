@@ -1,0 +1,245 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import com.google.inject.Singleton
+import groovy.transform.CompileStatic
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.tool.AssistantCard
+
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Keeps onCourse Assistant conversations in memory on this server. A conversation belongs to the user who started it
+ * and to their login session: it isn't found in another session of the user, so it lasts for one login session.
+ * A new conversation is kept only after its first successful exchange. Conversations idle for too long are dropped,
+ * each user keeps only their latest conversations, and each conversation keeps only its latest messages.
+ */
+@Singleton
+@CompileStatic
+class AssistantConversationStore {
+
+    static final int MAX_MESSAGES = 40
+    // all messages of a conversation together; the latest exchange is kept even if it is longer
+    static final int MAX_CHARACTERS = 60_000
+    static final int MAX_CONVERSATIONS_PER_USER = 5
+    // a backstop for all users together
+    static final int MAX_CONVERSATIONS = 1000
+    static final long MAX_IDLE_MILLIS = TimeUnit.HOURS.toMillis(12)
+
+    static class Conversation {
+
+        final String id
+        final Long userId
+        // the login session the conversation was started in, null without one (an API token)
+        final String sessionId
+        // guarded by the store: the user's conversations were cleared while this one was in use
+        private boolean cleared
+        // guarded by the store: when the conversation was saved last, in the order of all saves
+        private long savedOrder
+        private final List<ModelMessage> messages = []
+        // the cards under the assistant's replies that have any, by the reply itself: equal replies keep their own
+        private final Map<ModelMessage, List<AssistantCard>> cards = new IdentityHashMap<>()
+        private final AtomicBoolean sending = new AtomicBoolean()
+        volatile long lastUsed
+
+        Conversation(String id, Long userId, String sessionId, long now) {
+            this.id = id
+            this.userId = userId
+            this.sessionId = sessionId
+            this.lastUsed = now
+        }
+
+        /**
+         * @return a copy of the messages, oldest first
+         */
+        synchronized List<ModelMessage> getMessages() {
+            return new ArrayList<ModelMessage>(messages)
+        }
+
+        /**
+         * Adds a user message and the assistant's reply, dropping the oldest exchanges over the limits,
+         * so the conversation still starts with a user message.
+         */
+        synchronized void addExchange(ModelMessage user, ModelMessage assistant) {
+            addExchange(user, assistant, [])
+        }
+
+        /**
+         * Adds a user message and the assistant's reply with the cards under it, dropping the oldest exchanges over
+         * the limits, so the conversation still starts with a user message.
+         */
+        synchronized void addExchange(ModelMessage user, ModelMessage assistant, List<AssistantCard> replyCards) {
+            messages.add(user)
+            messages.add(assistant)
+            if (replyCards) {
+                cards.put(assistant, Collections.unmodifiableList(new ArrayList<AssistantCard>(replyCards)))
+            }
+            while (messages.size() > MAX_MESSAGES || (messages.size() > 2 && characters() > MAX_CHARACTERS)) {
+                cards.remove(messages.remove(0))
+                cards.remove(messages.remove(0))
+            }
+        }
+
+        /**
+         * @return the cards under the message, one of {@link #getMessages}, empty if it has none
+         */
+        synchronized List<AssistantCard> cardsOf(ModelMessage message) {
+            return cards.get(message) ?: Collections.<AssistantCard>emptyList()
+        }
+
+        /**
+         * Marks a message of the conversation as waiting for the model's reply.
+         *
+         * @return false if another message of the conversation is waiting already
+         */
+        boolean startSending() {
+            return sending.compareAndSet(false, true)
+        }
+
+        void finishSending() {
+            sending.set(false)
+        }
+
+        private int characters() {
+            int characters = 0
+            for (ModelMessage message : messages) {
+                characters += message.text.length()
+            }
+            return characters
+        }
+    }
+
+    // guarded by this, so that the cap check and the insertion are atomic
+    private final Map<String, Conversation> conversations = new HashMap<>()
+    // guarded by this: the conversations still in use, kept or waiting for their reply, so that clearing a user's
+    // conversations also marks the ones in a request; the garbage collector drops those no longer used.
+    // Conversation must keep Object's identity equals and hashCode: equal-by-value conversations would replace each other
+    private final Set<Conversation> inUse = Collections.newSetFromMap(new WeakHashMap<Conversation, Boolean>())
+    // guarded by this: how many times conversations were saved, orders the saves within the same millisecond
+    private long saves
+
+    /**
+     * Returns the user's conversation with this id in this login session, or null when there is no id,
+     * the conversation is gone, it belongs to someone else or to another login session.
+     */
+    synchronized Conversation find(String id, Long userId, String sessionId = null) {
+        long now = currentTimeMillis()
+        evictIdle(now)
+
+        Conversation conversation = id ? conversations.get(id) : null
+        if (conversation == null || conversation.userId != userId || conversation.sessionId != sessionId) {
+            return null
+        }
+        conversation.lastUsed = now
+        return conversation
+    }
+
+    /**
+     * Returns the user's conversation in this login session that was saved last, the one with the user's latest
+     * exchange, or null when the user has none kept. Only the user's own conversations of this session are looked at.
+     */
+    synchronized Conversation latest(Long userId, String sessionId = null) {
+        evictIdle(currentTimeMillis())
+
+        Conversation latest = null
+        for (Conversation conversation : conversations.values()) {
+            if (conversation.userId == userId && conversation.sessionId == sessionId
+                    && (latest == null || conversation.savedOrder > latest.savedOrder)) {
+                latest = conversation
+            }
+        }
+        return latest
+    }
+
+    /**
+     * Starts a new conversation of the user in this login session. It isn't kept until it is saved, so a conversation
+     * whose first message failed never takes the place of other conversations.
+     */
+    synchronized Conversation start(Long userId, String sessionId = null) {
+        Conversation conversation = new Conversation(UUID.randomUUID().toString(), userId, sessionId, currentTimeMillis())
+        inUse.add(conversation)
+        return conversation
+    }
+
+    /**
+     * Keeps the conversation after a successful exchange, dropping the least recently used conversations
+     * over the limits: the user's own first, so a user never drops other users' conversations unless the server
+     * holds too many. A conversation started before the user's conversations were cleared isn't kept,
+     * so a reply that arrives after logout doesn't bring it back.
+     *
+     * @return true if the conversation is kept
+     */
+    synchronized boolean save(Conversation conversation) {
+        if (conversation.cleared) {
+            return false
+        }
+        long now = currentTimeMillis()
+        evictIdle(now)
+        conversation.lastUsed = now
+        conversation.savedOrder = ++saves
+        if (!conversations.containsKey(conversation.id)) {
+            evictOldestOverLimit(MAX_CONVERSATIONS_PER_USER) { Conversation it -> it.userId == conversation.userId }
+            evictOldestOverLimit(MAX_CONVERSATIONS) { Conversation it -> true }
+            conversations.put(conversation.id, conversation)
+        }
+        return true
+    }
+
+    /**
+     * Drops all conversations of the user, including the ones still waiting for their first reply.
+     */
+    synchronized void clearForUser(Long userId) {
+        conversations.values().removeIf { Conversation it -> it.userId == userId }
+        for (Iterator<Conversation> it = inUse.iterator(); it.hasNext();) {
+            Conversation conversation = it.next()
+            if (conversation.userId == userId) {
+                conversation.cleared = true
+                it.remove()
+            }
+        }
+    }
+
+    /**
+     * @return ids of the users who have kept conversations
+     */
+    synchronized Set<Long> userIds() {
+        return conversations.values().collect { Conversation it -> it.userId } as Set<Long>
+    }
+
+    synchronized int size() {
+        return conversations.size()
+    }
+
+    synchronized int size(Long userId) {
+        return conversations.values().count { Conversation it -> it.userId == userId } as int
+    }
+
+    protected long currentTimeMillis() {
+        return System.currentTimeMillis()
+    }
+
+    private void evictIdle(long now) {
+        conversations.values().removeIf { Conversation it -> now - it.lastUsed > MAX_IDLE_MILLIS }
+    }
+
+    /**
+     * Drops the least recently used of the matching conversations until there is room for one more.
+     */
+    private void evictOldestOverLimit(int limit, Closure<Boolean> matching) {
+        List<Conversation> candidates = conversations.values().findAll(matching).sort { Conversation it -> it.lastUsed }
+        for (int i = 0; i <= candidates.size() - limit; i++) {
+            conversations.remove(candidates[i].id)
+        }
+    }
+}

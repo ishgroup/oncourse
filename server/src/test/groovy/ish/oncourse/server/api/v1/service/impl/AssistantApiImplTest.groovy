@@ -1,0 +1,138 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.api.v1.service.impl
+
+import ish.oncourse.server.api.v1.model.AssistantCardDTO
+import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantConflict
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+
+import java.time.LocalDate
+
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
+
+/**
+ * The cards of a reply go to the client as DTOs: a steps card without a route, next to link cards with theirs.
+ * Not statically compiled, to set the injected service.
+ */
+class AssistantApiImplTest {
+
+    // the page the user is on goes to the service with the message, for "this student"
+    private static final String PAGE = '/contact/12'
+
+    private static final List<String> STEPS = ['Go to Classes and open HLTAID011-04 (Sat 19 Dec).', 'Click Cancel class.']
+
+    private static AssistantApiImpl api(AssistantConversationService.Reply reply, boolean guidanceOnly) {
+        AssistantConversationService service = mock(AssistantConversationService)
+        when(service.send('c1', 'How do I cancel a class?', guidanceOnly, PAGE)).thenReturn(reply)
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@conversationService = service
+        return api
+    }
+
+    private static AssistantMessageRequestDTO request(Boolean guidanceOnly) {
+        return new AssistantMessageRequestDTO(conversationId: 'c1', text: 'How do I cancel a class?', guidanceOnly: guidanceOnly,
+                page: PAGE)
+    }
+
+    @Test
+    void stepsCardGoesToTheClientWithoutARoute() {
+        AssistantCard steps = AssistantCard.forSteps('Cancel a class', STEPS, 'https://docs.example.test/docs/cancelling-a-class',
+                'Cancelling a Class', '124.2', true)
+        AssistantCard link = new AssistantCard('Open HLTAID011-04', '/class/12', null, 'CourseClass', 12L, [])
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [steps, link]), true)
+                .sendMessage(request(true))
+
+        Assertions.assertEquals('c1', reply.conversationId)
+        Assertions.assertEquals(2, reply.cards.size())
+
+        AssistantCardDTO stepsDTO = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.STEPS, stepsDTO.type)
+        Assertions.assertEquals('Cancel a class', stepsDTO.title)
+        Assertions.assertNull(stepsDTO.route)
+        Assertions.assertNull(stepsDTO.screen)
+        Assertions.assertNull(stepsDTO.entityId)
+        Assertions.assertEquals(STEPS, stepsDTO.steps)
+        Assertions.assertEquals('https://docs.example.test/docs/cancelling-a-class', stepsDTO.helpUrl)
+        Assertions.assertEquals('Cancelling a Class', stepsDTO.helpTitle)
+        Assertions.assertEquals('124.2', stepsDTO.helpRelease)
+        Assertions.assertTrue(stepsDTO.docsAvailable)
+        Assertions.assertEquals([], stepsDTO.prefilledFields)
+
+        AssistantCardDTO linkDTO = reply.cards[1]
+        Assertions.assertEquals(AssistantCardTypeDTO.LINK, linkDTO.type)
+        Assertions.assertEquals('/class/12', linkDTO.route)
+        Assertions.assertEquals('CourseClass', linkDTO.entity)
+        Assertions.assertEquals(12L, linkDTO.entityId)
+        Assertions.assertNull(linkDTO.steps ?: null)
+        Assertions.assertNull(linkDTO.docsAvailable)
+    }
+
+    @Test
+    void stepsCardWithoutHelpDocsForTheRelease() {
+        AssistantCard steps = AssistantCard.forSteps('Cancel a class', STEPS, null, null, '125.0.1', false)
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [steps]), false)
+                .sendMessage(request(null))
+
+        AssistantCardDTO stepsDTO = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.STEPS, stepsDTO.type)
+        Assertions.assertNull(stepsDTO.route)
+        Assertions.assertNull(stepsDTO.helpUrl)
+        Assertions.assertEquals('125.0.1', stepsDTO.helpRelease)
+        Assertions.assertFalse(stepsDTO.docsAvailable)
+    }
+
+    @Test
+    void conflictsCardGoesToTheClientWithItsClassLinks() {
+        AssistantConflict room = new AssistantConflict(AssistantConflict.ROOM, LocalDate.parse('2026-12-02'), 'Room S1', [
+                new AssistantConflict.Session(1L, 'CLASH-1', '/class/1', '10:00', '12:00', 'Room S1'),
+                new AssistantConflict.Session(2L, 'CLASH-2', '/class/2', '11:00', '13:00', 'Room S1')])
+        AssistantConflict holiday = new AssistantConflict(AssistantConflict.HOLIDAY, LocalDate.parse('2026-12-25'), 'Christmas Day', [
+                new AssistantConflict.Session(1L, 'CLASH-1', '/class/1', '10:00', '12:00', null)])
+        AssistantCard conflicts = AssistantCard.forConflicts('Conflicts in December 2026', 2, LocalDate.parse('2026-12-01'),
+                LocalDate.parse('2026-12-31'), null, [room, holiday])
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', 'There are 2 conflicts.', 7L, [conflicts]), false)
+                .sendMessage(request(null))
+
+        AssistantCardDTO dto = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.CONFLICTS, dto.type)
+        Assertions.assertEquals('Conflicts in December 2026', dto.title)
+        Assertions.assertNull(dto.route)
+        Assertions.assertEquals(2, dto.conflictCount)
+        Assertions.assertEquals(LocalDate.parse('2026-12-01'), dto.fromDate)
+        Assertions.assertEquals(LocalDate.parse('2026-12-31'), dto.toDate)
+        Assertions.assertNull(dto.siteName)
+        Assertions.assertEquals([AssistantConflictTypeDTO.ROOM, AssistantConflictTypeDTO.HOLIDAY], dto.conflicts*.type)
+        Assertions.assertEquals(['Room S1', 'Christmas Day'], dto.conflicts*.name)
+        Assertions.assertEquals(['/class/1', '/class/2'], dto.conflicts[0].sessions*.route)
+        Assertions.assertEquals(['CLASH-1', 'CLASH-2'], dto.conflicts[0].sessions*.classCode)
+        Assertions.assertEquals('11:00', dto.conflicts[0].sessions[1].start)
+        Assertions.assertNull(dto.conflicts[1].sessions[0].roomName)
+    }
+
+    @Test
+    void emptyConflictsCard() {
+        AssistantCard conflicts = AssistantCard.forConflicts('Conflicts in December 2026', 0, LocalDate.parse('2026-12-01'),
+                LocalDate.parse('2026-12-31'), 'Perth campus', [])
+        AssistantCardDTO dto = api(new AssistantConversationService.Reply('c1', 'No conflicts.', 7L, [conflicts]), false)
+                .sendMessage(request(null)).cards[0]
+
+        Assertions.assertEquals(AssistantCardTypeDTO.CONFLICTS, dto.type)
+        Assertions.assertEquals(0, dto.conflictCount)
+        Assertions.assertEquals([], dto.conflicts)
+        Assertions.assertEquals('Perth campus', dto.siteName)
+    }
+}

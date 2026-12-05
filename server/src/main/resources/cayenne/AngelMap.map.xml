@@ -109,6 +109,31 @@
 		<db-attribute name="grade" type="DECIMAL" length="6" scale="2"/>
 		<db-attribute name="willowId" type="BIGINT"/>
 	</db-entity>
+	<db-entity name="AssistantFeedback">
+		<db-attribute name="comment" type="CLOB"/>
+		<db-attribute name="createdOn" type="TIMESTAMP" isMandatory="true"/>
+		<db-attribute name="helpful" type="SMALLINT" isMandatory="true"/>
+		<db-attribute name="id" type="BIGINT" isPrimaryKey="true" isGenerated="true" isMandatory="true"/>
+		<db-attribute name="modifiedOn" type="TIMESTAMP" isMandatory="true"/>
+		<db-attribute name="question" type="CLOB"/>
+		<db-attribute name="reply" type="CLOB"/>
+		<db-attribute name="systemUserId" type="BIGINT"/>
+		<db-attribute name="usageId" type="BIGINT" isMandatory="true"/>
+	</db-entity>
+	<db-entity name="AssistantUsage">
+		<db-attribute name="answered" type="SMALLINT" isMandatory="true"/>
+		<db-attribute name="cacheReadTokens" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="cacheWriteTokens" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="createdOn" type="TIMESTAMP" isMandatory="true"/>
+		<db-attribute name="estimatedCost" type="DECIMAL" length="14" scale="6"/>
+		<db-attribute name="id" type="BIGINT" isPrimaryKey="true" isGenerated="true" isMandatory="true"/>
+		<db-attribute name="inputTokens" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="modelCalls" type="INTEGER" isMandatory="true"/>
+		<db-attribute name="modelId" type="VARCHAR" isMandatory="true" length="128"/>
+		<db-attribute name="outputTokens" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="systemUserId" type="BIGINT"/>
+		<db-attribute name="toolCalls" type="INTEGER" isMandatory="true"/>
+	</db-entity>
 	<db-entity name="Attendance">
 		<db-attribute name="attendanceType" type="INTEGER" isMandatory="true"/>
 		<db-attribute name="attendedFrom" type="TIMESTAMP"/>
@@ -126,11 +151,16 @@
 	</db-entity>
 	<db-entity name="Audit">
 		<db-attribute name="action" type="VARCHAR" isMandatory="true" length="200"/>
+		<db-attribute name="afterValues" type="CLOB"/>
+		<db-attribute name="beforeValues" type="CLOB"/>
+		<db-attribute name="changeSetRef" type="VARCHAR" length="64"/>
 		<db-attribute name="created" type="TIMESTAMP" isMandatory="true"/>
 		<db-attribute name="entityId" type="BIGINT" isMandatory="true"/>
 		<db-attribute name="entityName" type="VARCHAR" isMandatory="true" length="200"/>
 		<db-attribute name="id" type="BIGINT" isPrimaryKey="true" isGenerated="true" isMandatory="true"/>
 		<db-attribute name="message" type="CLOB"/>
+		<db-attribute name="requestText" type="CLOB"/>
+		<db-attribute name="source" type="VARCHAR" length="32"/>
 		<db-attribute name="systemUserId" type="BIGINT"/>
 	</db-entity>
 	<db-entity name="AutomationBinding">
@@ -1887,6 +1917,28 @@
 		<obj-attribute name="specialType" type="ish.common.types.AttachmentSpecialType" db-attribute-path="specialType"/>
 		<obj-attribute name="willowId" type="java.lang.Long" db-attribute-path="willowId"/>
 	</obj-entity>
+	<obj-entity name="AssistantFeedback" className="ish.oncourse.server.cayenne.AssistantFeedback" dbEntityName="AssistantFeedback" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject">
+		<obj-attribute name="comment" type="java.lang.String" db-attribute-path="comment"/>
+		<obj-attribute name="createdOn" type="java.util.Date" db-attribute-path="createdOn"/>
+		<obj-attribute name="helpful" type="java.lang.Boolean" db-attribute-path="helpful"/>
+		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
+		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
+		<obj-attribute name="question" type="java.lang.String" db-attribute-path="question"/>
+		<obj-attribute name="reply" type="java.lang.String" db-attribute-path="reply"/>
+	</obj-entity>
+	<obj-entity name="AssistantUsage" className="ish.oncourse.server.cayenne.AssistantUsage" dbEntityName="AssistantUsage" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject">
+		<obj-attribute name="answered" type="java.lang.Boolean" db-attribute-path="answered"/>
+		<obj-attribute name="cacheReadTokens" type="java.lang.Long" db-attribute-path="cacheReadTokens"/>
+		<obj-attribute name="cacheWriteTokens" type="java.lang.Long" db-attribute-path="cacheWriteTokens"/>
+		<obj-attribute name="createdOn" type="java.util.Date" db-attribute-path="createdOn"/>
+		<obj-attribute name="estimatedCost" type="java.math.BigDecimal" db-attribute-path="estimatedCost"/>
+		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
+		<obj-attribute name="inputTokens" type="java.lang.Long" db-attribute-path="inputTokens"/>
+		<obj-attribute name="modelCalls" type="java.lang.Integer" db-attribute-path="modelCalls"/>
+		<obj-attribute name="modelId" type="java.lang.String" db-attribute-path="modelId"/>
+		<obj-attribute name="outputTokens" type="java.lang.Long" db-attribute-path="outputTokens"/>
+		<obj-attribute name="toolCalls" type="java.lang.Integer" db-attribute-path="toolCalls"/>
+	</obj-entity>
 	<obj-entity name="Attendance" className="ish.oncourse.server.cayenne.Attendance" clientClassName="ish.oncourse.cayenne.Attendance" dbEntityName="Attendance" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject" clientSuperClassName="ish.oncourse.cayenne.glue.PersistentObject">
 		<obj-attribute name="attendanceType" type="ish.common.types.AttendanceType" db-attribute-path="attendanceType"/>
 		<obj-attribute name="attendedFrom" type="java.util.Date" db-attribute-path="attendedFrom"/>
@@ -1901,11 +1953,16 @@
 	</obj-entity>
 	<obj-entity name="Audit" className="ish.oncourse.server.cayenne.Audit" clientClassName="ish.oncourse.cayenne.Audit" dbEntityName="Audit" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject" clientSuperClassName="ish.oncourse.cayenne.glue.PersistentObject">
 		<obj-attribute name="action" type="ish.oncourse.types.AuditAction" db-attribute-path="action"/>
+		<obj-attribute name="afterValues" type="java.lang.String" db-attribute-path="afterValues"/>
+		<obj-attribute name="beforeValues" type="java.lang.String" db-attribute-path="beforeValues"/>
+		<obj-attribute name="changeSetRef" type="java.lang.String" db-attribute-path="changeSetRef"/>
 		<obj-attribute name="created" type="java.util.Date" db-attribute-path="created"/>
 		<obj-attribute name="entityId" type="java.lang.Long" db-attribute-path="entityId"/>
 		<obj-attribute name="entityIdentifier" type="java.lang.String" db-attribute-path="entityName"/>
 		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
 		<obj-attribute name="message" type="java.lang.String" db-attribute-path="message"/>
+		<obj-attribute name="requestText" type="java.lang.String" db-attribute-path="requestText"/>
+		<obj-attribute name="source" type="ish.oncourse.types.AuditSource" db-attribute-path="source"/>
 	</obj-entity>
 	<obj-entity name="AutomationBinding" abstract="true" className="ish.oncourse.server.cayenne.AutomationBinding" clientClassName="ish.oncourse.cayenne.AutomationBinding" dbEntityName="AutomationBinding" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject" clientSuperClassName="ish.oncourse.cayenne.glue.PersistentObject">
 		<obj-attribute name="createdOn" type="java.util.Date" db-attribute-path="createdOn"/>
@@ -3599,6 +3656,15 @@
 	</db-relationship>
 	<db-relationship name="student" source="Attendance" target="Student">
 		<db-attribute-pair source="studentID" target="id"/>
+	</db-relationship>
+	<db-relationship name="systemUser" source="AssistantFeedback" target="SystemUser">
+		<db-attribute-pair source="systemUserId" target="id"/>
+	</db-relationship>
+	<db-relationship name="usage" source="AssistantFeedback" target="AssistantUsage">
+		<db-attribute-pair source="usageId" target="id"/>
+	</db-relationship>
+	<db-relationship name="systemUser" source="AssistantUsage" target="SystemUser">
+		<db-attribute-pair source="systemUserId" target="id"/>
 	</db-relationship>
 	<db-relationship name="systemUser" source="Audit" target="SystemUser">
 		<db-attribute-pair source="systemUserId" target="id"/>
@@ -5316,6 +5382,9 @@
 	<obj-relationship name="attachedAssessmentSubmission" source="AssessmentSubmissionAttachmentRelation" target="AssessmentSubmission" deleteRule="Nullify" db-relationship-path="attachedAssessmentSubmission"/>
 	<obj-relationship name="notedAssessmentSubmission" source="AssessmentSubmissionNoteRelation" target="AssessmentSubmission" deleteRule="Nullify" db-relationship-path="notedAssessmentSubmission"/>
 	<obj-relationship name="taggedAssessment" source="AssessmentTagRelation" target="Assessment" deleteRule="Nullify" db-relationship-path="taggedAssessment"/>
+	<obj-relationship name="systemUser" source="AssistantFeedback" target="SystemUser" deleteRule="Nullify" db-relationship-path="systemUser"/>
+	<obj-relationship name="usage" source="AssistantFeedback" target="AssistantUsage" deleteRule="Nullify" db-relationship-path="usage"/>
+	<obj-relationship name="systemUser" source="AssistantUsage" target="SystemUser" deleteRule="Nullify" db-relationship-path="systemUser"/>
 	<obj-relationship name="document" source="AttachmentRelation" target="Document" deleteRule="Nullify" db-relationship-path="document"/>
 	<obj-relationship name="markedByTutor" source="Attendance" target="Tutor" deleteRule="Nullify" db-relationship-path="markedByTutor"/>
 	<obj-relationship name="session" source="Attendance" target="Session" deleteRule="Nullify" db-relationship-path="session"/>

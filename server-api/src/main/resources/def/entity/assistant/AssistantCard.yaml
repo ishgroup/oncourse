@@ -1,0 +1,122 @@
+type: object
+description: >
+  A card under a reply of the onCourse Assistant. onCourse builds it, never the AI model, and only for screens and
+  records the user may open.
+properties:
+  type:
+    $ref: '../../enum/AssistantCardType.yaml'
+  title:
+    type: string
+    required: true
+    description: >
+      What the link opens, e.g. "Open refund for Invoice 304"; for a table card, whose records it shows, e.g.
+      "Jane Smith · 1992"; for a choices card, what to choose, e.g. "Which student?".
+  route:
+    type: string
+    description: >
+      Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
+      Always a path inside the app. Required for a link card, absent for a steps or conflicts card. For a filter
+      card, the route of the list the search applies to, without a query, e.g. /class.
+  screen:
+    type: string
+    description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.
+  entity:
+    type: string
+    description: >
+      Entity of the record the link opens or the screen is prefilled from, e.g. Invoice. For a filter card, the entity
+      the search applies to, e.g. CourseClass.
+  entityId:
+    type: integer
+    format: int64
+    description: Id of that record.
+  prefilledFields:
+    type: array
+    description: Names of the fields the screen prefills, so that it marks them. Empty for a link to a record.
+    items:
+      type: string
+  steps:
+    type: array
+    description: >
+      Steps of a steps card, in order, as plain text written by the AI model; the title of a steps card is too. Empty
+      for a link. A steps card has no route.
+    items:
+      type: string
+  helpUrl:
+    type: string
+    description: >
+      URL of the help page a steps card links to read more, a page of the onCourse help docs, never one the AI model
+      wrote. Absent when no page matches or no help docs are indexed for the release.
+  helpTitle:
+    type: string
+    description: Title of that help page, e.g. "Cancelling a Class".
+  helpRelease:
+    type: string
+    description: The onCourse release whose help docs a steps card was checked against, e.g. 124.2.
+  docsAvailable:
+    type: boolean
+    description: >
+      For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
+      against them. Absent for a link.
+  search:
+    type: string
+    description: >
+      The AQL search of a filter card, e.g. startDateTime next month and enrolmentCount < 5. onCourse validated it
+      before showing the card. Absent for other cards.
+  count:
+    type: integer
+    format: int64
+    description: Number of records the search of a filter card matched when it was validated.
+  explanation:
+    type: string
+    description: >
+      What the search of a filter card finds, in plain language, as plain text written by the AI model; the title of
+      a filter card is the name of its list, e.g. Classes.
+  conflictCount:
+    type: integer
+    description: >
+      For a conflicts card: how many clashes the date range has, which may be more than the clashes listed. 0 when
+      no conflicts were found. Absent for other cards.
+  fromDate:
+    type: string
+    format: date
+    description: For a conflicts card, the first day of the date range checked.
+  toDate:
+    type: string
+    format: date
+    description: For a conflicts card, the last day of the date range checked.
+  siteName:
+    type: string
+    description: For a conflicts card, the site whose rooms were checked; absent when every site was.
+  conflicts:
+    type: array
+    description: >
+      For a conflicts card, its clashes by date and time: room double-bookings, tutors rostered twice and sessions on
+      holidays the college entered. Empty for other cards.
+    items:
+      $ref: './AssistantConflict.yaml'
+  columns:
+    type: array
+    description: Column headings of a table card, e.g. Class, Date, Paid. Empty for other cards.
+    items:
+      type: string
+  rows:
+    type: array
+    description: >
+      Rows of a table card, each with a cell for every column, empty for no value. Empty for other cards.
+    items:
+      type: array
+      items:
+        type: string
+  source:
+    type: string
+    description: For a table card, the records it comes from, e.g. "Jane Smith contact record".
+  asOf:
+    type: string
+    description: For a table card, the time it is as of, as an ISO 8601 date and time with its offset.
+  choices:
+    type: array
+    description: >
+      Choices of a choices card, e.g. the students a name matches, with their birth year and suburb. Clicking one
+      sends its message as the user's next message. Empty for other cards.
+    items:
+      $ref: './AssistantCardChoice.yaml'

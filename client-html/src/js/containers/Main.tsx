@@ -42,6 +42,7 @@ import SwipeableSidebar from '../common/components/layout/swipeable-sidebar/Swip
 import { LSGetItem, LSRemoveItem, LSSetItem } from '../common/utils/storage';
 import {
   APPLICATION_THEME_STORAGE_NAME,
+  ASSISTANT_AVAILABLE_KEY,
   DASHBOARD_THEME_KEY,
   FORM_NAMES_ALLOWED_FOR_REFRESH,
   LICENSE_SCRIPTING_KEY,
@@ -53,7 +54,9 @@ import { EnvironmentConstants } from '../constants/EnvironmentConstants';
 import { AppMessage } from '../model/common/Message';
 import { State } from '../reducers/state';
 import { loginRoute, routes } from '../routes';
+import AssistantLauncher from './assistant/components/AssistantLauncher';
 import { getDashboardBlogPosts } from './dashboard/actions';
+import { getSystemUserData } from './login/actions';
 import { getLocation, isLoggedIn } from './preferences/actions';
 import { ThemeContext } from './ThemeContext';
 
@@ -98,6 +101,7 @@ interface Props {
   isAnyFormDirty: boolean;
   isLoggedIn: AnyArgFunction;
   displayAUSReporting: boolean;
+  assistantLinksOpened: number;
 }
 
 function MainBase(
@@ -111,7 +115,8 @@ function MainBase(
     isAnyFormDirty,
     isLoggedIn,
     displayAUSReporting,
-    getLogo
+    getLogo,
+    assistantLinksOpened
   }: Props) {
     const theme = getTheme();
     
@@ -235,7 +240,9 @@ function MainBase(
               <CssBaseline />
               <GlobalStylesProvider>
                 <BrowserWarning />
-                <Switch>
+                {/* a link of the onCourse Assistant shows its screen afresh, also when it is open already: the screen reads
+                    its prefill when it is shown */}
+                <Switch key={assistantLinksOpened}>
                   {isLogged ? (
                     filteredRoutes.map((route, i) => <RouteRenderer key={i} {...route} />)
                   ) : (
@@ -244,6 +251,7 @@ function MainBase(
                 </Switch>
                 <ConfirmProvider />
                 {isLogged && <SwipeableSidebar />}
+                {isLogged && <AssistantLauncher />}
               </GlobalStylesProvider>
               <MessageProvider />
             </ThemeProvider>
@@ -256,6 +264,7 @@ function MainBase(
 
 const mapStateToProps = (state: State) => ({
   isLogged: state.preferences.isLogged,
+  assistantLinksOpened: state.assistant.linksOpened,
   preferencesTheme: state.userPreferences[DASHBOARD_THEME_KEY],
   displayAUSReporting: state.location.countryCode === 'AU',
   isAnyFormDirty: getFormNames()(state).filter(name => !FORM_NAMES_ALLOWED_FOR_REFRESH.includes(name)).reduce((p, name) => isDirty(name)(state) || p, false)
@@ -269,8 +278,12 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   onInit: () => {
     dispatch(getLocation());
     dispatch(getGoogleTagManagerParameters());
-    dispatch(getUserPreferences([SYSTEM_USER_ADMINISTRATION_CENTER, READ_NEWS, LICENSE_SCRIPTING_KEY, SPECIAL_TYPES_DISPLAY_KEY]));
+    dispatch(getUserPreferences([
+      SYSTEM_USER_ADMINISTRATION_CENTER, READ_NEWS, LICENSE_SCRIPTING_KEY, SPECIAL_TYPES_DISPLAY_KEY, ASSISTANT_AVAILABLE_KEY
+    ]));
     dispatch(getDashboardBlogPosts());
+    // the dashboard and the assistant on any page greet the user by first name
+    dispatch(getSystemUserData());
   }
 });
 

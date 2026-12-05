@@ -77,12 +77,14 @@ const RouteChangeConfirm = (
         </Button>
       );
 
-      setNextLocation(nextLocationCurrent.pathname);
+      // with its query, e.g. the prefilled screen a link of the onCourse Assistant opens
+      const next = `${nextLocationCurrent.pathname}${nextLocationCurrent.search || ""}`;
+      setNextLocation(next);
 
       showConfirm(
         {
           onCancel,
-          onCancelCustom: () => navigateToNextLocation(nextLocationCurrent.pathname),
+          onCancelCustom: () => navigateToNextLocation(next),
           confirmMessage: message,
           cancelButtonText: "DISCARD CHANGES",
           confirmCustomComponent: confirmButton

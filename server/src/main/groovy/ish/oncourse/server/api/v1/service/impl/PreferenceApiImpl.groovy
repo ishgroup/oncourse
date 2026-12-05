@@ -45,8 +45,10 @@ import ish.security.LdapProperties
 import ish.security.TestLdapAuthConnection
 import ish.util.TimeFormatter
 import ish.util.TimeZoneUtil
+import org.apache.cayenne.CayenneRuntimeException
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.commons.lang3.exception.ExceptionUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import ish.math.context.MoneyContext
@@ -107,17 +109,26 @@ class PreferenceApiImpl implements PreferenceApi {
 
     @Override
     void update(List<SystemPreferenceDTO> preferences) {
-        cayenneService.serverRuntime.performInTransaction {
-            preferences.each {
-                try {
-                    controller.getValueForKey(it.uniqueKey)
-                    controller.setValueForKey(it.uniqueKey, toValue(it.uniqueKey, it.valueString))
-                } catch (IllegalArgumentException e) {
-                    controller.rollbackChanges()
-                    logger.catching(e)
-                    throw new ClientErrorException(Response.status(Response.Status.BAD_REQUEST).entity(new ValidationErrorDTO(it.uniqueKey, 'valueString', e.message)).build())
+        try {
+            cayenneService.serverRuntime.performInTransaction {
+                preferences.each {
+                    try {
+                        controller.getValueForKey(it.uniqueKey)
+                        controller.setValueForKey(it.uniqueKey, toValue(it.uniqueKey, it.valueString))
+                    } catch (IllegalArgumentException e) {
+                        controller.rollbackChanges()
+                        logger.catching(e)
+                        throw new ClientErrorException(Response.status(Response.Status.BAD_REQUEST).entity(new ValidationErrorDTO(it.uniqueKey, 'valueString', e.message)).build())
+                    }
                 }
             }
+        } catch (CayenneRuntimeException e) {
+            // the transaction is rolled back and the validation error comes wrapped, maybe more than once: return it as is
+            ClientErrorException validationError = ExceptionUtils.throwableOfType(e, ClientErrorException)
+            if (validationError != null) {
+                throw validationError
+            }
+            throw e
         }
     }
 

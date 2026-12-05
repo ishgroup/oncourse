@@ -1,0 +1,14 @@
+type: object
+properties:
+  currency:
+    type: string
+    description: Currency of the estimated costs, USD.
+  thisMonth:
+    $ref: './AssistantUsageTotals.yaml'
+  lastMonth:
+    $ref: './AssistantUsageTotals.yaml'
+  weeklyActiveUsers:
+    type: array
+    description: Weekly active users of the last 8 weeks, oldest first, the current week last.
+    items:
+      $ref: './AssistantWeeklyUsers.yaml'

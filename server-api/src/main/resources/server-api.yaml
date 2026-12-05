@@ -35,6 +35,14 @@ tags:
 paths:
   /access:
     $ref: './path/access/api.yml'
+  /assistant/conversation:
+    $ref: './path/assistant/conversation/api.yaml'
+  /assistant/feedback:
+    $ref: './path/assistant/feedback/api.yaml'
+  /assistant/message:
+    $ref: './path/assistant/message/api.yaml'
+  /assistant/usage:
+    $ref: './path/assistant/usage/api.yaml'
   /checkout/createSession:
     $ref: './path/checkout/createSession/api.yaml'
   /checkout/updateModel:
@@ -89,6 +97,8 @@ paths:
     $ref: './path/list/api.yaml'
   /list/column:
     $ref: './path/list/column/api.yaml'
+  /list/count:
+    $ref: './path/list/count/api.yaml'
   /list/entity/account:
     $ref: './path/list/entity/account/api.yaml'
   /list/entity/account/depositAccounts:

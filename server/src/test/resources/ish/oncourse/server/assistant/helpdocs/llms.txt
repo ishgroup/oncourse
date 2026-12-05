@@ -1,0 +1,11 @@
+# Ish onCourse Documentation
+
+> Documentation for Ish onCourse
+
+## Docs: onCourse Handbook
+- Features
+  - [Cancelling a Class](https://docs.example.test/docs/cancelling-a-class.md)
+  - Enrolments
+    - [Enrolling Students](https://docs.example.test/docs/enrolling-students.md)
+    - [Enrolling Students again](https://docs.example.test/docs/enrolling-students.md)
+  - [Not a page](https://docs.example.test/docs/overview)

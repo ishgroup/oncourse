@@ -1,0 +1,134 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import com.google.inject.Inject
+import com.google.inject.Singleton
+import groovy.transform.CompileStatic
+import ish.oncourse.server.assistant.model.AssistantModelException
+import ish.oncourse.server.assistant.model.AssistantModelProvider
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelRequest
+import ish.oncourse.server.assistant.model.ModelTool
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
+
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+
+/**
+ * Answers one message of the user: asks the AI model, runs the tools it calls as the current user and gives it
+ * the results, until it answers. Every request has the same system prompt and tools, so the model reads them from
+ * the prompt cache and nothing a tool returns can change them. The loop has a step limit and a timeout: when the
+ * model hasn't answered within them, the reply says so. Each model call gets only the time left; a model call that
+ * runs out of it fails like any model failure. Link tools add cards for the client, which come with the answer.
+ */
+@Singleton
+@CompileStatic
+class AssistantToolLoop {
+
+    private static final Logger logger = LogManager.logger
+
+    static final String STEP_LIMIT_MSG = "I couldn't finish answering within the steps I can take for one message. " +
+            'Please ask a simpler or narrower question.'
+    static final String TIMEOUT_MSG = "I couldn't finish answering in time. Please try again, or ask a simpler or narrower question."
+
+    private final AssistantToolRegistry registry
+    private final AssistantToolExecutor executor
+    private final int maxSteps
+    private final long timeoutNanos
+
+    @Inject
+    AssistantToolLoop(AssistantConfig config, AssistantToolRegistry registry, AssistantToolExecutor executor) {
+        this.registry = registry
+        this.executor = executor
+        this.maxSteps = Math.max(1, config.maxToolSteps)
+        this.timeoutNanos = TimeUnit.SECONDS.toNanos(config.toolLoopTimeoutSeconds)
+    }
+
+    /**
+     * Asks the model and runs the tools it calls, until it answers.
+     *
+     * @param history the conversation so far, ending with the user's message
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     * @throws AssistantModelException if the model fails
+     */
+    ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly)
+            throws AssistantModelException {
+        return reply(model, systemPrompt, history, guidanceOnly, new ArrayList<AssistantCard>())
+    }
+
+    /**
+     * Asks the model and runs the tools it calls, until it answers.
+     *
+     * @param history the conversation so far, ending with the user's message
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param cards gets the cards the link tools made, once the model has answered; none when the step limit or the
+     * timeout is reached, as the reply then doesn't mention them
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     * @throws AssistantModelException if the model fails
+     */
+    ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
+                     List<AssistantCard> cards) throws AssistantModelException {
+        long deadline = nanoTime() + timeoutNanos
+        // the same tools whether or not Guidance only is on, so the prompt cache holds; the executor refuses the ones
+        // that change records. Tools that return student data are left out while the college doesn't allow it
+        List<ModelTool> tools = registry.definitions(executor.studentDataAllowed)
+        List<ModelMessage> messages = new ArrayList<>(history)
+        AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
+        List<AssistantCard> made = []
+        for (int step = 1; ; step++) {
+            // a model call gets only the time left, so it can't run long past the timeout
+            long left = deadline - nanoTime()
+            if (left <= 0) {
+                return timedOut()
+            }
+            ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
+            if (!reply.hasToolCalls()) {
+                cards.addAll(made)
+                return reply
+            }
+            if (step >= maxSteps) {
+                logger.info("onCourse Assistant reached the limit of {} steps for a message", maxSteps)
+                return new ModelReply(STEP_LIMIT_MSG)
+            }
+            messages.add(ModelMessage.assistantCallingTools(reply))
+            List<ModelToolResult> results = []
+            for (ModelToolCall call : reply.toolCalls) {
+                if (nanoTime() - deadline > 0) {
+                    return timedOut()
+                }
+                results.add(executor.execute(call, guidanceOnly, roles, made))
+            }
+            messages.add(ModelMessage.toolResults(results))
+            if (nanoTime() - deadline > 0) {
+                return timedOut()
+            }
+        }
+    }
+
+    protected long nanoTime() {
+        return System.nanoTime()
+    }
+
+    private ModelReply timedOut() {
+        logger.info("onCourse Assistant didn't answer a message within {} seconds", TimeUnit.NANOSECONDS.toSeconds(timeoutNanos))
+        return new ModelReply(TIMEOUT_MSG)
+    }
+}

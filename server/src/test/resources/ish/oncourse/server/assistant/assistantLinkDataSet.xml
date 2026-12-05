@@ -1,0 +1,76 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Contact 1 Jane Smith.
+  Invoices of Jane: 11 number 304, a credit note owing -185.00; 12 number 305, paid; 13 number 306, owing 120.00.
+  Course 1 ATT1 with class 1 ATT1-123.
+
+  Users: 1 admin (Admin toggle on), 2 Tina with the role Room booker, 3 Rita with the role Refunds officer.
+  Roles and their access keys (keycode 7 Room, 16 Contact, 22 Invoice, 25 Payment out; mask 0 none, 1 view,
+  3 view and create):
+    10 Room booker: Room view, Contact none
+    14 Refunds officer: Invoice view, Payment out view and create, Contact none
+  A role saved in onCourse has a key for every keycode, and a key's always allowed rights, such as viewing contacts,
+  apply only through it: a role without a key gets the keycode's default, so it couldn't view contacts.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="tina" firstName="Tina" surname="Booker" email="tina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="rita" firstName="Rita" surname="Refunds" email="rita@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Room booker" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="14" name="Refunds officer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="100" role_id="10" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="16" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="142" role_id="14" keycode="16" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="140" role_id="14" keycode="22" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="141" role_id="14" keycode="25" mask="3" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="10" user_id="2"/>
+  <ACLRoleSystemUser role_id="14" user_id="3"/>
+
+  <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1"
+           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Contact id="1" firstName="Jane" lastName="Smith" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1991-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="JANESMITH1" isStudent="1" isTutor="0" email="jane@example.com"/>
+
+  <Invoice allowAutoPay="0" type="1" overdue="0.00" id="11" invoiceNumber="304" debtorsAccountId="1" contactId="1"
+           amoutOwing="-185.00" source="O" invoiceDate="2026-11-02 00:00:00" dateDue="2026-11-02 00:00:00"
+           billToAddress="Main" createdByUserId="1" createdOn="2026-11-02 12:00:00.0"
+           modifiedOn="2026-11-02 12:00:00.0" confirmationStatus="2"/>
+  <Invoice allowAutoPay="0" type="1" overdue="0.00" id="12" invoiceNumber="305" debtorsAccountId="1" contactId="1"
+           amoutOwing="0.00" source="O" invoiceDate="2026-11-02 00:00:00" dateDue="2026-11-02 00:00:00"
+           billToAddress="Main" createdByUserId="1" createdOn="2026-11-02 12:00:00.0"
+           modifiedOn="2026-11-02 12:00:00.0" confirmationStatus="2"/>
+  <Invoice allowAutoPay="0" type="1" overdue="0.00" id="13" invoiceNumber="306" debtorsAccountId="1" contactId="1"
+           amoutOwing="120.00" source="O" invoiceDate="2026-11-02 00:00:00" dateDue="2026-11-02 00:00:00"
+           billToAddress="Main" createdByUserId="1" createdOn="2026-11-02 12:00:00.0"
+           modifiedOn="2026-11-02 12:00:00.0" confirmationStatus="2"/>
+
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Course id="1" code="ATT1" willowId="1" name="Basic computer skills" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Tax id="3" isGSTTaxType="1" payableToSupplierAccountId="1" receivableFromStudentAccountId="1" taxCode="GST"
+       taxrate="0.1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <CourseClass id="1" code="123" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="100"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

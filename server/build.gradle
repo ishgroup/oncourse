@@ -146,6 +146,13 @@ dependencies {
 
 	implementation 'com.opencsv:opencsv:5.9'
 
+	// onCourse Assistant: Claude on Amazon Bedrock
+	implementation 'com.anthropic:anthropic-java:3.14.0'
+	implementation 'com.anthropic:anthropic-java-bedrock:3.14.0'
+	// anthropic-java refuses Jackson 2.18.1 and versions before 2.13.4 at runtime, and the version ranges
+	// of square's dependencies let Jackson float, so pin it
+	implementation platform('com.fasterxml.jackson:jackson-bom:2.19.4')
+
 	testImplementation "org.apache.cayenne:cayenne-dbsync:$cayenneVersion"
 	testImplementation 'org.mockito:mockito-core:2.18.3'
 	testImplementation 'commons-dbcp:commons-dbcp:1.4'
@@ -177,6 +184,37 @@ jar {
 	}
 
 	archiveFileName = 'onCourseServer.jar'
+}
+
+// onCourse Assistant: the help-docs search index of a release, see docs/assistant-help-docs-index.md.
+// The jar takes the index this task wrote, if any: run it before the build that makes the release.
+def helpDocsResources = file("${buildDir}/generated-resources/help-docs")
+task helpDocsIndex(type: JavaExec, dependsOn: classes) {
+	group = 'onCourse Assistant'
+	description = 'Builds the help-docs index of a release: -PhelpDocsRelease (default the project version), ' +
+			'-PhelpDocsSource, -PhelpDocsEmbedder=bedrock|none, -PhelpDocsDimensions, -PawsProfile, -PawsRegion, -PhelpDocsDryRun'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass.set('ish.oncourse.server.assistant.helpdocs.HelpDocsIngestion')
+	doFirst {
+		def options = [
+				'--release'   : project.findProperty('helpDocsRelease') ?: project.version,
+				'--source'    : project.findProperty('helpDocsSource'),
+				'--out'       : project.findProperty('helpDocsOut') ?: "${helpDocsResources}/ish/oncourse/server/assistant/helpdocs",
+				'--embedder'  : project.findProperty('helpDocsEmbedder'),
+				'--dimensions': project.findProperty('helpDocsDimensions'),
+				'--profile'   : project.findProperty('awsProfile'),
+				'--region'    : project.findProperty('awsRegion'),
+		].findAll { it.value }
+		def list = options.collectMany { [it.key, it.value.toString()] }
+		if (project.hasProperty('helpDocsDryRun')) {
+			list += '--dry-run'
+		}
+		args = list
+	}
+}
+jar {
+	from helpDocsResources
+	mustRunAfter helpDocsIndex
 }
 
 task expandTestConfig(type: Copy) {

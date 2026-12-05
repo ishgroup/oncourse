@@ -12,6 +12,7 @@ import { connect } from "react-redux";
 import { Dispatch } from "redux";
 import { checkPermissions, getUserPreferences } from "../../common/actions";
 import { State } from "../../reducers/state";
+import { AssistantPrefilledNotice } from "../assistant/components/AssistantPrefilled";
 import { getActiveFundingContracts } from "../avetmiss-export/actions";
 import {
   getContactsConcessionTypes,
@@ -67,6 +68,7 @@ const Checkout = React.memo<Props>(props => {
   return (
     <>
       {!paymentStatus && <CheckoutSelection onChangeStep={onChangeStep} checkoutStep={checkoutStep} />}
+      {!paymentStatus && <AssistantPrefilledNotice screen="checkout" />}
     </>
   );
 });

@@ -1,0 +1,5 @@
+type: string
+description: A user's rating of a reply of the onCourse Assistant
+enum:
+  - up
+  - down

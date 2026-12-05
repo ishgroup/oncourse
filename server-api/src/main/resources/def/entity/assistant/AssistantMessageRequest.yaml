@@ -1,0 +1,19 @@
+type: object
+properties:
+  conversationId:
+    type: string
+    description: Id of the conversation to continue, from the previous reply. Omit it to start a new conversation.
+  text:
+    type: string
+    required: true
+    description: The user's message, at most 4000 characters.
+  guidanceOnly:
+    type: boolean
+    description: >
+      Guidance only: the assistant may use only tools that read records, build links or give guidance, never tools that
+      change records. False when omitted.
+  page:
+    type: string
+    description: >
+      Route of the onCourse screen the user is on when sending the message, e.g. /contact/12, so that "this student"
+      means the student on the page. Omit it when not known.

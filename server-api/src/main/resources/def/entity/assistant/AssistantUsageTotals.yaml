@@ -1,0 +1,60 @@
+type: object
+description: Usage of the onCourse Assistant in one calendar month of the college's time zone.
+properties:
+  month:
+    type: string
+    description: The month, yyyy-MM.
+  replies:
+    type: integer
+    format: int64
+    description: Messages the assistant answered.
+  failedReplies:
+    type: integer
+    format: int64
+    description: >
+      Messages the AI model failed to answer after it had already used tokens. Their tokens and cost are included in
+      the totals.
+  activeUsers:
+    type: integer
+    format: int64
+    description: Users who got at least one reply.
+  modelCalls:
+    type: integer
+    format: int64
+    description: Calls of the AI model, several for a message whose answer needed tools.
+  toolCalls:
+    type: integer
+    format: int64
+    description: Tool calls the AI model made.
+  inputTokens:
+    type: integer
+    format: int64
+    description: Input tokens not read from or written to the prompt cache.
+  outputTokens:
+    type: integer
+    format: int64
+  cacheReadTokens:
+    type: integer
+    format: int64
+  cacheWriteTokens:
+    type: integer
+    format: int64
+  estimatedCost:
+    type: number
+    description: >
+      Estimated cost in US dollars, from the price table of the server configuration. Messages of models without a
+      price aren't included, see unpricedReplies.
+  unpricedReplies:
+    type: integer
+    format: int64
+    description: >
+      Messages, answered or failed, whose model had no price in the server configuration. Their tokens are in the
+      totals but not in the estimated cost, which is then too low.
+  helpfulFeedback:
+    type: integer
+    format: int64
+    description: Replies of the month rated helpful (thumbs up).
+  unhelpfulFeedback:
+    type: integer
+    format: int64
+    description: Replies of the month rated not helpful (thumbs down).

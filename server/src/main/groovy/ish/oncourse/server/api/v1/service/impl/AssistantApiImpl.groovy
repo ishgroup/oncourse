@@ -1,0 +1,143 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.api.v1.service.impl
+
+import com.google.inject.Inject
+import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantCardChoiceDTO
+import ish.oncourse.server.api.v1.model.AssistantCardDTO
+import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantConversationDTO
+import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackRatingDTO
+import ish.oncourse.server.api.v1.model.AssistantFeedbackRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
+import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.api.v1.model.AssistantUsageDTO
+import ish.oncourse.server.api.v1.service.AssistantApi
+import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.AssistantConversationStore
+import ish.oncourse.server.assistant.AssistantFeedbackService
+import ish.oncourse.server.assistant.AssistantUsageService
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantConflict
+
+@CompileStatic
+class AssistantApiImpl implements AssistantApi {
+
+    @Inject
+    private AssistantConversationService conversationService
+
+    @Inject
+    private AssistantUsageService usageService
+
+    @Inject
+    private AssistantFeedbackService feedbackService
+
+    @Override
+    AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
+        AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
+                Boolean.TRUE == request?.isGuidanceOnly(), request?.page)
+        return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
+                cards: toDTO(reply.cards))
+    }
+
+    @Override
+    AssistantConversationDTO getConversation() {
+        AssistantConversationStore.Conversation conversation = conversationService.currentConversation()
+        if (conversation == null) {
+            return new AssistantConversationDTO(messages: [])
+        }
+        return new AssistantConversationDTO(
+                conversationId: conversation.id,
+                // only what the user typed and the assistant's answers: tool calls aren't kept, and never shown
+                messages: conversation.messages
+                        .findAll { ModelMessage message -> message.toolCalls.empty && message.toolResults.empty }
+                        .collect { ModelMessage message -> toDTO(message, conversation.cardsOf(message)) }
+        )
+    }
+
+    @Override
+    void clearConversation() {
+        conversationService.clearConversations()
+    }
+
+    @Override
+    void sendFeedback(AssistantFeedbackRequestDTO feedback) {
+        Boolean helpful = feedback?.rating == null ? null : feedback.rating == AssistantFeedbackRatingDTO.UP
+        feedbackService.rate(feedback?.replyId, helpful, feedback?.comment)
+    }
+
+    @Override
+    List<AssistantFeedbackDTO> getFeedback(Integer limit) {
+        return usageService.latestFeedback(limit)
+    }
+
+    @Override
+    AssistantUsageDTO getUsage() {
+        return usageService.usage()
+    }
+
+    private static AssistantConversationMessageDTO toDTO(ModelMessage message, List<AssistantCard> cards) {
+        AssistantMessageRoleDTO role = message.role == ModelMessage.Role.USER ? AssistantMessageRoleDTO.USER : AssistantMessageRoleDTO.ASSISTANT
+        return new AssistantConversationMessageDTO(role: role, text: message.text, replyId: message.replyId,
+                cards: toDTO(cards))
+    }
+
+    private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
+        return cards.collect { AssistantCard card ->
+            if (card.type == AssistantCard.TABLE) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,
+                        columns: new ArrayList<String>(card.columns),
+                        rows: card.rows.collect { List<String> row -> new ArrayList<String>(row) as List },
+                        source: card.source, asOf: card.asOf, prefilledFields: [])
+            }
+            if (card.type == AssistantCard.CHOICES) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.CHOICES, title: card.title,
+                        choices: card.choices.collect { AssistantCard.Choice it -> new AssistantCardChoiceDTO(label: it.label, message: it.message) },
+                        prefilledFields: [])
+            }
+            if (card.stepsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.STEPS, title: card.title, steps: new ArrayList<String>(card.steps),
+                        helpUrl: card.helpUrl, helpTitle: card.helpTitle, helpRelease: card.helpRelease,
+                        docsAvailable: card.docsAvailable, prefilledFields: [])
+            }
+            if (card.filterCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.FILTER, title: card.title, route: card.route,
+                        entity: card.entity, search: card.search, count: card.count, explanation: card.explanation,
+                        prefilledFields: [])
+            }
+            if (card.conflictsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.CONFLICTS, title: card.title,
+                        conflictCount: card.conflictCount, fromDate: card.fromDate, toDate: card.toDate,
+                        siteName: card.siteName, conflicts: card.conflicts.collect { AssistantConflict it -> toDTO(it) },
+                        prefilledFields: [])
+            }
+            return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
+                    entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
+        }
+    }
+
+    private static AssistantConflictDTO toDTO(AssistantConflict conflict) {
+        return new AssistantConflictDTO(type: AssistantConflictTypeDTO.fromValue(conflict.type), date: conflict.date,
+                name: conflict.name, sessions: conflict.sessions.collect { AssistantConflict.Session it ->
+            new AssistantConflictSessionDTO(classId: it.classId, classCode: it.classCode, route: it.route,
+                    start: it.start, end: it.end, roomName: it.roomName)
+        })
+    }
+}

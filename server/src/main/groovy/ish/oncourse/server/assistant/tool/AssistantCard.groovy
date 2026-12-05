@@ -1,0 +1,355 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.tool
+
+import groovy.transform.CompileStatic
+import groovy.transform.EqualsAndHashCode
+
+import java.time.LocalDate
+
+/**
+ * A card under a reply of the onCourse Assistant: a link that opens a record or a prefilled screen of onCourse.
+ * onCourse builds it from a link tool's checked input, never from text of the AI model, and only for a screen or record
+ * the user may open. It goes to the client only: the model gets a description without the record's data.
+ * <p>
+ * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
+ * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * <p>
+ * A table card ({@link #forTable}) and a choices card ({@link #forChoices}) are built by a read tool from records the
+ * user may view, e.g. a student's enrolments, or the people a name matches to choose from. They hold personal data,
+ * which only the user sees.
+ * <p>
+ * A filter card ({@link #forFilter}) shows an AQL search of a list that onCourse validated and counted, with the model's
+ * explanation as plain text. The user may edit the search and apply it to the list; nothing is saved.
+ * <p>
+ * A conflicts card ({@link #forConflicts}) lists the timetable clashes of a date range that onCourse found, each with
+ * links to its classes, which the user may view.
+ */
+@CompileStatic
+@EqualsAndHashCode
+final class AssistantCard {
+
+    static final String LINK = 'link'
+
+    static final String STEPS = 'steps'
+
+    static final String TABLE = 'table'
+
+    static final String CHOICES = 'choices'
+
+    static final String FILTER = 'filter'
+
+    static final String CONFLICTS = 'conflicts'
+
+    final String type
+
+    /**
+     * What the link opens, e.g. "Open refund for Invoice 304". It may name the record, e.g. a contact, which the user may view
+     */
+    final String title
+
+    /**
+     * Route inside the app, with the prefill parameters, e.g. /paymentOut/new?invoiceId=12
+     */
+    final String route
+
+    /**
+     * The prefilled screen, e.g. refund, or null for a link to a record
+     */
+    final String screen
+
+    /**
+     * Entity of the record the link opens or the screen is prefilled from, e.g. Invoice
+     */
+    final String entity
+
+    final Long entityId
+
+    /**
+     * Names of the fields the screen prefills, empty for a link to a record
+     */
+    final List<String> prefilledFields
+
+    /**
+     * Numbered steps of a steps card, in order, empty for a link
+     */
+    final List<String> steps
+
+    /**
+     * URL of the help page of a steps card to read more, or null
+     */
+    final String helpUrl
+
+    /**
+     * Title of that help page, e.g. "Cancelling a Class"
+     */
+    final String helpTitle
+
+    /**
+     * The onCourse release whose help docs a steps card was checked against, e.g. 124.2.2, or null for a link
+     */
+    final String helpRelease
+
+    /**
+     * For a steps card: false if no help docs are indexed for the release, so the steps weren't checked against them.
+     * Null for a link
+     */
+    final Boolean docsAvailable
+
+    /**
+     * Column headings of a table card, empty for other cards
+     */
+    final List<String> columns
+
+    /**
+     * Rows of a table card, each with a cell for every column (empty for no value), empty for other cards
+     */
+    final List<List<String>> rows
+
+    /**
+     * For a table card: the records its figures come from, e.g. "Jane Smith contact record"
+     */
+    final String source
+
+    /**
+     * For a table card: the time its figures are as of, e.g. 2026-11-18T10:42:00+11:00
+     */
+    final String asOf
+
+    /**
+     * Choices of a choices card, in order, empty for other cards
+     */
+    final List<Choice> choices
+
+    /**
+     * The validated AQL search of a filter card, null for other cards
+     */
+    final String search
+
+    /**
+     * Records the search of a filter card matched when it was validated, null for other cards
+     */
+    final Long count
+
+    /**
+     * What the search of a filter card finds, the model's plain text, null for other cards
+     */
+    final String explanation
+
+    /**
+     * For a conflicts card: how many clashes the date range has, which may be more than {@link #conflicts} lists.
+     * Null for other cards
+     */
+    final Integer conflictCount
+
+    /**
+     * For a conflicts card: the first and last days of the date range checked
+     */
+    final LocalDate fromDate
+    final LocalDate toDate
+
+    /**
+     * For a conflicts card: the site whose rooms were checked, or null for every site
+     */
+    final String siteName
+
+    /**
+     * For a conflicts card: its clashes by date and time. Empty for other cards
+     */
+    final List<AssistantConflict> conflicts
+
+    AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
+        this.type = LINK
+        this.title = title
+        this.route = route
+        this.screen = screen
+        this.entity = entity
+        this.entityId = entityId
+        this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
+        this.steps = Collections.<String>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    private AssistantCard(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                          boolean docsAvailable) {
+        this.type = STEPS
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
+        this.helpUrl = helpUrl
+        this.helpTitle = helpTitle
+        this.helpRelease = helpRelease
+        this.docsAvailable = docsAvailable
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    private AssistantCard(String type, String title, List<String> columns, List<List<String>> rows, String source,
+                          String asOf, List<Choice> choices) {
+        this.type = type
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.columns = Collections.unmodifiableList(new ArrayList<String>(columns))
+        this.rows = Collections.unmodifiableList(rows.collect { List<String> row ->
+            Collections.unmodifiableList(new ArrayList<String>(row))
+        })
+        this.source = source
+        this.asOf = asOf
+        this.choices = Collections.unmodifiableList(new ArrayList<Choice>(choices))
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    /**
+     * A table of records under the reply, with where they come from and the time they are as of.
+     *
+     * @param rows a cell for every column in each row
+     */
+    static AssistantCard forTable(String title, List<String> columns, List<List<String>> rows, String source, String asOf) {
+        return new AssistantCard(TABLE, title, columns, rows, source, asOf, Collections.<Choice>emptyList())
+    }
+
+    /**
+     * Choices the user picks one of, e.g. the people a name matches. A choice the user clicks is sent as their next
+     * message.
+     */
+    static AssistantCard forChoices(String title, List<Choice> choices) {
+        return new AssistantCard(CHOICES, title, Collections.<String>emptyList(), Collections.<List<String>>emptyList(),
+                null, null, choices)
+    }
+
+    /**
+     * A choice of a choices card: what it shows, and the message it sends when clicked
+     */
+    @EqualsAndHashCode
+    static final class Choice {
+
+        /**
+         * What the choice shows, e.g. "Jane Smith · b. 1992 · Parramatta"
+         */
+        final String label
+
+        /**
+         * The message the choice sends, which tells the record chosen, e.g. "Jane Smith · b. 1992 · Parramatta (contact 12)"
+         */
+        final String message
+
+        Choice(String label, String message) {
+            this.label = label
+            this.message = message
+        }
+    }
+
+    private AssistantCard(String title, int conflictCount, LocalDate fromDate, LocalDate toDate, String siteName,
+                          List<AssistantConflict> conflicts) {
+        this.type = CONFLICTS
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.conflictCount = conflictCount
+        this.fromDate = fromDate
+        this.toDate = toDate
+        this.siteName = siteName
+        this.conflicts = Collections.unmodifiableList(new ArrayList<AssistantConflict>(conflicts))
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+    }
+
+    /**
+     * A card with the timetable clashes of a date range, each with links to its classes.
+     *
+     * @param conflictCount how many clashes the range has, at least as many as are listed
+     * @param siteName the site whose rooms were checked, or null for every site
+     */
+    static AssistantCard forConflicts(String title, int conflictCount, LocalDate fromDate, LocalDate toDate,
+                                      String siteName, List<AssistantConflict> conflicts) {
+        return new AssistantCard(title, conflictCount, fromDate, toDate, siteName, conflicts)
+    }
+
+    boolean isConflictsCard() {
+        return type == CONFLICTS
+    }
+
+    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation) {
+        this.type = FILTER
+        this.title = title
+        this.route = route
+        this.entity = entity
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.search = search
+        this.count = count
+        this.explanation = explanation
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    /**
+     * A card with a validated AQL search of a list, to apply to the list without saving it.
+     *
+     * @param title name of the list, e.g. Classes
+     * @param route route of the list, without a query, e.g. /class
+     * @param count records the search matched
+     */
+    static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation) {
+        return new AssistantCard(title, route, entity, search, count, explanation)
+    }
+
+    /**
+     * A card with the numbered steps of how to do something in onCourse, and the help page to read more.
+     *
+     * @param helpUrl URL of a page of the help docs index, or null
+     * @param docsAvailable false if no help docs are indexed for the release
+     */
+    static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                                  boolean docsAvailable) {
+        return new AssistantCard(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable)
+    }
+
+    boolean isStepsCard() {
+        return type == STEPS
+    }
+
+    boolean isFilterCard() {
+        return type == FILTER
+    }
+
+    @Override
+    String toString() {
+        // the title, the steps, the rows and the choices may name a contact, keep them out of logs
+        if (stepsCard) {
+            return "AssistantCard{steps, ${steps.size()}}"
+        }
+        if (type == TABLE) {
+            return "AssistantCard{table, ${rows.size()}}"
+        }
+        if (type == CHOICES) {
+            return "AssistantCard{choices, ${choices.size()}}"
+        }
+        // the search may name a contact
+        if (filterCard) {
+            return "AssistantCard{filter, ${entity}}"
+        }
+        if (conflictsCard) {
+            return "AssistantCard{conflicts, ${conflictCount}}"
+        }
+        return "AssistantCard{${screen ?: 'record'}, ${entity}}"
+    }
+}

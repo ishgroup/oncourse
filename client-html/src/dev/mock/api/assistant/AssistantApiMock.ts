@@ -1,0 +1,240 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { AssistantCard, AssistantConversationMessage, AssistantFeedbackRequest, AssistantUsage } from "@api/model";
+import { parseJson, promiseResolve } from "../../MockAdapter";
+
+export const MOCK_CONVERSATION_ID = "mock-conversation";
+
+export const MOCK_REFUND_REPLY = "I can't issue refunds, but I've prefilled the refund screen for you to review.";
+
+/**
+ * The card the server sends for "Refund Invoice <number>", as in the SST-268 mock.
+ */
+export const mockRefundCard = (invoiceNumber: string): AssistantCard => ({
+  type: "link",
+  title: `Open refund for Invoice ${invoiceNumber}`,
+  route: `/paymentOut/new?invoiceId=${invoiceNumber}`,
+  screen: "refund",
+  entity: "Invoice",
+  entityId: Number(invoiceNumber),
+  prefilledFields: ["payeeName", "invoices", "amount"]
+});
+
+export const MOCK_CANCEL_CLASS_REPLY = "Here's how to cancel HLTAID011-04. Cancelling notifies all 11 enrolled students.";
+
+/**
+ * The steps card the server sends for "How do I cancel a class?", as in the SST-274 mock.
+ */
+export const mockCancelClassSteps = (): AssistantCard => ({
+  type: "steps",
+  title: "Cancel a class",
+  steps: [
+    "Go to Classes and open HLTAID011-04 (Sat 19 Dec).",
+    "Click Cancel class in the cogwheel menu.",
+    "Choose a refund or a transfer for the 11 enrolled students.",
+    "Click Confirm cancellation."
+  ],
+  helpUrl: "https://ishoncourse.readme.io/docs/cancelling-a-class",
+  helpTitle: "Cancelling a Class",
+  helpRelease: "124.2",
+  docsAvailable: true,
+  prefilledFields: []
+});
+
+export const MOCK_STUDENT_QUESTION_REPLY = "I found 2 students named Jane Smith. Which one?";
+
+export const MOCK_STUDENT_REPLY = "Jane Smith has 3 enrolments; $120.00 is still owing for Excel Basics.";
+
+/**
+ * The choices card the server sends for "Show me Jane Smith's enrolments", as in the SST-266 mock.
+ */
+export const mockStudentChoices = (): AssistantCard => ({
+  type: "choices",
+  title: "Which student?",
+  choices: [
+    { label: "Jane Smith · b. 1992 · Parramatta", message: "Jane Smith · b. 1992 · Parramatta (contact 1)" },
+    { label: "Jane Smith · b. 1978 · Sydney", message: "Jane Smith · b. 1978 · Sydney (contact 2)" }
+  ],
+  prefilledFields: []
+});
+
+/**
+ * The table card the server sends for the Jane Smith chosen, as in the SST-266 mock.
+ */
+export const mockStudentTable = (): AssistantCard => ({
+  type: "table",
+  title: "Jane Smith · 1992",
+  columns: ["Class", "Date", "Status", "Paid", "Result"],
+  rows: [
+    ["Provide First Aid (HLTAID011-4)", "19 Dec 2026", "Active", "Paid", ""],
+    ["Excel Basics (EXCEL-2)", "20 Dec 2026", "Active", "$120.00 owing", ""],
+    ["WHS Induction (WHS-1)", "10 Aug 2026", "Active", "Paid", "Competency achieved/pass"]
+  ],
+  source: "Jane Smith contact record",
+  asOf: "2026-11-18T10:42:00+11:00",
+  prefilledFields: []
+});
+
+export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
+  currency: "USD",
+  thisMonth: {
+    month: "2026-12",
+    replies: 120,
+    failedReplies: 1,
+    activeUsers: 4,
+    modelCalls: 310,
+    toolCalls: 190,
+    inputTokens: 620000,
+    outputTokens: 74000,
+    cacheReadTokens: 1240000,
+    cacheWriteTokens: 31000,
+    estimatedCost: 2.4644,
+    helpfulFeedback: 9,
+    unhelpfulFeedback: 2
+  },
+  lastMonth: {
+    month: "2026-11",
+    replies: 0,
+    failedReplies: 0,
+    activeUsers: 0,
+    modelCalls: 0,
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCost: 0,
+    helpfulFeedback: 0,
+    unhelpfulFeedback: 0
+  },
+  weeklyActiveUsers: [
+    { weekStart: "2026-11-23", activeUsers: 2 },
+    { weekStart: "2026-11-30", activeUsers: 3 }
+  ]
+};
+
+export const MOCK_CONFLICTS_REPLY = "There are 3 conflicts in December 2026: 1 room double-booking, 1 tutor rostered "
+  + "twice and 1 session on a college holiday. Source: onCourse timetable, as of 4 Dec 2026 9:00am.";
+
+/**
+ * The conflicts card the server sends for "Check conflicts for all December classes".
+ */
+export const mockDecemberConflicts = (): AssistantCard => ({
+  type: "conflicts",
+  title: "Conflicts in December 2026",
+  conflictCount: 3,
+  fromDate: "2026-12-01",
+  toDate: "2026-12-31",
+  conflicts: [
+    {
+      type: "room",
+      date: "2026-12-02",
+      name: "Room S1",
+      sessions: [
+        {
+          classId: 1, classCode: "HLTAID011-03", route: "/class/1", start: "10:00", end: "12:00", roomName: "Room S1"
+        },
+        {
+          classId: 2, classCode: "BSBWHS-01", route: "/class/2", start: "11:00", end: "13:00", roomName: "Room S1"
+        }
+      ]
+    },
+    {
+      type: "tutor",
+      date: "2026-12-02",
+      name: "John Smith",
+      sessions: [
+        {
+          classId: 1, classCode: "HLTAID011-03", route: "/class/1", start: "10:00", end: "12:00", roomName: "Room S1"
+        },
+        {
+          classId: 3, classCode: "HLTAID011-04", route: "/class/3", start: "11:30", end: "13:00", roomName: "Room S2"
+        }
+      ]
+    },
+    {
+      type: "holiday",
+      date: "2026-12-25",
+      name: "Christmas Day",
+      sessions: [
+        {
+          classId: 2, classCode: "BSBWHS-01", route: "/class/2", start: "09:00", end: "12:00", roomName: "Room S2"
+        }
+      ]
+    }
+  ],
+  prefilledFields: []
+});
+
+export function AssistantApiMock() {
+  // the conversation of the logged in user, kept like on the server until it is restarted
+  let conversationId: string = null;
+  let messages: AssistantConversationMessage[] = [];
+  let replyId = 0;
+  // the feedback the server got, by reply
+  const feedback: { [replyId: number]: AssistantFeedbackRequest } = {};
+
+  this.api.onPost("/v1/assistant/message").reply(config => {
+    const { conversationId: continued, text } = parseJson(config.data);
+    // an unknown conversation starts a new one
+    if (continued !== conversationId) {
+      messages = [];
+    }
+    conversationId = continued || MOCK_CONVERSATION_ID;
+    const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
+    const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
+    const student = /^show me jane smith'?s enrolments\??$/i.test(text?.trim() || "");
+    const studentChosen = /\(contact \d+\)$/.test(text?.trim() || "");
+    const conflicts = /^check conflicts for all december classes$/i.test(text?.trim() || "");
+    let reply = `Mock reply to: ${text}`;
+    let cards: AssistantCard[] = [];
+    if (refund) {
+      reply = MOCK_REFUND_REPLY;
+      cards = [mockRefundCard(refund[1])];
+    } else if (howTo) {
+      reply = MOCK_CANCEL_CLASS_REPLY;
+      cards = [mockCancelClassSteps()];
+    } else if (student) {
+      reply = MOCK_STUDENT_QUESTION_REPLY;
+      cards = [mockStudentChoices()];
+    } else if (studentChosen) {
+      reply = MOCK_STUDENT_REPLY;
+      cards = [mockStudentTable()];
+    } else if (conflicts) {
+      reply = MOCK_CONFLICTS_REPLY;
+      cards = [mockDecemberConflicts()];
+    }
+    replyId++;
+    const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };
+    messages = [...messages, { role: "user", text }, { role: "assistant", ...answer }];
+
+    return promiseResolve(config, { conversationId, ...answer });
+  });
+
+  this.api.onGet("/v1/assistant/conversation").reply(config => promiseResolve(
+    config,
+    conversationId ? { conversationId, messages } : { messages: [] }
+  ));
+
+  this.api.onDelete("/v1/assistant/conversation").reply(config => {
+    conversationId = null;
+    messages = [];
+    return promiseResolve(config);
+  });
+
+  this.api.onPost("/v1/assistant/feedback").reply(config => {
+    const request: AssistantFeedbackRequest = parseJson(config.data);
+    feedback[request.replyId] = request;
+    return promiseResolve(config);
+  });
+
+  this.api.onGet("/v1/assistant/feedback").reply(config => promiseResolve(
+    config,
+    Object.values(feedback).map(item => ({ replyId: item.replyId, rating: item.rating, comment: item.comment }))
+  ));
+
+  this.api.onGet("/v1/assistant/usage").reply(config => promiseResolve(config, MOCK_ASSISTANT_USAGE));
+}

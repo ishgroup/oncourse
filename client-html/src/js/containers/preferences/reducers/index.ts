@@ -61,6 +61,7 @@ import {
   GET_FUNDING_CONTACTS_FULFILLED,
   SAVE_FUNDING_CONTACTS_FULFILLED
 } from '../containers/funding-contracts/actions';
+import { GET_ASSISTANT_USAGE_FULFILLED } from '../containers/assistant/actions';
 import { PreferencesState } from './state';
 
 export const preferencesReducer = (state: PreferencesState = {}, action: IAction<any>): PreferencesState => {
@@ -222,6 +223,13 @@ export const preferencesReducer = (state: PreferencesState = {}, action: IAction
       return {
         ...state,
         [type]: count
+      };
+    }
+
+    case GET_ASSISTANT_USAGE_FULFILLED: {
+      return {
+        ...state,
+        assistantUsage: action.payload.usage
       };
     }
 
