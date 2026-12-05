@@ -35,6 +35,10 @@ tags:
 paths:
   /access:
     $ref: './path/access/api.yml'
+  /assistant/changeSet/cancel:
+    $ref: './path/assistant/changeSet/cancel/api.yaml'
+  /assistant/changeSet/confirm:
+    $ref: './path/assistant/changeSet/confirm/api.yaml'
   /assistant/conversation:
     $ref: './path/assistant/conversation/api.yaml'
   /assistant/feedback:

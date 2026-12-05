@@ -1,0 +1,51 @@
+post:
+  operationId: confirmChangeSet
+  summary: Confirm a change the onCourse Assistant proposed on a review card
+  description: >
+    Applies all the changes of a change set the onCourse Assistant proposed to the current user, in one transaction:
+    all of them are saved, or none. Only the user confirms a change set, from its review card; the AI model never can.
+    The user's permissions to make every change are checked again, and the change set is refused, changing nothing,
+    when any of its records changed since the proposal: the status is then stale. The audit entries of the changes
+    have the source assistant, the user's message the change was proposed for, the values before and after, and the
+    id of the change set. Available only while the server allows data changes (onCourse.yml assistant.dataChanges),
+    and only to users the assistant is available to.
+  tags:
+    - Assistant
+  parameters:
+    - name: request
+      in: body
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetRequest.yaml'
+      required: true
+  responses:
+    '200':
+      description: The change set is applied, or stale and nothing was changed.
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
+    '400':
+      description: The changes couldn't be saved, so nothing was changed.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '403':
+      description: >
+        The onCourse Assistant is not available to the user, the server doesn't allow data changes, or the user's role
+        doesn't allow every change of the change set.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '404':
+      description: >
+        There is no such change set of the user in this login session: it expired with the session or the
+        conversation was restarted.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '409':
+      description: The change set is no longer waiting to be confirmed, e.g. it was confirmed or cancelled already.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission

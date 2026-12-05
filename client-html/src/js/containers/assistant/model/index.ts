@@ -44,6 +44,12 @@ export interface AssistantFilterCheck {
   errors: SearchError[];
 }
 
+// a review card in this tab: its decision is on its way to the server, or failed
+export interface AssistantReviewState {
+  pending?: boolean;
+  error?: string;
+}
+
 export interface AssistantState {
   open: boolean;
   conversationId: string | null;
@@ -64,4 +70,6 @@ export interface AssistantState {
   guidanceOnly: boolean;
   // the last check of the edited search of each filter card, by the card's key, shown under the card
   filterChecks: Record<string, AssistantFilterCheck>;
+  // the review cards being confirmed or cancelled, or whose decision failed, by change set
+  reviews: { [changeSetId: string]: AssistantReviewState };
 }

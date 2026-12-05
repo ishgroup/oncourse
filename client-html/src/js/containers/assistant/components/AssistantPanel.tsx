@@ -20,7 +20,13 @@ import { makeAppStyles } from 'ish-ui';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
-import { restartAssistantConversation, sendAssistantMessage, setAssistantGuidanceOnly } from '../actions';
+import {
+  cancelAssistantChangeSet,
+  confirmAssistantChangeSet,
+  restartAssistantConversation,
+  sendAssistantMessage,
+  setAssistantGuidanceOnly
+} from '../actions';
 import {
   ASSISTANT_MAX_TEXT,
   ASSISTANT_PANEL_ID,
@@ -28,9 +34,9 @@ import {
   ASSISTANT_PANEL_WIDTH,
   ASSISTANT_SUGGESTIONS
 } from '../constants';
-import { AssistantRole } from '../model';
+import { AssistantChatMessage, AssistantRole } from '../model';
 import { isFilterCard } from '../utils/filters';
-import { assistantDoItForMe } from '../utils/guidance';
+import { assistantDoItForMe, assistantShowMeHow } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
   ASSISTANT_EASING_IN,
@@ -48,6 +54,7 @@ import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
+import AssistantReviewCard from './AssistantReviewCard';
 import AssistantStepsCard from './AssistantStepsCard';
 import AssistantTableCard from './AssistantTableCard';
 
@@ -59,9 +66,23 @@ const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
 
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
+const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
+
 // a link card: links have no type in replies kept from before the other cards; never steps, a filter, conflicts, a
-// table or choices, also not a filter card that can't be shown
+// table, choices or a review, also not a filter card that can't be shown
 const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
+
+/**
+ * @return the user's message the reply answers, the one before it
+ */
+const requestOf = (messages: AssistantChatMessage[], reply: AssistantChatMessage): string => {
+  for (let i = messages.indexOf(reply) - 1; i >= 0; i--) {
+    if (messages[i].role === "user") {
+      return messages[i].text;
+    }
+  }
+  return "";
+};
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -299,6 +320,7 @@ const AssistantPanel = ({
   const restarting = useAppSelector(state => state.assistant.restarting);
   const firstName = useAppSelector(state => state.systemUser?.firstName);
   const guidanceOnly = useAppSelector(state => state.assistant.guidanceOnly);
+  const reviews = useAppSelector(state => state.assistant.reviews);
 
   const [text, setText] = useState("");
   // the user is asked before the conversation is cleared
@@ -399,6 +421,20 @@ const AssistantPanel = ({
       return;
     }
     dispatch(assistantDoItForMe(card.title || $t("assistant_steps")));
+    inputRef.current?.focus();
+  };
+
+  // Edit on a review card: the user's message comes back into the input, to change it and send it again
+  const editRequest = (reply: AssistantChatMessage) => {
+    setText(requestOf(messages, reply));
+    inputRef.current?.focus();
+  };
+
+  const showMeHow = (card: AssistantCard) => {
+    if (busy) {
+      return;
+    }
+    dispatch(assistantShowMeHow(card.title || $t("assistant_review")));
     inputRef.current?.focus();
   };
 
@@ -592,6 +628,20 @@ const AssistantPanel = ({
                   // a choice answers the latest reply only
                   onChoose={message === messages[messages.length - 1] ? choose : undefined}
                   disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isReviewCard).map(card => (
+                <AssistantReviewCard
+                  key={`review-${card.changeSetId}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  review={reviews?.[card.changeSetId]}
+                  disabled={busy}
+                  // confirmed only here, by the user: the assistant can't
+                  onConfirm={() => dispatch(confirmAssistantChangeSet(card.changeSetId))}
+                  onEdit={() => editRequest(message)}
+                  onShowMeHow={() => showMeHow(card)}
+                  onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
                 />
               ))}
               {message.cards?.some(isLinkCard) && (

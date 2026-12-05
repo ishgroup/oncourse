@@ -15,6 +15,7 @@ import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,6 +25,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * and to their login session: it isn't found in another session of the user, so it lasts for one login session.
  * A new conversation is kept only after its first successful exchange. Conversations idle for too long are dropped,
  * each user keeps only their latest conversations, and each conversation keeps only its latest messages.
+ * <p>
+ * It also keeps the change sets the assistant proposed on review cards, the same way: each belongs to the user and
+ * the login session it was proposed in, and expires with the session, when the user's conversations are cleared, when
+ * its conversation is dropped, or when it is idle for too long. Only the change sets waiting for the user count
+ * towards the user's limit; the others are dropped when the user's next change set comes.
  */
 @Singleton
 @CompileStatic
@@ -36,6 +42,7 @@ class AssistantConversationStore {
     // a backstop for all users together
     static final int MAX_CONVERSATIONS = 1000
     static final long MAX_IDLE_MILLIS = TimeUnit.HOURS.toMillis(12)
+    static final int MAX_CHANGE_SETS_PER_USER = 20
 
     static class Conversation {
 
@@ -128,6 +135,8 @@ class AssistantConversationStore {
     private final Set<Conversation> inUse = Collections.newSetFromMap(new WeakHashMap<Conversation, Boolean>())
     // guarded by this: how many times conversations were saved, orders the saves within the same millisecond
     private long saves
+    // guarded by this: the proposed change sets by id, oldest first
+    private final Map<String, AssistantChangeSet> changeSets = new LinkedHashMap<>()
 
     /**
      * Returns the user's conversation with this id in this login session, or null when there is no id,
@@ -201,6 +210,7 @@ class AssistantConversationStore {
      */
     synchronized void clearForUser(Long userId) {
         conversations.values().removeIf { Conversation it -> it.userId == userId }
+        dropChangeSets { AssistantChangeSet it -> it.userId == userId }
         for (Iterator<Conversation> it = inUse.iterator(); it.hasNext();) {
             Conversation conversation = it.next()
             if (conversation.userId == userId) {
@@ -211,10 +221,58 @@ class AssistantConversationStore {
     }
 
     /**
-     * @return ids of the users who have kept conversations
+     * @return ids of the users who have kept conversations or change sets
      */
     synchronized Set<Long> userIds() {
-        return conversations.values().collect { Conversation it -> it.userId } as Set<Long>
+        Set<Long> users = conversations.values().collect { Conversation it -> it.userId } as Set<Long>
+        users.addAll(changeSets.values().collect { AssistantChangeSet it -> it.userId })
+        return users
+    }
+
+    /**
+     * Keeps a change set the assistant proposed, dropping the user's oldest ones over the limit: they expire.
+     */
+    synchronized void addChangeSet(AssistantChangeSet changeSet) {
+        long now = currentTimeMillis()
+        evictIdle(now)
+        // the user's decided ones: applied, cancelled, stale or expired
+        changeSets.values().removeIf { AssistantChangeSet it ->
+            it.userId == changeSet.userId && it.status != AssistantChangeSet.Status.PROPOSED
+        }
+        List<AssistantChangeSet> waiting = changeSets.values().findAll { AssistantChangeSet it -> it.userId == changeSet.userId }
+                .sort { AssistantChangeSet it -> it.lastUsed }
+        for (int i = 0; i <= waiting.size() - MAX_CHANGE_SETS_PER_USER; i++) {
+            waiting[i].expire()
+            changeSets.remove(waiting[i].id)
+        }
+        changeSet.lastUsed = now
+        changeSets.put(changeSet.id, changeSet)
+    }
+
+    /**
+     * Drops a change set that is never shown or was replaced, so that it can't be confirmed.
+     */
+    synchronized void removeChangeSet(AssistantChangeSet changeSet) {
+        changeSets.remove(changeSet.id, changeSet)
+    }
+
+    /**
+     * Returns the user's change set with this id in this login session, or null when it is gone (expired), it belongs
+     * to someone else or to another login session.
+     */
+    synchronized AssistantChangeSet findChangeSet(String id, Long userId, String sessionId = null) {
+        long now = currentTimeMillis()
+        evictIdle(now)
+        AssistantChangeSet changeSet = id ? changeSets.get(id) : null
+        if (changeSet == null || changeSet.userId != userId || changeSet.sessionId != sessionId) {
+            return null
+        }
+        changeSet.lastUsed = now
+        return changeSet
+    }
+
+    synchronized int changeSetCount(Long userId) {
+        return changeSets.values().count { AssistantChangeSet it -> it.userId == userId } as int
     }
 
     synchronized int size() {
@@ -230,7 +288,30 @@ class AssistantConversationStore {
     }
 
     private void evictIdle(long now) {
-        conversations.values().removeIf { Conversation it -> now - it.lastUsed > MAX_IDLE_MILLIS }
+        List<Conversation> idle = conversations.values().findAll { Conversation it -> now - it.lastUsed > MAX_IDLE_MILLIS }.toList()
+        idle.each { Conversation it -> remove(it) }
+        dropChangeSets { AssistantChangeSet it -> now - it.lastUsed > MAX_IDLE_MILLIS }
+    }
+
+    /**
+     * Drops the conversation and the change sets proposed in it.
+     */
+    private void remove(Conversation conversation) {
+        conversations.remove(conversation.id)
+        dropChangeSets { AssistantChangeSet it -> it.conversationId == conversation.id }
+    }
+
+    /**
+     * Drops the matching change sets: those still waiting for the user expire.
+     */
+    private void dropChangeSets(Closure<Boolean> matching) {
+        changeSets.values().removeIf { AssistantChangeSet it ->
+            if (!matching.call(it)) {
+                return false
+            }
+            it.expire()
+            return true
+        }
     }
 
     /**
@@ -239,7 +320,7 @@ class AssistantConversationStore {
     private void evictOldestOverLimit(int limit, Closure<Boolean> matching) {
         List<Conversation> candidates = conversations.values().findAll(matching).sort { Conversation it -> it.lastUsed }
         for (int i = 0; i <= candidates.size() - limit; i++) {
-            conversations.remove(candidates[i].id)
+            remove(candidates[i])
         }
     }
 }

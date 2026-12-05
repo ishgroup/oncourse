@@ -1,0 +1,38 @@
+post:
+  operationId: cancelChangeSet
+  summary: Cancel a change the onCourse Assistant proposed on a review card
+  description: >
+    Cancels a change set the onCourse Assistant proposed to the current user, so that it can no longer be confirmed.
+    Nothing is changed. Available only to users the assistant is available to.
+  tags:
+    - Assistant
+  parameters:
+    - name: request
+      in: body
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetRequest.yaml'
+      required: true
+  responses:
+    '200':
+      description: The change set is cancelled.
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
+    '403':
+      description: The onCourse Assistant is not available to the user.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '404':
+      description: There is no such change set of the user in this login session.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '409':
+      description: The change set is no longer waiting to be confirmed, e.g. it was confirmed already.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission

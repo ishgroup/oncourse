@@ -1,0 +1,236 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { AssistantCard } from '@api/model';
+import $t from '@t';
+import Button from '@mui/material/Button';
+import { alpha } from '@mui/material/styles';
+import clsx from 'clsx';
+import { makeAppStyles } from 'ish-ui';
+import React from 'react';
+import { AssistantReviewState } from '../model';
+import { assistantAppearStyle } from '../utils/motion';
+
+const useStyles = makeAppStyles()(theme => ({
+  card: {
+    ...assistantAppearStyle("bottom left"),
+    alignSelf: "flex-start",
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(0.75),
+    maxWidth: "88%",
+    padding: theme.spacing(1.25, 2),
+    borderRadius: 12,
+    color: theme.palette.text.primary,
+    backgroundColor: theme.palette.background.paper,
+    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+  },
+  label: {
+    fontSize: "0.6875rem",
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    color: theme.palette.primary.main
+  },
+  title: {
+    margin: 0,
+    fontSize: "0.9rem",
+    fontWeight: 600,
+    lineHeight: 1.4,
+    overflowWrap: "anywhere"
+  },
+  changes: {
+    maxHeight: 240,
+    overflowY: "auto"
+  },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+    fontSize: "0.8125rem",
+    lineHeight: 1.4,
+    "& th, & td": {
+      padding: theme.spacing(0.25, 0.75, 0.25, 0),
+      textAlign: "left",
+      verticalAlign: "top",
+      overflowWrap: "anywhere"
+    },
+    "& th": {
+      fontWeight: 600,
+      color: theme.palette.text.secondary
+    }
+  },
+  before: {
+    color: theme.palette.text.secondary,
+    textDecoration: "line-through"
+  },
+  after: {
+    fontWeight: 600
+  },
+  heading: {
+    margin: 0,
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    color: theme.palette.text.secondary
+  },
+  list: {
+    margin: 0,
+    paddingLeft: theme.spacing(2.5),
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere"
+  },
+  warnings: {
+    color: theme.palette.warning.dark
+  },
+  problems: {
+    color: theme.palette.error.main
+  },
+  status: {
+    fontSize: "0.8125rem",
+    fontWeight: 600
+  },
+  error: {
+    fontSize: "0.8125rem",
+    color: theme.palette.error.main
+  },
+  actions: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(0.5)
+  },
+  action: {
+    height: 30,
+    borderRadius: 8,
+    textTransform: "none",
+    fontWeight: 600
+  }
+}));
+
+// what the card says once the change set is no longer waiting for the user
+const STATUS_TEXT = {
+  applying: "assistant_change_applying",
+  applied: "assistant_change_applied",
+  cancelled: "assistant_change_cancelled",
+  stale: "assistant_change_stale",
+  expired: "assistant_change_expired"
+};
+
+const List = ({ items, className }: { items: string[]; className?: string }) => (
+  <ul className={className}>
+    {items.map((item, index) => (
+      <li key={index}>{item}</li>
+    ))}
+  </ul>
+);
+
+interface Props {
+  card: AssistantCard;
+  className?: string;
+  // the decision on its way to the server, or its error
+  review?: AssistantReviewState;
+  // a message can't be sent now
+  disabled?: boolean;
+  onConfirm: () => void;
+  onEdit: () => void;
+  onShowMeHow: () => void;
+  onCancel: () => void;
+}
+
+/**
+ * A change the assistant proposed: the records before and after, what it doesn't affect and what to know first.
+ * Only the user confirms it, here; Confirm is offered only when the server says they may make every change.
+ */
+const AssistantReviewCard = ({
+  card, className, review, disabled = false, onConfirm, onEdit, onShowMeHow, onCancel
+}: Props) => {
+  const { classes } = useStyles();
+
+  const changes = card.changes || [];
+  const notAffected = card.notAffected || [];
+  const warnings = card.warnings || [];
+  const problems = card.problems || [];
+  const waiting = !card.status || card.status === "proposed";
+  const busy = disabled || Boolean(review?.pending);
+
+  return (
+    <section aria-label={card.title || $t("assistant_review")} className={clsx(classes.card, className)}>
+      <span className={classes.label}>{$t("assistant_review")}</span>
+      {card.title && <h3 className={classes.title}>{card.title}</h3>}
+      {changes.length > 0 && (
+        <div className={classes.changes}>
+          <table className={classes.table} aria-label={$t("assistant_review_changes")}>
+            <thead>
+              <tr>
+                <th scope="col">{$t("assistant_review_record")}</th>
+                <th scope="col">{$t("assistant_review_field")}</th>
+                <th scope="col">{$t("assistant_review_before")}</th>
+                <th scope="col">{$t("assistant_review_after")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map((change, index) => (
+                <tr key={`${change.entity}-${change.entityId}-${index}`}>
+                  <td>{change.record}</td>
+                  <td>{change.field}</td>
+                  <td className={classes.before}>{change.before}</td>
+                  <td className={classes.after}>{change.after}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {notAffected.length > 0 && (
+        <>
+          <h4 className={classes.heading}>{$t("assistant_review_not_affected")}</h4>
+          <List items={notAffected} className={classes.list} />
+        </>
+      )}
+      {warnings.length > 0 && (
+        <>
+          <h4 className={classes.heading}>{$t("assistant_review_warnings")}</h4>
+          <List items={warnings} className={clsx(classes.list, classes.warnings)} />
+        </>
+      )}
+      {waiting && problems.length > 0 && (
+        <>
+          <h4 className={classes.heading}>{$t("assistant_review_problems")}</h4>
+          <List items={problems} className={clsx(classes.list, classes.problems)} />
+        </>
+      )}
+      {!waiting && STATUS_TEXT[card.status] && (
+        <span role="status" className={classes.status}>{$t(STATUS_TEXT[card.status])}</span>
+      )}
+      {review?.error && <span role="alert" className={classes.error}>{review.error}</span>}
+      {waiting && (
+        <div className={classes.actions}>
+          {card.canConfirm && (
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              disabled={busy}
+              onClick={onConfirm}
+              className={classes.action}
+            >
+              {$t("assistant_review_confirm")}
+            </Button>
+          )}
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onEdit} className={classes.action}>
+            {$t("assistant_review_edit")}
+          </Button>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onShowMeHow} className={classes.action}>
+            {$t("assistant_show_me_how")}
+          </Button>
+          <Button size="small" variant="text" color="primary" disabled={busy} onClick={onCancel} className={classes.action}>
+            {$t("assistant_review_cancel")}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default AssistantReviewCard;

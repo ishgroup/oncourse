@@ -3,7 +3,14 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversation, AssistantFeedbackRating, AssistantReply, SearchError } from "@api/model";
+import {
+  AssistantCard,
+  AssistantChangeSetStatus,
+  AssistantConversation,
+  AssistantFeedbackRating,
+  AssistantReply,
+  SearchError
+} from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
@@ -151,4 +158,42 @@ export const checkAssistantFilterFulfilled = (id: number, key: string, search: s
 export const cancelAssistantFilterCheck = (key: string) => ({
   type: CANCEL_ASSISTANT_FILTER_CHECK,
   payload: { key }
+});
+
+export const CONFIRM_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/confirm");
+
+export const CANCEL_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/cancel");
+
+export const ASSISTANT_CHANGE_SET_DECIDED = "assistant/changeSetDecided";
+
+// not REJECTED(...): EpicUtils dispatches that one itself in development, without a message
+export const ASSISTANT_CHANGE_SET_FAILED = "assistant/changeSetFailed";
+
+/**
+ * The user confirmed a change proposed on a review card: only the user does, from the card.
+ */
+export const confirmAssistantChangeSet = (changeSetId: string) => ({
+  type: CONFIRM_ASSISTANT_CHANGE_SET,
+  payload: { changeSetId }
+});
+
+export const cancelAssistantChangeSet = (changeSetId: string) => ({
+  type: CANCEL_ASSISTANT_CHANGE_SET,
+  payload: { changeSetId }
+});
+
+/**
+ * The server confirmed or cancelled the change set: its card shows the new status.
+ */
+export const assistantChangeSetDecided = (changeSetId: string, status: AssistantChangeSetStatus) => ({
+  type: ASSISTANT_CHANGE_SET_DECIDED,
+  payload: { changeSetId, status }
+});
+
+/**
+ * @param status the change set's status when the server says it changed, e.g. expired; omitted when it didn't
+ */
+export const assistantChangeSetFailed = (changeSetId: string, message: string, status?: AssistantChangeSetStatus) => ({
+  type: ASSISTANT_CHANGE_SET_FAILED,
+  payload: { changeSetId, message, ...status ? { status } : {} }
 });

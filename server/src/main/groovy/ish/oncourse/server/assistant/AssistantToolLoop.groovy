@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import org.apache.logging.log4j.LogManager
@@ -86,13 +87,52 @@ class AssistantToolLoop {
      */
     ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
                      List<AssistantCard> cards) throws AssistantModelException {
+        return reply(model, systemPrompt, history, guidanceOnly, cards, null)
+    }
+
+    /**
+     * Asks the model and runs the tools it calls, until it answers.
+     *
+     * @param history the conversation so far, ending with the user's message
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param cards gets the cards the tools made, once the model has answered; none when the step limit or the
+     * timeout is reached, as the reply then doesn't mention them
+     * @param request the user's message, which the change sets proposed for it belong to; null proposes nothing
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     * @throws AssistantModelException if the model fails
+     */
+    ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
+                     List<AssistantCard> cards, AssistantRequest request) throws AssistantModelException {
         long deadline = nanoTime() + timeoutNanos
-        // the same tools whether or not Guidance only is on, so the prompt cache holds; the executor refuses the ones
-        // that change records. Tools that return student data are left out while the college doesn't allow it
-        List<ModelTool> tools = registry.definitions(executor.studentDataAllowed)
+        // the same tools whether or not Guidance only is on, so the prompt cache holds, except the propose tools; the
+        // executor refuses the ones that change records. Tools that return student data are left out while the college
+        // doesn't allow it
+        List<ModelTool> tools = registry.definitions(guidanceOnly, executor.studentDataAllowed)
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         List<AssistantCard> made = []
+        boolean[] answered = [false] as boolean[]
+        try {
+            ModelReply reply = answer(model, systemPrompt, messages, tools, guidanceOnly, roles, made, request, deadline, answered)
+            if (answered[0]) {
+                cards.addAll(made)
+            }
+            return reply
+        } finally {
+            // the step limit, the timeout or a failure: the reply has no cards, so its proposals are never shown
+            if (!answered[0]) {
+                executor.discardProposals(made)
+            }
+        }
+    }
+
+    /**
+     * @param answered set to true when the model answers
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     */
+    private ModelReply answer(AssistantModelProvider model, String systemPrompt, List<ModelMessage> messages,
+                              List<ModelTool> tools, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                              List<AssistantCard> made, AssistantRequest request, long deadline, boolean[] answered) {
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
@@ -101,7 +141,7 @@ class AssistantToolLoop {
             }
             ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
             if (!reply.hasToolCalls()) {
-                cards.addAll(made)
+                answered[0] = true
                 return reply
             }
             if (step >= maxSteps) {
@@ -114,13 +154,21 @@ class AssistantToolLoop {
                 if (nanoTime() - deadline > 0) {
                     return timedOut()
                 }
-                results.add(executor.execute(call, guidanceOnly, roles, made))
+                results.add(executor.execute(call, guidanceOnly, roles, made, request))
             }
             messages.add(ModelMessage.toolResults(results))
             if (nanoTime() - deadline > 0) {
                 return timedOut()
             }
         }
+    }
+
+    /**
+     * @return true if the model is offered a tool that proposes changes for a message: the server allows data changes
+     * and Guidance only is off
+     */
+    boolean offersProposals(boolean guidanceOnly) {
+        return registry.offersProposals(guidanceOnly)
     }
 
     protected long nanoTime() {

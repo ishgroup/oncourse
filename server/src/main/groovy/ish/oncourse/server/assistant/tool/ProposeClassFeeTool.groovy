@@ -1,0 +1,437 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.tool
+
+import com.google.inject.Inject
+import com.google.inject.Singleton
+import groovy.transform.CompileStatic
+import ish.common.types.AccountType
+import ish.common.types.ClassCostFlowType
+import ish.math.Money
+import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.api.dao.ClassCostDao
+import ish.oncourse.server.assistant.AssistantConfig
+import ish.oncourse.server.cayenne.ClassCost
+import ish.oncourse.server.cayenne.CourseClass
+import ish.oncourse.server.cayenne.CourseClassPaymentPlanLine
+import ish.oncourse.server.cayenne.Enrolment
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.util.MoneyUtil
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.Persistent
+import org.apache.cayenne.access.DataContext
+import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SQLSelect
+import org.apache.cayenne.validation.ValidationFailure
+import org.apache.cayenne.validation.ValidationResult
+
+import javax.ws.rs.HttpMethod
+import java.math.RoundingMode
+import java.time.Clock
+
+/**
+ * Proposes a new fee for classes, on a review card for the user to confirm.
+ * <p>
+ * The fee of a class is the student fee of its budget: the class cost that is income, per enrolment and payable on
+ * enrolment. onCourse works out the class's own fee ({@code CourseClass.feeExGst} and its tax adjustment) from it
+ * whenever the class or the cost is saved, so the tool changes the cost's amount and tax adjustment, as the budget
+ * tab of the class does through PUT /v1/list/entity/courseClass/budget/{id}. The fee is given including tax, as the
+ * class shows it.
+ * <p>
+ * Courses have no fee of their own in onCourse: a course's fee is the fee of its classes.
+ */
+@Singleton
+@CompileStatic
+class ProposeClassFeeTool implements AssistantProposeTool, AssistantViewingTool {
+
+    static final String NAME = 'propose_class_fee'
+    static final String CLASSES = 'classes'
+    static final String FEE = 'fee'
+
+    static final String FIELD = 'Fee (inc tax)'
+
+    // the operation that views a class's budget, checked before the proposal; any class id matches it
+    static final String VIEW_BUDGET_PATH = '/v1/list/entity/courseClass/budget/0'
+    // the operation that changes a budget item, which the user must be allowed for Confirm
+    static final String EDIT_BUDGET_PATH = '/v1/list/entity/courseClass/budget/'
+
+    // a fee changed by more than this share of the current fee gets a warning
+    static final BigDecimal BIG_CHANGE = new BigDecimal('0.5')
+
+    static final String NOT_ALLOWED = "Your role doesn't allow changing class fees: it can't edit class budgets."
+
+    private final ICayenneService cayenneService
+    private final IPermissionService permissionService
+    private final AssistantConfig config
+    private final Clock clock
+
+    @Inject
+    ProposeClassFeeTool(ICayenneService cayenneService, IPermissionService permissionService, AssistantConfig config) {
+        this(cayenneService, permissionService, config, Clock.systemDefaultZone())
+    }
+
+    ProposeClassFeeTool(ICayenneService cayenneService, IPermissionService permissionService, AssistantConfig config, Clock clock) {
+        this.cayenneService = cayenneService
+        this.permissionService = permissionService
+        this.config = config
+        this.clock = clock
+    }
+
+    @Override
+    String getName() {
+        return NAME
+    }
+
+    @Override
+    String getDescription() {
+        return """\
+Proposes a new fee for one or more classes, on a review card under your reply: the user reviews the fees before and \
+after, what the change doesn't affect and any warnings, and confirms it themselves. Nothing changes until they do, \
+and you can never confirm it. Use it when the user asks to change, raise or lower class or course fees; a course's \
+fee is the fee of its classes, so list its classes, e.g. found with count_records. All the classes get the same new \
+fee, at most ${AssistantChangeSet.MAX_RECORDS} classes. After it, say in one sentence what the card proposes, mention \
+its warnings, and never say the fee has changed.""".toString()
+    }
+
+    @Override
+    Map<String, Object> getInputProperties() {
+        return [
+                (CLASSES): [type       : 'array',
+                            description: 'Classes to change, each the course code and the class code joined by a dash, e.g. HLTAID011-3',
+                            items      : [type: 'string'] as Map<String, Object>] as Map<String, Object>,
+                (FEE)    : [type: 'string', description: 'The new fee including tax, as the class shows it, e.g. "250.00"'] as Map<String, Object>,
+        ] as Map<String, Object>
+    }
+
+    @Override
+    AssistantToolKind getKind() {
+        return AssistantToolKind.PROPOSE
+    }
+
+    @Override
+    String getApiPath() {
+        return VIEW_BUDGET_PATH
+    }
+
+    @Override
+    String getHttpMethod() {
+        return HttpMethod.GET
+    }
+
+    @Override
+    boolean isReturnsStudentData() {
+        return false
+    }
+
+    /**
+     * Only when the server allows data changes: the pilot stays read-only.
+     */
+    @Override
+    boolean isPilotAllowed() {
+        return config.dataChanges
+    }
+
+    @Override
+    List<String> viewedEntities(Map<String, Object> input) {
+        return ['CourseClass']
+    }
+
+    @Override
+    ToolDataAccess dataAccess(Map<String, Object> input) {
+        return ToolDataAccess.NONE
+    }
+
+    @Override
+    String invalidInput(Map<String, Object> input) {
+        Object classes = input.get(CLASSES)
+        if (!(classes instanceof List) || (classes as List).empty) {
+            return 'Give the classes: a list of class codes, each the course code and the class code joined by a dash.'
+        }
+        List list = classes as List
+        if (list.size() > AssistantChangeSet.MAX_RECORDS) {
+            return "Give at most ${AssistantChangeSet.MAX_RECORDS} classes: one card can change at most that many records.".toString()
+        }
+        for (Object reference : list) {
+            String invalid = AssistantLinks.invalidReference('CourseClass', AssistantLinks.reference(reference))
+            if (invalid) {
+                return invalid
+            }
+        }
+        if ((list.collect { Object it -> AssistantLinks.reference(it) } as Set).size() != list.size()) {
+            return 'Give each class once.'
+        }
+        if (fee(input) == null) {
+            return 'Give the new fee as an amount including tax, with at most 2 decimals, e.g. "250.00".'
+        }
+        return null
+    }
+
+    @Override
+    Map<String, String> apiQuery(Map<String, Object> input) {
+        return [:]
+    }
+
+    /**
+     * Never called: the executor asks for a proposal instead.
+     */
+    @Override
+    Object run(Map<String, Object> input) throws AssistantToolException {
+        throw new UnsupportedOperationException('A propose tool only proposes')
+    }
+
+    @Override
+    AssistantChangeSet propose(Map<String, Object> input, AssistantRequest request) throws AssistantToolException {
+        Money fee = fee(input)
+        // a throwaway context: the changes are validated in it and never committed
+        DataContext context = cayenneService.newContext
+        try {
+            return changeSet((input.get(CLASSES) as List).collect { Object it -> AssistantLinks.reference(it) }, fee, request, context)
+        } finally {
+            context.rollbackChanges()
+        }
+    }
+
+    private AssistantChangeSet changeSet(List<String> references, Money fee, AssistantRequest request, DataContext context)
+            throws AssistantToolException {
+        List<CourseClass> classes = []
+        for (String reference : references) {
+            CourseClass courseClass = AssistantLinks.find('CourseClass', reference, context) as CourseClass
+            if (classes.contains(courseClass)) {
+                throw new AssistantToolException("${reference} is the same class as another one of the list. Give each class once.".toString())
+            }
+            classes.add(courseClass)
+        }
+
+        List<AssistantChangeSet.Change> changes = []
+        List<CourseClass> changed = []
+        List<String> unchanged = []
+        List<String> warnings = []
+        List<String> problems = []
+        for (CourseClass courseClass : classes) {
+            ClassCost cost = studentFee(courseClass)
+            String label = label(courseClass)
+            Money before = courseClass.feeIncGst
+            if (before == fee) {
+                unchanged.add("${label}: it already has this fee".toString())
+                continue
+            }
+            // the records as they are now, before the change: Confirm is refused if they change meanwhile
+            Map<String, Map<String, Object>> proposed = new LinkedHashMap<>()
+            proposed.put(key(courseClass), snapshot(context, courseClass))
+            proposed.put(key(cost), snapshot(context, cost))
+
+            BigDecimal rate = cost.tax?.rate
+            Money exTax = Money.of(MoneyUtil.calculatePriceExFromPriceInc(fee, rate).toBigDecimal())
+            Money taxAdjustment = MoneyUtil.calculateTaxAdjustment(fee, exTax, rate)
+            cost.perUnitAmountExTax = exTax
+            cost.taxAdjustment = taxAdjustment
+            // what saving the cost does to the class's own fee
+            courseClass.updateClassFee()
+            Money after = courseClass.feeIncGst
+
+            problems.addAll(problemsOf(label, courseClass, cost, fee))
+            warnings.addAll(warningsOf(label, courseClass, before, after))
+            changes.add(new AssistantChangeSet.Change('CourseClass', courseClass.id, label, FIELD, amount(before), amount(after),
+                    [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal()] as Map<String, Object>,
+                    proposed))
+            changed.add(courseClass)
+        }
+        if (changes.empty) {
+            throw new AssistantToolException('All these classes already have this fee: there is nothing to change.')
+        }
+        if (!mayEdit(changes)) {
+            problems.add(0, NOT_ALLOWED)
+        }
+
+        String title = changes.size() == 1
+                ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
+                : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
+        return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes,
+                notAffected(changed, unchanged), warnings, problems, clock.millis())
+    }
+
+    /**
+     * @return the class's student fee, the one budget item the students are invoiced
+     * @throws AssistantToolException if the class has no student fee, or more items the students are invoiced
+     */
+    private static ClassCost studentFee(CourseClass courseClass) throws AssistantToolException {
+        List<ClassCost> invoiced = courseClass.costs.findAll { ClassCost it ->
+            it.flowType == ClassCostFlowType.INCOME && Boolean.TRUE == it.invoiceToStudent
+        }
+        List<ClassCost> fees = invoiced.findAll { ClassCost it -> ClassCostDao.studentFee.call(it) }
+        if (fees.size() != 1 || invoiced.size() != 1) {
+            throw new AssistantToolException("${courseClass.uniqueCode} has ${fees.empty ? 'no student fee' : 'more than one fee item'} " +
+                    "in its budget, so its fee can't be proposed. Leave it out, and tell the user to change it in the " +
+                    "budget of the class.")
+        }
+        return fees[0]
+    }
+
+    /**
+     * The checks of the budget tab and of saving the records, as the REST API does them in validate-only mode.
+     *
+     * @return why the change can't be saved, empty if it can
+     */
+    private static List<String> problemsOf(String label, CourseClass courseClass, ClassCost cost, Money fee) {
+        List<String> problems = []
+        if (cost.tax == null) {
+            problems.add("${label}: its fee has no tax.".toString())
+        }
+        List<CourseClassPaymentPlanLine> plan = courseClass.paymentPlanLines
+        if (!plan.empty && plan.inject(Money.ZERO) { Money sum, CourseClassPaymentPlanLine it -> sum.add(it.amount) } != fee) {
+            problems.add("${label}: its payment plan doesn't add up to the new fee. Change the payment plan and the fee together in the budget of the class.".toString())
+        }
+        if (courseClass.incomeAccount == null || courseClass.incomeAccount.type != AccountType.INCOME) {
+            problems.add("${label}: its fee has no income account.".toString())
+        }
+        ValidationResult result = new ValidationResult()
+        cost.validateForUpdate(result)
+        courseClass.validateForUpdate(result)
+        for (ValidationFailure failure : result.failures) {
+            problems.add("${label}: ${failure.description}".toString())
+        }
+        return problems
+    }
+
+    private List<String> warningsOf(String label, CourseClass courseClass, Money before, Money after) {
+        List<String> warnings = []
+        if (courseClass.isCancelled) {
+            warnings.add("${label} is cancelled.".toString())
+        } else if (courseClass.endDateTime != null && courseClass.endDateTime.time < clock.millis()) {
+            warnings.add("${label} has already finished.".toString())
+        }
+        if (before.isGreaterThan(Money.ZERO)) {
+            BigDecimal change = after.subtract(before).toBigDecimal().abs().divide(before.toBigDecimal(), 4, RoundingMode.HALF_UP)
+            if (change > BIG_CHANGE) {
+                warnings.add("${label}: the fee changes by more than half, from ${amount(before)} to ${amount(after)}.".toString())
+            }
+        }
+        return warnings
+    }
+
+    /**
+     * @param classes the classes whose fee changes
+     * @param unchanged the classes left out as they have the fee already
+     * @return what the change leaves as it is
+     */
+    private List<String> notAffected(List<CourseClass> classes, List<String> unchanged) {
+        List<String> notAffected = []
+        ObjectContext readonly = cayenneService.newReadonlyContext
+        long enrolments = ObjectSelect.query(Enrolment).where(Enrolment.COURSE_CLASS.in(classes)).selectCount(readonly)
+        if (enrolments > 0) {
+            notAffected.add("The ${enrolments} existing ${enrolments == 1 ? 'enrolment and its invoice keep' : 'enrolments and their invoices keep'} the fees the students were charged.".toString())
+        }
+        notAffected.add('Discounts and the other budget items of the classes.')
+        long others = ObjectSelect.query(CourseClass)
+                .where(CourseClass.COURSE.in(classes*.course.unique()))
+                .and(CourseClass.ID.nin(classes*.id))
+                .selectCount(readonly)
+        if (others > 0) {
+            notAffected.add("The ${others} other ${others == 1 ? 'class' : 'classes'} of the same ${classes*.course.unique().size() == 1 ? 'course' : 'courses'}.".toString())
+        }
+        notAffected.addAll(unchanged)
+        return notAffected
+    }
+
+    private boolean mayEdit(List<AssistantChangeSet.Change> changes) {
+        return changes.every { AssistantChangeSet.Change it ->
+            permissionService.hasAccess(PermissionServiceFactory.ROOT_API + EDIT_BUDGET_PATH + it.target.classCostId, HttpMethod.PUT).successful
+        }
+    }
+
+    @Override
+    String refusal(AssistantChangeSet changeSet) {
+        if (!permissionService.hasAccess(PermissionServiceFactory.ROOT_API + VIEW_BUDGET_PATH, HttpMethod.GET).successful
+                || !permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/entity/courseClass/0', HttpMethod.GET).successful
+                || !mayEdit(changeSet.changes)) {
+            return NOT_ALLOWED
+        }
+        return null
+    }
+
+    @Override
+    boolean apply(AssistantChangeSet changeSet, ObjectContext context) {
+        DataContext dataContext = context as DataContext
+        // locks the rows until the transaction ends, before they are read: no one can change them between the check
+        // below and the commit, and a change saved before is read and refuses the change set
+        lock('CourseClass', changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId }, context)
+        lock('ClassCost', changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long }, context)
+        Map<AssistantChangeSet.Change, ClassCost> costs = [:]
+        // every record is checked before any is changed
+        for (AssistantChangeSet.Change change : changeSet.changes) {
+            ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
+            CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
+            if (cost == null || courseClass == null || cost.courseClass != courseClass
+                    || snapshot(dataContext, courseClass) != change.proposedRecords.get(key(courseClass))
+                    || snapshot(dataContext, cost) != change.proposedRecords.get(key(cost))) {
+                return false
+            }
+            costs.put(change, cost)
+        }
+        costs.each { AssistantChangeSet.Change change, ClassCost cost ->
+            cost.perUnitAmountExTax = Money.of(change.target.perUnitAmountExTax as BigDecimal)
+            cost.taxAdjustment = Money.of(change.target.taxAdjustment as BigDecimal)
+            // the class is saved too, so that it works its fee out again from the cost, as the budget tab does
+            cost.courseClass.modifiedOn = new Date()
+        }
+        return true
+    }
+
+    /**
+     * Locks the rows of the table for update, in the order of their ids, so that two change sets lock them in the
+     * same order.
+     *
+     * @param table a table of this tool, never from the input
+     * @param ids ids from the change set, numbers
+     */
+    private static void lock(String table, List<Long> ids, ObjectContext context) {
+        String list = ids.collect { Long it -> String.valueOf(it.longValue()) }.unique().sort().join(', ')
+        SQLSelect.scalarQuery("SELECT id FROM ${table} WHERE id IN (${list}) ORDER BY id FOR UPDATE".toString(), Long)
+                .select(context)
+    }
+
+    /**
+     * @return the new fee of the input, or null if it isn't an amount of at most 2 decimals
+     */
+    private static Money fee(Map<String, Object> input) {
+        Object value = input.get(FEE)
+        String text = value instanceof String ? (value as String).trim().replaceFirst(/^\$/, '') : null
+        if (!(text ==~ /\d{1,7}(\.\d{1,2})?/)) {
+            return null
+        }
+        return Money.of(new BigDecimal(text))
+    }
+
+    private static String label(CourseClass courseClass) {
+        return "${courseClass.uniqueCode} ${courseClass.course.name}".toString()
+    }
+
+    private static String amount(Money money) {
+        return money.toBigDecimal().setScale(2, RoundingMode.HALF_UP).toPlainString()
+    }
+
+    private static String key(Persistent record) {
+        return "${record.objectId.entityName} ${AssistantLinks.id(record)}".toString()
+    }
+
+    /**
+     * @return the record's columns as stored, dates as milliseconds so that they compare whatever their class
+     */
+    static Map<String, Object> snapshot(DataContext context, Persistent record) {
+        Map<String, Object> values = new TreeMap<>()
+        context.currentSnapshot(record).each { Object column, Object value ->
+            values.put(column as String, value instanceof Date ? (value as Date).time : value)
+        }
+        return values
+    }
+}

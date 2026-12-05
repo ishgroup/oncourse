@@ -17,6 +17,7 @@ import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.cayenne.ACLAccessKey
@@ -52,6 +53,11 @@ import java.nio.charset.StandardCharsets
  * <p>
  * Another tool may build a card that isn't a link, e.g. the steps card of {@link ShowStepsTool}: its run returns an
  * {@link AssistantLink}, whose card goes to the client and whose result goes to the model.
+ * <p>
+ * A propose tool ({@link AssistantProposeTool}) is offered only while the server allows data changes and Guidance
+ * only is off. After the same checks as other tools, on the operation that views the records, it builds a change set
+ * for the user's message and changes nothing: the change set is kept with the user's conversations and shown on a
+ * review card. Only the user confirms it, through the REST API, never the model.
  */
 @Singleton
 @CompileStatic
@@ -73,6 +79,12 @@ class AssistantToolExecutor {
     static final String INPUT_UNCHECKED = "Refused: the onCourse Assistant couldn't check which records this call " +
             'reads. Try a simpler search.'
 
+    static final String NO_REQUEST_REFUSED = "Refused: the onCourse Assistant can't propose changes here."
+    static final String PROPOSED_MESSAGE = 'Nothing has changed yet: the user confirms the card themselves, or ' +
+            'cancels it. Never say the change was made.'
+    static final String NOT_CONFIRMABLE_MESSAGE = "The card has no Confirm, so the change can't be made as it is. " +
+            'Tell the user why:'
+
     // links under one reply
     static final int MAX_CARDS = 5
     static final String TOO_MANY_LINKS = "Refused: this reply already has ${MAX_CARDS} links, the most one reply can have.".toString()
@@ -81,14 +93,26 @@ class AssistantToolExecutor {
     private final PreferenceController preferenceController
     private final ICayenneService cayenneService
     private final AssistantToolRegistry registry
+    private final AssistantConversationStore conversationStore
+
+    /**
+     * An executor without the store of change sets, for tools that never propose: it refuses every proposal, as
+     * Confirm couldn't find it.
+     */
+    AssistantToolExecutor(IPermissionService permissionService, PreferenceController preferenceController,
+                          ICayenneService cayenneService, AssistantToolRegistry registry) {
+        this(permissionService, preferenceController, cayenneService, registry, null)
+    }
 
     @Inject
     AssistantToolExecutor(IPermissionService permissionService, PreferenceController preferenceController,
-                          ICayenneService cayenneService, AssistantToolRegistry registry) {
+                          ICayenneService cayenneService, AssistantToolRegistry registry,
+                          AssistantConversationStore conversationStore) {
         this.permissionService = permissionService
         this.preferenceController = preferenceController
         this.cayenneService = cayenneService
         this.registry = registry
+        this.conversationStore = conversationStore
     }
 
     /**
@@ -128,12 +152,27 @@ class AssistantToolExecutor {
      * @return the result for the model, or why the call was refused or failed
      */
     ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, RoleCache roles, List<AssistantCard> cards) {
+        return execute(call, guidanceOnly, roles, cards, null)
+    }
+
+    /**
+     * Runs the tool call as the current user, if it is allowed.
+     *
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param roles the roles read for the refusals of this message, shared by its tool calls
+     * @param cards the cards of the reply so far, which a link tool adds its card to
+     * @param request the user's message the call answers, which a change set belongs to; without it nothing is proposed
+     * @return the result for the model, or why the call was refused or failed
+     */
+    ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, RoleCache roles, List<AssistantCard> cards,
+                            AssistantRequest request) {
         AssistantTool tool = registry.find(call.name)
         if (tool == null || !tool.pilotAllowed) {
             log(call.name, null, 'unknown tool')
             // the name isn't quoted: it comes from the model, which may have read it in untrusted data
-            return error(call, "There is no such tool. The tools are: ${registry.tools.findAll { AssistantTool it -> it.pilotAllowed }*.name.join(', ')}.".toString())
+            return error(call, "There is no such tool. The tools are: ${registry.tools.findAll { AssistantTool it -> AssistantToolRegistry.offered(it, guidanceOnly) }*.name.join(', ')}.".toString())
         }
+        // propose tools aren't offered with Guidance only on, and are refused like the tools that change records
         if (guidanceOnly && !tool.kind.allowedInGuidanceOnly) {
             log(tool.name, null, 'refused: guidance only')
             return error(call, GUIDANCE_ONLY_REFUSED)
@@ -206,6 +245,10 @@ class AssistantToolExecutor {
                     : STUDENT_DATA_REFUSED)
         }
 
+        if (tool instanceof AssistantProposeTool) {
+            return executePropose(tool as AssistantProposeTool, call, entity, request, cards)
+        }
+
         Object result
         try {
             result = tool.run(call.input)
@@ -276,6 +319,59 @@ class AssistantToolExecutor {
         }
         log(tool.name, link.card.entity, 'allowed')
         return new ModelToolResult(call.id, untrustedData(tool.name, link.result), false)
+    }
+
+    /**
+     * Builds the change set of a propose tool, keeps it with the user's conversations and shows it on a review card,
+     * one per reply: a newer proposal replaces the card of the one before, which is cancelled.
+     */
+    private ModelToolResult executePropose(AssistantProposeTool tool, ModelToolCall call, String entity,
+                                           AssistantRequest request, List<AssistantCard> cards) {
+        if (request == null || request.userId == null || conversationStore == null) {
+            log(tool.name, entity, 'refused: no request')
+            return error(call, NO_REQUEST_REFUSED)
+        }
+        AssistantChangeSet changeSet
+        try {
+            changeSet = tool.propose(call.input, request)
+        } catch (AssistantToolException e) {
+            log(tool.name, entity, 'invalid input')
+            // the message may quote the input or the record's data
+            return error(call, untrusted("Error of ${tool.name}".toString(), [error: e.message]))
+        } catch (Exception e) {
+            log(tool.name, entity, "failed: ${e.class.simpleName}".toString())
+            logger.debug("onCourse Assistant tool {} failed", tool.name, e)
+            return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
+        }
+        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed
+        discardProposals(cards)
+        cards.removeAll { AssistantCard it -> it.reviewCard }
+        conversationStore.addChangeSet(changeSet)
+        cards.add(AssistantCard.forReview(changeSet))
+        log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
+
+        Map<String, Object> result = [
+                shown      : "review card with ${changeSet.changes.size()} changes".toString(),
+                changes    : changeSet.changes.collect { AssistantChangeSet.Change it ->
+                    [record: it.record, field: it.field, before: it.before, after: it.after]
+                },
+                notAffected: changeSet.notAffected,
+                warnings   : changeSet.warnings,
+                canConfirm : changeSet.confirmable,
+                message    : changeSet.confirmable ? PROPOSED_MESSAGE : "${NOT_CONFIRMABLE_MESSAGE} ${changeSet.problems.join(' ')}".toString(),
+        ] as Map<String, Object>
+        return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * Drops the change sets of the review cards, which the user never sees, e.g. when the reply fails or is replaced:
+     * they are cancelled and leave the store, so they neither take the place of other proposals nor can be confirmed.
+     */
+    void discardProposals(List<AssistantCard> cards) {
+        for (AssistantCard card : cards.findAll { AssistantCard it -> it.reviewCard }) {
+            card.changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+            conversationStore?.removeChangeSet(card.changeSet)
+        }
     }
 
     /**

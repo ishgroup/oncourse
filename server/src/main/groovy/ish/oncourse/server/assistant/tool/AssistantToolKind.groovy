@@ -15,7 +15,7 @@ import groovy.transform.CompileStatic
 
 /**
  * What an onCourse Assistant tool does. With Guidance only on, the assistant uses only the tools that don't change
- * records.
+ * records or propose changes.
  */
 @CompileStatic
 enum AssistantToolKind {
@@ -38,7 +38,13 @@ enum AssistantToolKind {
     /**
      * Changes records.
      */
-    CHANGE(false)
+    CHANGE(false),
+
+    /**
+     * Proposes a change of records on a review card: it changes nothing itself, the user confirms the change on the
+     * card. Offered only when the server allows data changes and Guidance only is off.
+     */
+    PROPOSE(false)
 
     final boolean allowedInGuidanceOnly
 
