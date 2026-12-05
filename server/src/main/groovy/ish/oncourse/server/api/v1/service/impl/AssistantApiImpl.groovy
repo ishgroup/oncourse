@@ -19,6 +19,9 @@ import ish.oncourse.server.api.v1.model.AssistantChangeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
 import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
@@ -37,6 +40,7 @@ import ish.oncourse.server.assistant.AssistantUsageService
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantConflict
 
 @CompileStatic
 class AssistantApiImpl implements AssistantApi {
@@ -145,8 +149,22 @@ class AssistantApiImpl implements AssistantApi {
                         entity: card.entity, search: card.search, count: card.count, explanation: card.explanation,
                         prefilledFields: [])
             }
+            if (card.conflictsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.CONFLICTS, title: card.title,
+                        conflictCount: card.conflictCount, fromDate: card.fromDate, toDate: card.toDate,
+                        siteName: card.siteName, conflicts: card.conflicts.collect { AssistantConflict it -> toDTO(it) },
+                        prefilledFields: [])
+            }
             return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
                     entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
         }
+    }
+
+    private static AssistantConflictDTO toDTO(AssistantConflict conflict) {
+        return new AssistantConflictDTO(type: AssistantConflictTypeDTO.fromValue(conflict.type), date: conflict.date,
+                name: conflict.name, sessions: conflict.sessions.collect { AssistantConflict.Session it ->
+            new AssistantConflictSessionDTO(classId: it.classId, classCode: it.classCode, route: it.route,
+                    start: it.start, end: it.end, roomName: it.roomName)
+        })
     }
 }

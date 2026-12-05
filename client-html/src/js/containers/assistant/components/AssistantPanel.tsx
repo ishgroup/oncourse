@@ -49,6 +49,7 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
@@ -57,10 +58,13 @@ import AssistantStepsCard from './AssistantStepsCard';
 
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
 
+const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
+
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
-// a link card: not steps, a filter nor a review, also not a filter card that can't be shown
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter" && !isReviewCard(card);
+// a link card: not steps, nor a filter, conflicts or review card, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter" && !isConflictsCard(card)
+  && !isReviewCard(card);
 
 /**
  * @return the user's message the reply answers, the one before it
@@ -586,6 +590,13 @@ const AssistantPanel = ({
                   key={`filter-${index}`}
                   card={card}
                   cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isConflictsCard).map((card, index) => (
+                <AssistantConflictsCard
+                  key={`conflicts-${index}`}
+                  card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}

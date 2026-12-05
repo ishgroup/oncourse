@@ -243,7 +243,11 @@ class ReportPeriod {
         }
     }
 
-    private static Month month(String name) {
+    /**
+     * @param name a month's full or short English name, in lower case, e.g. december or dec
+     * @return the month, or null if it isn't one
+     */
+    static Month month(String name) {
         for (Month month : Month.values()) {
             if (name == month.getDisplayName(TextStyle.FULL, Locale.ENGLISH).toLowerCase(Locale.ENGLISH)
                     || name == month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).toLowerCase(Locale.ENGLISH)) {

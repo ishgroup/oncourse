@@ -12,6 +12,7 @@ import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
 import ish.oncourse.server.assistant.AssistantChangeSetService
@@ -19,8 +20,11 @@ import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantRequest
+import ish.oncourse.server.assistant.tool.AssistantConflict
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+
+import java.time.LocalDate
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -90,6 +94,47 @@ class AssistantApiImplTest {
         Assertions.assertNull(stepsDTO.helpUrl)
         Assertions.assertEquals('125.0.1', stepsDTO.helpRelease)
         Assertions.assertFalse(stepsDTO.docsAvailable)
+    }
+
+    @Test
+    void conflictsCardGoesToTheClientWithItsClassLinks() {
+        AssistantConflict room = new AssistantConflict(AssistantConflict.ROOM, LocalDate.parse('2026-12-02'), 'Room S1', [
+                new AssistantConflict.Session(1L, 'CLASH-1', '/class/1', '10:00', '12:00', 'Room S1'),
+                new AssistantConflict.Session(2L, 'CLASH-2', '/class/2', '11:00', '13:00', 'Room S1')])
+        AssistantConflict holiday = new AssistantConflict(AssistantConflict.HOLIDAY, LocalDate.parse('2026-12-25'), 'Christmas Day', [
+                new AssistantConflict.Session(1L, 'CLASH-1', '/class/1', '10:00', '12:00', null)])
+        AssistantCard conflicts = AssistantCard.forConflicts('Conflicts in December 2026', 2, LocalDate.parse('2026-12-01'),
+                LocalDate.parse('2026-12-31'), null, [room, holiday])
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', 'There are 2 conflicts.', 7L, [conflicts]), false)
+                .sendMessage(request(null))
+
+        AssistantCardDTO dto = reply.cards[0]
+        Assertions.assertEquals(AssistantCardTypeDTO.CONFLICTS, dto.type)
+        Assertions.assertEquals('Conflicts in December 2026', dto.title)
+        Assertions.assertNull(dto.route)
+        Assertions.assertEquals(2, dto.conflictCount)
+        Assertions.assertEquals(LocalDate.parse('2026-12-01'), dto.fromDate)
+        Assertions.assertEquals(LocalDate.parse('2026-12-31'), dto.toDate)
+        Assertions.assertNull(dto.siteName)
+        Assertions.assertEquals([AssistantConflictTypeDTO.ROOM, AssistantConflictTypeDTO.HOLIDAY], dto.conflicts*.type)
+        Assertions.assertEquals(['Room S1', 'Christmas Day'], dto.conflicts*.name)
+        Assertions.assertEquals(['/class/1', '/class/2'], dto.conflicts[0].sessions*.route)
+        Assertions.assertEquals(['CLASH-1', 'CLASH-2'], dto.conflicts[0].sessions*.classCode)
+        Assertions.assertEquals('11:00', dto.conflicts[0].sessions[1].start)
+        Assertions.assertNull(dto.conflicts[1].sessions[0].roomName)
+    }
+
+    @Test
+    void emptyConflictsCard() {
+        AssistantCard conflicts = AssistantCard.forConflicts('Conflicts in December 2026', 0, LocalDate.parse('2026-12-01'),
+                LocalDate.parse('2026-12-31'), 'Perth campus', [])
+        AssistantCardDTO dto = api(new AssistantConversationService.Reply('c1', 'No conflicts.', 7L, [conflicts]), false)
+                .sendMessage(request(null)).cards[0]
+
+        Assertions.assertEquals(AssistantCardTypeDTO.CONFLICTS, dto.type)
+        Assertions.assertEquals(0, dto.conflictCount)
+        Assertions.assertEquals([], dto.conflicts)
+        Assertions.assertEquals('Perth campus', dto.siteName)
     }
 
     private static AssistantChangeSet changeSet() {
