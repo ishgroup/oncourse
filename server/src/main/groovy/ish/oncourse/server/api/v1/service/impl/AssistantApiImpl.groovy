@@ -109,6 +109,11 @@ class AssistantApiImpl implements AssistantApi {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.DRAFT, title: card.title, recipients: card.recipients,
                         subject: card.subject, body: card.body, prefilledFields: [])
             }
+            if (card.filterCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.FILTER, title: card.title, route: card.route,
+                        entity: card.entity, search: card.search, count: card.count, explanation: card.explanation,
+                        prefilledFields: [])
+            }
             return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
                     entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
         }

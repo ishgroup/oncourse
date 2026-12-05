@@ -13,13 +13,16 @@ properties:
     type: string
     description: >
       Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
-      Always a path inside the app. Required for a link card, absent for a steps card.
+      Always a path inside the app. Required for a link card, absent for a steps card. For a filter card, the route of
+      the list the search applies to, without a query, e.g. /class.
   screen:
     type: string
     description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.
   entity:
     type: string
-    description: Entity of the record the link opens or the screen is prefilled from, e.g. Invoice.
+    description: >
+      Entity of the record the link opens or the screen is prefilled from, e.g. Invoice. For a filter card, the entity
+      the search applies to, e.g. CourseClass.
   entityId:
     type: integer
     format: int64
@@ -81,3 +84,17 @@ properties:
   body:
     type: string
     description: For a draft card, the text of the message, plain text written by the AI model. It is never sent.
+  search:
+    type: string
+    description: >
+      The AQL search of a filter card, e.g. startDateTime next month and enrolmentCount < 5. onCourse validated it
+      before showing the card. Absent for other cards.
+  count:
+    type: integer
+    format: int64
+    description: Number of records the search of a filter card matched when it was validated.
+  explanation:
+    type: string
+    description: >
+      What the search of a filter card finds, in plain language, as plain text written by the AI model; the title of
+      a filter card is the name of its list, e.g. Classes.

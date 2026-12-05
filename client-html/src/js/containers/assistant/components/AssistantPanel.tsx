@@ -29,6 +29,7 @@ import {
   ASSISTANT_SUGGESTIONS
 } from '../constants';
 import { AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
 import { assistantDoItForMe } from '../utils/guidance';
 import {
   ASSISTANT_COLLAPSE_MS,
@@ -44,6 +45,7 @@ import {
 import { useDraggable } from '../utils/useDraggable';
 import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 
@@ -52,7 +54,8 @@ const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || c
 
 const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
 
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card);
+// a link card: not steps, a refusal, a draft or a filter, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card) && card.type !== "filter";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -552,6 +555,14 @@ const AssistantPanel = ({
                 <AssistantDraftCard
                   key={`draft-${index}`}
                   card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}

@@ -24,6 +24,9 @@ import groovy.transform.EqualsAndHashCode
  * ({@link #forRefusal}) is a steps card with the reason the assistant won't do it, in the model's words, and the access
  * right and roles that can, read by onCourse. A draft card ({@link #forDraft}) is a message the model wrote for the user
  * to copy and send themselves: onCourse never sends it.
+ * <p>
+ * A filter card ({@link #forFilter}) shows an AQL search of a list that onCourse validated and counted, with the model's
+ * explanation as plain text. The user may edit the search and apply it to the list; nothing is saved.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -32,6 +35,8 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String FILTER = 'filter'
 
     static final String REFUSAL = 'refusal'
 
@@ -128,6 +133,21 @@ final class AssistantCard {
      */
     final String body
 
+    /**
+     * The validated AQL search of a filter card, null for other cards
+     */
+    final String search
+
+    /**
+     * Records the search of a filter card matched when it was validated, null for other cards
+     */
+    final Long count
+
+    /**
+     * What the search of a filter card finds, the model's plain text, null for other cards
+     */
+    final String explanation
+
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
         this.title = title
@@ -167,6 +187,30 @@ final class AssistantCard {
         this.body = body
     }
 
+    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation) {
+        this.type = FILTER
+        this.title = title
+        this.route = route
+        this.entity = entity
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.search = search
+        this.count = count
+        this.explanation = explanation
+    }
+
+    /**
+     * A card with a validated AQL search of a list, to apply to the list without saving it.
+     *
+     * @param title name of the list, e.g. Classes
+     * @param route route of the list, without a query, e.g. /class
+     * @param count records the search matched
+     */
+    static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation) {
+        return new AssistantCard(title, route, entity, search, count, explanation)
+    }
+
     /**
      * A card with the numbered steps of how to do something in onCourse, and the help page to read more.
      *
@@ -204,6 +248,10 @@ final class AssistantCard {
         return type == STEPS
     }
 
+    boolean isFilterCard() {
+        return type == FILTER
+    }
+
     boolean isRefusalCard() {
         return type == REFUSAL
     }
@@ -221,6 +269,10 @@ final class AssistantCard {
         // the draft may name students
         if (draftCard) {
             return 'AssistantCard{draft}'
+        }
+        // the search may name a contact
+        if (filterCard) {
+            return "AssistantCard{filter, ${entity}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

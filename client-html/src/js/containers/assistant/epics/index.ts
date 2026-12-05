@@ -4,7 +4,9 @@
  */
 
 import { combineEpics } from "redux-observable";
+import { EpicCheckAssistantFilter } from "./EpicCheckAssistantFilter";
 import { EpicGetAssistantConversation } from "./EpicGetAssistantConversation";
+import { EpicOpenAssistantFilter } from "./EpicOpenAssistantFilter";
 import { EpicRestartAssistantConversation } from "./EpicRestartAssistantConversation";
 import { EpicSendAssistantFeedback } from "./EpicSendAssistantFeedback";
 import { EpicSendAssistantMessage } from "./EpicSendAssistantMessage";
@@ -15,5 +17,7 @@ export const EpicAssistant = combineEpics(
   EpicGetAssistantConversation,
   EpicRestartAssistantConversation,
   EpicSendAssistantFeedback,
-  EpicStoreAssistantGuidanceOnly
+  EpicStoreAssistantGuidanceOnly,
+  EpicCheckAssistantFilter,
+  EpicOpenAssistantFilter
 );
