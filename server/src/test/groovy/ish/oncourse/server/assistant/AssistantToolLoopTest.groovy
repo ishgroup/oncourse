@@ -21,6 +21,7 @@ import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.CheckConflictsTool
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.DraftMessageTool
 import ish.oncourse.server.assistant.tool.FakeTool
@@ -197,12 +198,13 @@ class AssistantToolLoopTest {
                 new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
-                new FilterListTool(null, null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null))
+                new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
+                new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
-                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, RefuseWithStepsTool.NAME,
-                                 DraftMessageTool.NAME],
+                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
+                                 RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
@@ -229,6 +231,9 @@ class AssistantToolLoopTest {
         Assertions.assertEquals('GET', countRecords.httpMethod)
         Assertions.assertEquals('/v1/list/count', countRecords.apiPath)
         Assertions.assertEquals([entity: 'CourseClass'], countRecords.apiQuery([entity: ' CourseClass ', aql: 'x'] as Map<String, Object>))
+        // the conflict check reads classes: the Class view permission
+        Assertions.assertEquals(AssistantToolKind.READ, production.find(CheckConflictsTool.NAME).kind)
+        Assertions.assertEquals([entity: 'CourseClass'], production.find(CheckConflictsTool.NAME).apiQuery([period: 'december', site: ''] as Map<String, Object>))
         // a filter card is read-only: it uses the permission of viewing the entity's records and saves nothing
         FilterListTool filterList = production.find(FilterListTool.NAME) as FilterListTool
         Assertions.assertEquals(AssistantToolKind.READ, filterList.kind)

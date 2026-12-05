@@ -43,6 +43,7 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
@@ -54,8 +55,11 @@ const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || c
 
 const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
 
-// a link card: not steps, a refusal, a draft or a filter, also not a filter card that can't be shown
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card) && card.type !== "filter";
+const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
+
+// a link card: not steps, a refusal, a draft, a filter or conflicts card, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card) && card.type !== "filter"
+  && !isConflictsCard(card);
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -563,6 +567,13 @@ const AssistantPanel = ({
                   key={`filter-${index}`}
                   card={card}
                   cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isConflictsCard).map((card, index) => (
+                <AssistantConflictsCard
+                  key={`conflicts-${index}`}
+                  card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
