@@ -116,6 +116,59 @@ export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
   ]
 };
 
+export const MOCK_CONFLICTS_REPLY = "There are 3 conflicts in December 2026: 1 room double-booking, 1 tutor rostered "
+  + "twice and 1 session on a college holiday. Source: onCourse timetable, as of 4 Dec 2026 9:00am.";
+
+/**
+ * The conflicts card the server sends for "Check conflicts for all December classes".
+ */
+export const mockDecemberConflicts = (): AssistantCard => ({
+  type: "conflicts",
+  title: "Conflicts in December 2026",
+  conflictCount: 3,
+  fromDate: "2026-12-01",
+  toDate: "2026-12-31",
+  conflicts: [
+    {
+      type: "room",
+      date: "2026-12-02",
+      name: "Room S1",
+      sessions: [
+        {
+          classId: 1, classCode: "HLTAID011-03", route: "/class/1", start: "10:00", end: "12:00", roomName: "Room S1"
+        },
+        {
+          classId: 2, classCode: "BSBWHS-01", route: "/class/2", start: "11:00", end: "13:00", roomName: "Room S1"
+        }
+      ]
+    },
+    {
+      type: "tutor",
+      date: "2026-12-02",
+      name: "John Smith",
+      sessions: [
+        {
+          classId: 1, classCode: "HLTAID011-03", route: "/class/1", start: "10:00", end: "12:00", roomName: "Room S1"
+        },
+        {
+          classId: 3, classCode: "HLTAID011-04", route: "/class/3", start: "11:30", end: "13:00", roomName: "Room S2"
+        }
+      ]
+    },
+    {
+      type: "holiday",
+      date: "2026-12-25",
+      name: "Christmas Day",
+      sessions: [
+        {
+          classId: 2, classCode: "BSBWHS-01", route: "/class/2", start: "09:00", end: "12:00", roomName: "Room S2"
+        }
+      ]
+    }
+  ],
+  prefilledFields: []
+});
+
 export function AssistantApiMock() {
   // the conversation of the logged in user, kept like on the server until it is restarted
   let conversationId: string = null;
@@ -135,6 +188,7 @@ export function AssistantApiMock() {
     const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
     const student = /^show me jane smith'?s enrolments\??$/i.test(text?.trim() || "");
     const studentChosen = /\(contact \d+\)$/.test(text?.trim() || "");
+    const conflicts = /^check conflicts for all december classes$/i.test(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
     let cards: AssistantCard[] = [];
     if (refund) {
@@ -149,6 +203,9 @@ export function AssistantApiMock() {
     } else if (studentChosen) {
       reply = MOCK_STUDENT_REPLY;
       cards = [mockStudentTable()];
+    } else if (conflicts) {
+      reply = MOCK_CONFLICTS_REPLY;
+      cards = [mockDecemberConflicts()];
     }
     replyId++;
     const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };

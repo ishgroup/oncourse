@@ -75,20 +75,14 @@ interface Props {
 }
 
 /**
- * A link the onCourse Assistant offers under its reply. It opens the record or the prefilled screen in the app,
- * without reloading, and the panel stays open with the conversation.
+ * @return a click handler for a link of the onCourse Assistant: it opens the link's route in the app, without
+ * reloading, and the panel stays open with the conversation. A click with a modifier opens it as any link does.
  */
-const AssistantLinkCard = ({ card, className }: Props) => {
-  const { classes } = useStyles();
+export const useOpenAssistantLink = () => {
   const dispatch = useAppDispatch();
   const store = useStore<State>();
 
-  // only a link has a route: a steps card shows as AssistantStepsCard
-  if (card.type === "steps" || !isAppRoute(card.route)) {
-    return null;
-  }
-
-  const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  return (e: React.MouseEvent<HTMLAnchorElement>, card: AssistantCard) => {
     // a click with a modifier opens it in a new tab or window, as any link
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
@@ -127,9 +121,23 @@ const AssistantLinkCard = ({ card, className }: Props) => {
     }
     open();
   };
+};
+
+/**
+ * A link the onCourse Assistant offers under its reply. It opens the record or the prefilled screen in the app,
+ * without reloading, and the panel stays open with the conversation.
+ */
+const AssistantLinkCard = ({ card, className }: Props) => {
+  const { classes } = useStyles();
+  const openLink = useOpenAssistantLink();
+
+  // only a link has a route: a steps or conflicts card shows as its own card
+  if (card.type === "steps" || card.type === "conflicts" || !isAppRoute(card.route)) {
+    return null;
+  }
 
   return (
-    <a href={card.route} onClick={onClick} className={clsx(classes.card, className)}>
+    <a href={card.route} onClick={e => openLink(e, card)} className={clsx(classes.card, className)}>
       <span className={classes.label}>{$t("assistant_in_link")}</span>
       <span className={classes.title}>
         {card.title}
