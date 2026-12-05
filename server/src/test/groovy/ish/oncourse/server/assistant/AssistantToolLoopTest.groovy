@@ -23,12 +23,14 @@ import ish.oncourse.server.assistant.tool.AssistantToolKind
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.CheckConflictsTool
 import ish.oncourse.server.assistant.tool.CountRecordsTool
+import ish.oncourse.server.assistant.tool.DraftMessageTool
 import ish.oncourse.server.assistant.tool.FakeTool
 import ish.oncourse.server.assistant.tool.FilterListTool
 import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
 import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
@@ -198,12 +200,12 @@ class AssistantToolLoopTest {
                 new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
-                new StudentLookupTool(null, null))
+                new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
-                                 StudentLookupTool.NAME],
+                                 StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 production.tools*.name)
         production.tools.each { AssistantTool tool ->
             Assertions.assertTrue(tool.kind in [AssistantToolKind.READ, AssistantToolKind.LINK, AssistantToolKind.GUIDANCE], tool.name)
@@ -220,6 +222,11 @@ class AssistantToolLoopTest {
         // the help docs aren't records: the tool uses the permission of messaging the assistant
         Assertions.assertEquals(AssistantToolKind.GUIDANCE, production.find(SearchHelpDocsTool.NAME).kind)
         Assertions.assertEquals('/v1/assistant/message', production.find(SearchHelpDocsTool.NAME).apiPath)
+        // refusals and message drafts change nothing and send nothing: they use the permission of messaging the assistant
+        [RefuseWithStepsTool.NAME, DraftMessageTool.NAME].each { String name ->
+            Assertions.assertEquals(AssistantToolKind.GUIDANCE, production.find(name).kind, name)
+            Assertions.assertEquals('/v1/assistant/message', production.find(name).apiPath, name)
+        }
         CountRecordsTool countRecords = production.find(CountRecordsTool.NAME) as CountRecordsTool
         // a count holds no personal data
         Assertions.assertFalse(countRecords.returnsStudentData)
