@@ -28,6 +28,7 @@ import ish.oncourse.server.security.api.PermissionServiceFactory
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.PrefetchTreeNode
 import org.apache.cayenne.query.SelectById
 import org.apache.commons.lang3.StringUtils
 
@@ -45,8 +46,10 @@ import java.time.temporal.ChronoUnit
  * contact id with the user's next message, as the tool calls of a message aren't kept in the conversation. A contact id
  * also comes from the page the user is on, for "this student".
  * <p>
- * It reads contacts, so it needs the Contact view permission, and viewing enrolments; students' data goes to the model
- * only when the college allows it. Whether an enrolment is paid needs the Invoice view permission, and its results the
+ * It reads contacts, so it needs the Contact view permission, and viewing enrolments: the same check as the Contact
+ * list and record operations, which have no record-level or site restrictions (GET /list and GET
+ * /list/entity/contact/{id} apply only the user's own search, and a role's access keys are per entity). Students'
+ * data goes to the model only when the college allows it. Whether an enrolment is paid needs the Invoice view permission, and its results the
  * Outcome view permission: without them the column is left out. Results are read-only outcome statuses: the deny-list
  * keeps the assistant from changing outcomes and issuing certificates, and no other tool reads outcomes.
  * <p>
@@ -80,6 +83,10 @@ class StudentLookupTool implements AssistantViewingTool {
     static final String OUTCOME_VIEW_PATH = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?entity=Outcome'
 
     // e.g. 20 Dec 2026: English month names, as en-AU writes Sept and Dec. with a full stop
+    // an enrolment's invoices and every line of them, and its outcomes
+    private static final String PAID_PREFETCH = 'invoiceLines.invoice.invoiceLines'
+    private static final String RESULT_PREFETCH = 'outcomes'
+
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern('d MMM yyyy', Locale.ENGLISH)
 
     private final ICayenneService cayenneService
@@ -255,6 +262,9 @@ invoice once. Link the student with link_to_record, entity Contact and their con
                 .where(Enrolment.STUDENT.eq(student))
                 .orderBy(Enrolment.CREATED_ON.desc())
                 .prefetch(Enrolment.COURSE_CLASS.joint())
+                // what the Paid and Result columns read, in a few queries rather than a few per enrolment
+                .prefetch(PAID_PREFETCH, PrefetchTreeNode.DISJOINT_PREFETCH_SEMANTICS)
+                .prefetch(RESULT_PREFETCH, PrefetchTreeNode.DISJOINT_PREFETCH_SEMANTICS)
                 .limit(MAX_ENROLMENTS + 1)
                 .select(context)
 
