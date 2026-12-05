@@ -383,7 +383,7 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         config.dataChanges = false
 
         // the model isn't offered the tool, and a call of it is refused
-        Assertions.assertTrue(registry.definitions().empty)
+        Assertions.assertTrue(registry.definitions(false, true).empty)
         ModelToolResult result = propose(BELLA_ID, CLASSES, '260.00', false, [])
         Assertions.assertTrue(result.error)
         Assertions.assertTrue(result.content.startsWith('There is no such tool'), result.content)
@@ -399,8 +399,8 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
     @Test
     void guidanceOnlyIsEnforcedOnTheServer() {
         // the model isn't offered the tool with Guidance only on
-        Assertions.assertEquals([ProposeClassFeeTool.NAME], registry.definitions(false)*.name)
-        Assertions.assertTrue(registry.definitions(true).empty)
+        Assertions.assertEquals([ProposeClassFeeTool.NAME], registry.definitions(false, true)*.name)
+        Assertions.assertTrue(registry.definitions(true, true).empty)
 
         // and a call of it is refused, whatever the client sends
         List<AssistantCard> cards = []

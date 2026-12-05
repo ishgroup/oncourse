@@ -49,22 +49,28 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantStepsCard from './AssistantStepsCard';
+import AssistantTableCard from './AssistantTableCard';
 
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
+
+const isTableCard = (card: AssistantCard): boolean => card.type === "table";
+
+const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
 
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
-// a link card: not steps, nor a filter, conflicts or review card, also not a filter card that can't be shown
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && card.type !== "filter" && !isConflictsCard(card)
-  && !isReviewCard(card);
+// a link card: links have no type in replies kept from before the other cards; never steps, a filter, conflicts, a
+// table, choices or a review, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 /**
  * @return the user's message the reply answers, the one before it
@@ -403,6 +409,13 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
+  // a choice is sent as the user's next message, and what they are typing stays
+  const choose = (message: string) => {
+    if (!busy) {
+      dispatch(sendAssistantMessage(message));
+    }
+  };
+
   const doItForMe = (card: AssistantCard) => {
     if (busy) {
       return;
@@ -598,6 +611,23 @@ const AssistantPanel = ({
                   key={`conflicts-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isTableCard).map((card, index) => (
+                <AssistantTableCard
+                  key={`table-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isChoicesCard).map((card, index) => (
+                <AssistantChoicesCard
+                  key={`choices-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // a choice answers the latest reply only
+                  onChoose={message === messages[messages.length - 1] ? choose : undefined}
+                  disabled={busy}
                 />
               ))}
               {message.cards?.filter(isReviewCard).map(card => (

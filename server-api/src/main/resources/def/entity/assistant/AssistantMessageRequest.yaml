@@ -13,3 +13,8 @@ properties:
       Guidance only: the assistant may use only tools that read records, build links or give guidance, never tools that
       change records or propose changes. The server enforces it: the AI model isn't offered the tools that propose
       changes, and any call of them is refused. False when omitted.
+  page:
+    type: string
+    description: >
+      Route of the onCourse screen the user is on when sending the message, e.g. /contact/12, so that "this student"
+      means the student on the page. Omit it when not known.

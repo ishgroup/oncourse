@@ -30,11 +30,13 @@ class AssistantToolRegistry {
                           SearchHelpDocsTool searchHelpDocs, FindFreeRoomsTool findFreeRooms,
                           FindAvailableTutorsTool findAvailableTutors, SearchAuditLogTool searchAuditLog,
                           ReportFiguresTool reportFigures, ShowStepsTool showSteps, FilterListTool filterList,
-                          CheckConflictsTool checkConflicts, ProposeClassFeeTool proposeClassFee) {
+                          CheckConflictsTool checkConflicts, StudentLookupTool studentLookup,
+                          ProposeClassFeeTool proposeClassFee) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
               searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
-              filterList as AssistantTool, checkConflicts as AssistantTool, proposeClassFee as AssistantTool])
+              filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
+              proposeClassFee as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {
@@ -57,10 +59,11 @@ class AssistantToolRegistry {
     }
 
     /**
+     * @param studentDataAllowed true if the college allows the assistant to read student data
      * @return definitions of the tools offered with Guidance only off
      */
-    List<ModelTool> definitions() {
-        return definitions(false)
+    List<ModelTool> definitions(boolean studentDataAllowed) {
+        return definitions(false, studentDataAllowed)
     }
 
     /**
@@ -68,12 +71,19 @@ class AssistantToolRegistry {
      * in the cached prefix. With Guidance only on, the tools that change records are still offered, and the executor
      * refuses them, as a different list of tools would miss the cache whenever the user toggles it. The tools that
      * propose changes are the exception: they aren't offered with Guidance only on, and the executor refuses them too.
+     * <p>
+     * The tools that return student data are offered only when the college allows the assistant to read student data:
+     * a college setting that rarely changes, so the cache still holds. The executor refuses them too, should the model
+     * call one anyway.
      *
      * @param guidanceOnly true if the user wants only guidance for this message
+     * @param studentDataAllowed true if the college allows the assistant to read student data
      * @return definitions of the tools offered for the message
      */
-    List<ModelTool> definitions(boolean guidanceOnly) {
-        return tools.values().findAll { AssistantTool it -> offered(it, guidanceOnly) }.collect { AssistantTool it -> definition(it) }
+    List<ModelTool> definitions(boolean guidanceOnly, boolean studentDataAllowed) {
+        return tools.values()
+                .findAll { AssistantTool it -> offered(it, guidanceOnly) && (studentDataAllowed || !it.returnsStudentData) }
+                .collect { AssistantTool it -> definition(it) }
     }
 
     /**

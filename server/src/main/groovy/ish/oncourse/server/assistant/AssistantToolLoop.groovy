@@ -105,8 +105,9 @@ class AssistantToolLoop {
                      List<AssistantCard> cards, AssistantRequest request) throws AssistantModelException {
         long deadline = nanoTime() + timeoutNanos
         // the same tools whether or not Guidance only is on, so the prompt cache holds, except the propose tools; the
-        // executor refuses the ones that change records
-        List<ModelTool> tools = registry.definitions(guidanceOnly)
+        // executor refuses the ones that change records. Tools that return student data are left out while the college
+        // doesn't allow it
+        List<ModelTool> tools = registry.definitions(guidanceOnly, executor.studentDataAllowed)
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         List<AssistantCard> made = []

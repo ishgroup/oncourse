@@ -13,6 +13,7 @@ package ish.oncourse.server.api.v1.service.impl
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantCardChoiceDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeDTO
@@ -60,7 +61,7 @@ class AssistantApiImpl implements AssistantApi {
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
-                Boolean.TRUE == request?.isGuidanceOnly())
+                Boolean.TRUE == request?.isGuidanceOnly(), request?.page)
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
                 cards: toDTO(reply.cards))
     }
@@ -138,6 +139,17 @@ class AssistantApiImpl implements AssistantApi {
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), prefilledFields: [])
+            }
+            if (card.type == AssistantCard.TABLE) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,
+                        columns: new ArrayList<String>(card.columns),
+                        rows: card.rows.collect { List<String> row -> new ArrayList<String>(row) as List },
+                        source: card.source, asOf: card.asOf, prefilledFields: [])
+            }
+            if (card.type == AssistantCard.CHOICES) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.CHOICES, title: card.title,
+                        choices: card.choices.collect { AssistantCard.Choice it -> new AssistantCardChoiceDTO(label: it.label, message: it.message) },
+                        prefilledFields: [])
             }
             if (card.stepsCard) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.STEPS, title: card.title, steps: new ArrayList<String>(card.steps),

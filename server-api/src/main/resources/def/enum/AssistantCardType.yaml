@@ -4,11 +4,15 @@ description: >
   the user to review and save themselves. steps: numbered steps of how the user can do something in onCourse
   themselves, with the help page to read more. filter: an AQL search of a list, with its explanation and the number of
   records it matches, that the user can edit and apply to the list without saving it. conflicts: the timetable clashes
-  of the classes over a date range, each with links to open its classes. review: a change the assistant proposed, with
-  the records before and after, for the user to confirm or cancel.
+  of the classes over a date range, each with links to open its classes. table: records the user may view, e.g. a
+  student's enrolments, with their source and the time they are as of. choices: records to choose one of, e.g. the
+  students a name matches; a choice clicked is sent as the user's next message. review: a change the assistant
+  proposed, with the records before and after, for the user to confirm or cancel.
 enum:
   - link
   - steps
   - filter
   - conflicts
+  - table
+  - choices
   - review
