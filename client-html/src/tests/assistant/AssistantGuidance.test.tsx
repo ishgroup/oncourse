@@ -99,7 +99,7 @@ describe("Guidance mode of the onCourse Assistant", () => {
     send("How do I cancel a class?");
 
     const steps = await within(panel).findByRole("region", { name: "Cancel a class" });
-    expect(postedBodies()[0]).toEqual({ text: "How do I cancel a class?", guidanceOnly: true });
+    expect(postedBodies()[0]).toEqual({ text: "How do I cancel a class?", guidanceOnly: true, page: expect.any(String) });
     expect(within(steps).queryByRole("button", { name: "Do it for me" })).not.toBeInTheDocument();
 
     // switched off again: the offer comes back and the next message isn't Guidance only

@@ -221,7 +221,7 @@ describe("Ask onCourse AI", () => {
 
       // the next message continues it
       await sendMessage("Pottery");
-      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "Pottery", guidanceOnly: false });
+      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ conversationId: "c1", text: "Pottery", guidanceOnly: false, page: expect.any(String) });
     });
 
     it("catches up with another tab when the tab is shown again", async () => {
@@ -310,7 +310,7 @@ describe("Ask onCourse AI", () => {
 
       // the next message starts a new conversation
       await sendMessage("again");
-      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "again", guidanceOnly: false });
+      expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual({ text: "again", guidanceOnly: false, page: expect.any(String) });
     });
 
     it("keeps the conversation when the restart is cancelled", async () => {
