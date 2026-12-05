@@ -32,18 +32,22 @@ import static org.mockito.Mockito.when
  */
 class AssistantApiImplTest {
 
+    // the page the user is on goes to the service with the message, for "this student"
+    private static final String PAGE = '/contact/12'
+
     private static final List<String> STEPS = ['Go to Classes and open HLTAID011-04 (Sat 19 Dec).', 'Click Cancel class.']
 
     private static AssistantApiImpl api(AssistantConversationService.Reply reply, boolean guidanceOnly) {
         AssistantConversationService service = mock(AssistantConversationService)
-        when(service.send('c1', 'How do I cancel a class?', guidanceOnly)).thenReturn(reply)
+        when(service.send('c1', 'How do I cancel a class?', guidanceOnly, PAGE)).thenReturn(reply)
         AssistantApiImpl api = new AssistantApiImpl()
         api.@conversationService = service
         return api
     }
 
     private static AssistantMessageRequestDTO request(Boolean guidanceOnly) {
-        return new AssistantMessageRequestDTO(conversationId: 'c1', text: 'How do I cancel a class?', guidanceOnly: guidanceOnly)
+        return new AssistantMessageRequestDTO(conversationId: 'c1', text: 'How do I cancel a class?', guidanceOnly: guidanceOnly,
+                page: PAGE)
     }
 
     @Test

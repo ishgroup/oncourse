@@ -43,23 +43,29 @@ import {
   morphKeyframes
 } from '../utils/motion';
 import { useDraggable } from '../utils/useDraggable';
+import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
+import AssistantTableCard from './AssistantTableCard';
 
 // steps and refusals show their steps; a refusal never offers to do it
 const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || card.type === "refusal";
 
 const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
 
+const isTableCard = (card: AssistantCard): boolean => card.type === "table";
+
+const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
+
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
-// a link card: not steps, a refusal, a draft, a filter or conflicts card, also not a filter card that can't be shown
-const isLinkCard = (card: AssistantCard): boolean => !isStepsCard(card) && !isDraftCard(card) && card.type !== "filter"
-  && !isConflictsCard(card);
+// a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
+// filter, conflicts, a table or choices, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
@@ -385,6 +391,13 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
+  // a choice is sent as the user's next message, and what they are typing stays
+  const choose = (message: string) => {
+    if (!busy) {
+      dispatch(sendAssistantMessage(message));
+    }
+  };
+
   const doItForMe = (card: AssistantCard) => {
     if (busy) {
       return;
@@ -575,6 +588,23 @@ const AssistantPanel = ({
                   key={`conflicts-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isTableCard).map((card, index) => (
+                <AssistantTableCard
+                  key={`table-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isChoicesCard).map((card, index) => (
+                <AssistantChoicesCard
+                  key={`choices-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // a choice answers the latest reply only
+                  onChoose={message === messages[messages.length - 1] ? choose : undefined}
+                  disabled={busy}
                 />
               ))}
               {message.cards?.some(isLinkCard) && (

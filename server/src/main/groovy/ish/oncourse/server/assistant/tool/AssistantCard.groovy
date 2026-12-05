@@ -27,6 +27,10 @@ import java.time.LocalDate
  * right and roles that can, read by onCourse. A draft card ({@link #forDraft}) is a message the model wrote for the user
  * to copy and send themselves: onCourse never sends it.
  * <p>
+ * A table card ({@link #forTable}) and a choices card ({@link #forChoices}) are built by a read tool from records the
+ * user may view, e.g. a student's enrolments, or the people a name matches to choose from. They hold personal data,
+ * which only the user sees.
+ * <p>
  * A filter card ({@link #forFilter}) shows an AQL search of a list that onCourse validated and counted, with the model's
  * explanation as plain text. The user may edit the search and apply it to the list; nothing is saved.
  * <p>
@@ -40,6 +44,10 @@ final class AssistantCard {
     static final String LINK = 'link'
 
     static final String STEPS = 'steps'
+
+    static final String TABLE = 'table'
+
+    static final String CHOICES = 'choices'
 
     static final String FILTER = 'filter'
 
@@ -141,6 +149,31 @@ final class AssistantCard {
     final String body
 
     /**
+     * Column headings of a table card, empty for other cards
+     */
+    final List<String> columns
+
+    /**
+     * Rows of a table card, each with a cell for every column (empty for no value), empty for other cards
+     */
+    final List<List<String>> rows
+
+    /**
+     * For a table card: the records its figures come from, e.g. "Jane Smith contact record"
+     */
+    final String source
+
+    /**
+     * For a table card: the time its figures are as of, e.g. 2026-11-18T10:42:00+11:00
+     */
+    final String asOf
+
+    /**
+     * Choices of a choices card, in order, empty for other cards
+     */
+    final List<Choice> choices
+
+    /**
      * The validated AQL search of a filter card, null for other cards
      */
     final String search
@@ -187,6 +220,9 @@ final class AssistantCard {
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
     }
 
@@ -204,6 +240,9 @@ final class AssistantCard {
         this.accessRight = accessRight?.name
         this.accessRightStatus = accessRight?.status
         this.roles = accessRight == null ? Collections.<String>emptyList() : accessRight.roles
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
     }
 
@@ -213,10 +252,70 @@ final class AssistantCard {
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
         this.recipients = recipients
         this.subject = subject
         this.body = body
+    }
+
+    private AssistantCard(String type, String title, List<String> columns, List<List<String>> rows, String source,
+                          String asOf, List<Choice> choices) {
+        this.type = type
+        this.title = title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.columns = Collections.unmodifiableList(new ArrayList<String>(columns))
+        this.rows = Collections.unmodifiableList(rows.collect { List<String> row ->
+            Collections.unmodifiableList(new ArrayList<String>(row))
+        })
+        this.source = source
+        this.asOf = asOf
+        this.choices = Collections.unmodifiableList(new ArrayList<Choice>(choices))
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    /**
+     * A table of records under the reply, with where they come from and the time they are as of.
+     *
+     * @param rows a cell for every column in each row
+     */
+    static AssistantCard forTable(String title, List<String> columns, List<List<String>> rows, String source, String asOf) {
+        return new AssistantCard(TABLE, title, columns, rows, source, asOf, Collections.<Choice>emptyList())
+    }
+
+    /**
+     * Choices the user picks one of, e.g. the people a name matches. A choice the user clicks is sent as their next
+     * message.
+     */
+    static AssistantCard forChoices(String title, List<Choice> choices) {
+        return new AssistantCard(CHOICES, title, Collections.<String>emptyList(), Collections.<List<String>>emptyList(),
+                null, null, choices)
+    }
+
+    /**
+     * A choice of a choices card: what it shows, and the message it sends when clicked
+     */
+    @EqualsAndHashCode
+    static final class Choice {
+
+        /**
+         * What the choice shows, e.g. "Jane Smith · b. 1992 · Parramatta"
+         */
+        final String label
+
+        /**
+         * The message the choice sends, which tells the record chosen, e.g. "Jane Smith · b. 1992 · Parramatta (contact 12)"
+         */
+        final String message
+
+        Choice(String label, String message) {
+            this.label = label
+            this.message = message
+        }
     }
 
     private AssistantCard(String title, int conflictCount, LocalDate fromDate, LocalDate toDate, String siteName,
@@ -231,6 +330,9 @@ final class AssistantCard {
         this.toDate = toDate
         this.siteName = siteName
         this.conflicts = Collections.unmodifiableList(new ArrayList<AssistantConflict>(conflicts))
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
     }
 
     /**
@@ -259,6 +361,9 @@ final class AssistantCard {
         this.search = search
         this.count = count
         this.explanation = explanation
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
     }
 
@@ -331,6 +436,12 @@ final class AssistantCard {
         // the draft may name students
         if (draftCard) {
             return 'AssistantCard{draft}'
+        }
+        if (type == TABLE) {
+            return "AssistantCard{table, ${rows.size()}}"
+        }
+        if (type == CHOICES) {
+            return "AssistantCard{choices, ${choices.size()}}"
         }
         // the search may name a contact
         if (filterCard) {

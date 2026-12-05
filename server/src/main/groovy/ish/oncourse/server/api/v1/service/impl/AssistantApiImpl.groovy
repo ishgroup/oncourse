@@ -14,6 +14,7 @@ package ish.oncourse.server.api.v1.service.impl
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.api.v1.model.AssistantAccessRightStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantCardChoiceDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictDTO
@@ -52,7 +53,7 @@ class AssistantApiImpl implements AssistantApi {
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
-                Boolean.TRUE == request?.isGuidanceOnly())
+                Boolean.TRUE == request?.isGuidanceOnly(), request?.page)
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
                 cards: toDTO(reply.cards))
     }
@@ -101,6 +102,17 @@ class AssistantApiImpl implements AssistantApi {
 
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
         return cards.collect { AssistantCard card ->
+            if (card.type == AssistantCard.TABLE) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,
+                        columns: new ArrayList<String>(card.columns),
+                        rows: card.rows.collect { List<String> row -> new ArrayList<String>(row) as List },
+                        source: card.source, asOf: card.asOf, prefilledFields: [])
+            }
+            if (card.type == AssistantCard.CHOICES) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.CHOICES, title: card.title,
+                        choices: card.choices.collect { AssistantCard.Choice it -> new AssistantCardChoiceDTO(label: it.label, message: it.message) },
+                        prefilledFields: [])
+            }
             if (card.stepsCard || card.refusalCard) {
                 return new AssistantCardDTO(type: card.refusalCard ? AssistantCardTypeDTO.REFUSAL : AssistantCardTypeDTO.STEPS,
                         title: card.title, steps: new ArrayList<String>(card.steps),

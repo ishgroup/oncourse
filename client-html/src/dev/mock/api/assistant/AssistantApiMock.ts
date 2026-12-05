@@ -82,6 +82,40 @@ export const mockDraftMessage = (classCode: string): AssistantCard => ({
   prefilledFields: []
 });
 
+export const MOCK_STUDENT_QUESTION_REPLY = "I found 2 students named Jane Smith. Which one?";
+
+export const MOCK_STUDENT_REPLY = "Jane Smith has 3 enrolments; $120.00 is still owing for Excel Basics.";
+
+/**
+ * The choices card the server sends for "Show me Jane Smith's enrolments", as in the SST-266 mock.
+ */
+export const mockStudentChoices = (): AssistantCard => ({
+  type: "choices",
+  title: "Which student?",
+  choices: [
+    { label: "Jane Smith · b. 1992 · Parramatta", message: "Jane Smith · b. 1992 · Parramatta (contact 1)" },
+    { label: "Jane Smith · b. 1978 · Sydney", message: "Jane Smith · b. 1978 · Sydney (contact 2)" }
+  ],
+  prefilledFields: []
+});
+
+/**
+ * The table card the server sends for the Jane Smith chosen, as in the SST-266 mock.
+ */
+export const mockStudentTable = (): AssistantCard => ({
+  type: "table",
+  title: "Jane Smith · 1992",
+  columns: ["Class", "Date", "Status", "Paid", "Result"],
+  rows: [
+    ["Provide First Aid (HLTAID011-4)", "19 Dec 2026", "Active", "Paid", ""],
+    ["Excel Basics (EXCEL-2)", "20 Dec 2026", "Active", "$120.00 owing", ""],
+    ["WHS Induction (WHS-1)", "10 Aug 2026", "Active", "Paid", "Competency achieved/pass"]
+  ],
+  source: "Jane Smith contact record",
+  asOf: "2026-11-18T10:42:00+11:00",
+  prefilledFields: []
+});
+
 export const MOCK_ASSISTANT_USAGE: AssistantUsage = {
   currency: "USD",
   thisMonth: {
@@ -192,6 +226,8 @@ export function AssistantApiMock() {
     const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
     const deleteClass = /^delete class \S+$/i.test(text?.trim() || "");
     const email = /^email the students of (\S+)$/i.exec(text?.trim() || "");
+    const student = /^show me jane smith'?s enrolments\??$/i.test(text?.trim() || "");
+    const studentChosen = /\(contact \d+\)$/.test(text?.trim() || "");
     const conflicts = /^check conflicts for all december classes$/i.test(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
     let cards: AssistantCard[] = [];
@@ -207,6 +243,12 @@ export function AssistantApiMock() {
     } else if (email) {
       reply = MOCK_DRAFT_REPLY;
       cards = [mockDraftMessage(email[1])];
+    } else if (student) {
+      reply = MOCK_STUDENT_QUESTION_REPLY;
+      cards = [mockStudentChoices()];
+    } else if (studentChosen) {
+      reply = MOCK_STUDENT_REPLY;
+      cards = [mockStudentTable()];
     } else if (conflicts) {
       reply = MOCK_CONFLICTS_REPLY;
       cards = [mockDecemberConflicts()];

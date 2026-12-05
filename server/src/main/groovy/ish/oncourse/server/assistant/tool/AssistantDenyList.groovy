@@ -95,6 +95,8 @@ class AssistantDenyList {
             // the ledger of payments, refunds and invoices
             'accounttransaction'     : PAYMENTS,
             'account'                : PAYMENTS,
+            // look_up_student still reads the status of a student's outcomes, read-only, when the user's role can view
+            // outcomes: see StudentLookupTool
             'certificate'            : CERTIFICATES,
             'certificateoutcome'     : CERTIFICATES,
             'outcome'                : CERTIFICATES,

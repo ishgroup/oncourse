@@ -93,6 +93,13 @@ class AssistantToolExecutor {
     }
 
     /**
+     * @return true if the college allows the assistant to read student data; false when it can't be told
+     */
+    boolean isStudentDataAllowed() {
+        return preferenceController != null && preferenceController.assistantStudentDataAllowed
+    }
+
+    /**
      * Runs the tool call as the current user, if it is allowed.
      *
      * @param guidanceOnly true if only tools that don't change records may be used
