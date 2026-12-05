@@ -132,6 +132,16 @@ class TimeSlotInput {
      * @throws AssistantToolException if there is no such site, or more than one
      */
     Site findSite(ObjectContext context) throws AssistantToolException {
+        return findSite(site, context)
+    }
+
+    /**
+     * Looks up the site by id, by its name ignoring case, or by the one site whose name contains the text.
+     *
+     * @param site the site's name or id, as the model gave it
+     * @throws AssistantToolException if there is no such site, or more than one
+     */
+    static Site findSite(String site, ObjectContext context) throws AssistantToolException {
         if (site ==~ /\d{1,18}/) {
             Site byId = SelectById.query(Site, Long.valueOf(site)).selectOne(context)
             if (byId != null) {

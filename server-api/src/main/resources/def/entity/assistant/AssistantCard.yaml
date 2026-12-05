@@ -13,8 +13,8 @@ properties:
     type: string
     description: >
       Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
-      Always a path inside the app. Required for a link card, absent for a steps card. For a filter card, the route of
-      the list the search applies to, without a query, e.g. /class.
+      Always a path inside the app. Required for a link card, absent for a steps or conflicts card. For a filter
+      card, the route of the list the search applies to, without a query, e.g. /class.
   screen:
     type: string
     description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.
@@ -69,3 +69,26 @@ properties:
     description: >
       What the search of a filter card finds, in plain language, as plain text written by the AI model; the title of
       a filter card is the name of its list, e.g. Classes.
+  conflictCount:
+    type: integer
+    description: >
+      For a conflicts card: how many clashes the date range has, which may be more than the clashes listed. 0 when
+      no conflicts were found. Absent for other cards.
+  fromDate:
+    type: string
+    format: date
+    description: For a conflicts card, the first day of the date range checked.
+  toDate:
+    type: string
+    format: date
+    description: For a conflicts card, the last day of the date range checked.
+  siteName:
+    type: string
+    description: For a conflicts card, the site whose rooms were checked; absent when every site was.
+  conflicts:
+    type: array
+    description: >
+      For a conflicts card, its clashes by date and time: room double-bookings, tutors rostered twice and sessions on
+      holidays the college entered. Empty for other cards.
+    items:
+      $ref: './AssistantConflict.yaml'
