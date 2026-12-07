@@ -11,12 +11,14 @@
 
 package ish.oncourse.server.assistant.tool
 
+import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.PreferenceController
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 /**
@@ -24,6 +26,12 @@ import java.util.regex.Pattern
  * button. It never sends anything, reads no records and opens no screen: the user copies the draft and sends it
  * themselves in onCourse, checked by their own permissions. While the college doesn't allow the assistant to read
  * student data, a draft with an email address or phone number is refused, so the model rewrites it with placeholders.
+ * <p>
+ * The phone check is privacy-first by design: a number it misses could put a student's contact details in a message,
+ * while a false positive only makes the model rewrite the draft with a placeholder. So besides the numbers
+ * libphonenumber finds, any 6 to 15 digits of a run of digits that make a valid number count, e.g. "0412 345 678 2 days"
+ * or a date that reads as a 13 number. Runs that start right after a letter are codes, e.g. HLTAID011-04, and the scan
+ * stops after {@link #MAX_WINDOWS} windows of digits per text.
  */
 @CompileStatic
 class DraftMessageTool implements AssistantTool {
@@ -38,13 +46,21 @@ class DraftMessageTool implements AssistantTool {
     static final int MAX_BODY_CHARS = 3000
 
     static final String PERSONAL_DATA_REFUSED = "This college doesn't allow the onCourse Assistant to use student data, " +
-            'so the draft must not hold email addresses, phone numbers or other personal details. Rewrite it with ' +
-            'placeholders such as [first name] for the user to fill in.'
+            'so the draft must not hold phone numbers, email addresses or other personal details. Rewrite it with ' +
+            'placeholders such as [phone], [email] and [first name] for the user to fill in. Long numbers that could be ' +
+            'phone numbers, e.g. references, count too: write them as placeholders as well.'
 
     private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+')
 
     // phone numbers as written in Australia, and international ones with their country code
     private static final String REGION = 'AU'
+
+    // a run of digits joined by spaces, dots, dashes, slashes or brackets, with an optional leading + or (
+    private static final Pattern DIGIT_RUN = Pattern.compile('\\+?\\(?\\d(?:[ ./()-]*\\d)*')
+    static final int MIN_DIGITS = 6
+    static final int MAX_DIGITS = 15
+    // windows of digits checked per text, to bound the work
+    static final int MAX_WINDOWS = 200
 
     private final PreferenceController preferenceController
 
@@ -148,8 +164,54 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
         if (EMAIL.matcher(text).find()) {
             return true
         }
-        // valid numbers only: dates, amounts, codes and other runs of digits aren't phone numbers
-        return PhoneNumberUtil.instance.findNumbers(text, REGION, PhoneNumberUtil.Leniency.VALID, Long.MAX_VALUE).iterator().hasNext()
+        PhoneNumberUtil phones = PhoneNumberUtil.instance
+        if (phones.findNumbers(text, REGION, PhoneNumberUtil.Leniency.VALID, Long.MAX_VALUE).iterator().hasNext()) {
+            return true
+        }
+        // privacy-first: a valid number inside a longer run of digits counts too, see the class comment
+        int windows = 0
+        Matcher run = DIGIT_RUN.matcher(text)
+        while (run.find()) {
+            if (isCode(text, run.start())) {
+                continue
+            }
+            boolean international = run.group().startsWith('+')
+            String digits = run.group().replaceAll('\\D', '')
+            for (int start = 0; start < digits.length(); start++) {
+                for (int length = MIN_DIGITS; length <= MAX_DIGITS && start + length <= digits.length(); length++) {
+                    if (++windows > MAX_WINDOWS) {
+                        return false
+                    }
+                    String window = (international && start == 0 ? '+' : '') + digits.substring(start, start + length)
+                    if (isValidNumber(phones, window)) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * @return true if the run of digits starting there is part of a code, e.g. HLTAID011-04 or INV-0045123
+     */
+    private static boolean isCode(String text, int start) {
+        if (start == 0) {
+            return false
+        }
+        char before = text.charAt(start - 1)
+        if (Character.isLetter(before)) {
+            return true
+        }
+        return before == ('-' as char) && start > 1 && Character.isLetter(text.charAt(start - 2))
+    }
+
+    private static boolean isValidNumber(PhoneNumberUtil phones, String number) {
+        try {
+            return phones.isValidNumber(phones.parse(number, REGION))
+        } catch (NumberParseException ignored) {
+            return false
+        }
     }
 
     @Override
