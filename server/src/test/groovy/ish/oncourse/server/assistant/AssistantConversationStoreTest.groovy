@@ -421,6 +421,37 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void changeSetBeingAppliedStaysWhenTheNextOneComes() {
+        AssistantChangeSet applying = changeSet(1L, 's1')
+        store.addChangeSet(applying)
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+        AssistantChangeSet applied = changeSet(1L, 's1')
+        store.addChangeSet(applied)
+        Assertions.assertTrue(applied.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED))
+
+        // the next proposal makes room by the decided ones only
+        store.addChangeSet(changeSet(1L, 's1'))
+
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+        Assertions.assertNull(store.findChangeSet(applied.id, 1L, 's1'))
+        // its Confirm failed: it waits for the user again, and can be confirmed once more
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED))
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+    }
+
+    @Test
+    void changeSetsBeingAppliedDontCountTowardsTheLimit() {
+        AssistantChangeSet applying = changeSet(1L, 's1')
+        store.addChangeSet(applying)
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+
+        (1..AssistantConversationStore.MAX_CHANGE_SETS_PER_USER + 1).each { int it -> store.addChangeSet(changeSet(1L, 's1')) }
+
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLYING, applying.status)
+    }
+
+    @Test
     void changeSetExpiresWhenIdleNotWhenOld() {
         AssistantChangeSet used = changeSet(1L, 's1')
         store.addChangeSet(used)

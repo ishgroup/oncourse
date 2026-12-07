@@ -235,11 +235,11 @@ class AssistantConversationStore {
     synchronized void addChangeSet(AssistantChangeSet changeSet) {
         long now = currentTimeMillis()
         evictIdle(now)
-        // the user's decided ones: applied, cancelled, stale or expired
-        changeSets.values().removeIf { AssistantChangeSet it ->
-            it.userId == changeSet.userId && it.status != AssistantChangeSet.Status.PROPOSED
-        }
-        List<AssistantChangeSet> waiting = changeSets.values().findAll { AssistantChangeSet it -> it.userId == changeSet.userId }
+        // the user's decided ones: applied, cancelled, stale or expired. One being applied stays: if it fails, it
+        // waits for the user again and can be confirmed once more
+        changeSets.values().removeIf { AssistantChangeSet it -> it.userId == changeSet.userId && it.decided }
+        List<AssistantChangeSet> waiting = changeSets.values()
+                .findAll { AssistantChangeSet it -> it.userId == changeSet.userId && it.status == AssistantChangeSet.Status.PROPOSED }
                 .sort { AssistantChangeSet it -> it.lastUsed }
         for (int i = 0; i <= waiting.size() - MAX_CHANGE_SETS_PER_USER; i++) {
             waiting[i].expire()

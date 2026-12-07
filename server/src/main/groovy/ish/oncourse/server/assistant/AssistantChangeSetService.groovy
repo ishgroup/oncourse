@@ -138,15 +138,16 @@ class AssistantChangeSetService {
                 }
                 return true
             } as TransactionalOperation<Boolean>)
-        } catch (ValidationException e) {
-            logger.info("onCourse Assistant change set of {} not valid at Confirm", tool.name)
-            context.rollbackChanges()
-            throw clientError(Response.Status.BAD_REQUEST.statusCode, "${NOT_VALID_MSG} ${describe(e.validationResult)}".toString())
         } catch (Exception e) {
+            context.rollbackChanges()
+            ValidationException invalid = validationCause(e)
+            if (invalid != null) {
+                logger.info("onCourse Assistant change set of {} not valid at Confirm", tool.name)
+                throw clientError(Response.Status.BAD_REQUEST.statusCode, "${NOT_VALID_MSG} ${describe(invalid.validationResult)}".toString())
+            }
             // nothing was saved: the transaction rolled back
             logger.warn("onCourse Assistant change set of {} could not be saved: {}", tool.name, e.class.name)
             logger.debug("onCourse Assistant change set of {} could not be saved", tool.name, e)
-            context.rollbackChanges()
             throw clientError(Response.Status.BAD_REQUEST.statusCode, SAVE_FAILED_MSG)
         }
         if (!applied) {
@@ -156,6 +157,19 @@ class AssistantChangeSetService {
         }
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
         logger.info("onCourse Assistant change set of {} applied: {} changes", tool.name, changeSet.changes.size())
+    }
+
+    /**
+     * @return the validation failure the exception is, or was caused by, e.g. wrapped by the transaction; null if none
+     */
+    static ValidationException validationCause(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+        for (Throwable t = failure; t != null && seen.add(t); t = t.cause) {
+            if (t instanceof ValidationException) {
+                return t as ValidationException
+            }
+        }
+        return null
     }
 
     /**

@@ -348,6 +348,12 @@ confirm it for the user.'''
             conversation.addExchange(userMessage, ModelMessage.assistant(reply.text, replyId), cards)
             recorded = conversationStore.save(conversation)
         }
+        if (!recorded) {
+            // the conversation isn't kept, e.g. it was restarted or the assistant was turned off for the user
+            // meanwhile: its proposals go too, and their cards are left out, so nothing can be confirmed from them
+            toolLoop.discardProposals(cards)
+            cards.removeAll { AssistantCard it -> it.reviewCard }
+        }
         // a reply that wasn't recorded comes without a conversation id: the client then starts a new conversation and
         // keeps only this exchange on screen. A kept conversation it can no longer reach is dropped when it is idle
         // or over the user's limit

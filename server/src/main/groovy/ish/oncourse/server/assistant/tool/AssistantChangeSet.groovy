@@ -192,6 +192,14 @@ final class AssistantChangeSet {
     }
 
     /**
+     * @return true once it can't change any more: applied, cancelled, stale or expired
+     */
+    boolean isDecided() {
+        Status now = status.get()
+        return now != Status.PROPOSED && now != Status.APPLYING
+    }
+
+    /**
      * Moves the change set from one status to another, atomically: two requests can't both confirm it.
      *
      * @return false if it isn't in the status from

@@ -27,6 +27,7 @@ import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
@@ -120,6 +121,43 @@ class AssistantConversationServiceTest extends TestWithDatabase {
             }
         }
         return new AssistantToolLoop(new AssistantConfig(), registry, executor)
+    }
+
+    /**
+     * The conversation is restarted in another tab while the model proposes a change: the reply isn't recorded, so its
+     * proposal is dropped and its card left out, and nothing can be confirmed from it.
+     */
+    @Test
+    void replyThatIsNotRecordedKeepsNoProposals() {
+        AssistantToolRegistry registry = new AssistantToolRegistry([new FakeTool(name: 'propose_tool')] as List<AssistantTool>)
+        List<AssistantChangeSet> proposed = []
+        AssistantConversationStore changeSets = store
+        AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry, changeSets) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                // restarted meanwhile
+                changeSets.clearForUser(request.userId)
+                AssistantChangeSet changeSet = new AssistantChangeSet(UUID.randomUUID().toString(), request, 'propose_tool',
+                        'Change the fee', [], [], [], [], 0L)
+                changeSets.addChangeSet(changeSet)
+                proposed.add(changeSet)
+                cards.add(AssistantCard.forReview(changeSet))
+                cards.add(REFUND_CARD)
+                return new ModelToolResult(call.id, 'proposed', false)
+            }
+        }
+        AssistantConversationService proposing = service(fake, new AssistantRateLimiter(100),
+                new AssistantToolLoop(new AssistantConfig(), registry, executor))
+        fake.enqueueToolCall('propose_tool', [entity: 'Room'] as Map<String, Object>)
+
+        AssistantConversationService.Reply reply = proposing.send(null, 'Raise the fee of ATT1-123 to 250', false)
+
+        Assertions.assertNull(reply.conversationId)
+        Assertions.assertEquals([REFUND_CARD], reply.cards)
+        Assertions.assertEquals(AssistantChangeSet.Status.CANCELLED, proposed[0].status)
+        Assertions.assertNull(store.findChangeSet(proposed[0].id, ADMIN_ID, 'session-1'))
+        Assertions.assertEquals(0, store.changeSetCount(ADMIN_ID))
     }
 
     @Test

@@ -42,7 +42,11 @@ import ish.oncourse.server.services.AuditService
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.types.AuditAction
 import ish.oncourse.types.AuditSource
+import org.apache.cayenne.CayenneRuntimeException
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.validation.SimpleValidationFailure
+import org.apache.cayenne.validation.ValidationException
+import org.apache.cayenne.validation.ValidationResult
 import org.apache.cayenne.ObjectId
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.query.SelectById
@@ -266,6 +270,17 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertEquals(404, gone.response.status)
         Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(cards[0].changeSet.id).status)
         assertFees('260.00', '260.00', '220.00')
+    }
+
+    @Test
+    void validationFailureIsFoundWhenWrapped() {
+        ValidationResult result = new ValidationResult()
+        result.addFailure(new SimpleValidationFailure(null, 'Class cost type is required\nsecond line'))
+        ValidationException invalid = new ValidationException(result)
+
+        Assertions.assertSame(invalid, AssistantChangeSetService.validationCause(new CayenneRuntimeException('commit failed', invalid)))
+        Assertions.assertNull(AssistantChangeSetService.validationCause(new CayenneRuntimeException('deadlock')))
+        Assertions.assertEquals('Class cost type is required second line.', AssistantChangeSetService.describe(result))
     }
 
     @Test

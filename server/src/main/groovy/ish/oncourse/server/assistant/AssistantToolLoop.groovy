@@ -171,6 +171,13 @@ class AssistantToolLoop {
         return registry.offersProposals(guidanceOnly)
     }
 
+    /**
+     * Drops the change sets of the review cards, e.g. of a reply that isn't recorded.
+     */
+    void discardProposals(List<AssistantCard> cards) {
+        executor.discardProposals(cards)
+    }
+
     protected long nanoTime() {
         return System.nanoTime()
     }
