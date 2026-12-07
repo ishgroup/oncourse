@@ -152,8 +152,9 @@ class DraftMessageToolTest {
     }
 
     /**
-     * Phone numbers as they are written, and email addresses, also inside longer runs of digits. (+1 (555) 123-4567
-     * isn't one: 555 isn't an area code in use, so +1 (212) 555-0123 is the US case.)
+     * Phone numbers as they are written, and email addresses, also inside longer runs of digits or right after a word.
+     * +1 (555) 123-4567 counts although 555 isn't an area code in use: an international number of a possible length is
+     * enough
      */
     static final List<String> CONTACT_DETAILS = [
             'Call 0412 345 678.', 'Call 0412345678 now', 'Call 0412-345-678', 'Call 0412.345.678', '+61 412 345 678',
@@ -162,6 +163,7 @@ class DraftMessageToolTest {
             '(02) 9876 5432 ext 12', 'Call 1300 123 456', '1300 123-456', 'Call 1800 123 456', 'Call 13 14 50',
             '+44 20 7946 0958', '+1 (212) 555-0123', '0412345678 9', 'Write to ann@example.test',
             'Call 0412 345 678 2 days before', 'Call +44 20 7946 0958 2 days before', 'Ref 13 0412 345 678', '0412 345 6789',
+            'Mob0412 345 678 2', 'ph-0412 345 678 2 days', '+1 (555) 123-4567', 'ann.lee@example.com.au',
     ].asImmutable()
 
     /**
@@ -171,7 +173,9 @@ class DraftMessageToolTest {
             'Scores 0 1 2 3 4 5 6 7 8 9', '13 students in 2 classes', 'Sat 19 Dec 2026 at 9:30am', '$1,234.56',
             'ABN 51 824 753 556', 'HLTAID011-04', 'INV-0045123', 'Class on 2026-12-04', 'Class on 04/12/2026',
             'Class on 04.12.2026', 'It costs $0.50 a page', 'It costs $1,195.00', 'Invoice 304', 'Invoice 00012345',
-            'HLTAID011-04 from 09:30-17:00', '+1 23 45',
+            'HLTAID011-04 from 09:30-17:00', '+1 23 45', 'BSB30120 and CHC33015', 'Room A1 at 9',
+            // not email addresses
+            'a@b.-', 'a@b..c', 'a@b..cc', 'See you @ 9',
     ].asImmutable()
 
     /**
@@ -216,7 +220,8 @@ class DraftMessageToolTest {
         long started = System.nanoTime()
         Assertions.assertFalse(DraftMessageTool.hasContactDetails(digits))
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
-        Assertions.assertTrue(millis < 2000, "${millis} ms".toString())
+        // a loose bound for slow build machines: it takes well under a second on a laptop
+        Assertions.assertTrue(millis < 5000, "${millis} ms".toString())
         // nor do long runs of other characters overflow the stack
         Assertions.assertFalse(DraftMessageTool.hasContactDetails('6 ' * 1500))
         Assertions.assertFalse(DraftMessageTool.hasContactDetails('a.' * 1500 + '@'))

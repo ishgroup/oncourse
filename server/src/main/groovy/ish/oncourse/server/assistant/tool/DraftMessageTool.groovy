@@ -13,6 +13,7 @@ package ish.oncourse.server.assistant.tool
 
 import com.google.i18n.phonenumbers.NumberParseException
 import com.google.i18n.phonenumbers.PhoneNumberUtil
+import com.google.i18n.phonenumbers.Phonenumber
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.PreferenceController
@@ -30,8 +31,9 @@ import java.util.regex.Pattern
  * The phone check is privacy-first by design: a number it misses could put a student's contact details in a message,
  * while a false positive only makes the model rewrite the draft with a placeholder. So besides the numbers
  * libphonenumber finds, any 6 to 15 digits of a run of digits that make a valid number count, e.g. "0412 345 678 2 days"
- * or a date that reads as a 13 number. Runs that start right after a letter are codes, e.g. HLTAID011-04. Every run is
- * scanned in full, so padding can't hide a number; the drafts' length limits bound the work.
+ * or a date that reads as a 13 number, also right after a word, e.g. "Mob0412 345 678". A run that starts with + counts
+ * when its length is possible for the country code, as some valid numbers aren't in libphonenumber's metadata. Every
+ * run is scanned in full, so padding can't hide a number; the drafts' length limits bound the work.
  */
 @CompileStatic
 class DraftMessageTool implements AssistantTool {
@@ -50,7 +52,10 @@ class DraftMessageTool implements AssistantTool {
             'placeholders such as [phone], [email] and [first name] for the user to fill in. Long numbers that could be ' +
             'phone numbers, e.g. references, count too: write them as placeholders as well.'
 
-    private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.-]*[A-Za-z0-9-]')
+    // a domain of labels without empty ones, ending in a dot and a top level domain of 2 or more letters; character
+    // classes, not repeated groups, so that a long text doesn't overflow the stack
+    private static final Pattern EMAIL = Pattern.compile(
+            '[A-Za-z0-9._%+-]+@(?![A-Za-z0-9.-]*\\.\\.)[A-Za-z0-9][A-Za-z0-9.-]*\\.[A-Za-z]{2,}')
 
     // phone numbers as written in Australia, and international ones with their country code
     private static final String REGION = 'AU'
@@ -172,15 +177,12 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
         Set<String> checked = new HashSet<String>()
         Matcher run = DIGIT_RUN.matcher(text)
         while (run.find()) {
-            if (isCode(text, run.start())) {
-                continue
-            }
             boolean international = run.group().startsWith('+')
             String digits = run.group().replaceAll('\\D', '')
             for (int start = 0; start < digits.length(); start++) {
                 for (int length = MIN_DIGITS; length <= MAX_DIGITS && start + length <= digits.length(); length++) {
                     String window = (international && start == 0 ? '+' : '') + digits.substring(start, start + length)
-                    if (checked.add(window) && isValidNumber(phones, window)) {
+                    if (checked.add(window) && isPhoneNumber(phones, window)) {
                         return true
                     }
                 }
@@ -190,22 +192,13 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
     }
 
     /**
-     * @return true if the run of digits starting there is part of a code, e.g. HLTAID011-04 or INV-0045123
+     * @return true if the digits make a valid number, or, starting with + and a country code, a number of a possible
+     * length for that country
      */
-    private static boolean isCode(String text, int start) {
-        if (start == 0) {
-            return false
-        }
-        char before = text.charAt(start - 1)
-        if (Character.isLetter(before)) {
-            return true
-        }
-        return before == ('-' as char) && start > 1 && Character.isLetter(text.charAt(start - 2))
-    }
-
-    private static boolean isValidNumber(PhoneNumberUtil phones, String number) {
+    private static boolean isPhoneNumber(PhoneNumberUtil phones, String number) {
         try {
-            return phones.isValidNumber(phones.parse(number, REGION))
+            Phonenumber.PhoneNumber parsed = phones.parse(number, REGION)
+            return number.startsWith('+') ? phones.isPossibleNumber(parsed) : phones.isValidNumber(parsed)
         } catch (NumberParseException ignored) {
             return false
         }
