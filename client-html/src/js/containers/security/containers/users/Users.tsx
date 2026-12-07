@@ -4,6 +4,7 @@ import { Dispatch } from "redux";
 import { withRouter } from "../../../../common/utils/withRouter";
 import * as SecuritySettingsModel from "../../../../model/preferences/security/SecuritySettings";
 import { State } from "../../../../reducers/state";
+import { CLEAR_USER_PASSWORD } from "../../actions";
 import { getAdministrationSites } from "../../../entities/sites/actions";
 import UsersForm from "./components/UsersForm";
 
@@ -109,13 +110,15 @@ const mapStateToProps = (state: State) => ({
     && state.preferences.security
     && state.preferences.security[SecuritySettingsModel.SecurityPasswordComplexity.uniqueKey],
   submitSucceeded: state.form.UsersForm && state.form.UsersForm.submitSucceeded,
-  formEmail: state.form.UsersForm && state.form.UsersForm.values && state.form.UsersForm.values.email
+  formEmail: state.form.UsersForm && state.form.UsersForm.values && state.form.UsersForm.values.email,
+  newPassword: state.security.newPassword
 });
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   onInit: () => {
     dispatch(getAdministrationSites());
-  }
+  },
+  clearPassword: () => dispatch({ type: CLEAR_USER_PASSWORD })
 });
 
 export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(Users));
