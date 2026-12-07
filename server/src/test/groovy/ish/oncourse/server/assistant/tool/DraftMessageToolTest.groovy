@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
 import java.lang.reflect.Constructor
+import java.util.concurrent.TimeUnit
 
 import static org.mockito.ArgumentMatchers.anyString
 import static org.mockito.Mockito.mock
@@ -200,15 +201,25 @@ class DraftMessageToolTest {
     }
 
     /**
-     * The scan of the windows of digits stops after MAX_WINDOWS per text; the numbers libphonenumber finds are found in
-     * all of it
+     * Every run of digits is scanned in full, so padding a draft with dates doesn't hide a number after them, and the
+     * longest body of digits is still checked quickly
      */
     @Test
-    void windowScanIsBounded() {
+    void numberAfterPaddingIsFound() {
         String dates = 'Class on 19/12/2026. ' * 40
-        Assertions.assertTrue(DraftMessageTool.hasContactDetails('Class on 19/12/2026. Call 0412 345 678 2 days before'))
-        Assertions.assertFalse(DraftMessageTool.hasContactDetails(dates + 'Call 0412 345 678 2 days before'))
-        Assertions.assertTrue(DraftMessageTool.hasContactDetails(dates + 'Call 0412 345 678.'))
+        Assertions.assertFalse(DraftMessageTool.hasContactDetails(dates))
+        Assertions.assertTrue(DraftMessageTool.hasContactDetails(dates + 'Call 0412 345 678 2 days before'))
+
+        // the longest body of digits without a valid number, so that every window of it is checked
+        Random random = new Random(42)
+        String digits = (1..DraftMessageTool.MAX_BODY_CHARS).collect { random.nextBoolean() ? '6' : '9' }.join('')
+        long started = System.nanoTime()
+        Assertions.assertFalse(DraftMessageTool.hasContactDetails(digits))
+        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        Assertions.assertTrue(millis < 2000, "${millis} ms".toString())
+        // nor do long runs of other characters overflow the stack
+        Assertions.assertFalse(DraftMessageTool.hasContactDetails('6 ' * 1500))
+        Assertions.assertFalse(DraftMessageTool.hasContactDetails('a.' * 1500 + '@'))
     }
 
     /**

@@ -30,8 +30,8 @@ import java.util.regex.Pattern
  * The phone check is privacy-first by design: a number it misses could put a student's contact details in a message,
  * while a false positive only makes the model rewrite the draft with a placeholder. So besides the numbers
  * libphonenumber finds, any 6 to 15 digits of a run of digits that make a valid number count, e.g. "0412 345 678 2 days"
- * or a date that reads as a 13 number. Runs that start right after a letter are codes, e.g. HLTAID011-04, and the scan
- * stops after {@link #MAX_WINDOWS} windows of digits per text.
+ * or a date that reads as a 13 number. Runs that start right after a letter are codes, e.g. HLTAID011-04. Every run is
+ * scanned in full, so padding can't hide a number; the drafts' length limits bound the work.
  */
 @CompileStatic
 class DraftMessageTool implements AssistantTool {
@@ -50,17 +50,16 @@ class DraftMessageTool implements AssistantTool {
             'placeholders such as [phone], [email] and [first name] for the user to fill in. Long numbers that could be ' +
             'phone numbers, e.g. references, count too: write them as placeholders as well.'
 
-    private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+')
+    private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.-]*[A-Za-z0-9-]')
 
     // phone numbers as written in Australia, and international ones with their country code
     private static final String REGION = 'AU'
 
-    // a run of digits joined by spaces, dots, dashes, slashes or brackets, with an optional leading + or (
-    private static final Pattern DIGIT_RUN = Pattern.compile('\\+?\\(?\\d(?:[ ./()-]*\\d)*')
+    // a run of digits joined by spaces, dots, dashes, slashes or brackets, with an optional leading + or (. A character
+    // class, not a repeated group, so that a long run doesn't overflow the stack
+    private static final Pattern DIGIT_RUN = Pattern.compile('\\+?\\(?\\d[\\d ./()-]*+')
     static final int MIN_DIGITS = 6
     static final int MAX_DIGITS = 15
-    // windows of digits checked per text, to bound the work
-    static final int MAX_WINDOWS = 200
 
     private final PreferenceController preferenceController
 
@@ -169,7 +168,8 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
             return true
         }
         // privacy-first: a valid number inside a longer run of digits counts too, see the class comment
-        int windows = 0
+        // each window is checked once, e.g. in a long run of the same digits
+        Set<String> checked = new HashSet<String>()
         Matcher run = DIGIT_RUN.matcher(text)
         while (run.find()) {
             if (isCode(text, run.start())) {
@@ -179,11 +179,8 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
             String digits = run.group().replaceAll('\\D', '')
             for (int start = 0; start < digits.length(); start++) {
                 for (int length = MIN_DIGITS; length <= MAX_DIGITS && start + length <= digits.length(); length++) {
-                    if (++windows > MAX_WINDOWS) {
-                        return false
-                    }
                     String window = (international && start == 0 ? '+' : '') + digits.substring(start, start + length)
-                    if (isValidNumber(phones, window)) {
+                    if (checked.add(window) && isValidNumber(phones, window)) {
                         return true
                     }
                 }
