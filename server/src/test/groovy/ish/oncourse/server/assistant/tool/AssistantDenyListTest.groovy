@@ -91,6 +91,11 @@ class AssistantDenyListTest {
         Assertions.assertNull(denied('/v1/list/option/message/recipients', 'POST', [entity: 'Contact']))
         Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message', 'POST', [entity: 'Contact']))
         Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message/', 'POST', [entity: 'Contact']))
+        Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message///', 'POST', [entity: 'Contact']))
+        Assertions.assertNull(denied('/v1/list/option/message/recipients/', 'POST', [entity: 'Contact']))
+        // trailing slashes don't get around the other denied paths either
+        Assertions.assertEquals(AssistantDenyList.SETTINGS, denied('/v1/preference//', 'POST', NO_QUERY))
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, denied('/v1/list/entity/paymentOut/', 'POST', NO_QUERY))
         // a path that only starts like a denied one
         Assertions.assertNull(denied('/v1/userguide', 'GET', NO_QUERY))
         Assertions.assertNull(denied('/v1/list/count', 'GET', NO_QUERY))

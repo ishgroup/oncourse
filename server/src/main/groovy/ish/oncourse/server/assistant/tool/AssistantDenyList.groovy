@@ -135,11 +135,10 @@ class AssistantDenyList {
         if (HttpMethod.DELETE.equalsIgnoreCase(method)) {
             return DELETIONS
         }
-        String relative = path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path
-        // with or without a trailing slash
-        String exact = relative.endsWith('/') ? relative.substring(0, relative.length() - 1) : relative
+        // with or without trailing slashes, for every check
+        String relative = (path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path).replaceFirst('/+$', '')
         for (Map.Entry<String, String> denied : EXACT_PATHS.entrySet()) {
-            if (exact.equalsIgnoreCase(denied.key)) {
+            if (relative.equalsIgnoreCase(denied.key)) {
                 return denied.value
             }
         }

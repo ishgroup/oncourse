@@ -11,12 +11,12 @@
 
 package ish.oncourse.server.assistant.tool
 
+import com.google.i18n.phonenumbers.PhoneNumberUtil
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.PreferenceController
 
 import javax.ws.rs.HttpMethod
-import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 /**
@@ -43,34 +43,8 @@ class DraftMessageTool implements AssistantTool {
 
     private static final Pattern EMAIL = Pattern.compile('[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+')
 
-    // a phone number never runs on from a word, a number, an amount, a date or a time, nor into more digits
-    private static final String LEFT = '(?<![\\w$.,/:+-])'
-    private static final String RIGHT = '(?!\\d)'
-
-    /**
-     * Phone numbers as they are written, each with one separator style: spaces, dashes, dots or none (group 1, used
-     * again between the later groups). E.g. 0412 345 678, +61 412 345 678, (02) 9999 0000, 02-9999-0000, +61 2 9999 0000, 1300 123 456, 13 14 50.
-     */
-    private static final List<Pattern> PHONES = [
-            // mobile
-            '04\\d{2}([ .-]?)\\d{3}\\1\\d{3}',
-            '\\+61([ .-]?)4\\d{2}\\1\\d{3}\\1\\d{3}',
-            // landline
-            '\\(0[2378]\\) ?\\d{4}([ .-]?)\\d{4}',
-            '0[2378]([ .-]?)\\d{4}\\1\\d{4}',
-            '\\+61([ .-]?)[2378]\\1\\d{4}\\1\\d{4}',
-            // 1300 and 1800 numbers, and 13 numbers, spaced only
-            '1[38]00([ .-]?)\\d{3}\\1\\d{3}',
-            '13 \\d{2} \\d{2}',
-    ].collect { String format -> Pattern.compile(LEFT + format + RIGHT) }.asImmutable()
-
-    /**
-     * International numbers, e.g. +44 20 7946 0958: a country code and 2 to 5 groups of digits, 8 to 15 digits in all.
-     * One format for each number of groups, so a number followed by more digits is still found
-     */
-    private static final List<Pattern> INTERNATIONAL = (1..4).collect { int more ->
-        Pattern.compile(LEFT + '\\+[1-9]\\d{0,2}([ .-]?)\\d{2,4}(?:\\1\\d{2,4}){' + more + '}' + RIGHT)
-    }.asImmutable()
+    // phone numbers as written in Australia, and international ones with their country code
+    private static final String REGION = 'AU'
 
     private final PreferenceController preferenceController
 
@@ -171,19 +145,11 @@ nothing was sent and the user can copy the draft; don't repeat it.'''
      * @return true if the text has an email address or a phone number
      */
     static boolean hasContactDetails(String text) {
-        if (EMAIL.matcher(text).find() || PHONES.any { Pattern phone -> phone.matcher(text).find() }) {
+        if (EMAIL.matcher(text).find()) {
             return true
         }
-        for (Pattern format : INTERNATIONAL) {
-            Matcher international = format.matcher(text)
-            while (international.find()) {
-                int digits = international.group().replaceAll('\\D', '').length()
-                if (digits >= 8 && digits <= 15) {
-                    return true
-                }
-            }
-        }
-        return false
+        // valid numbers only: dates, amounts, codes and other runs of digits aren't phone numbers
+        return PhoneNumberUtil.instance.findNumbers(text, REGION, PhoneNumberUtil.Leniency.VALID, Long.MAX_VALUE).iterator().hasNext()
     }
 
     @Override

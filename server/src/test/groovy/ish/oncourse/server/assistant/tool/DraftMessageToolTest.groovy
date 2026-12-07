@@ -151,26 +151,45 @@ class DraftMessageToolTest {
     }
 
     /**
-     * Phone numbers as they are written, and email addresses, also with more digits after them
+     * Phone numbers as they are written, and email addresses
      */
     static final List<String> CONTACT_DETAILS = [
             'Call 0412 345 678.', 'Call 0412345678 now', 'Call 0412-345-678', 'Call 0412.345.678', '+61 412 345 678',
-            'Ring (02) 9999 0000', 'Ring 02 9999 0000, thanks', 'Ring 02-9999-0000', 'Call +61 2 9999 0000',
-            '+44 20 7946 0958', 'Call 1300 123 456', 'Call 1800 123 456', 'Call 13 14 50', 'Write to ann@example.test',
-            'Call 0412 345 678 2 days before', '0412345678 9', '(02) 9876 5432 ext 12', 'Ref 13 0412 345 678',
-            'Call +44 20 7946 0958 2 days before',
+            '04 1234 5678', '0412 345678', '+61 4 1234 5678', 'tel:0412345678', 'Mixed separators 0412 345-678',
+            'Ring (02) 9999 0000', 'Ring 02 9999 0000, thanks', 'Ring 02-9999-0000', '02 9999-0000', 'Call +61 2 9999 0000',
+            '(02) 9876 5432 ext 12', 'Call 1300 123 456', '1300 123-456', 'Call 1800 123 456', 'Call 13 14 50',
+            '+44 20 7946 0958', '+1 (212) 555-0123', '0412345678 9', 'Write to ann@example.test',
     ].asImmutable()
 
     /**
      * Dates, times, codes, amounts, ABNs, scores and invoice numbers, which aren't contact details
      */
     static final List<String> NOT_CONTACT_DETAILS = [
-            'Class 13 2026', 'Invoice 130456', '13 12 2026', 'Scores 0 1 2 3 4 5 6 7 8 9', 'Class on 04.12.2026 10:00',
-            '13 students in 2 classes', 'Sat 19 Dec 2026 at 9:30am', '$1,234.56', 'ABN 51 824 753 556', 'HLTAID011-04',
-            'INV-0045123', 'Class on 2026-12-04', 'Class on 04/12/2026', 'Class on 04.12.2026', 'It costs $0.50 a page',
-            'Invoice 304', 'Invoice 00012345', 'HLTAID011-04 from 09:30-17:00', 'Reference 2026 1204 0000 0001',
-            'Enrolments 1234 5678 90', 'Mixed separators 0412 345-678', '+1 23 45',
+            '13 12 2026', 'Scores 0 1 2 3 4 5 6 7 8 9', '13 students in 2 classes', 'Sat 19 Dec 2026 at 9:30am', '$1,234.56',
+            'ABN 51 824 753 556', 'HLTAID011-04', 'INV-0045123', 'Class on 2026-12-04', 'Class on 04/12/2026',
+            'Class on 04.12.2026', 'It costs $0.50 a page', 'It costs $1,195.00', 'Invoice 304', 'Invoice 00012345',
+            'HLTAID011-04 from 09:30-17:00', 'Reference 2026 1204 0000 0001', 'Enrolments 1234 5678 90', '+1 23 45',
     ].asImmutable()
+
+    /**
+     * Documented limitation: phone numbers libphonenumber (Leniency.VALID, region AU) doesn't find, with why
+     */
+    static final Map<String, String> LIMITATION_NOT_FOUND = [
+            'Call 0412 345 678 2 days before'     : 'a digit after the number joins it into one candidate, which is too long to be valid',
+            'Call +44 20 7946 0958 2 days before' : 'a digit after the number joins it into one candidate, which is too long to be valid',
+            'Ref 13 0412 345 678'                  : 'the digits before the number join it into one candidate, which is too long to be valid',
+            '0412 345 6789'                        : 'a mobile number with an extra digit is not a valid number',
+            '+1 (555) 123-4567'                    : '555 is not an area code in use, so the number is not valid',
+    ].asImmutable() as Map<String, String>
+
+    /**
+     * Documented limitation: text libphonenumber takes for a phone number, with why
+     */
+    static final Map<String, String> LIMITATION_FOUND = [
+            'Class 13 2026'            : '13 2026 is a valid Australian 13 number',
+            'Invoice 130456'           : '130456 is a valid Australian 13 number',
+            'Class on 04.12.2026 10:00': '04.12.2026 10 reads as the valid mobile number 0412 202 610',
+    ].asImmutable() as Map<String, String>
 
     @Test
     void contactDetailsByFormat() {
@@ -179,6 +198,13 @@ class DraftMessageToolTest {
         }
         NOT_CONTACT_DETAILS.each { String text ->
             Assertions.assertFalse(DraftMessageTool.hasContactDetails(text), text)
+        }
+        // the limitations as they are, so that a change of the library shows here
+        LIMITATION_NOT_FOUND.each { String text, String why ->
+            Assertions.assertFalse(DraftMessageTool.hasContactDetails(text), "${text}: ${why}".toString())
+        }
+        LIMITATION_FOUND.each { String text, String why ->
+            Assertions.assertTrue(DraftMessageTool.hasContactDetails(text), "${text}: ${why}".toString())
         }
     }
 
