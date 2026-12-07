@@ -18,8 +18,13 @@ class Users extends React.Component<any, any> {
     }
   }
 
+  componentWillUnmount() {
+    this.onHistoryChange();
+  }
+
   shouldComponentUpdate({
     params: { id },
+    location,
     users,
     submitSucceeded,
     formEmail,
@@ -38,6 +43,7 @@ class Users extends React.Component<any, any> {
 
     return (
       !this.props.users || !this.props.sites || currentName !== id || currentName === "new" || Boolean(submitSucceeded)
+      || this.props.location !== location
     );
   }
 
