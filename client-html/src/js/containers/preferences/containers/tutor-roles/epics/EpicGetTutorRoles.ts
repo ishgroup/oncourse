@@ -8,7 +8,7 @@ import FetchErrorHandler from "../../../../../common/api/fetch-errors-handlers/F
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
 import EntityService from "../../../../../common/services/EntityService";
 import { getCustomColumnsMap } from "../../../../../common/utils/common";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { GET_TUTOR_ROLES_FULFILLED, GET_TUTOR_ROLES_REQUEST } from "../../../actions";
 
 const request: EpicUtils.Request<any,  { selectFirst: boolean; keyCodeToSelect: string; columns: string }> = {
@@ -38,10 +38,10 @@ const request: EpicUtils.Request<any,  { selectFirst: boolean; keyCodeToSelect: 
 
     if (p) {
       if (p.selectFirst) {
-        history.push(`/preferences/tutorRoles`);
+        navigate(`/preferences/tutorRoles`);
       }
       if (p.keyCodeToSelect) {
-        history.push(`/preferences/tutorRoles/${tutorRoles.find(t => t.name === p.keyCodeToSelect).id}`);
+        navigate(`/preferences/tutorRoles/${tutorRoles.find(t => t.name === p.keyCodeToSelect).id}`);
       }
     }
 

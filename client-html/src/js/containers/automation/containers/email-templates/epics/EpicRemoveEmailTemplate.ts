@@ -2,7 +2,7 @@ import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../../../common/actions";
 import FetchErrorHandler from "../../../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { GET_EMAIL_TEMPLATES_LIST, REMOVE_EMAIL_TEMPLATE, REMOVE_EMAIL_TEMPLATE_FULFILLED } from "../actions";
 import EmailTemplateService from "../services/EmailTemplateService";
 
@@ -10,7 +10,7 @@ const request: EpicUtils.Request<any, number> = {
   type: REMOVE_EMAIL_TEMPLATE,
   getData: id => EmailTemplateService.remove(id),
   processData: () => {
-    history.push("/automation/email-templates");
+    navigate("/automation/email-templates");
 
     return [
       {

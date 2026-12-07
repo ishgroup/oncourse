@@ -24,6 +24,7 @@ import {
 } from 'ish-ui';
 import React, { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { connect, useSelector } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { initialize } from 'redux-form';
 import { IAction } from '../../../../common/actions/IshAction';
@@ -33,7 +34,6 @@ import EntityService from '../../../../common/services/EntityService';
 import { getCustomColumnsMap } from '../../../../common/utils/common';
 import { getCurrentTax, useAppSelector } from '../../../../common/utils/hooks';
 import { getLabelWithCount } from '../../../../common/utils/strings';
-import history from '../../../../constants/History';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { ClassCostExtended, CourseClassExtended, CourseClassRoom } from '../../../../model/entities/CourseClass';
 import { State } from '../../../../reducers/state';
@@ -223,6 +223,8 @@ const BudgetAdornment: React.FC<BudgetAdornmentProps> = ({
  budget
 }) => {
   const { classes } = useBudgetAdornmentStyles();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const discounts = useMemo(() => {
     const discountItems = budget.filter(b => b.flowType === "Discount"
@@ -299,10 +301,10 @@ const BudgetAdornment: React.FC<BudgetAdornmentProps> = ({
                 const search = new URLSearchParams(window.location.search);
                 search.append("expandTab", budgetTabIndex);
 
-                history.replace({
-                  pathname: history.location.pathname,
+                navigate({
+                  pathname: location.pathname,
                   search: decodeURIComponent(search.toString())
-                });
+                }, { replace: true });
                 if (!expandedBudget.includes("Income")) {
                   expandBudgetItem("Income");
                 }
@@ -338,6 +340,8 @@ const CourseClassEditView: React.FC<Props> = ({
   tutorRoles,
   onScroll
 }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [classRooms, setClassRooms] = useState<CourseClassRoom[]>([]);
   const [sessionsData, setSessionsData] = useState<any>(null);
   const [expandedBudget, setExpandedBudget] = useState([]);
@@ -483,17 +487,17 @@ const CourseClassEditView: React.FC<Props> = ({
       if (twoColumn) {
         const search = new URLSearchParams(window.location.search);
         search.append("expandTab", items.findIndex(i => i.label === 'BUDGET')?.toString());
-        history.replace({
-          pathname: history.location.pathname,
+        navigate({
+          pathname: location.pathname,
           search: decodeURIComponent(search.toString())
-        });
+        }, { replace: true });
 
         if (!expandedBudget.includes("Total Cost")) {
           expandBudgetItem("Total Cost");
         }
       }
     },
-    [tutorRoles, twoColumn, values.taxId, values.id, expandedBudget, items]
+    [tutorRoles, twoColumn, values.taxId, values.id, expandedBudget, items, location.pathname]
   );
 
   const classCostTypes = useMemo(

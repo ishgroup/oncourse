@@ -1,39 +1,37 @@
 import React from "react";
 import { connect } from "react-redux";
 import { Dispatch } from "redux";
-import history from "../../../../constants/History";
+import { withRouter } from "../../../../common/utils/withRouter";
 import * as SecuritySettingsModel from "../../../../model/preferences/security/SecuritySettings";
 import { State } from "../../../../reducers/state";
 import { getAdministrationSites } from "../../../entities/sites/actions";
 import UsersForm from "./components/UsersForm";
 
 class Users extends React.Component<any, any> {
-  private unlisten;
-
   componentDidMount() {
     this.props.onInit();
+  }
 
-    this.unlisten = this.props.history.listen(() => {
+  componentDidUpdate(prevProps) {
+    if (prevProps.location !== this.props.location) {
       this.onHistoryChange();
-    });
+    }
   }
 
   shouldComponentUpdate({
-    match: {
-      params: { id }
-    },
+    params: { id },
     users,
     submitSucceeded,
     formEmail,
   }) {
-    const currentName = this.props.match.params.id;
+    const currentName = this.props.params.id;
 
     if (currentName === "new" && submitSucceeded) {
       const newUser = users.find(item => item.email === formEmail);
 
       if (newUser && newUser.id) {
         setTimeout(() => {
-          history.push("/security/users/" + newUser.id);
+          this.props.navigate("/security/users/" + newUser.id);
         });
       }
     }
@@ -59,15 +57,9 @@ class Users extends React.Component<any, any> {
     return matches.length > 0 ? "User email must be unique" : undefined;
   };
 
-  componentWillUnmount() {
-    this.unlisten();
-  }
-
   render() {
     const {
-      match: {
-        params: { id }
-      },
+      params: { id },
       users,
       userRoles,
       sites,
@@ -120,4 +112,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   }
 });
 
-export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(Users);
+export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(Users));

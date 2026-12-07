@@ -15,13 +15,13 @@ import $t from '@t';
 import clsx from 'clsx';
 import { AppTheme } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { change, initialize } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { addActionToQueue } from '../../../../../common/actions';
 import instantFetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import ExpandableContainer from '../../../../../common/components/layout/expandable/ExpandableContainer';
 import uniqid from '../../../../../common/utils/uniqid';
-import history from '../../../../../constants/History';
 import { EditViewProps } from '../../../../../model/common/ListView';
 import {
   AttandanceChangeType,
@@ -203,6 +203,8 @@ const CourseClassAttendanceTab = React.memo<Props>(
     isNew,
     showTrainingPlans
   }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
     const [selectedItems, setSelectedItems] = useState<AttandanceStepItem[]>([]);
     const [studentsToAttend, setStudentsToAttend] = useState<ContactAttendanceItem[]>([]);
     const [modulesToAttend, setModulesToAttend] = useState<ContactAttendanceItem[]>([]);
@@ -347,15 +349,15 @@ const CourseClassAttendanceTab = React.memo<Props>(
           const search = new URLSearchParams(window.location.search);
           search.append("expandTab", tabIndex.toString());
 
-          history.replace({
-            pathname: history.location.pathname,
+          navigate({
+            pathname: location.pathname,
             search: decodeURIComponent(search.toString())
-          });
+          }, { replace: true });
 
           toogleFullScreenEditView(true);
         }
       },
-      [twoColumn, expanded, tabIndex]
+      [twoColumn, expanded, tabIndex, location.pathname]
     );
 
     const onSubmitAttendance = useCallback(

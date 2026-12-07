@@ -17,7 +17,6 @@ import clsx from 'clsx';
 import { mapSelectItems, NoArgFunction, sortDefaultSelectItems } from 'ish-ui';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { RouteChildrenProps } from 'react-router';
 import { Dispatch } from 'redux';
 import { change, Form, getFormSyncErrors, getFormValues, initialize, reduxForm, SubmissionError } from 'redux-form';
 import { DecoratedFormState, InjectedFormProps } from 'redux-form/lib/reduxForm';
@@ -30,6 +29,7 @@ import AppBarContainer from '../../../../../common/components/layout/AppBarConta
 import { getDeepValue } from '../../../../../common/utils/common';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { Fetch } from '../../../../../model/common/Fetch';
 import {
   CollectionFormField,
@@ -146,7 +146,7 @@ const reorder = (list, startIndex, endIndex) => {
   return result;
 };
 
-interface Props extends RouteChildrenProps<any> {
+interface Props extends WithRouterProps {
   values?: CollectionFormSchema;
   dispatch?: Dispatch<IAction>;
   classes?: any;
@@ -169,7 +169,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
 
   private rejectPromise;
 
-  private unlisten;
+  private skipNextLocationChange: boolean;
 
   private isPending: boolean;
 
@@ -186,7 +186,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
       availableRelations: []
     };
 
-    if (props.match.params.action === "edit" && props.collectionForms) {
+    if (props.params.action === "edit" && props.collectionForms) {
       const currentForm = this.getCollectionForm(props);
       const items = parseDataCollectionFormData(currentForm);
       const state = {
@@ -201,13 +201,13 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
       };
     }
 
-    if (props.match.params.action === "new") {
+    if (props.params.action === "new") {
       const state = {
         items: [],
         form: {
           id: null,
-          type: this.props.match.params.type,
-          ...getNewFormDefaults(this.props.match.params.type)
+          type: this.props.params.type,
+          ...getNewFormDefaults(this.props.params.type)
         }
       };
       this.props.dispatch(initialize(DATA_COLLECTION_FORM, state));
@@ -245,19 +245,23 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
   };
 
   componentDidMount() {
-    this.unlisten = this.props.history.listen(location => {
-      this.onHistoryChange(location);
-    });
-
     this.props.getCustomFields();
   }
 
   componentDidUpdate(prevProps) {
     const { collectionForms } = this.props;
 
+    if (prevProps.location !== this.props.location) {
+      if (this.skipNextLocationChange) {
+        this.skipNextLocationChange = false;
+      } else {
+        this.onHistoryChange(this.props.location);
+      }
+    }
+
     if (collectionForms) {
-      const isExactForm = this.props.match.params.id === prevProps.match.params.id;
-      const isEditing = this.props.match.params.action === "edit";
+      const isExactForm = this.props.params.id === prevProps.params.id;
+      const isEditing = this.props.params.action === "edit";
       const currentForm = this.getCollectionForm(this.props);
 
       if ((isEditing && !collectionForms) || (isEditing && (!isExactForm || !prevProps.collectionForms))) {
@@ -287,11 +291,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
     }
   }
 
-  componentWillUnmount() {
-    if (this.unlisten) this.unlisten();
-  }
-
-  getCollectionForm = source => source.collectionForms.find(item => item.id === decodeURIComponent(source.match.params.id));
+  getCollectionForm = source => source.collectionForms.find(item => item.id === decodeURIComponent(source.params.id));
 
   formatFormData = data => {
     const { form, items } = JSON.parse(JSON.stringify(data));
@@ -381,16 +381,16 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
       this.resolvePromise = resolve;
       this.rejectPromise = reject;
 
-      if (this.props.match.params.action === "edit") {
+      if (this.props.params.action === "edit") {
         onUpdate(formatted.id, formatted);
       }
 
-      if (this.props.match.params.action === "new") {
+      if (this.props.params.action === "new") {
         onCreate(formatted);
       }
     })
       .then(() => {
-        const { nextLocation, history } = this.props;
+        const { nextLocation, navigate } = this.props;
         const updated = this.props.collectionForms.find(item => item.name === value.form.name);
         const items = parseDataCollectionFormData(updated);
         const updatedData = {
@@ -402,9 +402,9 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
         this.setTreeState(items);
 
         if (nextLocation) {
-          history.push(nextLocation);
+          navigate(nextLocation);
         } else {
-          history.push(`/preferences/collectionForms/edit/${formatted.type}/${encodeURIComponent(updated.id)}`);
+          navigate(`/preferences/collectionForms/edit/${formatted.type}/${encodeURIComponent(updated.id)}`);
         }
 
         this.skipValidation = false;
@@ -440,10 +440,10 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
   };
 
   redirectOnDelete = id => {
-    const { history, collectionForms } = this.props;
+    const { navigate, collectionForms } = this.props;
 
     if (collectionForms[0].id === id) {
-      history.push(
+      navigate(
         collectionForms.length > 1
           ? `/preferences/collectionForms/edit/${collectionForms[1].type}/${encodeURIComponent(collectionForms[1].id)}`
           : "/preferences"
@@ -451,7 +451,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
       return;
     }
 
-    history.push(
+    navigate(
       `/preferences/collectionForms/edit/${collectionForms[0].type}/${encodeURIComponent(collectionForms[0].id)}`
     );
   };
@@ -477,7 +477,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
     return match.length > 0 ? "Form name must be unique" : undefined;
   };
 
-  duplicateForm = (history, form, items) => {
+  duplicateForm = (navigate, form, items) => {
     const clone = JSON.parse(JSON.stringify(form));
     clone.name = "";
     clone.id = "";
@@ -492,11 +492,8 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
     this.setTreeState(items);
 
     setTimeout(() => {
-      this.unlisten();
-      history.push(`/preferences/collectionForms/new/${form.type}/`);
-      this.unlisten = this.props.history.listen(location => {
-        this.onHistoryChange(location);
-      });
+      this.skipNextLocationChange = true;
+      navigate(`/preferences/collectionForms/new/${form.type}/`);
     }, 100);
   };
   
@@ -536,22 +533,22 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
   };
   
   renderCollectionField = renderProps => {
-    const type = this.props.match.params.type;
+    const type = this.props.params.type;
     return <CollectionFormFieldsRenderer {...renderProps} formType={type} onDeleteClick={this.onDeleteClick} />;
   };
 
   render() {
     const {
-      classes, values, handleSubmit, match, dirty, history, valid, form, syncErrors
+      classes, values, handleSubmit, params, dirty, navigate, valid, form, syncErrors
     } = this.props;
 
     const {
       treeState
     } = this.state;
 
-    const isNew = match.params.action === "new";
+    const isNew = params.action === "new";
 
-    const type = this.props.match.params.type;
+    const type = this.props.params.type;
     const id = !isNew && values && values.form.id;
     
     return (
@@ -596,7 +593,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
                   },
                   {
                     action: () => {
-                      this.duplicateForm(history, values.form, values.items);
+                      this.duplicateForm(navigate, values.form, values.items);
                     },
                     icon: <FileCopy />,
                     tooltip: "Copy form"
@@ -689,7 +686,7 @@ const DataCollectionForm = reduxForm({
     onSubmitFail(errors, dispatch, submitError, props, { behavior: "smooth", block: "end" }),
   form: DATA_COLLECTION_FORM
 })(
-  connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withStyles(DataCollectionWrapper, styles))
+  connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withStyles(withRouter(DataCollectionWrapper), styles))
 );
 
 export default DataCollectionForm;

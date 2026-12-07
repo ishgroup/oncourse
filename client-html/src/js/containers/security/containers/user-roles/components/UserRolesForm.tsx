@@ -9,7 +9,6 @@ import { Grid } from '@mui/material';
 import $t from '@t';
 import React, { ComponentClass } from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import { Dispatch } from 'redux';
 import { Form, getFormSyncErrors, getFormValues, initialize, reduxForm } from 'redux-form';
 import AppBarActions from '../../../../../common/components/appBar/AppBarActions';
@@ -18,6 +17,7 @@ import FormField from '../../../../../common/components/form/formFields/FormFiel
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter } from '../../../../../common/utils/withRouter';
 import Categories from '../../../../../model/user-roles/index';
 import { State } from '../../../../../reducers/state';
 import { removeUserRole, updateUserRole } from '../../../actions';
@@ -71,11 +71,11 @@ class UserRolesFormBase extends React.PureComponent<any, any> {
 
   componentDidUpdate() {
     const {
-      dirty, nextLocation, history
+      dirty, nextLocation, navigate
     } = this.props;
 
     if (nextLocation && !dirty) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }
 

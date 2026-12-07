@@ -7,7 +7,7 @@ import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../../../common/actions";
 import FetchErrorHandler from "../../../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { GET_EXPORT_TEMPLATES_LIST, REMOVE_EXPORT_TEMPLATE } from "../actions";
 import ExportTemplatesService from "../services/ExportTemplatesService";
 
@@ -15,7 +15,7 @@ const request: EpicUtils.Request<any, number> = {
   type: REMOVE_EXPORT_TEMPLATE,
   getData: id => ExportTemplatesService.remove(id),
   processData: () => {
-    history.push("/automation/export-templates");
+    navigate("/automation/export-templates");
 
     return [
       {

@@ -29,7 +29,7 @@ import {
 } from 'ish-ui';
 import React, { useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
-import { Route, Switch, withRouter } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { getFormNames, isDirty } from 'redux-form';
 import { TssCacheProvider } from 'tss-react';
@@ -52,7 +52,7 @@ import {
 import { EnvironmentConstants } from '../constants/EnvironmentConstants';
 import { AppMessage } from '../model/common/Message';
 import { State } from '../reducers/state';
-import { loginRoute, routes } from '../routes';
+import { loginRoute, MainRoute, routes } from '../routes';
 import { getDashboardBlogPosts } from './dashboard/actions';
 import { getLocation, isLoggedIn } from './preferences/actions';
 import { ThemeContext } from './ThemeContext';
@@ -73,24 +73,27 @@ const RouteContentWrapper = props => {
     document.title = title;
   }, []);
 
-  return <route.main {...props} routes={route.routes} />;
+  // pass the sub-routes down to keep nesting
+  return <route.main routes={route.routes} />;
 };
 
-const RouteRenderer = route => (
+// v6 matches the whole path by default: non-exact routes also match nested paths, a route without path matches anything
+export const getRoutePath = (route: MainRoute) => {
+  if (!route.path) return "*";
+  return route.exact || route.path === "/" ? route.path : `${route.path}/*`;
+};
+
+const renderRoute = (route: MainRoute, i: number) => (
   <Route
-    path={route.path}
-    exact={route.exact}
-    render={props => (
-      // pass the sub-routes down to keep nesting
-      <RouteContentWrapper route={route} {...props} />
-    )}
+    key={i}
+    path={getRoutePath(route)}
+    element={<RouteContentWrapper route={route} />}
   />
 );
 
 interface Props {
   showMessage: AnyArgFunction<void, AppMessage>;
   getPreferencesTheme: AnyArgFunction;
-  history: any;
   preferencesTheme: ThemeValues;
   onInit: AnyArgFunction;
   getLogo: AnyArgFunction;
@@ -104,7 +107,6 @@ function MainBase(
   {
     showMessage,
     getPreferencesTheme,
-    history,
     preferencesTheme,
     onInit,
     isLogged,
@@ -113,6 +115,8 @@ function MainBase(
     displayAUSReporting,
     getLogo
   }: Props) {
+    const location = useLocation();
+    const navigate = useNavigate();
     const theme = getTheme();
     
     const [themeName, setThemeName] = useState(DefaultThemeKey);
@@ -149,7 +153,7 @@ function MainBase(
   
   useEffect(() => {
     if (routes) {
-      const notFound = routes.find(route => route.url === history.location.pathname);
+      const notFound = routes.find(route => route.url === location.pathname);
       if (!notFound) {
         let pathMatched = false;
         routes.forEach(route => {
@@ -157,8 +161,8 @@ function MainBase(
             const path = route.url.replace("/", "");
             // const url = new RegExp(`\\B${path}|${path}\\B`);
             const url = new RegExp(`\\B${path}\\b`);
-            if (url.test(history.location.pathname)) {
-              history.push(route.url);
+            if (url.test(location.pathname)) {
+              navigate(route.url);
               pathMatched = true;
             }
           }
@@ -166,13 +170,13 @@ function MainBase(
       }
     }
 
-    const isLoginFrame = history.location.pathname.match(/login/) || history.location.pathname.match(/invite/);
+    const isLoginFrame = location.pathname.match(/login/) || location.pathname.match(/invite/);
 
     if (!isLogged && !isLoginFrame) {
       isLoggedIn();
     }
   }, [
-    history.location.pathname,
+    location.pathname,
     isLogged
   ]);
   
@@ -235,13 +239,13 @@ function MainBase(
               <CssBaseline />
               <GlobalStylesProvider>
                 <BrowserWarning />
-                <Switch>
+                <Routes>
                   {isLogged ? (
-                    filteredRoutes.map((route, i) => <RouteRenderer key={i} {...route} />)
+                    filteredRoutes.map(renderRoute)
                   ) : (
-                    loginRoute.map((route, i) => <RouteRenderer key={i} {...route} />)
+                    loginRoute.map(renderRoute)
                   )}
-                </Switch>
+                </Routes>
                 <ConfirmProvider />
                 {isLogged && <SwipeableSidebar />}
               </GlobalStylesProvider>
@@ -274,4 +278,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   }
 });
 
-export default withRouter(connect(mapStateToProps, mapDispatchToProps)(MainBase));
+export default connect(mapStateToProps, mapDispatchToProps)(MainBase);

@@ -10,7 +10,7 @@ import { ExportTemplate, Report } from "@api/model";
 import { usePrevious } from "ish-ui";
 import React, { useEffect, useMemo } from "react";
 import { connect } from "react-redux";
-import { withRouter } from "react-router";
+import { useParams } from "react-router-dom";
 import { Dispatch } from "redux";
 import { getFormInitialValues, getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { showConfirm } from "../../../../common/actions";
@@ -36,11 +36,10 @@ const PdfReports = React.memo<any>(props => {
   const {
     dispatch,
     getPdfReport,
-    match: {
-      params: { id }
-    },
     ...rest
   } = props;
+
+  const { id } = useParams();
 
   const prevId = usePrevious(id);
 
@@ -88,4 +87,4 @@ export default reduxForm({
   form: PDF_REPORT_FORM_NAME,
   validate: validatePdfReportBody,
   onSubmitFail
-})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(PdfReports)));
+})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(PdfReports));

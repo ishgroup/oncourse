@@ -1,18 +1,19 @@
 import $t from '@t';
 import * as React from 'react';
-import { RouteComponentProps } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import CatalogWithSearch from '../../common/components/layout/catalog/CatalogWithSearch';
 import { useAppSelector } from '../../common/utils/hooks';
 
-export const TagsCatalog = ({ history }: RouteComponentProps) => {
+export const TagsCatalog = () => {
+  const navigate = useNavigate();
   const allTags = useAppSelector(state => state.tags.allTags);
   
   const onOpen = id => {
-    history.push(`/tags/tagGroup/${id}`);
+    navigate(`/tags/tagGroup/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/tags/tagGroup/new");
+    navigate("/tags/tagGroup/new");
   };
 
   return (

@@ -13,6 +13,7 @@ import $t from '@t';
 import { formatToDateOnly } from 'ish-ui';
 import React, { useEffect, useState } from 'react';
 import { connect } from 'react-redux';
+import { useLocation, useParams, useResolvedPath } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { initialize } from 'redux-form';
 import { checkPermissions, getUserPreferences } from '../../../common/actions';
@@ -138,12 +139,14 @@ const Invoices = React.memo<any>(({
   setListFullScreenEditView,
   fullScreenEditView,
   selection,
-  location,
   listRecords,
-  match: { params, url },
   onInit,
   onMount,
   }) => {
+  const location = useLocation();
+  const params = useParams();
+  const url = useResolvedPath(".").pathname;
+
   useEffect(() => {
     onMount();
   }, []);

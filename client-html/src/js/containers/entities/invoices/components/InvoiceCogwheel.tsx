@@ -11,13 +11,12 @@ import $t from '@t';
 import { openInternalLink } from 'ish-ui';
 import React, { memo, NamedExoticComponent, useCallback, useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
+import { useLocation, useNavigate, useParams, useResolvedPath } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change, isDirty, reset } from 'redux-form';
 import { IAction } from '../../../../common/actions/IshAction';
 import { setListSelection } from '../../../../common/components/list-view/actions';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../../common/components/list-view/constants';
-import history from '../../../../constants/History';
 import { CogwhelAdornmentProps } from '../../../../model/common/ListView';
 import { State } from '../../../../reducers/state';
 import BulkEditCogwheelOption from '../../common/components/BulkEditCogwheelOption';
@@ -37,10 +36,7 @@ interface Props extends CogwhelAdornmentProps {
   hasQePermissions: any;
   listRecords: any;
   duplicateQuote: any;
-  history: any;
-  match: any;
   updateSelection: any;
-  location?: any;
 }
 
 const InvoiceCogwheel: NamedExoticComponent = memo<Props>(props => {
@@ -61,9 +57,12 @@ const InvoiceCogwheel: NamedExoticComponent = memo<Props>(props => {
     listRecords,
     duplicateQuote,
     updateSelection,
-    match,
-    location,
   } = props;
+
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
+  const url = useResolvedPath(".").pathname;
 
   const [dialogOpened, setDialogOpened] = useState(false);
   const oneSelectedAndNotNew = useMemo(() => selection.length === 1 && selection[0] !== "NEW", [selection]);
@@ -78,17 +77,14 @@ const InvoiceCogwheel: NamedExoticComponent = memo<Props>(props => {
     const newUrl = window.location.origin + pathname + search;
 
     if (newUrl !== window.location.href) {
-      history.push({
+      navigate({
         pathname,
         search,
-        state: { type },
-      });
+      }, { state: { type } });
     }
   };
 
   const setCreateNew = () => {
-    const { params, url } = match;
-
     updateHistory(params.id ? url.replace(`/${params.id}`, "/new") : url + "/new", window.location.search);
 
     updateSelection(["new"]);
@@ -158,7 +154,6 @@ const InvoiceCogwheel: NamedExoticComponent = memo<Props>(props => {
         break;
       }
       case "ConvertingQuote": {
-        const { params, url } = match;
         updateHistory(params.id ? url.replace(`/${params.id}`, `/${selection[0]}`) : url + `/${selection[0]}`, location.search, "Invoice");
 
         if (listRecords.layout === "Three column") {
@@ -239,4 +234,4 @@ const mapDispatchToProps = (dispatch: Dispatch<IAction>) => ({
   updateSelection: (selection: string[]) => dispatch(setListSelection(selection)),
 });
 
-export default connect(mapStateToProps, mapDispatchToProps)(withRouter(InvoiceCogwheel));
+export default connect(mapStateToProps, mapDispatchToProps)(InvoiceCogwheel);

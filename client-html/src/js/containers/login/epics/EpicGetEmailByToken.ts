@@ -7,7 +7,7 @@ import { InvitationResponse } from '@api/model';
 import { Epic } from 'redux-observable';
 import { FETCH_SUCCESS } from '../../../common/actions';
 import * as EpicUtils from '../../../common/epics/EpicUtils';
-import history from '../../../constants/History';
+import { navigate } from '../../../constants/Navigation';
 import { GET_EMAIL_BY_TOKEN_REQUEST, getEmailByTokenFulfilled } from '../actions';
 import LoginService from '../services/LoginService';
 
@@ -23,7 +23,7 @@ const request: EpicUtils.Request<InvitationResponse> = {
     ];
   },
   processError: () => {
-    history.push('/login');
+    navigate('/login');
     return [];
   }
 };

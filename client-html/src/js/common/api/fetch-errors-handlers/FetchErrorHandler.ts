@@ -4,7 +4,7 @@
  */
 
 import { APPLICATION_THEME_STORAGE_NAME, DASHBOARD_ACTIVITY_STORAGE_NAME } from "../../../constants/Config";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import store from "../../../constants/Store";
 import { GET_IS_LOGGED_FULFILLED } from "../../../containers/preferences/actions";
 import { ServerResponse } from "../../../model/common/apiHandlers";
@@ -43,7 +43,7 @@ const FetchErrorHandler = (response: ServerResponse, customMessage?: string): IA
       const lastLocation = state.lastLocation || window.location.pathname;
       LSRemoveItem(APPLICATION_THEME_STORAGE_NAME);
       LSRemoveItem(DASHBOARD_ACTIVITY_STORAGE_NAME);
-      history.push("/login");
+      navigate("/login");
 
       return [
         {

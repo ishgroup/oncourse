@@ -13,6 +13,7 @@ import Grid from '@mui/material/Grid';
 import $t from '@t';
 import { FilePreview, usePrevious } from 'ish-ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change, Form, initialize, InjectedFormProps } from 'redux-form';
 import { showMessage } from '../../../../../common/actions';
@@ -36,7 +37,6 @@ interface Props extends InjectedFormProps {
   onUpdate: (fileName: string, id: number, overlay: File) => void;
   onDelete: (id: number) => void;
   getPdfBackgroundCopy: (id: number, name: string) => void;
-  history: any;
   syncErrors: any;
   nextLocation: string;
 }
@@ -52,13 +52,14 @@ const PdfBackgroundsForm = React.memo<Props>(
      onUpdate,
      onDelete,
      form,
-     history,
      nextLocation,
      syncErrors,
      getPdfBackgroundCopy,
      loading,
      dispatch
     }) => {
+    const navigate = useNavigate();
+
     const [fileIsChosen, setFileIsChosen] = useState(false);
     const [chosenFileName, setChosenFileName] = useState(null);
 
@@ -101,7 +102,7 @@ const PdfBackgroundsForm = React.memo<Props>(
 
     useEffect(() => {
       if (!dirty && nextLocation) {
-        history.push(nextLocation);
+        navigate(nextLocation);
       }
     }, [nextLocation, dirty]);
 
