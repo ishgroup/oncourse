@@ -13,6 +13,7 @@ package ish.oncourse.server.api.v1.service.impl
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.api.v1.model.AssistantAccessRightStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantCardChoiceDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
@@ -112,10 +113,17 @@ class AssistantApiImpl implements AssistantApi {
                         choices: card.choices.collect { AssistantCard.Choice it -> new AssistantCardChoiceDTO(label: it.label, message: it.message) },
                         prefilledFields: [])
             }
-            if (card.stepsCard) {
-                return new AssistantCardDTO(type: AssistantCardTypeDTO.STEPS, title: card.title, steps: new ArrayList<String>(card.steps),
+            if (card.stepsCard || card.refusalCard) {
+                return new AssistantCardDTO(type: card.refusalCard ? AssistantCardTypeDTO.REFUSAL : AssistantCardTypeDTO.STEPS,
+                        title: card.title, steps: new ArrayList<String>(card.steps),
                         helpUrl: card.helpUrl, helpTitle: card.helpTitle, helpRelease: card.helpRelease,
-                        docsAvailable: card.docsAvailable, prefilledFields: [])
+                        docsAvailable: card.docsAvailable, reason: card.reason, accessRight: card.accessRight,
+                        accessRightStatus: card.accessRightStatus ? AssistantAccessRightStatusDTO.fromValue(card.accessRightStatus) : null,
+                        roles: new ArrayList<String>(card.roles), prefilledFields: [])
+            }
+            if (card.draftCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.DRAFT, title: card.title, recipients: card.recipients,
+                        subject: card.subject, body: card.body, prefilledFields: [])
             }
             if (card.filterCard) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.FILTER, title: card.title, route: card.route,

@@ -57,6 +57,35 @@ properties:
     description: >
       For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
       against them. Absent for a link.
+  reason:
+    type: string
+    description: >
+      For a refusal card: why the assistant won't do it, one sentence of plain text written by the AI model. A refusal
+      card also has the steps and help link of a steps card.
+  accessRight:
+    type: string
+    description: >
+      For a refusal card: the access right that allows doing it, as Preferences > Security > User roles names it, e.g.
+      "Payment out: Create", read by onCourse. Absent when only users with the Admin toggle on can do it, or when it
+      couldn't be read (see accessRightStatus, set for refusal cards only).
+  accessRightStatus:
+    $ref: '../../enum/AssistantAccessRightStatus.yaml'
+  roles:
+    type: array
+    description: >
+      For a refusal card, the roles that have that access right; empty when none has it or they couldn't be read (see
+      accessRightStatus). Empty for other cards.
+    items:
+      type: string
+  recipients:
+    type: string
+    description: For a draft card, who the message is for, in words, e.g. "Students enrolled in HLTAID011-04".
+  subject:
+    type: string
+    description: For a draft card, the subject of the message. Absent for none, e.g. for an SMS.
+  body:
+    type: string
+    description: For a draft card, the text of the message, plain text written by the AI model. It is never sent.
   search:
     type: string
     description: >

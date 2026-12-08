@@ -45,13 +45,17 @@ import {
 import { useDraggable } from '../utils/useDraggable';
 import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantConflictsCard from './AssistantConflictsCard';
+import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantStepsCard from './AssistantStepsCard';
 import AssistantTableCard from './AssistantTableCard';
 
-const isStepsCard = (card: AssistantCard): boolean => card.type === "steps";
+// steps and refusals show their steps; a refusal never offers to do it
+const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || card.type === "refusal";
+
+const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
 
 const isTableCard = (card: AssistantCard): boolean => card.type === "table";
 
@@ -59,8 +63,8 @@ const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
 
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
-// a link card: links have no type in replies kept from before the other cards; never steps, a filter, conflicts, a
-// table or choices, also not a filter card that can't be shown
+// a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
+// filter, conflicts, a table or choices, also not a filter card that can't be shown
 const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 // the greeting and the suggestions come in one after another as the panel opens
@@ -557,9 +561,18 @@ const AssistantPanel = ({
                   key={`steps-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
-                  // offers to act only under the latest reply, and never with Guidance only on
-                  onDoItForMe={!guidanceOnly && message === messages[messages.length - 1] ? () => doItForMe(card) : undefined}
+                  // offers to act only under the latest reply, never with Guidance only on, and never for a refusal
+                  onDoItForMe={!guidanceOnly && card.type === "steps" && message === messages[messages.length - 1]
+                    ? () => doItForMe(card)
+                    : undefined}
                   disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isDraftCard).map((card, index) => (
+                <AssistantDraftCard
+                  key={`draft-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
               {message.cards?.filter(isFilterCard).map((card, index) => (

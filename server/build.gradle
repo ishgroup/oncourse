@@ -73,6 +73,8 @@ dependencies {
 	implementation "org.eclipse.jetty:jetty-alpn-java-server:$jettyVersion"
 
 	implementation "com.nulab-inc:zxcvbn:1.4.1"
+	// finds phone numbers in the onCourse Assistant's message drafts
+	implementation "com.googlecode.libphonenumber:libphonenumber:9.0.45"
 
 	implementation ("org.apache.maven:maven-artifact:3.3.9")
 	api ("org.liquibase:liquibase-core:4.30.0") {
