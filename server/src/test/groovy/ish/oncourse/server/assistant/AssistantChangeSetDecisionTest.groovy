@@ -85,7 +85,14 @@ class AssistantChangeSetDecisionTest {
     }
 
     private final SlowProposeTool tool = new SlowProposeTool()
-    private final AssistantConversationStore store = new AssistantConversationStore()
+    // a clock the tests move
+    private long now = System.currentTimeMillis()
+    private final AssistantConversationStore store = new AssistantConversationStore() {
+        @Override
+        protected long currentTimeMillis() {
+            return now
+        }
+    }
     private final ExecutorService requests = Executors.newFixedThreadPool(2)
     private AssistantChangeSet changeSet
 
@@ -117,7 +124,7 @@ class AssistantChangeSetDecisionTest {
     @BeforeEach
     void propose() {
         changeSet = new AssistantChangeSet('change-set-1', new AssistantRequest(1L, 's1', 'Raise the fee'), 'propose_tool',
-                'Change the fee', [], [], [], [], System.currentTimeMillis())
+                'Change the fee', [], [], [], [], now)
         store.addChangeSet(changeSet)
     }
 
@@ -197,6 +204,21 @@ class AssistantChangeSetDecisionTest {
         tool.release.countDown()
         Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirm.get(10, TimeUnit.SECONDS).status)
         Assertions.assertEquals(1, tool.applies)
+    }
+
+    /**
+     * An idle change set expires for Check again as for Confirm: it is gone, and its card shows it expired.
+     */
+    @Test
+    void statusOfAnIdleChangeSetIsNotFound() {
+        AssistantChangeSetService service = service(30_000)
+        now += AssistantConversationStore.MAX_IDLE_MILLIS + 1
+
+        ClientErrorException gone = Assertions.assertThrows(ClientErrorException, { service.status(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(404, gone.response.status)
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, changeSet.status)
+        Assertions.assertEquals(0, tool.applies)
     }
 
     /**

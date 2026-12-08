@@ -14,6 +14,7 @@ import {
 } from '../../js/containers/assistant/actions';
 import { EpicCheckAssistantChangeSet } from '../../js/containers/assistant/epics/EpicCheckAssistantChangeSet';
 import { AssistantInitialState } from '../../js/containers/assistant/reducers';
+import AssistantService from '../../js/containers/assistant/services/AssistantService';
 
 const STATUS_URL = "/v1/assistant/changeSet/cs-1";
 
@@ -42,6 +43,16 @@ describe("Check again on a change the onCourse Assistant proposed epic", () => {
 
     expect(mockedAPI.api.history.get.map(request => request.url)).toEqual([STATUS_URL]);
     expect(mockedAPI.api.history.post).toHaveLength(0);
+  });
+
+  it("asks the server's route with the change set's id, through the generated API", async () => {
+    const id = "0b9c2a7e-1d4f-4c1a-9e2b-3f5d6a7b8c9d";
+    mockedAPI.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(200, { changeSetId: id, status: "proposed" });
+
+    const result = await AssistantService.getChangeSet(id);
+
+    expect(result).toEqual({ changeSetId: id, status: "proposed" });
+    expect(mockedAPI.api.history.get.map(request => request.url)).toEqual([`/v1/assistant/changeSet/${id}`]);
   });
 
   it("offers Confirm again when the other request failed before saving", () => {

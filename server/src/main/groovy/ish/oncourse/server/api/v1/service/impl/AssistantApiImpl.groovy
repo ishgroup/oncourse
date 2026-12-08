@@ -95,8 +95,11 @@ class AssistantApiImpl implements AssistantApi {
     @Override
     AssistantChangeSetResultDTO getChangeSet(String id) {
         AssistantChangeSet.Status status = changeSetService.status(id)
+        // a message only when the card has to say why: still being applied, stale or expired. Proposed, applied and
+        // cancelled speak for themselves
+        boolean explained = status in [AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE, AssistantChangeSet.Status.EXPIRED]
         return new AssistantChangeSetResultDTO(changeSetId: id, status: toDTO(status),
-                errorMessage: status == AssistantChangeSet.Status.PROPOSED ? null : AssistantChangeSetService.conflictMessage(status))
+                errorMessage: explained ? AssistantChangeSetService.conflictMessage(status) : null)
     }
 
     @Override

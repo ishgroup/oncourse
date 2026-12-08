@@ -16,6 +16,7 @@ import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.tool.AssistantAccessRight
@@ -25,6 +26,11 @@ import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantConflict
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+
+import javax.ws.rs.GET
+import javax.ws.rs.POST
+import javax.ws.rs.Path
+import javax.ws.rs.PathParam
 
 import java.time.LocalDate
 
@@ -220,17 +226,44 @@ class AssistantApiImplTest {
         AssistantChangeSetService service = mock(AssistantChangeSetService)
         when(service.status('change-set-1')).thenReturn(AssistantChangeSet.Status.PROPOSED)
         when(service.status('change-set-2')).thenReturn(AssistantChangeSet.Status.STALE)
+        when(service.status('change-set-3')).thenReturn(AssistantChangeSet.Status.APPLIED)
+        when(service.status('change-set-4')).thenReturn(AssistantChangeSet.Status.APPLYING)
         AssistantApiImpl api = new AssistantApiImpl()
         api.@changeSetService = service
 
         def proposed = api.getChangeSet('change-set-1')
         def stale = api.getChangeSet('change-set-2')
+        def applied = api.getChangeSet('change-set-3')
+        def applying = api.getChangeSet('change-set-4')
 
         Assertions.assertEquals('change-set-1', proposed.changeSetId)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.PROPOSED, proposed.status)
         Assertions.assertNull(proposed.errorMessage)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, stale.status)
         Assertions.assertEquals(AssistantChangeSetService.STALE_MSG, stale.errorMessage)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, applied.status)
+        Assertions.assertNull(applied.errorMessage)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLYING, applying.status)
+        Assertions.assertEquals(AssistantChangeSetService.APPLYING_MSG, applying.errorMessage)
+    }
+
+    /**
+     * The routes the client calls: the path parameter of getChangeSet comes from its declaration in the API spec, which
+     * the code generator appends to the registered path.
+     */
+    @Test
+    void changeSetRoutesAreTheOnesTheClientCalls() {
+        Assertions.assertEquals('/v1/assistant/changeSet/{id}',
+                AssistantApi.getMethod('getChangeSet', String).getAnnotation(Path).value())
+        Assertions.assertNotNull(AssistantApi.getMethod('getChangeSet', String).getAnnotation(GET))
+        Assertions.assertEquals('id', AssistantApi.getMethod('getChangeSet', String).parameterAnnotations[0]
+                .find { it instanceof PathParam }?.value())
+        Assertions.assertEquals('/v1/assistant/changeSet/confirm',
+                AssistantApi.getMethod('confirmChangeSet', AssistantChangeSetRequestDTO).getAnnotation(Path).value())
+        Assertions.assertNotNull(AssistantApi.getMethod('confirmChangeSet', AssistantChangeSetRequestDTO).getAnnotation(POST))
+        Assertions.assertEquals('/v1/assistant/changeSet/cancel',
+                AssistantApi.getMethod('cancelChangeSet', AssistantChangeSetRequestDTO).getAnnotation(Path).value())
+        Assertions.assertNotNull(AssistantApi.getMethod('cancelChangeSet', AssistantChangeSetRequestDTO).getAnnotation(POST))
     }
 
     @Test

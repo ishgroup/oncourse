@@ -62,6 +62,7 @@ import org.junit.jupiter.api.function.Executable
 
 import javax.ws.rs.ClientErrorException
 import javax.ws.rs.ForbiddenException
+import javax.ws.rs.HttpMethod
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.CountDownLatch
@@ -115,10 +116,16 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         factory.setApiPackage('ish.oncourse.server.api.v1.service')
         IPermissionService[] created = new IPermissionService[1]
         ISystemUserService currentUsers = users
+        PreferenceController currentPreferences = preferences
+        store = new AssistantConversationStore()
+        AssistantConversationStore currentStore = store
         permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
                 bind(ISystemUserService).toInstance(currentUsers)
+                // the permission of the assistant's routes reads the settings and the store, as on the server
+                bind(PreferenceController).toInstance(currentPreferences)
+                bind(AssistantConversationStore).toInstance(currentStore)
                 bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
                     @Override
                     IPermissionService get() {
@@ -130,7 +137,6 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         created[0] = permissionService
 
         config = new AssistantConfig(dataChanges: true)
-        store = new AssistantConversationStore()
         registry = new AssistantToolRegistry([new ProposeClassFeeTool(cayenneService, permissionService, config) as AssistantTool])
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
@@ -455,6 +461,20 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         when(users.getCurrentSessionId()).thenReturn('session-2')
         ClientErrorException otherSession = Assertions.assertThrows(ClientErrorException, { service.status(changeSet.id) } as Executable)
         Assertions.assertEquals(404, otherSession.response.status)
+    }
+
+    /**
+     * The REST API's permissions resolve the routes the client calls, with the change set's id in the path.
+     */
+    @Test
+    void changeSetRoutesAreConfigured() {
+        loginAs(BELLA_ID)
+
+        Assertions.assertTrue(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/assistant/changeSet/0b9c2a7e-1d4f-4c1a-9e2b-3f5d6a7b8c9d', HttpMethod.GET).successful)
+        Assertions.assertTrue(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/assistant/changeSet/confirm', HttpMethod.POST).successful)
+        Assertions.assertTrue(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/assistant/changeSet/cancel', HttpMethod.POST).successful)
+        // not a route: a status without the change set
+        Assertions.assertFalse(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/assistant/changeSet', HttpMethod.GET).successful)
     }
 
     @Test
