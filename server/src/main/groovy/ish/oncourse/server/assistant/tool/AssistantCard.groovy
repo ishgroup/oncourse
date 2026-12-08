@@ -22,7 +22,10 @@ import java.time.LocalDate
  * the user may open. It goes to the client only: the model gets a description without the record's data.
  * <p>
  * A steps card ({@link #forSteps}) is the exception: its title and steps are the model's text, shown as plain text, and
- * its help link is a page of the help docs index of the release, never a URL the model wrote.
+ * its help link is a page of the help docs index of the release, never a URL the model wrote. A refusal card
+ * ({@link #forRefusal}) is a steps card with the reason the assistant won't do it, in the model's words, and the access
+ * right and roles that can, read by onCourse. A draft card ({@link #forDraft}) is a message the model wrote for the user
+ * to copy and send themselves: onCourse never sends it.
  * <p>
  * A table card ({@link #forTable}) and a choices card ({@link #forChoices}) are built by a read tool from records the
  * user may view, e.g. a student's enrolments, or the people a name matches to choose from. They hold personal data,
@@ -52,6 +55,10 @@ final class AssistantCard {
     static final String FILTER = 'filter'
 
     static final String CONFLICTS = 'conflicts'
+
+    static final String REFUSAL = 'refusal'
+
+    static final String DRAFT = 'draft'
 
     static final String REVIEW = 'review'
 
@@ -109,6 +116,42 @@ final class AssistantCard {
      * Null for a link
      */
     final Boolean docsAvailable
+
+    /**
+     * Why the assistant won't do it, one sentence of a refusal card
+     */
+    final String reason
+
+    /**
+     * The access right of a refusal card that allows doing it, as the user roles screen names it, e.g.
+     * "Payment out: Create"; null when only users with the Admin toggle on can
+     */
+    final String accessRight
+
+    /**
+     * What a refusal card knows about who can do it, see {@link AssistantAccessRight#getStatus}; null for other cards
+     */
+    final String accessRightStatus
+
+    /**
+     * Names of the roles that have that access right, empty for other cards
+     */
+    final List<String> roles
+
+    /**
+     * Who a draft message is for, in words, e.g. "Students enrolled in HLTAID011-04"
+     */
+    final String recipients
+
+    /**
+     * Subject of a draft message, or null, e.g. for an SMS
+     */
+    final String subject
+
+    /**
+     * Text of a draft message
+     */
+    final String body
 
     /**
      * The change set of a review card, null for other cards
@@ -186,15 +229,16 @@ final class AssistantCard {
         this.entityId = entityId
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
         this.columns = Collections.<String>emptyList()
         this.rows = Collections.<List<String>>emptyList()
         this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
     }
 
-    private AssistantCard(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
-                          boolean docsAvailable) {
-        this.type = STEPS
+    private AssistantCard(String type, String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                          Boolean docsAvailable, String reason, AssistantAccessRight accessRight) {
+        this.type = type
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
@@ -202,10 +246,29 @@ final class AssistantCard {
         this.helpTitle = helpTitle
         this.helpRelease = helpRelease
         this.docsAvailable = docsAvailable
+        this.reason = reason
+        this.accessRight = accessRight?.name
+        this.accessRightStatus = accessRight?.status
+        this.roles = accessRight == null ? Collections.<String>emptyList() : accessRight.roles
         this.columns = Collections.<String>emptyList()
         this.rows = Collections.<List<String>>emptyList()
         this.choices = Collections.<Choice>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
+    }
+
+    private AssistantCard(String recipients, String subject, String body) {
+        this.type = DRAFT
+        this.title = recipients
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+        this.recipients = recipients
+        this.subject = subject
+        this.body = body
     }
 
     private AssistantCard(String type, String title, List<String> columns, List<List<String>> rows, String source,
@@ -214,6 +277,7 @@ final class AssistantCard {
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
         this.columns = Collections.unmodifiableList(new ArrayList<String>(columns))
         this.rows = Collections.unmodifiableList(rows.collect { List<String> row ->
             Collections.unmodifiableList(new ArrayList<String>(row))
@@ -270,6 +334,7 @@ final class AssistantCard {
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
         this.conflictCount = conflictCount
         this.fromDate = fromDate
         this.toDate = toDate
@@ -302,6 +367,7 @@ final class AssistantCard {
         this.entity = entity
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
         this.search = search
         this.count = count
         this.explanation = explanation
@@ -330,7 +396,29 @@ final class AssistantCard {
      */
     static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
                                   boolean docsAvailable) {
-        return new AssistantCard(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable)
+        return new AssistantCard(STEPS, title, steps, helpUrl, helpTitle, helpRelease, docsAvailable, null, null)
+    }
+
+    /**
+     * A card that says why the assistant won't do something, who can, and the steps to do it themselves.
+     *
+     * @param steps the steps card of how to do it, with its checked help page
+     * @param reason why the assistant won't do it, one sentence
+     * @param accessRight who can do it
+     */
+    static AssistantCard forRefusal(AssistantCard steps, String reason, AssistantAccessRight accessRight) {
+        return new AssistantCard(REFUSAL, steps.title, steps.steps, steps.helpUrl, steps.helpTitle, steps.helpRelease,
+                steps.docsAvailable, reason, accessRight)
+    }
+
+    /**
+     * A message the user copies and sends themselves: onCourse never sends it.
+     *
+     * @param recipients who the message is for, in words
+     * @param subject the subject, or null
+     */
+    static AssistantCard forDraft(String recipients, String subject, String body) {
+        return new AssistantCard(recipients, subject, body)
     }
 
     private AssistantCard(AssistantChangeSet changeSet) {
@@ -338,6 +426,7 @@ final class AssistantCard {
         this.title = changeSet.title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()
         this.columns = Collections.<String>emptyList()
         this.rows = Collections.<List<String>>emptyList()
@@ -360,15 +449,27 @@ final class AssistantCard {
         return type == FILTER
     }
 
+    boolean isRefusalCard() {
+        return type == REFUSAL
+    }
+
+    boolean isDraftCard() {
+        return type == DRAFT
+    }
+
     boolean isReviewCard() {
         return type == REVIEW
     }
 
     @Override
     String toString() {
-        // the title, the steps, the rows and the choices may name a contact, keep them out of logs
-        if (stepsCard) {
-            return "AssistantCard{steps, ${steps.size()}}"
+        // the title, the steps and the reason may name a contact, keep them out of logs
+        if (stepsCard || refusalCard) {
+            return "AssistantCard{${type}, ${steps.size()}}"
+        }
+        // the draft may name students
+        if (draftCard) {
+            return 'AssistantCard{draft}'
         }
         if (type == TABLE) {
             return "AssistantCard{table, ${rows.size()}}"

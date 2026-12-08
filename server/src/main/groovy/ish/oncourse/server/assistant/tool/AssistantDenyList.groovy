@@ -17,8 +17,8 @@ import javax.ws.rs.HttpMethod
 
 /**
  * REST API operations the onCourse Assistant never does, for any user, admins included: settings, integrations,
- * users, roles, API tokens, logs, payments and refunds, certificates and outcomes, AVETMISS export, deletions
- * and script execution. Users whose role allows them can still do these themselves in onCourse. Links of the assistant
+ * users, roles, API tokens, logs, payments and refunds, certificates and outcomes, AVETMISS export, USI verification,
+ * sending messages, deletions and script execution. Users whose role allows them can still do these themselves in onCourse. Links of the assistant
  * never open these areas either, except the new-record screens of {@link #LINKABLE_SCREENS}.
  */
 @CompileStatic
@@ -33,6 +33,8 @@ class AssistantDenyList {
     static final String PAYMENTS = 'payments and refunds'
     static final String CERTIFICATES = 'certificates and outcomes'
     static final String AVETMISS_EXPORT = 'AVETMISS export'
+    static final String USI = 'USI verification'
+    static final String MESSAGES = 'sending messages'
     static final String DELETIONS = 'deletions'
     static final String SCRIPT_EXECUTION = 'script execution'
 
@@ -58,8 +60,18 @@ class AssistantDenyList {
             '/list/entity/outcome'          : CERTIFICATES,
             '/list/entity/priorLearning'    : CERTIFICATES,
             '/export/avetmiss8'             : AVETMISS_EXPORT,
+            '/list/entity/contact/usi'      : USI,
             '/list/plain/bulkDelete'        : DELETIONS,
             '/list/entity/script/execute'   : SCRIPT_EXECUTION,
+    ] as Map<String, String>
+
+    /**
+     * API paths under /v1 denied by themselves, without the paths below them.
+     */
+    static final Map<String, String> EXACT_PATHS = [
+            // sending from the send message window: the assistant only drafts messages for the user to copy. Counting
+            // the recipients below it only reads; deleting a message is a deletion
+            '/list/option/message': MESSAGES,
     ] as Map<String, String>
 
     /**
@@ -123,7 +135,13 @@ class AssistantDenyList {
         if (HttpMethod.DELETE.equalsIgnoreCase(method)) {
             return DELETIONS
         }
-        String relative = path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path
+        // with or without trailing slashes, for every check
+        String relative = (path.startsWith(API_VERSION + '/') ? path.substring(API_VERSION.length()) : path).replaceFirst('/+$', '')
+        for (Map.Entry<String, String> denied : EXACT_PATHS.entrySet()) {
+            if (relative.equalsIgnoreCase(denied.key)) {
+                return denied.value
+            }
+        }
         for (Map.Entry<String, String> denied : PATHS.entrySet()) {
             if (relative.equalsIgnoreCase(denied.key) || relative.toLowerCase().startsWith(denied.key.toLowerCase() + '/')) {
                 return denied.value

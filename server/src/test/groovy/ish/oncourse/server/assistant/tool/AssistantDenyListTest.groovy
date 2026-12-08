@@ -40,6 +40,8 @@ class AssistantDenyListTest {
                 '/v1/list/entity/certificate/revoke'   : AssistantDenyList.CERTIFICATES,
                 '/v1/list/entity/outcome/7'            : AssistantDenyList.CERTIFICATES,
                 '/v1/export/avetmiss8/uploads'         : AssistantDenyList.AVETMISS_EXPORT,
+                '/v1/list/entity/contact/usi'          : AssistantDenyList.USI,
+                '/v1/list/option/message'              : AssistantDenyList.MESSAGES,
                 '/v1/list/plain/bulkDelete'            : AssistantDenyList.DELETIONS,
                 '/v1/list/entity/script/execute/pdf'   : AssistantDenyList.SCRIPT_EXECUTION,
         ]
@@ -83,6 +85,17 @@ class AssistantDenyListTest {
             Assertions.assertNull(denied('/v1/list/count', 'GET', [entity: entity]), entity)
         }
         Assertions.assertNull(denied('/v1/list/entity/courseClass/5', 'GET', NO_QUERY))
+        // a contact, whose USI the assistant never verifies
+        Assertions.assertNull(denied('/v1/list/entity/contact/5', 'GET', NO_QUERY))
+        // counting the recipients of a message only reads
+        Assertions.assertNull(denied('/v1/list/option/message/recipients', 'POST', [entity: 'Contact']))
+        Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message', 'POST', [entity: 'Contact']))
+        Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message/', 'POST', [entity: 'Contact']))
+        Assertions.assertEquals(AssistantDenyList.MESSAGES, denied('/v1/list/option/message///', 'POST', [entity: 'Contact']))
+        Assertions.assertNull(denied('/v1/list/option/message/recipients/', 'POST', [entity: 'Contact']))
+        // trailing slashes don't get around the other denied paths either
+        Assertions.assertEquals(AssistantDenyList.SETTINGS, denied('/v1/preference//', 'POST', NO_QUERY))
+        Assertions.assertEquals(AssistantDenyList.PAYMENTS, denied('/v1/list/entity/paymentOut/', 'POST', NO_QUERY))
         // a path that only starts like a denied one
         Assertions.assertNull(denied('/v1/userguide', 'GET', NO_QUERY))
         Assertions.assertNull(denied('/v1/list/count', 'GET', NO_QUERY))

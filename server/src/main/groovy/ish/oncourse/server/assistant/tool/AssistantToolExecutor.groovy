@@ -52,7 +52,8 @@ import java.nio.charset.StandardCharsets
  * a description of it.
  * <p>
  * Another tool may build a card that isn't a link, e.g. the steps card of {@link ShowStepsTool}: its run returns an
- * {@link AssistantLink}, whose card goes to the client and whose result goes to the model.
+ * {@link AssistantLink}, whose card goes to the client and whose result goes to the model. A refusal tool
+ * ({@link AssistantRefusalTool}) gets the access right and roles of the operation it refuses for its card.
  * <p>
  * A propose tool ({@link AssistantProposeTool}) is offered only while the server allows data changes and Guidance
  * only is off. After the same checks as other tools, on the operation that views the records, it builds a change set
@@ -251,7 +252,10 @@ class AssistantToolExecutor {
 
         Object result
         try {
-            result = tool.run(call.input)
+            // a refusal names who can do what was refused; the refused operation itself is never done
+            result = tool instanceof AssistantRefusalTool
+                    ? refuse(tool as AssistantRefusalTool, call.input, roles)
+                    : tool.run(call.input)
         } catch (AssistantToolException e) {
             log(tool.name, entity, 'invalid input')
             // the message may quote the input or the record's data
@@ -412,6 +416,47 @@ class AssistantToolExecutor {
             logger.warn("onCourse Assistant couldn't read the roles for a refusal: {}", e.class.simpleName)
             logger.debug("onCourse Assistant couldn't read the roles for a refusal", e)
             return ROLES_UNKNOWN
+        }
+    }
+
+    private AssistantLink refuse(AssistantRefusalTool tool, Map<String, Object> input, RoleCache roles) {
+        LinkOperation operation = tool.refusedOperation(input)
+        return tool.refuse(input, operation == null
+                ? AssistantAccessRight.adminOnly()
+                : accessRight(PermissionServiceFactory.ROOT_API + operation.path, operation.method, roles))
+    }
+
+    /**
+     * Reads who can do the API operation, as {@link #rolesThatCan} does: its access right, as the user roles screen
+     * names it, and the roles that have it.
+     *
+     * @return the access right; unknown when it can't be read, e.g. the operation has no permission of a role, admin
+     * only when no role may be given the right
+     */
+    AssistantAccessRight accessRight(String apiPath, String httpMethod, RoleCache cache) {
+        RequiredAccess access
+        try {
+            access = permissionService.requiredAccess(apiPath, httpMethod)
+        } catch (Exception e) {
+            logger.warn("onCourse Assistant couldn't read the access right for a refusal: {}", e.class.simpleName)
+            logger.debug("onCourse Assistant couldn't read the access right for a refusal", e)
+            return AssistantAccessRight.unknown()
+        }
+        if (access == null) {
+            return AssistantAccessRight.unknown()
+        }
+        // a right no role may be given, e.g. deleting enrolments, is for users with the Admin toggle on
+        if ((access.keyCode.neverAllowedMask & access.mask) != 0) {
+            return AssistantAccessRight.adminOnly()
+        }
+        String name = AssistantAccessRight.name(access)
+        try {
+            return new AssistantAccessRight(name, rolesGranting(access, cache), true)
+        } catch (Exception e) {
+            // the card still names the access right, without the roles
+            logger.warn("onCourse Assistant couldn't read the roles for a refusal: {}", e.class.simpleName)
+            logger.debug("onCourse Assistant couldn't read the roles for a refusal", e)
+            return new AssistantAccessRight(name, [], false)
         }
     }
 

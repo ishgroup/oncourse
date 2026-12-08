@@ -6,8 +6,10 @@ description: >
   records it matches, that the user can edit and apply to the list without saving it. conflicts: the timetable clashes
   of the classes over a date range, each with links to open its classes. table: records the user may view, e.g. a
   student's enrolments, with their source and the time they are as of. choices: records to choose one of, e.g. the
-  students a name matches; a choice clicked is sent as the user's next message. review: a change the assistant
-  proposed, with the records before and after, for the user to confirm or cancel.
+  students a name matches; a choice clicked is sent as the user's next message. refusal: why the assistant won't do
+  something, the access right and roles that can, and the steps to do it themselves. draft: a message the assistant
+  drafted for the user to copy and send themselves; nothing is sent. review: a change the assistant proposed, with the
+  records before and after, for the user to confirm or cancel.
 enum:
   - link
   - steps
@@ -15,4 +17,6 @@ enum:
   - conflicts
   - table
   - choices
+  - refusal
+  - draft
   - review
