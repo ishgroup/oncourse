@@ -422,6 +422,41 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
     }
 
+    /**
+     * Check again on a card reads the status only: after a Confirm that failed before its commit it says proposed, and
+     * it never applies the change set.
+     */
+    @Test
+    void statusIsReadOnlyAndProposedAfterAFailedConfirm() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        AssistantChangeSetService failing = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService) {
+            @Override
+            protected void commit(ObjectContext context) {
+                ClassCost broken = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(12L)).selectOne(context)
+                broken.flowType = null
+                context.commitChanges()
+            }
+        }
+        Assertions.assertThrows(ClientErrorException, { failing.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, service.status(changeSet.id))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, service.status(changeSet.id))
+
+        // nothing was applied by asking
+        assertFees('220.00', '220.00', '220.00')
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+
+        // the user confirms it again, and the status says so
+        service.confirm(changeSet.id)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.status(changeSet.id))
+
+        // only the user's own, in this session
+        when(users.getCurrentSessionId()).thenReturn('session-2')
+        ClientErrorException otherSession = Assertions.assertThrows(ClientErrorException, { service.status(changeSet.id) } as Executable)
+        Assertions.assertEquals(404, otherSession.response.status)
+    }
+
     @Test
     void changeSetsExpireWithTheSession() {
         AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')

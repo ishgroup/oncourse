@@ -164,6 +164,9 @@ export const CONFIRM_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/chang
 
 export const CANCEL_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/cancel");
 
+// asks where a change set is, changing nothing, e.g. for Check again
+export const CHECK_ASSISTANT_CHANGE_SET = _toRequestType("get/assistant/changeSet");
+
 export const ASSISTANT_CHANGE_SET_DECIDED = "assistant/changeSetDecided";
 
 // not REJECTED(...): EpicUtils dispatches that one itself in development, without a message
@@ -177,13 +180,21 @@ export const confirmAssistantChangeSet = (changeSetId: string) => ({
   payload: { changeSetId }
 });
 
+/**
+ * Check again on a card still being applied by another request: reads its status, never confirms it.
+ */
+export const checkAssistantChangeSet = (changeSetId: string) => ({
+  type: CHECK_ASSISTANT_CHANGE_SET,
+  payload: { changeSetId }
+});
+
 export const cancelAssistantChangeSet = (changeSetId: string) => ({
   type: CANCEL_ASSISTANT_CHANGE_SET,
   payload: { changeSetId }
 });
 
 /**
- * The server confirmed or cancelled the change set: its card shows the new status.
+ * The server confirmed or cancelled the change set, or says where it is: its card shows the status.
  */
 export const assistantChangeSetDecided = (changeSetId: string, status: AssistantChangeSetStatus) => ({
   type: ASSISTANT_CHANGE_SET_DECIDED,

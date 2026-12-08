@@ -4,6 +4,7 @@
  */
 
 import { combineEpics } from "redux-observable";
+import { EpicCheckAssistantChangeSet } from "./EpicCheckAssistantChangeSet";
 import { EpicCheckAssistantFilter } from "./EpicCheckAssistantFilter";
 import { EpicDecideAssistantChangeSet } from "./EpicDecideAssistantChangeSet";
 import { EpicGetAssistantConversation } from "./EpicGetAssistantConversation";
@@ -21,5 +22,6 @@ export const EpicAssistant = combineEpics(
   EpicStoreAssistantGuidanceOnly,
   EpicCheckAssistantFilter,
   EpicOpenAssistantFilter,
-  EpicDecideAssistantChangeSet
+  EpicDecideAssistantChangeSet,
+  EpicCheckAssistantChangeSet
 );

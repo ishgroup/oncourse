@@ -13,6 +13,7 @@ import {
   ASSISTANT_SET_GUIDANCE_ONLY,
   ASSISTANT_SET_OPEN,
   CANCEL_ASSISTANT_CHANGE_SET,
+  CHECK_ASSISTANT_CHANGE_SET,
   CANCEL_ASSISTANT_FILTER_CHECK,
   CHECK_ASSISTANT_FILTER,
   CHECK_ASSISTANT_FILTER_FULFILLED,
@@ -346,6 +347,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
 
     case CONFIRM_ASSISTANT_CHANGE_SET:
     case CANCEL_ASSISTANT_CHANGE_SET:
+    case CHECK_ASSISTANT_CHANGE_SET:
       return {
         ...state,
         reviews: { ...state.reviews, [action.payload.changeSetId]: { pending: true } }

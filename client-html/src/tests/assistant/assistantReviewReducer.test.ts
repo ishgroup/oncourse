@@ -8,6 +8,7 @@ import {
   assistantChangeSetDecided,
   assistantChangeSetFailed,
   cancelAssistantChangeSet,
+  checkAssistantChangeSet,
   confirmAssistantChangeSet,
   restartAssistantConversationFulfilled,
   sendAssistantMessage,
@@ -45,6 +46,18 @@ describe("Review cards in the onCourse Assistant reducer", () => {
     expect(applied.reviews).toEqual({});
     // the rest of the card stays as it was
     expect(reviewCard(applied).changes).toEqual(reviewCard(confirming).changes);
+  });
+
+  it("waits while it is checked, and offers Confirm again when it is proposed again", () => {
+    const applying = assistantReducer(withReview(), assistantChangeSetFailed("cs-1", "Still being saved", "applying"));
+    const checking = assistantReducer(applying, checkAssistantChangeSet("cs-1"));
+
+    expect(checking.reviews).toEqual({ "cs-1": { pending: true } });
+
+    const proposed = assistantReducer(checking, assistantChangeSetDecided("cs-1", "proposed"));
+
+    expect(reviewCard(proposed).status).toBe("proposed");
+    expect(proposed.reviews).toEqual({});
   });
 
   it("shows a cancelled card", () => {

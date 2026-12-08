@@ -133,6 +133,8 @@ interface Props {
   // a message can't be sent now
   disabled?: boolean;
   onConfirm: () => void;
+  // Check again on a card still being applied: reads the status, never confirms
+  onCheckAgain: () => void;
   onEdit: () => void;
   onShowMeHow: () => void;
   onCancel: () => void;
@@ -143,7 +145,7 @@ interface Props {
  * Only the user confirms it, here; Confirm is offered only when the server says they may make every change.
  */
 const AssistantReviewCard = ({
-  card, className, review, disabled = false, onConfirm, onEdit, onShowMeHow, onCancel
+  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel
 }: Props) => {
   const { classes } = useStyles();
 
@@ -152,8 +154,8 @@ const AssistantReviewCard = ({
   const warnings = card.warnings || [];
   const problems = card.problems || [];
   const waiting = !card.status || card.status === "proposed";
-  // still being applied by another request when the server answered: Check again asks for the outcome, sending
-  // Confirm again, which waits for that request and then says how it ended
+  // still being applied by another request when the server answered: Check again asks how it ended, and never
+  // confirms; if that request failed before saving, the card offers Confirm again
   const applying = card.status === "applying";
   const busy = disabled || Boolean(review?.pending);
 
@@ -209,7 +211,7 @@ const AssistantReviewCard = ({
       {review?.error && <span role="alert" className={classes.error}>{review.error}</span>}
       {applying && (
         <div className={classes.actions}>
-          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onConfirm} className={classes.action}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onCheckAgain} className={classes.action}>
             {$t("assistant_review_check_again")}
           </Button>
         </div>

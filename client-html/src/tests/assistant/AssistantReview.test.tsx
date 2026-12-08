@@ -7,7 +7,12 @@ import {
   fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
 import * as React from 'react';
-import { AssistantApiMock, MOCK_FEE_REPLY, mockFeeReview } from '../../dev/mock/api/assistant/AssistantApiMock';
+import {
+  AssistantApiMock,
+  MOCK_CHANGE_SET_STATUS_URL,
+  MOCK_FEE_REPLY,
+  mockFeeReview
+} from '../../dev/mock/api/assistant/AssistantApiMock';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import TestStore from '../../js/constants/Store';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
@@ -18,6 +23,7 @@ import { mockedAPI, TestEntry } from '../TestEntry';
 const MESSAGE_URL = "/v1/assistant/message";
 const CONFIRM_URL = "/v1/assistant/changeSet/confirm";
 const CANCEL_URL = "/v1/assistant/changeSet/cancel";
+const STATUS_URL = "/v1/assistant/changeSet/mock-change-set-1";
 const REQUEST = "Change the fee of ATT1-123 to 250";
 const TITLE = "Change the fee of ATT1-123 Basic computer skills to 250.00";
 
@@ -109,12 +115,72 @@ describe("Review card of the onCourse Assistant in the panel", () => {
 
     fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
     const checkAgain = await within(card).findByRole("button", { name: "Check again" });
-    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
-      changeSetId: "mock-change-set-1", status: "applied", errorMessage: "This change was made already."
-    });
+    mockedAPI.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(200, { changeSetId: "mock-change-set-1", status: "applied" });
     fireEvent.click(checkAgain);
 
     await waitFor(() => expect(within(card).getByRole("status")).toHaveTextContent("Done: the changes are saved."));
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+    // only the first click confirmed: Check again only asked
+    expect(posted(CONFIRM_URL)).toHaveLength(1);
+    expect(mockedAPI.api.history.get.filter(request => request.url === STATUS_URL)).toHaveLength(1);
+  });
+
+  it("offers Confirm again when Check again finds the other request failed before saving", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
+      changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    const checkAgain = await within(card).findByRole("button", { name: "Check again" });
+    mockedAPI.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(200, { changeSetId: "mock-change-set-1", status: "proposed" });
+
+    fireEvent.click(checkAgain);
+
+    // back to the review: the user decides again
+    const confirm = await within(card).findByRole("button", { name: "Confirm" });
+    expect(confirm).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(within(card).queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("status")).not.toBeInTheDocument();
+    expect(posted(CONFIRM_URL)).toHaveLength(1);
+  });
+
+  it("keeps Check again when the change is still being applied", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
+      changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    const checkAgain = await within(card).findByRole("button", { name: "Check again" });
+    mockedAPI.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(200, {
+      changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
+    });
+
+    fireEvent.click(checkAgain);
+
+    await waitFor(() => expect(mockedAPI.api.history.get.filter(request => request.url === STATUS_URL)).toHaveLength(1));
+    expect(await within(card).findByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(within(card).getByRole("status")).toHaveTextContent("This change is still being saved.");
+  });
+
+  it("shows an expired card when Check again finds the proposal gone", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
+      changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    const checkAgain = await within(card).findByRole("button", { name: "Check again" });
+    mockedAPI.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(404, { errorMessage: "This proposal of the onCourse Assistant has expired. Ask it again." });
+
+    fireEvent.click(checkAgain);
+
+    await waitFor(() => expect(within(card).getByRole("status")).toHaveTextContent("This proposal has expired."));
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -157,6 +223,7 @@ describe("Review card of the onCourse Assistant in the panel", () => {
 describe("Review card of the onCourse Assistant", () => {
   const handlers = () => ({
     onConfirm: jest.fn(),
+    onCheckAgain: jest.fn(),
     onEdit: jest.fn(),
     onShowMeHow: jest.fn(),
     onCancel: jest.fn()
@@ -211,10 +278,11 @@ describe("Review card of the onCourse Assistant", () => {
     expect(within(card).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
 
-    // sends Confirm again, which waits for the other request and answers how it ended
+    // asks how it ended, never confirms
     fireEvent.click(within(card).getByRole("button", { name: "Check again" }));
 
-    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+    expect(props.onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(props.onConfirm).not.toHaveBeenCalled();
   });
 
   it("disables Check again while it asks", () => {

@@ -22,6 +22,7 @@ import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redu
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
 import {
   cancelAssistantChangeSet,
+  checkAssistantChangeSet,
   confirmAssistantChangeSet,
   restartAssistantConversation,
   sendAssistantMessage,
@@ -652,6 +653,7 @@ const AssistantPanel = ({
                   disabled={busy}
                   // confirmed only here, by the user: the assistant can't
                   onConfirm={() => dispatch(confirmAssistantChangeSet(card.changeSetId))}
+                  onCheckAgain={() => dispatch(checkAssistantChangeSet(card.changeSetId))}
                   onEdit={() => editRequest(message)}
                   onShowMeHow={() => showMeHow(card)}
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}

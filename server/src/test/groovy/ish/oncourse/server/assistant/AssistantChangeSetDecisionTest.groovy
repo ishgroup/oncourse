@@ -161,6 +161,45 @@ class AssistantChangeSetDecisionTest {
     }
 
     /**
+     * Check again waits for a Confirm on its way and returns how it ended, never applying anything itself.
+     */
+    @Test
+    void statusWaitsForTheConfirmAndNeverApplies() {
+        AssistantChangeSetService service = service(30_000)
+        Future<AssistantChangeSet> confirm = requests.submit({ service.confirm(changeSet.id) } as Callable<AssistantChangeSet>)
+        Assertions.assertTrue(tool.applying.await(10, TimeUnit.SECONDS))
+        Future<AssistantChangeSet.Status> status = requests.submit({ service.status(changeSet.id) } as Callable<AssistantChangeSet.Status>)
+
+        tool.release.countDown()
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, status.get(10, TimeUnit.SECONDS))
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirm.get(10, TimeUnit.SECONDS).status)
+        Assertions.assertEquals(1, tool.applies)
+    }
+
+    @Test
+    void statusOfAChangeSetWaitingForTheUserIsProposedAndAppliesNothing() {
+        AssistantChangeSetService service = service(30_000)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, service.status(changeSet.id))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+        Assertions.assertEquals(0, tool.applies)
+    }
+
+    @Test
+    void statusThatWaitsTooLongSaysItIsBeingApplied() {
+        AssistantChangeSetService service = service(200)
+        Future<AssistantChangeSet> confirm = requests.submit({ service.confirm(changeSet.id) } as Callable<AssistantChangeSet>)
+        Assertions.assertTrue(tool.applying.await(10, TimeUnit.SECONDS))
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLYING, service.status(changeSet.id))
+
+        tool.release.countDown()
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirm.get(10, TimeUnit.SECONDS).status)
+        Assertions.assertEquals(1, tool.applies)
+    }
+
+    /**
      * Only a request that waits too long is told it is still being applied; the card then offers Check again.
      */
     @Test

@@ -41,6 +41,10 @@ class AssistantService {
     return this.assistantApi.confirmChangeSet({ changeSetId });
   }
 
+  public getChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
+    return this.assistantApi.getChangeSet(changeSetId);
+  }
+
   public cancelChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
     return this.assistantApi.cancelChangeSet({ changeSetId });
   }

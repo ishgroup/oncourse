@@ -10,4 +10,5 @@ properties:
   errorMessage:
     type: string
     description: >
-      With 409: why the change set can no longer be confirmed or cancelled, for the user. Absent with 200.
+      Why the change set can no longer be confirmed or cancelled, for the user: with 409, and from getChangeSet when
+      it no longer waits for the user. Absent otherwise.

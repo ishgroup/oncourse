@@ -216,6 +216,24 @@ class AssistantApiImplTest {
     }
 
     @Test
+    void changeSetStatusGoesToTheClientWithWhyItCantBeConfirmed() {
+        AssistantChangeSetService service = mock(AssistantChangeSetService)
+        when(service.status('change-set-1')).thenReturn(AssistantChangeSet.Status.PROPOSED)
+        when(service.status('change-set-2')).thenReturn(AssistantChangeSet.Status.STALE)
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@changeSetService = service
+
+        def proposed = api.getChangeSet('change-set-1')
+        def stale = api.getChangeSet('change-set-2')
+
+        Assertions.assertEquals('change-set-1', proposed.changeSetId)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.PROPOSED, proposed.status)
+        Assertions.assertNull(proposed.errorMessage)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, stale.status)
+        Assertions.assertEquals(AssistantChangeSetService.STALE_MSG, stale.errorMessage)
+    }
+
+    @Test
     void confirmAndCancelGoToTheChangeSetService() {
         AssistantChangeSet changeSet = changeSet()
         AssistantChangeSetService service = mock(AssistantChangeSetService)

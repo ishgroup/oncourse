@@ -213,6 +213,9 @@ export const mockDecemberConflicts = (): AssistantCard => ({
   prefilledFields: []
 });
 
+// the status of a change set, for Check again: tests replace this handler by giving the same matcher
+export const MOCK_CHANGE_SET_STATUS_URL = /\/v1\/assistant\/changeSet\/[^/]+$/;
+
 export const MOCK_FEE_REPLY = "I've proposed the new fee on the card below. Nothing changes until you confirm it.";
 
 /**
@@ -337,6 +340,13 @@ export function AssistantApiMock() {
     changeSets[changeSetId] = status;
     return promiseResolve(config, { changeSetId, status });
   };
+
+  this.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(config => {
+    const changeSetId = decodeURIComponent(config.url.split("/").pop());
+    return changeSets[changeSetId]
+      ? promiseResolve(config, { changeSetId, status: changeSets[changeSetId] })
+      : [404, { errorMessage: "This proposal of the onCourse Assistant has expired. Ask it again." }];
+  });
 
   this.api.onPost("/v1/assistant/changeSet/confirm").reply(config => decide(config, "applied"));
 

@@ -127,6 +127,32 @@ class AssistantChangeSetService {
     }
 
     /**
+     * Looks the current user's change set up, e.g. for Check again on its card, and changes nothing: never applies or
+     * cancels it. While another request decides it, waits for that one, as Confirm does, so that it returns the
+     * settled status, e.g. proposed again after a Confirm that failed before its commit.
+     *
+     * @return the status: applying only if the other request takes longer than {@link #decideWaitMillis}
+     */
+    AssistantChangeSet.Status status(String changeSetId) {
+        AssistantChangeSet changeSet = find(changeSetId)
+        boolean locked
+        try {
+            locked = changeSet.decision.tryLock(decideWaitMillis(), TimeUnit.MILLISECONDS)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt()
+            locked = false
+        }
+        if (!locked) {
+            return AssistantChangeSet.Status.APPLYING
+        }
+        try {
+            return changeSet.status
+        } finally {
+            changeSet.decision.unlock()
+        }
+    }
+
+    /**
      * Decides the change set, one request at a time: Confirm and Cancel of the same change set wait for each other,
      * e.g. after a double click or in two tabs, and each reads the status only once it is its turn. So the status a
      * refusal reports is final: applied, cancelled, stale or expired. Only a request that waits longer than

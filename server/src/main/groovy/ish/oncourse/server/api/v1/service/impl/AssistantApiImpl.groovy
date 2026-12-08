@@ -93,6 +93,13 @@ class AssistantApiImpl implements AssistantApi {
     }
 
     @Override
+    AssistantChangeSetResultDTO getChangeSet(String id) {
+        AssistantChangeSet.Status status = changeSetService.status(id)
+        return new AssistantChangeSetResultDTO(changeSetId: id, status: toDTO(status),
+                errorMessage: status == AssistantChangeSet.Status.PROPOSED ? null : AssistantChangeSetService.conflictMessage(status))
+    }
+
+    @Override
     AssistantChangeSetResultDTO cancelChangeSet(AssistantChangeSetRequestDTO request) {
         return toDTO(changeSetService.cancel(request?.changeSetId))
     }
