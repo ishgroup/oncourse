@@ -39,6 +39,8 @@ import javax.ws.rs.ClientErrorException
 import javax.ws.rs.NotAuthorizedException
 import javax.ws.rs.core.MediaType
 import javax.ws.rs.core.Response
+import java.sql.SQLException
+import java.util.concurrent.TimeUnit
 
 /**
  * Confirms and cancels the changes the onCourse Assistant proposed on review cards. Only the user does it, through the
@@ -61,7 +63,9 @@ class AssistantChangeSetService {
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
-    static final String APPLYING_MSG = 'This change is being saved already.'
+    static final String APPLYING_MSG = 'This change is still being saved. Check again in a moment.'
+    // how long Confirm or Cancel waits for another request deciding the same change set
+    static final long DECIDE_WAIT_MILLIS = TimeUnit.SECONDS.toMillis(30)
     static final String APPLIED_MSG = 'This change was made already.'
     static final String CANCELLED_MSG = 'This proposal was cancelled.'
     static final String NOT_VALID_MSG = "Nothing was changed: onCourse can't save these changes:"
@@ -107,18 +111,58 @@ class AssistantChangeSetService {
         if (!changeSet.confirmable) {
             EntityValidator.throwForbiddenErrorException(null, null, "${NOT_CONFIRMABLE_MSG} ${changeSet.problems.join(' ')}".toString())
         }
-        // two requests can't both apply it, e.g. after a double click
-        if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING)) {
-            throw conflict(changeSet)
+        return decide(changeSet) {
+            // expired meanwhile, e.g. by the user's logout
+            if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING)) {
+                throw conflict(changeSet, changeSet.status)
+            }
+            try {
+                apply(tool as AssistantProposeTool, changeSet)
+            } finally {
+                // refused, or failed before its commit: it can still be confirmed, e.g. once the user's role allows
+                // it. Once committed it is applied, and stays so whatever comes after
+                changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED)
+            }
+        }
+    }
+
+    /**
+     * Decides the change set, one request at a time: Confirm and Cancel of the same change set wait for each other,
+     * e.g. after a double click or in two tabs, and each reads the status only once it is its turn. So the status a
+     * refusal reports is final: applied, cancelled, stale or expired. Only a request that waits longer than
+     * {@link #decideWaitMillis} is refused with applying, as the other one is still at it.
+     *
+     * @param action runs while the change set waits for the user, and the request holds its lock
+     * @return the change set, decided
+     */
+    private AssistantChangeSet decide(AssistantChangeSet changeSet, Closure action) {
+        boolean locked
+        try {
+            locked = changeSet.decision.tryLock(decideWaitMillis(), TimeUnit.MILLISECONDS)
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt()
+            locked = false
+        }
+        if (!locked) {
+            throw conflict(changeSet, AssistantChangeSet.Status.APPLYING)
         }
         try {
-            apply(tool as AssistantProposeTool, changeSet)
+            AssistantChangeSet.Status status = changeSet.status
+            if (status != AssistantChangeSet.Status.PROPOSED) {
+                throw conflict(changeSet, status)
+            }
+            action.call()
+            return changeSet
         } finally {
-            // refused, or failed before its commit: it can still be confirmed, e.g. once the user's role allows it.
-            // Once committed it is applied, and stays so whatever comes after
-            changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED)
+            changeSet.decision.unlock()
         }
-        return changeSet
+    }
+
+    /**
+     * @return how long a request waits for another one deciding the same change set
+     */
+    protected long decideWaitMillis() {
+        return DECIDE_WAIT_MILLIS
     }
 
     private void apply(AssistantProposeTool tool, AssistantChangeSet changeSet) {
@@ -127,25 +171,19 @@ class AssistantChangeSetService {
             logger.info("onCourse Assistant change set of {} refused at Confirm: no permission", tool.name)
             EntityValidator.throwForbiddenErrorException(null, null, refusal)
         }
-        ObjectContext context = cayenneService.newContext
         boolean applied
         try {
-            // the check and the commit in one transaction: the tool locks the records before it checks them, so none
-            // can change before the commit, and every change is saved or none
-            applied = cayenneService.serverRuntime.performInTransaction({
-                if (!tool.apply(changeSet, context)) {
-                    return false
+            try {
+                applied = applyInTransaction(tool, changeSet)
+            } catch (Exception e) {
+                if (!deadlock(e)) {
+                    throw e
                 }
-                AuditContext.Scope scope = AuditContext.open(AuditContext.assistant(changeSet.requestText, changeSet.id))
-                try {
-                    commit(context)
-                } finally {
-                    scope.close()
-                }
-                return true
-            } as TransactionalOperation<Boolean>)
+                // the database broke a deadlock with another transaction by rolling this one back: once more
+                logger.info("onCourse Assistant change set of {} met a deadlock at Confirm, retrying", tool.name)
+                applied = applyInTransaction(tool, changeSet)
+            }
         } catch (Exception e) {
-            context.rollbackChanges()
             ValidationException invalid = validationCause(e)
             if (invalid != null) {
                 logger.info("onCourse Assistant change set of {} not valid at Confirm", tool.name)
@@ -159,7 +197,7 @@ class AssistantChangeSetService {
         if (!applied) {
             changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE)
             logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
-            throw conflict(changeSet)
+            throw conflict(changeSet, AssistantChangeSet.Status.STALE)
         }
         // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
@@ -171,6 +209,50 @@ class AssistantChangeSetService {
                     e.class.name)
             logger.debug("onCourse Assistant change set of {} failed after its commit", tool.name, e)
         }
+    }
+
+    /**
+     * The check and the commit in one transaction: the tool locks the records before it checks them, so none can
+     * change before the commit, and every change is saved or none.
+     *
+     * @return true if committed, false if a record changed since the proposal and nothing was changed
+     */
+    private boolean applyInTransaction(AssistantProposeTool tool, AssistantChangeSet changeSet) {
+        ObjectContext context = cayenneService.newContext
+        try {
+            return cayenneService.serverRuntime.performInTransaction({
+                if (!tool.apply(changeSet, context)) {
+                    return false
+                }
+                AuditContext.Scope scope = AuditContext.open(AuditContext.assistant(changeSet.requestText, changeSet.id))
+                try {
+                    commit(context)
+                } finally {
+                    scope.close()
+                }
+                return true
+            } as TransactionalOperation<Boolean>)
+        } catch (Exception e) {
+            context.rollbackChanges()
+            throw e
+        }
+    }
+
+    /**
+     * @return true if the failure is, or was caused by, a deadlock the database broke by rolling the transaction back
+     * (SQLSTATE 40001, MariaDB error 1213)
+     */
+    static boolean deadlock(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+        for (Throwable t = failure; t != null && seen.add(t); t = t.cause) {
+            if (t instanceof SQLException) {
+                SQLException sql = t as SQLException
+                if (sql.SQLState == '40001' || sql.errorCode == 1213) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /**
@@ -224,10 +306,12 @@ class AssistantChangeSetService {
      */
     AssistantChangeSet cancel(String changeSetId) {
         AssistantChangeSet changeSet = find(changeSetId)
-        if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)) {
-            throw conflict(changeSet)
+        return decide(changeSet) {
+            // expired meanwhile, e.g. by the user's logout
+            if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)) {
+                throw conflict(changeSet, changeSet.status)
+            }
         }
-        return changeSet
     }
 
     /**
@@ -250,11 +334,12 @@ class AssistantChangeSetService {
     }
 
     /**
-     * 409 for a change set that no longer waits for the user, with its status, so that the card can show it: being
-     * applied, applied, cancelled, stale (refused as a record changed) or expired.
+     * 409 for a change set that no longer waits for the user, with its status, so that the card can show it: applied,
+     * cancelled, stale (refused as a record changed), expired, or still being applied by a request that took too long.
+     *
+     * @param status the status read under the change set's lock, or applying when it couldn't be taken in time
      */
-    static ClientErrorException conflict(AssistantChangeSet changeSet) {
-        AssistantChangeSet.Status status = changeSet.status
+    static ClientErrorException conflict(AssistantChangeSet changeSet, AssistantChangeSet.Status status) {
         return new ClientErrorException(Response.status(Response.Status.CONFLICT)
                 .type(MediaType.APPLICATION_JSON_TYPE)
                 .entity(new AssistantChangeSetResultDTO(changeSetId: changeSet.id,

@@ -152,9 +152,10 @@ const AssistantReviewCard = ({
   const warnings = card.warnings || [];
   const problems = card.problems || [];
   const waiting = !card.status || card.status === "proposed";
-  // being applied, e.g. by Confirm in another tab: the buttons stay, disabled, until it is done
+  // still being applied by another request when the server answered: Check again asks for the outcome, sending
+  // Confirm again, which waits for that request and then says how it ended
   const applying = card.status === "applying";
-  const busy = disabled || applying || Boolean(review?.pending);
+  const busy = disabled || Boolean(review?.pending);
 
   return (
     <section aria-label={card.title || $t("assistant_review")} className={clsx(classes.card, className)}>
@@ -206,7 +207,14 @@ const AssistantReviewCard = ({
         <span role="status" className={classes.status}>{$t(STATUS_TEXT[card.status])}</span>
       )}
       {review?.error && <span role="alert" className={classes.error}>{review.error}</span>}
-      {(waiting || applying) && (
+      {applying && (
+        <div className={classes.actions}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onConfirm} className={classes.action}>
+            {$t("assistant_review_check_again")}
+          </Button>
+        </div>
+      )}
+      {waiting && (
         <div className={classes.actions}>
           {card.canConfirm && (
             <Button

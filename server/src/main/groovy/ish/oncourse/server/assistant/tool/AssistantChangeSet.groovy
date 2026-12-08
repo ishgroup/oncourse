@@ -14,6 +14,7 @@ package ish.oncourse.server.assistant.tool
 import groovy.transform.CompileStatic
 
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Changes of records the onCourse Assistant proposed for one message of the user, shown on a review card. A propose
@@ -162,6 +163,11 @@ final class AssistantChangeSet {
     volatile long lastUsed
 
     private final AtomicReference<Status> status = new AtomicReference<>(Status.PROPOSED)
+
+    /**
+     * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
+     */
+    final ReentrantLock decision = new ReentrantLock()
 
     AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
                        List<String> notAffected, List<String> warnings, List<String> problems, long created) {

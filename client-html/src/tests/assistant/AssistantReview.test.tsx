@@ -99,6 +99,25 @@ describe("Review card of the onCourse Assistant in the panel", () => {
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("shows the outcome when Check again finds the change applied", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    mockedAPI.api.onPost(CONFIRM_URL).replyOnce(409, {
+      changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
+    });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    const checkAgain = await within(card).findByRole("button", { name: "Check again" });
+    mockedAPI.api.onPost(CONFIRM_URL).replyOnce(409, {
+      changeSetId: "mock-change-set-1", status: "applied", errorMessage: "This change was made already."
+    });
+    fireEvent.click(checkAgain);
+
+    await waitFor(() => expect(within(card).getByRole("status")).toHaveTextContent("Done: the changes are saved."));
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("cancels the change", async () => {
     const panel = openPanel();
     send(REQUEST);
@@ -179,17 +198,37 @@ describe("Review card of the onCourse Assistant", () => {
     expect(within(card).getByRole("button", { name: "Cancel" })).toBeDisabled();
   });
 
-  it("keeps the buttons disabled while the change is being applied elsewhere", () => {
+  it("offers Check again while the change is still being applied by another request", () => {
+    const props = handlers();
     render(
       <TestEntry>
-        <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applying" }} {...handlers()} />
+        <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applying" }} {...props} />
       </TestEntry>
     );
 
     const card = screen.getByRole("region", { name: TITLE });
-    expect(within(card).getByRole("status")).toHaveTextContent("This change is being saved...");
-    expect(within(card).getByRole("button", { name: "Confirm" })).toBeDisabled();
-    expect(within(card).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(within(card).getByRole("status")).toHaveTextContent("This change is still being saved.");
+    expect(within(card).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+
+    // sends Confirm again, which waits for the other request and answers how it ended
+    fireEvent.click(within(card).getByRole("button", { name: "Check again" }));
+
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Check again while it asks", () => {
+    render(
+      <TestEntry>
+        <AssistantReviewCard
+          card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applying" }}
+          review={{ pending: true }}
+          {...handlers()}
+        />
+      </TestEntry>
+    );
+
+    expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled();
   });
 
   it("shows a stale card without the buttons", () => {

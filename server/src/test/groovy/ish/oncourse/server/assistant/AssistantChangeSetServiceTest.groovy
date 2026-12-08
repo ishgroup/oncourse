@@ -63,6 +63,8 @@ import org.junit.jupiter.api.function.Executable
 import javax.ws.rs.ClientErrorException
 import javax.ws.rs.ForbiddenException
 import java.sql.Connection
+import java.sql.SQLException
+import java.util.concurrent.CountDownLatch
 import java.sql.PreparedStatement
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
@@ -262,6 +264,58 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         } finally {
             other.shutdownNow()
         }
+    }
+
+    /**
+     * Confirms of different classes lock the tax rate and the income account they share in the same order as everything
+     * else, so they wait for each other rather than deadlock: both complete.
+     */
+    @Test
+    void confirmsOfClassesSharingATaxAndAnAccountBothComplete() {
+        AssistantChangeSet first = proposed(BELLA_ID, ['ATT1-123'], '250.00')
+        AssistantChangeSet second = proposed(BELLA_ID, ['ATT1-124'], '260.00')
+        // the request threads start before the Confirms: a thread started in one would inherit its transaction
+        ExecutorService one = Executors.newSingleThreadExecutor()
+        ExecutorService two = Executors.newSingleThreadExecutor()
+        one.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        two.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        CountDownLatch start = new CountDownLatch(1)
+        // holds its locks a while, so that the two overlap
+        AssistantChangeSetService slow = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService) {
+            @Override
+            protected void commit(ObjectContext context) {
+                Thread.sleep(300)
+                context.commitChanges()
+            }
+        }
+
+        try {
+            Future<AssistantChangeSet> firstConfirm = one.submit({
+                start.await(10, TimeUnit.SECONDS)
+                return slow.confirm(first.id)
+            } as Callable<AssistantChangeSet>)
+            Future<AssistantChangeSet> secondConfirm = two.submit({
+                start.await(10, TimeUnit.SECONDS)
+                return slow.confirm(second.id)
+            } as Callable<AssistantChangeSet>)
+            start.countDown()
+
+            Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, firstConfirm.get(60, TimeUnit.SECONDS).status)
+            Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, secondConfirm.get(60, TimeUnit.SECONDS).status)
+            assertFees('250.00', '260.00', '220.00')
+        } finally {
+            one.shutdownNow()
+            two.shutdownNow()
+        }
+    }
+
+    @Test
+    void deadlockIsFoundInTheCauses() {
+        SQLException deadlock = new SQLException('Deadlock found when trying to get lock', '40001', 1213)
+
+        Assertions.assertTrue(AssistantChangeSetService.deadlock(new RuntimeException('commit failed', deadlock)))
+        Assertions.assertTrue(AssistantChangeSetService.deadlock(new SQLException('deadlock', 'HY000', 1213)))
+        Assertions.assertFalse(AssistantChangeSetService.deadlock(new RuntimeException('other', new SQLException('duplicate', '23000', 1062))))
     }
 
     @Test

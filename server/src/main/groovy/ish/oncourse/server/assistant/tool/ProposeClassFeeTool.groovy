@@ -242,7 +242,10 @@ its warnings, and never say the fee has changed.""".toString()
             problems.addAll(problemsOf(label, courseClass, cost, fee))
             warnings.addAll(warningsOf(label, courseClass, before, after))
             changes.add(new AssistantChangeSet.Change('CourseClass', courseClass.id, label, FIELD, amount(before), amount(after),
-                    [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal()] as Map<String, Object>,
+                    [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal(),
+                     // what Confirm locks besides the class and its fee
+                     taxIds: [cost.tax?.id, courseClass.tax?.id].findAll { Long it -> it != null }.unique(),
+                     accountId: courseClass.incomeAccount?.id] as Map<String, Object>,
                     proposed))
             changed.add(courseClass)
         }
@@ -387,35 +390,34 @@ its warnings, and never say the fee has changed.""".toString()
     }
 
     /**
-     * Locks the rows the change set writes for update, and the rows its amounts and checks come from (the tax rates,
-     * the income accounts and the payment plans) for share, so that they can be read but not changed. Each table's
-     * rows are locked in the order of their ids, so that two change sets lock them in the same order.
+     * The tables whose rows Confirm locks, in the order it locks them. Every change set locks in this order, by
+     * ascending id within each table, all for update, so that two Confirms never wait for each other in a circle
+     */
+    static final List<String> LOCK_ORDER = ['Tax', 'Account', 'CourseClass', 'ClassCost', 'CourseClassPaymentPlanLine'].asImmutable()
+
+    /**
+     * Locks every row the change set writes or was worked out from, for update: the tax rates and income accounts it
+     * was proposed with, the classes, their fees and their payment plans (which also keeps lines from being added).
+     * A tax rate or account a class switched to since the proposal isn't locked, but its class row then differs from the
+     * proposal, so the change set is stale anyway. Locking reads read the rows as they are now, and come before any
+     * other read of the transaction, so its reads see the rows as locked.
      */
     private static void lock(AssistantChangeSet changeSet, ObjectContext context) {
-        String classIds = ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId })
-        String costIds = ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long })
-        // locking reads, which read the rows as they are now and lock them
-        selectForUpdate("SELECT id FROM CourseClass WHERE id IN (${classIds}) ORDER BY id FOR UPDATE", context)
-        selectForUpdate("SELECT id FROM ClassCost WHERE id IN (${costIds}) ORDER BY id FOR UPDATE", context)
-        List<Long> taxes = selectForUpdate("SELECT taxId FROM CourseClass WHERE id IN (${classIds}) AND taxId IS NOT NULL FOR UPDATE", context) +
-                selectForUpdate("SELECT taxId FROM ClassCost WHERE id IN (${costIds}) AND taxId IS NOT NULL FOR UPDATE", context)
-        List<Long> accounts = selectForUpdate(
-                "SELECT incomeAccountId FROM CourseClass WHERE id IN (${classIds}) AND incomeAccountId IS NOT NULL FOR UPDATE", context)
-        if (taxes) {
-            SQLSelect.scalarQuery("SELECT id FROM Tax WHERE id IN (${ids(taxes)}) ORDER BY id LOCK IN SHARE MODE".toString(), Long)
-                    .select(context)
+        Map<String, String> rows = [
+                Tax                       : "id IN (${ids(changeSet.changes.collectMany { AssistantChangeSet.Change it -> it.target.taxIds as List<Long> })})",
+                Account                   : "id IN (${ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.accountId as Long }.findAll { Long it -> it != null })})",
+                CourseClass               : "id IN (${ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId })})",
+                ClassCost                 : "id IN (${ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long })})",
+                CourseClassPaymentPlanLine: "courseClassId IN (${ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId })})",
+        ].collectEntries { String table, Object where -> [(table): where.toString()] } as Map<String, String>
+        for (String table : LOCK_ORDER) {
+            String where = rows.get(table)
+            // nothing to lock, e.g. classes without an income account
+            if (where.endsWith('IN ()')) {
+                continue
+            }
+            SQLSelect.scalarQuery("SELECT id FROM ${table} WHERE ${where} ORDER BY id FOR UPDATE".toString(), Long).select(context)
         }
-        if (accounts) {
-            SQLSelect.scalarQuery("SELECT id FROM Account WHERE id IN (${ids(accounts)}) ORDER BY id LOCK IN SHARE MODE".toString(), Long)
-                    .select(context)
-        }
-        // also keeps lines from being added to the plans
-        SQLSelect.scalarQuery(("SELECT id FROM CourseClassPaymentPlanLine WHERE courseClassId IN (${classIds}) ORDER BY id " +
-                'LOCK IN SHARE MODE').toString(), Long).select(context)
-    }
-
-    private static List<Long> selectForUpdate(GString sql, ObjectContext context) {
-        return SQLSelect.scalarQuery(sql.toString(), Long).select(context)
     }
 
     /**
