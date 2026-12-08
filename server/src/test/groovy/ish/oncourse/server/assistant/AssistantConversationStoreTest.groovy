@@ -465,6 +465,29 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void changeSetStaysWhileItsConversationIsUsed() {
+        AssistantConversationStore.Conversation conversation = saved(1L)
+        AssistantChangeSet proposed = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(1L, null, 'Raise the fee', conversation.id), 'propose_class_fee', 'Change the fee',
+                [], [], [], [], store.now)
+        store.addChangeSet(proposed)
+
+        // the user goes on talking with the card on screen, never looking it up
+        (1..3).each { int it ->
+            store.now += AssistantConversationStore.MAX_IDLE_MILLIS - 1
+            Assertions.assertSame(conversation, store.find(conversation.id, 1L))
+        }
+
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, proposed.status)
+        Assertions.assertSame(proposed, store.findChangeSet(proposed.id, 1L))
+
+        // the conversation idle: both go
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS + 1
+        Assertions.assertNull(store.findChangeSet(proposed.id, 1L))
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, proposed.status)
+    }
+
+    @Test
     void changeSetsGoWithTheirConversation() {
         AssistantConversationStore.Conversation conversation = saved(1L)
         AssistantChangeSet proposed = new AssistantChangeSet(UUID.randomUUID().toString(),

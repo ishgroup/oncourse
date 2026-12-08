@@ -240,7 +240,7 @@ class AssistantConversationStore {
         changeSets.values().removeIf { AssistantChangeSet it -> it.userId == changeSet.userId && it.decided }
         List<AssistantChangeSet> waiting = changeSets.values()
                 .findAll { AssistantChangeSet it -> it.userId == changeSet.userId && it.status == AssistantChangeSet.Status.PROPOSED }
-                .sort { AssistantChangeSet it -> it.lastUsed }
+                .sort { AssistantChangeSet it -> lastUsed(it) }
         for (int i = 0; i <= waiting.size() - MAX_CHANGE_SETS_PER_USER; i++) {
             waiting[i].expire()
             changeSets.remove(waiting[i].id)
@@ -290,7 +290,16 @@ class AssistantConversationStore {
     private void evictIdle(long now) {
         List<Conversation> idle = conversations.values().findAll { Conversation it -> now - it.lastUsed > MAX_IDLE_MILLIS }.toList()
         idle.each { Conversation it -> remove(it) }
-        dropChangeSets { AssistantChangeSet it -> now - it.lastUsed > MAX_IDLE_MILLIS }
+        dropChangeSets { AssistantChangeSet it -> now - lastUsed(it) > MAX_IDLE_MILLIS }
+    }
+
+    /**
+     * @return when the change set was used last: proposed or looked up, or its conversation, while kept, was used
+     * (e.g. the user went on talking with the card on screen)
+     */
+    private long lastUsed(AssistantChangeSet changeSet) {
+        Conversation conversation = changeSet.conversationId ? conversations.get(changeSet.conversationId) : null
+        return conversation == null ? changeSet.lastUsed : Math.max(changeSet.lastUsed, conversation.lastUsed)
     }
 
     /**

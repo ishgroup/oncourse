@@ -347,10 +347,11 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
+        // kept first: if it can't be, the proposal before it in the reply stays as it was
+        conversationStore.addChangeSet(changeSet)
         // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed
         discardProposals(cards)
         cards.removeAll { AssistantCard it -> it.reviewCard }
-        conversationStore.addChangeSet(changeSet)
         cards.add(AssistantCard.forReview(changeSet))
         log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
 

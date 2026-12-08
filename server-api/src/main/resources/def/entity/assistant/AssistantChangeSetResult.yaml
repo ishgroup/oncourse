@@ -7,3 +7,7 @@ properties:
   status:
     $ref: '../../enum/AssistantChangeSetStatus.yaml'
     required: true
+  errorMessage:
+    type: string
+    description: >
+      With 409: why the change set can no longer be confirmed or cancelled, for the user. Absent with 200.

@@ -24,7 +24,10 @@ import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantProposeTool
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
@@ -34,6 +37,8 @@ import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.ClassCost
 import ish.oncourse.server.cayenne.CourseClass
+import ish.oncourse.server.cayenne.CourseClassPaymentPlanLine
+import ish.oncourse.server.cayenne.Tax
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.integration.EventService
 import ish.oncourse.server.security.api.IPermissionService
@@ -191,9 +196,13 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         assertAmount('227.27', courseClass.after['feeExGst'])
         Assertions.assertTrue(auditsOf('CourseClass', [3L]).empty)
 
-        // applied once: a second Confirm, e.g. a double click, is refused
+        // applied once: a second Confirm, e.g. a double click, is refused, saying it is applied
         ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
         Assertions.assertEquals(409, again.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, conflictOf(again).status)
+        Assertions.assertEquals(AssistantChangeSetService.APPLIED_MSG, conflictOf(again).errorMessage)
+        ClientErrorException cancel = Assertions.assertThrows(ClientErrorException, { service.cancel(changeSet.id) } as Executable)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, conflictOf(cancel).status)
     }
 
     @Test
@@ -208,7 +217,9 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
 
         Assertions.assertEquals(409, refused.response.status)
-        Assertions.assertEquals(AssistantChangeSetService.STALE_MSG, message(refused))
+        Assertions.assertEquals(AssistantChangeSetService.STALE_MSG, conflictOf(refused).errorMessage)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, conflictOf(refused).status)
+        Assertions.assertEquals(changeSet.id, conflictOf(refused).changeSetId)
         Assertions.assertEquals(AssistantChangeSet.Status.STALE, changeSet.status)
         // not even the class that didn't change
         assertFees('220.00', '220.00', '220.00')
@@ -389,7 +400,68 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
 
         ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
         Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.CANCELLED, conflictOf(refused).status)
         assertFees('220.00', '220.00', '220.00')
+    }
+
+    /**
+     * The card's amounts come from the tax rate too: a rate changed since the proposal makes it stale.
+     */
+    @Test
+    void taxRateChangedAfterTheProposalIsStale() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        ObjectContext other = cayenneService.newContext
+        Tax gst = SelectById.query(Tax, 3L).selectOne(other)
+        gst.rate = new BigDecimal('0.15')
+        other.commitChanges()
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, conflictOf(refused).status)
+        Assertions.assertEquals(AssistantChangeSet.Status.STALE, changeSet.status)
+        Assertions.assertEquals(Money.of(new BigDecimal('200.00')), courseClass(1L).feeExGst)
+        Assertions.assertEquals(Money.of(new BigDecimal('200.00')), courseClass(2L).feeExGst)
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).empty)
+    }
+
+    @Test
+    void paymentPlanAddedAfterTheProposalIsStale() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        ObjectContext other = cayenneService.newContext
+        CourseClassPaymentPlanLine line = other.newObject(CourseClassPaymentPlanLine)
+        line.courseClass = SelectById.query(CourseClass, 1L).selectOne(other)
+        line.amount = Money.of(new BigDecimal('220.00'))
+        line.dayOffset = 0
+        other.commitChanges()
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, conflictOf(refused).status)
+        Assertions.assertEquals(Money.of(new BigDecimal('200.00')), courseClass(1L).feeExGst)
+    }
+
+    /**
+     * Once committed, a change set is applied whatever fails after: it is never offered for Confirm again.
+     */
+    @Test
+    void failureAfterTheCommitLeavesItApplied() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        AssistantChangeSetService failingAfter = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService) {
+            @Override
+            protected void afterCommit(AssistantProposeTool tool, AssistantChangeSet applied) {
+                throw new IllegalStateException('after the commit')
+            }
+        }
+
+        AssistantChangeSet confirmed = failingAfter.confirm(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirmed.status)
+        assertFees('250.00', '250.00', '220.00')
+        ClientErrorException again = Assertions.assertThrows(ClientErrorException, { failingAfter.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, again.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, conflictOf(again).status)
+        assertFees('250.00', '250.00', '220.00')
     }
 
     @Test
@@ -460,6 +532,10 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         ModelToolResult result = propose(userId, classes, fee, false, cards)
         Assertions.assertFalse(result.error, result.content)
         return cards[0].changeSet
+    }
+
+    private static AssistantChangeSetResultDTO conflictOf(ClientErrorException e) {
+        return e.response.entity as AssistantChangeSetResultDTO
     }
 
     private static String message(ClientErrorException e) {

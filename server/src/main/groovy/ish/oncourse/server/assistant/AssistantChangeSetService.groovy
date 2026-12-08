@@ -16,6 +16,8 @@ import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
 import ish.oncourse.server.api.validation.EntityValidator
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
@@ -59,6 +61,9 @@ class AssistantChangeSetService {
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
+    static final String APPLYING_MSG = 'This change is being saved already.'
+    static final String APPLIED_MSG = 'This change was made already.'
+    static final String CANCELLED_MSG = 'This proposal was cancelled.'
     static final String NOT_VALID_MSG = "Nothing was changed: onCourse can't save these changes:"
     static final String STALE_MSG = 'Nothing was changed: some of these records changed since the proposal. Ask the ' +
             'onCourse Assistant again.'
@@ -104,12 +109,13 @@ class AssistantChangeSetService {
         }
         // two requests can't both apply it, e.g. after a double click
         if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING)) {
-            throw clientError(Response.Status.CONFLICT.statusCode, NOT_PROPOSED_MSG)
+            throw conflict(changeSet)
         }
         try {
             apply(tool as AssistantProposeTool, changeSet)
         } finally {
-            // refused or failed: it can still be confirmed, e.g. once the user's role allows it
+            // refused, or failed before its commit: it can still be confirmed, e.g. once the user's role allows it.
+            // Once committed it is applied, and stays so whatever comes after
             changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED)
         }
         return changeSet
@@ -153,9 +159,24 @@ class AssistantChangeSetService {
         if (!applied) {
             changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE)
             logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
-            throw clientError(Response.Status.CONFLICT.statusCode, STALE_MSG)
+            throw conflict(changeSet)
         }
+        // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
+        try {
+            afterCommit(tool, changeSet)
+        } catch (Exception e) {
+            // the changes are saved: the change set stays applied
+            logger.warn("onCourse Assistant change set of {} was applied, but a step after its commit failed: {}", tool.name,
+                    e.class.name)
+            logger.debug("onCourse Assistant change set of {} failed after its commit", tool.name, e)
+        }
+    }
+
+    /**
+     * Runs after the commit of an applied change set; a failure here leaves it applied.
+     */
+    protected void afterCommit(AssistantProposeTool tool, AssistantChangeSet changeSet) {
         logger.info("onCourse Assistant change set of {} applied: {} changes", tool.name, changeSet.changes.size())
     }
 
@@ -204,7 +225,7 @@ class AssistantChangeSetService {
     AssistantChangeSet cancel(String changeSetId) {
         AssistantChangeSet changeSet = find(changeSetId)
         if (!changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)) {
-            throw clientError(Response.Status.CONFLICT.statusCode, NOT_PROPOSED_MSG)
+            throw conflict(changeSet)
         }
         return changeSet
     }
@@ -226,6 +247,36 @@ class AssistantChangeSetService {
             throw clientError(Response.Status.NOT_FOUND.statusCode, NOT_FOUND_MSG)
         }
         return changeSet
+    }
+
+    /**
+     * 409 for a change set that no longer waits for the user, with its status, so that the card can show it: being
+     * applied, applied, cancelled, stale (refused as a record changed) or expired.
+     */
+    static ClientErrorException conflict(AssistantChangeSet changeSet) {
+        AssistantChangeSet.Status status = changeSet.status
+        return new ClientErrorException(Response.status(Response.Status.CONFLICT)
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .entity(new AssistantChangeSetResultDTO(changeSetId: changeSet.id,
+                        status: AssistantChangeSetStatusDTO.valueOf(status.name()), errorMessage: conflictMessage(status)))
+                .build())
+    }
+
+    static String conflictMessage(AssistantChangeSet.Status status) {
+        switch (status) {
+            case AssistantChangeSet.Status.APPLYING:
+                return APPLYING_MSG
+            case AssistantChangeSet.Status.APPLIED:
+                return APPLIED_MSG
+            case AssistantChangeSet.Status.CANCELLED:
+                return CANCELLED_MSG
+            case AssistantChangeSet.Status.STALE:
+                return STALE_MSG
+            case AssistantChangeSet.Status.EXPIRED:
+                return NOT_FOUND_MSG
+            default:
+                return NOT_PROPOSED_MSG
+        }
     }
 
     private static ClientErrorException clientError(int status, String message) {

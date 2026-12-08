@@ -3,6 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantChangeSetStatus } from "@api/model";
 import $t from '@t';
 import { Epic, ofType } from "redux-observable";
 import { from, Observable, of } from "rxjs";
@@ -18,6 +19,9 @@ import {
 } from "../actions";
 import AssistantService from "../services/AssistantService";
 
+// the statuses of a 409 the card shows with the server's message: being applied by another request, stale or expired
+const CONFLICT_STATUSES: AssistantChangeSetStatus[] = ["applying", "stale", "expired"];
+
 const decide = (type: string, changeSetId: string): Observable<any> => from(type === CONFIRM_ASSISTANT_CHANGE_SET
   ? AssistantService.confirmChangeSet(changeSetId)
   : AssistantService.cancelChangeSet(changeSetId)).pipe(
@@ -26,10 +30,17 @@ const decide = (type: string, changeSetId: string): Observable<any> => from(type
     const message = response?.data?.errorMessage || $t(type === CONFIRM_ASSISTANT_CHANGE_SET
       ? "assistant_change_confirm_failed"
       : "assistant_change_cancel_failed");
-    // 404: the server no longer has it, the session ended or the conversation was restarted; 409: it is out of date,
-    // e.g. a record changed since the proposal, or it was confirmed or cancelled in another tab. Either way it can't
-    // be confirmed any more, so the card stops offering it
-    const status = response?.status === 404 ? "expired" : response?.status === 409 ? "stale" : undefined;
+    // 409: it no longer waits for the user, and the server says where it is, e.g. confirmed or cancelled in another
+    // tab: the card shows that, as if decided here
+    const conflict: AssistantChangeSetStatus = response?.status === 409 ? response?.data?.status : undefined;
+    if (conflict === "applied" || conflict === "cancelled") {
+      return of(assistantChangeSetDecided(changeSetId, conflict));
+    }
+    // 404: the server no longer has it, the session ended or the conversation was restarted. A 409 without a status
+    // the card knows is taken for stale: either way it can't be confirmed any more, so the card stops offering it
+    const status: AssistantChangeSetStatus = response?.status === 404
+      ? "expired"
+      : response?.status === 409 ? (CONFLICT_STATUSES.includes(conflict) ? conflict : "stale") : undefined;
     const failed = assistantChangeSetFailed(changeSetId, message, status);
     switch (response?.status) {
       case 401:

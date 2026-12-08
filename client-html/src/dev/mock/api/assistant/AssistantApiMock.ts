@@ -332,7 +332,7 @@ export function AssistantApiMock() {
       return [404, { errorMessage: "This proposal of the onCourse Assistant has expired. Ask it again." }];
     }
     if (changeSets[changeSetId] !== "proposed") {
-      return [409, { errorMessage: "This proposal is no longer waiting to be confirmed." }];
+      return [409, { changeSetId, status: changeSets[changeSetId], errorMessage: "This proposal is no longer waiting to be confirmed." }];
     }
     changeSets[changeSetId] = status;
     return promiseResolve(config, { changeSetId, status });

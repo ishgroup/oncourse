@@ -108,7 +108,7 @@ const useStyles = makeAppStyles()(theme => ({
   }
 }));
 
-// what the card says once the change set is no longer waiting for the user
+// what the card says once the change set no longer waits for the user, or is being applied
 const STATUS_TEXT = {
   applying: "assistant_change_applying",
   applied: "assistant_change_applied",
@@ -152,7 +152,9 @@ const AssistantReviewCard = ({
   const warnings = card.warnings || [];
   const problems = card.problems || [];
   const waiting = !card.status || card.status === "proposed";
-  const busy = disabled || Boolean(review?.pending);
+  // being applied, e.g. by Confirm in another tab: the buttons stay, disabled, until it is done
+  const applying = card.status === "applying";
+  const busy = disabled || applying || Boolean(review?.pending);
 
   return (
     <section aria-label={card.title || $t("assistant_review")} className={clsx(classes.card, className)}>
@@ -200,11 +202,11 @@ const AssistantReviewCard = ({
           <List items={problems} className={clsx(classes.list, classes.problems)} />
         </>
       )}
-      {!waiting && STATUS_TEXT[card.status] && (
+      {STATUS_TEXT[card.status] && (
         <span role="status" className={classes.status}>{$t(STATUS_TEXT[card.status])}</span>
       )}
       {review?.error && <span role="alert" className={classes.error}>{review.error}</span>}
-      {waiting && (
+      {(waiting || applying) && (
         <div className={classes.actions}>
           {card.canConfirm && (
             <Button

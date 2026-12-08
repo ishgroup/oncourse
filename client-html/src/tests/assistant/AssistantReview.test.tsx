@@ -86,6 +86,8 @@ describe("Review card of the onCourse Assistant in the panel", () => {
     send(REQUEST);
     const card = await within(panel).findByRole("region", { name: TITLE });
     mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
+      changeSetId: "mock-change-set-1",
+      status: "stale",
       errorMessage: "Nothing was changed: some of these records changed since the proposal. Ask the onCourse Assistant again."
     });
 
@@ -173,6 +175,19 @@ describe("Review card of the onCourse Assistant", () => {
     const card = screen.getByRole("region", { name: TITLE });
     expect(card).toHaveTextContent("Before you confirm");
     expect(card).toHaveTextContent("ATT1-123 Basic computer skills is cancelled.");
+    expect(within(card).getByRole("button", { name: "Confirm" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+
+  it("keeps the buttons disabled while the change is being applied elsewhere", () => {
+    render(
+      <TestEntry>
+        <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applying" }} {...handlers()} />
+      </TestEntry>
+    );
+
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(within(card).getByRole("status")).toHaveTextContent("This change is being saved...");
     expect(within(card).getByRole("button", { name: "Confirm" })).toBeDisabled();
     expect(within(card).getByRole("button", { name: "Cancel" })).toBeDisabled();
   });

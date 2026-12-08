@@ -19,7 +19,7 @@ post:
       required: true
   responses:
     '200':
-      description: The change set is applied, or stale and nothing was changed.
+      description: The change set is applied.
       schema:
         $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
     '400':
@@ -39,9 +39,11 @@ post:
       schema:
         $ref: './def/entity/ValidationError.yaml'
     '409':
-      description: The change set is no longer waiting to be confirmed, e.g. it was confirmed or cancelled already.
+      description: >
+        The change set can't be confirmed, with its status: stale (a record changed since the proposal, nothing was
+        changed), applying (being applied by another request), applied, cancelled or expired.
       schema:
-        $ref: './def/entity/ValidationError.yaml'
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
     default:
       description: Unexpected error
   x-permission:

@@ -24,6 +24,7 @@ import ish.oncourse.server.cayenne.ClassCost
 import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.cayenne.CourseClassPaymentPlanLine
 import ish.oncourse.server.cayenne.Enrolment
+import ish.oncourse.server.cayenne.Tax
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.util.MoneyUtil
@@ -225,10 +226,9 @@ its warnings, and never say the fee has changed.""".toString()
                 unchanged.add("${label}: it already has this fee".toString())
                 continue
             }
-            // the records as they are now, before the change: Confirm is refused if they change meanwhile
-            Map<String, Map<String, Object>> proposed = new LinkedHashMap<>()
-            proposed.put(key(courseClass), snapshot(context, courseClass))
-            proposed.put(key(cost), snapshot(context, cost))
+            // everything the card's amounts and checks come from, as it is now, before the change: Confirm is refused
+            // if any of it changes meanwhile
+            Map<String, Map<String, Object>> proposed = inputs(context, courseClass, cost)
 
             BigDecimal rate = cost.tax?.rate
             Money exTax = Money.of(MoneyUtil.calculatePriceExFromPriceInc(fee, rate).toBigDecimal())
@@ -362,18 +362,17 @@ its warnings, and never say the fee has changed.""".toString()
     @Override
     boolean apply(AssistantChangeSet changeSet, ObjectContext context) {
         DataContext dataContext = context as DataContext
-        // locks the rows until the transaction ends, before they are read: no one can change them between the check
-        // below and the commit, and a change saved before is read and refuses the change set
-        lock('CourseClass', changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId }, context)
-        lock('ClassCost', changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long }, context)
+        // locks everything the change set was worked out from until the transaction ends, before any of it is read:
+        // no one can change it between the check below and the commit, and a change saved before is read and refuses
+        // the change set
+        lock(changeSet, context)
         Map<AssistantChangeSet.Change, ClassCost> costs = [:]
         // every record is checked before any is changed
         for (AssistantChangeSet.Change change : changeSet.changes) {
             ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost == null || courseClass == null || cost.courseClass != courseClass
-                    || snapshot(dataContext, courseClass) != change.proposedRecords.get(key(courseClass))
-                    || snapshot(dataContext, cost) != change.proposedRecords.get(key(cost))) {
+                    || inputs(dataContext, courseClass, cost) != change.proposedRecords) {
                 return false
             }
             costs.put(change, cost)
@@ -388,16 +387,70 @@ its warnings, and never say the fee has changed.""".toString()
     }
 
     /**
-     * Locks the rows of the table for update, in the order of their ids, so that two change sets lock them in the
-     * same order.
-     *
-     * @param table a table of this tool, never from the input
-     * @param ids ids from the change set, numbers
+     * Locks the rows the change set writes for update, and the rows its amounts and checks come from (the tax rates,
+     * the income accounts and the payment plans) for share, so that they can be read but not changed. Each table's
+     * rows are locked in the order of their ids, so that two change sets lock them in the same order.
      */
-    private static void lock(String table, List<Long> ids, ObjectContext context) {
-        String list = ids.collect { Long it -> String.valueOf(it.longValue()) }.unique().sort().join(', ')
-        SQLSelect.scalarQuery("SELECT id FROM ${table} WHERE id IN (${list}) ORDER BY id FOR UPDATE".toString(), Long)
-                .select(context)
+    private static void lock(AssistantChangeSet changeSet, ObjectContext context) {
+        String classIds = ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.entityId })
+        String costIds = ids(changeSet.changes.collect { AssistantChangeSet.Change it -> it.target.classCostId as Long })
+        // locking reads, which read the rows as they are now and lock them
+        selectForUpdate("SELECT id FROM CourseClass WHERE id IN (${classIds}) ORDER BY id FOR UPDATE", context)
+        selectForUpdate("SELECT id FROM ClassCost WHERE id IN (${costIds}) ORDER BY id FOR UPDATE", context)
+        List<Long> taxes = selectForUpdate("SELECT taxId FROM CourseClass WHERE id IN (${classIds}) AND taxId IS NOT NULL FOR UPDATE", context) +
+                selectForUpdate("SELECT taxId FROM ClassCost WHERE id IN (${costIds}) AND taxId IS NOT NULL FOR UPDATE", context)
+        List<Long> accounts = selectForUpdate(
+                "SELECT incomeAccountId FROM CourseClass WHERE id IN (${classIds}) AND incomeAccountId IS NOT NULL FOR UPDATE", context)
+        if (taxes) {
+            SQLSelect.scalarQuery("SELECT id FROM Tax WHERE id IN (${ids(taxes)}) ORDER BY id LOCK IN SHARE MODE".toString(), Long)
+                    .select(context)
+        }
+        if (accounts) {
+            SQLSelect.scalarQuery("SELECT id FROM Account WHERE id IN (${ids(accounts)}) ORDER BY id LOCK IN SHARE MODE".toString(), Long)
+                    .select(context)
+        }
+        // also keeps lines from being added to the plans
+        SQLSelect.scalarQuery(("SELECT id FROM CourseClassPaymentPlanLine WHERE courseClassId IN (${classIds}) ORDER BY id " +
+                'LOCK IN SHARE MODE').toString(), Long).select(context)
+    }
+
+    private static List<Long> selectForUpdate(GString sql, ObjectContext context) {
+        return SQLSelect.scalarQuery(sql.toString(), Long).select(context)
+    }
+
+    /**
+     * @param ids ids from the change set or the database, numbers
+     * @return the ids for an IN list of SQL, in order
+     */
+    private static String ids(List<Long> ids) {
+        return ids.collect { Long it -> it.longValue() }.unique().sort().collect { Long it -> String.valueOf(it) }.join(', ')
+    }
+
+    /**
+     * Everything the card's amounts and checks come from: the class and its fee, the tax rates of both, the class's
+     * income account and its payment plan, with the ids of the plan's lines so that a line added or removed counts.
+     *
+     * @return the records as stored, by record
+     */
+    static Map<String, Map<String, Object>> inputs(DataContext context, CourseClass courseClass, ClassCost cost) {
+        Map<String, Map<String, Object>> records = new LinkedHashMap<>()
+        records.put(key(courseClass), snapshot(context, courseClass))
+        records.put(key(cost), snapshot(context, cost))
+        for (Tax tax : [cost.tax, courseClass.tax]) {
+            if (tax != null) {
+                records.put(key(tax), snapshot(context, tax))
+            }
+        }
+        if (courseClass.incomeAccount != null) {
+            records.put(key(courseClass.incomeAccount), snapshot(context, courseClass.incomeAccount))
+        }
+        List<CourseClassPaymentPlanLine> plan = new ArrayList<CourseClassPaymentPlanLine>(courseClass.paymentPlanLines)
+        plan.sort { CourseClassPaymentPlanLine a, CourseClassPaymentPlanLine b -> a.id <=> b.id }
+        records.put("payment plan of ${key(courseClass)}".toString(), [lines: plan.collect { CourseClassPaymentPlanLine it -> it.id }] as Map<String, Object>)
+        for (CourseClassPaymentPlanLine line : plan) {
+            records.put(key(line), snapshot(context, line))
+        }
+        return records
     }
 
     /**
