@@ -103,13 +103,13 @@ describe("Review card of the onCourse Assistant in the panel", () => {
     const panel = openPanel();
     send(REQUEST);
     const card = await within(panel).findByRole("region", { name: TITLE });
-    mockedAPI.api.onPost(CONFIRM_URL).replyOnce(409, {
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
       changeSetId: "mock-change-set-1", status: "applying", errorMessage: "This change is still being saved. Check again in a moment."
     });
 
     fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
     const checkAgain = await within(card).findByRole("button", { name: "Check again" });
-    mockedAPI.api.onPost(CONFIRM_URL).replyOnce(409, {
+    mockedAPI.api.onPost(CONFIRM_URL).reply(409, {
       changeSetId: "mock-change-set-1", status: "applied", errorMessage: "This change was made already."
     });
     fireEvent.click(checkAgain);
