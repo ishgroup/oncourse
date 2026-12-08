@@ -117,6 +117,12 @@ public class AngelModule extends ConfigModule {
 
     @Singleton
     @Provides
+    EnrolmentSuccessfulListener provideEnrolmentSuccessfulListener(Provider<ICayenneService> cayenneService, EventService eventService) {
+        return new EnrolmentSuccessfulListener(cayenneService, eventService);
+    }
+
+    @Singleton
+    @Provides
     PayslipApprovedListener providePayslipApprovedListener(EventService eventService) {
         return new PayslipApprovedListener(eventService);
     }
@@ -136,11 +142,12 @@ public class AngelModule extends ConfigModule {
     @Singleton
     @Provides
     CommitLogModuleExt provideCommitLogModuleExt(ClassPublishListener classPublishListener,
+                                                 EnrolmentSuccessfulListener enrolmentSuccessfulListener,
                                                  PayslipApprovedListener payslipApprovedListener,
                                                  PayslipPaidListener paidListener,
                                                  ScriptTriggeringCommitListener scriptTriggeringCommitListener,
                                                  AuditCommitListener auditCommitListener) {
-        return new CommitLogModuleExt(classPublishListener, payslipApprovedListener, paidListener, scriptTriggeringCommitListener, auditCommitListener);
+        return new CommitLogModuleExt(classPublishListener, enrolmentSuccessfulListener, payslipApprovedListener, paidListener, scriptTriggeringCommitListener, auditCommitListener);
     }
 
     @Override
