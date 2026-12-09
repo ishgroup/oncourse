@@ -1,4 +1,3 @@
-import { Course, CourseClass } from "@api/model";
 import { _toRequestType, FULFILLED } from "../../../../common/actions/ActionUtils";
 import { ContraInvoice, ContraInvoiceFormData } from "../reducers/state";
 
@@ -10,12 +9,6 @@ export const SET_CONTRA_INVOICES = "set/invoice/contra";
 
 export const POST_CONTRA_INVOICES = _toRequestType("post/invoice/contra");
 export const POST_CONTRA_INVOICES_FULFILLED = FULFILLED(POST_CONTRA_INVOICES);
-
-export const GET_INVOICE_LINE_COURSE = _toRequestType("get/invoice/line/course");
-export const SET_INVOICE_LINE_COURSE = "set/invoice/line/course";
-
-export const GET_INVOICE_LINE_ENROLMENTS = _toRequestType("get/invoice/line/enrolments");
-export const SET_INVOICE_LINE_ENROLMENTS = "set/invoice/line/enrolments";
 
 export const DUPLICATE_AND_REVERSE_INVOICE_ITEM = _toRequestType("get/invoice/duplicate");
 export const DUPLICATE_QUOTE = _toRequestType("get/quote/duplicate");
@@ -52,26 +45,6 @@ export const getContraInvoices = (invoiceToContra: ContraInvoiceFormData) => ({
 export const setContraInvoices = (contraInvoices: ContraInvoice[]) => ({
   type: SET_CONTRA_INVOICES,
   payload: { contraInvoices }
-});
-
-export const getInvoiceLineEnrolments = (courseClassId: number) => ({
-  type: GET_INVOICE_LINE_ENROLMENTS,
-  payload: courseClassId
-});
-
-export const getInvoiceLineCourse = (id: number) => ({
-  type: GET_INVOICE_LINE_COURSE,
-  payload: id
-});
-
-export const setInvoiceLineCourse = (selectedLineCourse: Course, selectedLineCourseClasses: CourseClass[]) => ({
-  type: SET_INVOICE_LINE_COURSE,
-  payload: { selectedLineCourse, selectedLineCourseClasses }
-});
-
-export const setInvoiceLineEnrolments = (selectedLineEnrolments: string[]) => ({
-  type: SET_INVOICE_LINE_ENROLMENTS,
-  payload: { selectedLineEnrolments }
 });
 
 export const duplicateAndReverseInvoice = (id: number) => ({
