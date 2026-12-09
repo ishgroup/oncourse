@@ -38,7 +38,7 @@ class UnsubscribeFooterTest {
     void testButtonShownForContact() {
         String html = renderFooter([(TemplateService.TO): contact()])
         Assertions.assertTrue(html.contains("href=\"${LINK}\"".toString()))
-        Assertions.assertTrue(html.contains('>Unsubscribe</a>'))
+        Assertions.assertTrue(html.contains('>Unsubscribe from marketing emails</a>'))
     }
 
     @Test
