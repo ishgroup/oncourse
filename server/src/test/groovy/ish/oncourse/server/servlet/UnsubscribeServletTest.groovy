@@ -51,9 +51,11 @@ class UnsubscribeServletTest {
         call('GET', KEY)
         Mockito.verify(service, Mockito.never()).unsubscribe(Mockito.any(), Mockito.any())
         Mockito.verify(response).setStatus(HttpServletResponse.SC_OK)
-        // the page posts the form back straight away, so the person still unsubscribes with one click
+        // the page only shows a button the person has to click: no script submits the form,
+        // so scanners that run scripts in a headless browser don't unsubscribe anyone either
         Assertions.assertTrue(body.toString().contains('<form method="post"'))
-        Assertions.assertTrue(body.toString().contains('document.forms[0].submit()'))
+        Assertions.assertTrue(body.toString().contains('<button type="submit"'))
+        Assertions.assertFalse(body.toString().contains('<script'))
     }
 
     @Test

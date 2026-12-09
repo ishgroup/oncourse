@@ -23,10 +23,11 @@ import java.io.IOException;
  * One-touch unsubscribe link from the email footer and the List-Unsubscribe header.
  *
  * GET (the link a person clicks in the email) changes nothing: it checks the link and returns a page
- * that posts the form back straight away, so the person still unsubscribes with one click, while
- * email security scanners that open every link with GET don't unsubscribe anyone.
+ * with an Unsubscribe button the person has to click. The form is never submitted by a script, so
+ * email security scanners that open links, even in a headless browser that runs scripts
+ * (Microsoft Defender Safe Links, Proofpoint), don't unsubscribe anyone.
  * POST unsubscribes. It is both that form and the RFC 8058 one-click request that mail clients
- * (Gmail, Outlook and others) send from their own "Unsubscribe" button.
+ * (Gmail, Outlook and others) send from their own "Unsubscribe" button, which stays one-click.
  *
  * This servlet is outside the authentication mechanism: the signed key in the link is the check.
  */
@@ -38,11 +39,11 @@ public class UnsubscribeServlet extends HttpServlet {
 	private static final String INVALID_MESSAGE = "This unsubscribe link is invalid. It may have been copied incorrectly, or the email address has changed since it was sent.";
 	private static final String ERROR_MESSAGE = "Sorry, we couldn't unsubscribe you right now. Please try the link again later.";
 
-	// posts back to the same address (with the same contactId and key); the button is shown if scripts are blocked
+	// posts back to the same address (with the same contactId and key) only when the person clicks the button
 	private static final String CONFIRM_FORM = "<form method=\"post\" action=\"\">"
-			+ "<p style=\"font-size: 15px; line-height: 150%; margin: 0 0 16px 0;\">Unsubscribing you from marketing emails...</p>"
+			+ "<p style=\"font-size: 15px; line-height: 150%; margin: 0 0 16px 0;\">Do you want to unsubscribe from marketing emails?</p>"
 			+ "<button type=\"submit\" style=\"padding: 8px 20px; font-size: 13px; font-weight: bold; color: #ffffff; background: #0084b4; border: 1px solid #0084b4; border-radius: 4px; cursor: pointer;\">Unsubscribe</button>"
-			+ "</form><script>document.forms[0].submit();</script>";
+			+ "</form>";
 
 	private final UnsubscribeService unsubscribeService;
 
