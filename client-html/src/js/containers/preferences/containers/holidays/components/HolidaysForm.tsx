@@ -11,7 +11,6 @@ import { idsToString, ShowConfirmCaller } from 'ish-ui';
 import { isEqual } from 'es-toolkit/compat';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import {
   arrayInsert,
   arrayRemove,
@@ -28,13 +27,14 @@ import AppBarContainer from '../../../../../common/components/layout/AppBarConta
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
 import getTimestamps from '../../../../../common/utils/timestamps/getTimestamps';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { State } from '../../../../../reducers/state';
 
 const manualUrl = getManualLink("setting-your-general-preferences#holidays");
 
 export const HOLIDAYS_FORM: string = "HolidaysForm";
 
-interface Props {
+interface Props extends WithRouterProps {
   values: any;
   holidays: Holiday[];
   onSave: (items: Holiday[]) => void;
@@ -46,7 +46,6 @@ interface Props {
   form: string;
   getFormState: any;
   handleSubmit: any;
-  history: any;
   openConfirm?: ShowConfirmCaller;
   nextLocation?: string,
 }
@@ -129,10 +128,10 @@ class HolidaysBaseForm extends React.Component<Props, any> {
       this.props.onSave(this.getTouchedAndNew(value.holidays));
     })
       .then(() => {
-        const { history, nextLocation } = this.props;
+        const { navigate, nextLocation } = this.props;
         this.props.dispatch(initialize(HOLIDAYS_FORM, { holidays: this.props.holidays }));
 
-        nextLocation && history.push(nextLocation);
+        nextLocation && navigate(nextLocation);
       })
       .catch(error => {
         this.isPending = false;

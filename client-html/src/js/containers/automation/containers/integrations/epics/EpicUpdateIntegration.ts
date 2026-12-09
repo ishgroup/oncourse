@@ -8,7 +8,7 @@ import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../../../common/actions";
 import FetchErrorHandler from "../../../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { getIntegrations, UPDATE_INTEGRATION_ITEM_REQUEST } from "../../../actions";
 import IntegrationService from "../services";
 import { parseIntegrations } from "../utils";
@@ -18,7 +18,7 @@ const request: EpicUtils.Request = {
   getData: payload => IntegrationService.updateIntegration(payload.id, payload.item),
   processData: (response, state, { form, item }) => {
     if (state.nextLocation) {
-      history.push(state.nextLocation);
+      navigate(state.nextLocation);
     }
     return [
       initialize(form, parseIntegrations([item])[0]),

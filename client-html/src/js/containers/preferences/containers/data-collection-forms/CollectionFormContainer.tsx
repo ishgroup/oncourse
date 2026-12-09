@@ -4,7 +4,6 @@
  */
 import * as React from "react";
 import { connect } from "react-redux";
-import { withRouter } from "react-router-dom";
 import { State } from "../../../../reducers/state";
 import DataCollectionForm from "./components/DataCollectionForm";
 
@@ -18,4 +17,4 @@ const mapStateToProps = (state: State) => ({
   collectionForms: state.preferences.dataCollectionForms,
 });
 
-export default connect<any, any, any>(mapStateToProps, null)(withRouter(CollectionFormContainer));
+export default connect<any, any, any>(mapStateToProps, null)(CollectionFormContainer);

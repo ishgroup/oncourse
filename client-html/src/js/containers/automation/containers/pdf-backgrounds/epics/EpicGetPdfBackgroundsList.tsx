@@ -11,7 +11,7 @@ import { Epic } from "redux-observable";
 import FetchErrorHandler from "../../../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
 import EntityService from "../../../../../common/services/EntityService";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { CatalogItemType } from "../../../../../model/common/Catalog";
 import { GET_AUTOMATION_PDF_BACKGROUNDS_LIST, GET_AUTOMATION_PDF_BACKGROUNDS_LIST_FULFILLED } from "../actions";
 
@@ -33,10 +33,10 @@ const request: EpicUtils.Request<any, { selectFirst: boolean; filenameToSelect: 
 
     if (p) {
       if (p.selectFirst) {
-        history.push(`/automation/pdf-backgrounds`);
+        navigate(`/automation/pdf-backgrounds`);
       }
       if (p.filenameToSelect) {
-        history.push(`/automation/pdf-background/${pdfBackgrounds.find(t => t.title === p.filenameToSelect).id}`);
+        navigate(`/automation/pdf-background/${pdfBackgrounds.find(t => t.title === p.filenameToSelect).id}`);
       }
     }
 

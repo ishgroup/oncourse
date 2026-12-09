@@ -21,8 +21,7 @@ import {
 } from 'ish-ui';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps } from 'react-router';
-import { withRouter } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useResolvedPath } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { getFormSyncErrors, initialize, isDirty, isInvalid, reset, submit } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -200,7 +199,7 @@ interface ComponentState {
   newSelection: string[] | null;
 }
 
-type ListCompProps = Props & OwnProps & State["list"] & State["share"] & RouteComponentProps<any>;
+type ListCompProps = Props & OwnProps & State["list"] & State["share"];
 
 function ListView(props: ListCompProps) {
   const {
@@ -208,13 +207,10 @@ function ListView(props: ListCompProps) {
     customOnCreate,
     getScripts,
     getCustomFieldTypes,
-    history,
     sendGAEvent,
     rootEntity,
     setEntity,
     deleteFilter,
-    match: { url, params },
-    location,
     filterGroupsInitial = [],
     selection,
     getListViewPreferences,
@@ -281,6 +277,11 @@ function ListView(props: ListCompProps) {
     userAQLSearch
   } = props;
 
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
+  const url = useResolvedPath(".").pathname;
+
   const containerNode = useRef(null);
 
   const searchComponentNode = useRef(null);
@@ -320,7 +321,7 @@ function ListView(props: ListCompProps) {
     const newUrl = window.location.origin + pathname + window.location.search;
 
     if (newUrl !== window.location.href) {
-      history.push({
+      navigate({
         pathname,
         search:  window.location.search
       });
@@ -351,9 +352,9 @@ function ListView(props: ListCompProps) {
     };
 
     if (push) {
-      history.push(target);
+      navigate(target);
     } else {
-      history.replace(target);
+      navigate(target, { replace: true });
     }
   };
 
@@ -496,10 +497,10 @@ function ListView(props: ListCompProps) {
         });
       }, 1000);
 
-      history.replace({
+      navigate({
         search: removeUrlParams(window.location.search, ["openShare"]),
         pathname: url
-      });
+      }, { replace: true });
     }
 
     if (params.id === 'new') {
@@ -574,10 +575,10 @@ function ListView(props: ListCompProps) {
         urlQuery.search = customSearch;
       }
       // the link is spent - put the expression it resolved to in its place straight away
-      history.replace({
+      navigate({
         search: buildListUrlSearch(window.location.search, urlQuery),
         pathname: window.location.pathname
-      });
+      }, { replace: true });
     }
 
     // an url carrying no list params at all is an unfiltered entry point, so the entity defaults
@@ -1174,7 +1175,7 @@ export default connect(
   mapDispatchToProps,
   mergeProps)(
     withStyles(
-      withRouter<ListCompProps, typeof ListView>(ListView), {
+      ListView, {
   root: {
     position: "relative",
     display: "flex",

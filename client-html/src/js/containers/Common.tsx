@@ -6,6 +6,7 @@
 import { Card, CardContent, Typography } from '@mui/material';
 import * as React from 'react';
 import { withStyles } from 'tss-react/mui';
+import { withRouter } from '../common/utils/withRouter';
 import { routeGroups } from '../routes';
 
 const styles: any = theme => ({
@@ -51,7 +52,7 @@ const styles: any = theme => ({
 
 class Common extends React.Component<any, any> {
   handleClick(url) {
-    this.props.history.push(url);
+    this.props.navigate(url);
   }
 
   render() {
@@ -80,4 +81,4 @@ class Common extends React.Component<any, any> {
   }
 }
 
-export default withStyles(Common, styles);
+export default withStyles(withRouter(Common), styles);

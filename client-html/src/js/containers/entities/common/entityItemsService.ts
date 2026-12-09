@@ -12,7 +12,7 @@ import FetchErrorHandler from '../../../common/api/fetch-errors-handlers/FetchEr
 import DocumentsService from '../../../common/components/form/documents/services/DocumentsService';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import EntityService from '../../../common/services/EntityService';
-import history from '../../../constants/History';
+import { getLocation, navigate } from '../../../constants/Navigation';
 import { EntityName } from '../../../model/entities/common';
 import { EnrolmentExtended } from '../../../model/entities/Enrolment';
 import { PayLineWithDefer } from '../../../model/entities/Payslip';
@@ -369,10 +369,10 @@ export const createEntityItem = (entity: EntityName, item: any): Promise<any> =>
       const urlParams = new URLSearchParams(window.location.search);
       urlParams.delete("invoiceId");
 
-      history.replace({
-        pathname: history.location.pathname,
+      navigate({
+        pathname: getLocation().pathname,
         search: decodeURIComponent(urlParams.toString())
-      });
+      }, { replace: true });
 
       return PaymentOutService.postPaymentOut(getPaymentOutFromModel(item));
     }

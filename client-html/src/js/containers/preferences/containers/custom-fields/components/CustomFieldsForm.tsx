@@ -5,7 +5,6 @@ import { idsToString } from 'ish-ui';
 import { isEqual } from 'es-toolkit/compat';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import { arrayRemove, change, FieldArray, Form, initialize, reduxForm, SubmissionError } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import RouteChangeConfirm from '../../../../../common/components/dialog/RouteChangeConfirm';
@@ -13,6 +12,7 @@ import AppBarContainer from '../../../../../common/components/layout/AppBarConta
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
 import uniqid from '../../../../../common/utils/uniqid';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { Fetch } from '../../../../../model/common/Fetch';
 import { State } from '../../../../../reducers/state';
 import { getCustomFields } from '../../../actions';
@@ -30,7 +30,7 @@ const setOrder = items =>
     i.sortOrder = index;
   });
 
-interface Props {
+interface Props extends WithRouterProps {
   data: any;
   classes: any;
   customFields: CustomFieldType[];
@@ -44,7 +44,6 @@ interface Props {
   form: string;
   onDelete: (id: string) => void;
   onUpdate: (customFields: CustomFieldType[]) => void;
-  history?: any,
   nextLocation?: string
 }
 
@@ -99,13 +98,13 @@ class CustomFieldsBaseForm extends React.PureComponent<Props, any> {
     })
       .then(() => {
         const {
-          nextLocation, history, data
+          nextLocation, navigate, data
         } = this.props;
 
         this.props.dispatch(initialize(CUSTOM_FIELDS_FORM, data));
         this.props.dispatch(getCustomFields());
 
-        nextLocation && history.push(nextLocation);
+        nextLocation && navigate(nextLocation);
       })
       .catch(error => {
         this.isPending = false;

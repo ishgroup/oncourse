@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Route, Routes } from 'react-router-dom';
 // must be imported before DataCollectionForm: it loads the String prototype extensions (capitalize)
 // that CollectionFormField uses at module level
 import { defaultComponents } from '../../common/Default.Components';
@@ -11,7 +12,12 @@ import type { CollectionFormField } from '../../../js/model/preferences/data-col
 describe("Virtual rendered DataCollectionForm", () => {
   defaultComponents({
     entity: DATA_COLLECTION_FORM,
-    View: props => <DataCollectionForm {...props} />,
+    // TestEntry provides the router; the route provides the form params
+    View: props => (
+      <Routes location={`/preferences/collectionForms/edit/${props.values.form.type}/${props.values.form.id}`}>
+        <Route path="/preferences/collectionForms/:action/:type/:id?" element={<DataCollectionForm {...props} />} />
+      </Routes>
+    ),
     record: mockedApi => mockedApi.db.dataCollectionForms,
     defaultProps: ({ initialValues }) => {
       const values = {
@@ -24,17 +30,7 @@ describe("Virtual rendered DataCollectionForm", () => {
         initialValues: values,
         values,
         collectionForms: initialValues,
-        fetch: false,
-        match: {
-          params: {
-            action: "edit",
-            id: values.form.id,
-            type: values.form.type
-          }
-        },
-        history: {
-          listen: jest.fn()
-        }
+        fetch: false
       };
     },
     state: ({ viewProps }) => ({

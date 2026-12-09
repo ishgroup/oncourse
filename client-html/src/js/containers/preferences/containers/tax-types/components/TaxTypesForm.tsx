@@ -4,19 +4,19 @@ import $t from '@t';
 import { idsToString, ShowConfirmCaller } from 'ish-ui';
 import { isEqual } from 'es-toolkit/compat';
 import * as React from 'react';
-import { withRouter } from 'react-router';
 import { arrayInsert, arrayRemove, FieldArray, Form, initialize, reduxForm, SubmissionError } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import RouteChangeConfirm from '../../../../../common/components/dialog/RouteChangeConfirm';
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { formCommonStyles } from '../../../styles/formCommonStyles';
 import TaxTypesRenderer from './TaxTypesRenderer';
 
 const manualUrl = getManualLink("setting-your-general-preferences#tax-types");
 
-interface Props {
+interface Props extends WithRouterProps {
   data: any;
   classes: any;
   created: Date;
@@ -32,7 +32,6 @@ interface Props {
   form: string;
   invalid: boolean;
   openConfirm: ShowConfirmCaller;
-  history: any;
   nextLocation: string;
 }
 
@@ -65,11 +64,11 @@ class TaxTypesBaseForm extends React.Component<Props, any> {
 
   componentDidUpdate() {
     const {
-      dirty, nextLocation, history
+      dirty, nextLocation, navigate
     } = this.props;
 
     if (nextLocation && !dirty) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }
 

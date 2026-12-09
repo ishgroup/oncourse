@@ -9,7 +9,7 @@ import FetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/F
 import { Create, Request } from '../../../../../common/epics/EpicUtils';
 import EntityService from '../../../../../common/services/EntityService';
 import { CATALOG_ITEM_COLUMNS, mapListToCatalogItem } from '../../../../../common/utils/Catalog';
-import history from '../../../../../constants/History';
+import { navigate } from '../../../../../constants/Navigation';
 import { CatalogItemType } from '../../../../../model/common/Catalog';
 import { GET_AUTOMATION_PDF_REPORTS_LIST, getAutomationPdfReportsListFulfilled } from '../actions';
 
@@ -23,10 +23,10 @@ const request: Request<any, { selectFirst: boolean; keyCodeToSelect: string }> =
 
     if (p) {
       if (p.selectFirst) {
-        history.push(`/automation/pdf-reports`);
+        navigate(`/automation/pdf-reports`);
       }
       if (p.keyCodeToSelect) {
-        history.push(`/automation/pdf-report/${pdfReports.find(t => t.keyCode === p.keyCodeToSelect).id}`);
+        navigate(`/automation/pdf-report/${pdfReports.find(t => t.keyCode === p.keyCodeToSelect).id}`);
       }
     }
 

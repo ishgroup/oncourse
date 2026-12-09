@@ -8,7 +8,7 @@ import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../common/actions";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../common/epics/EpicUtils";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import { DELETE_TAG_REQUEST, getAllTags } from "../actions";
 import TagsService from "../services/TagsService";
 
@@ -16,7 +16,7 @@ const request: EpicUtils.Request<any, Tag> = {
   type: DELETE_TAG_REQUEST,
   getData: payload => TagsService.remove(payload.id),
   processData: (v, s, p) => {
-    p.type === "Tag" ? history.push("/tags/tagGroups") : history.push("/tags/checklists");
+    p.type === "Tag" ? navigate("/tags/tagGroups") : navigate("/tags/checklists");
   
     return [
       {

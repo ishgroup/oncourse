@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { AnyArgFunction, NumberArgFunction, ResizableWrapper } from "ish-ui";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Route, Switch } from "react-router-dom";
+import { Route, Routes, useResolvedPath } from "react-router-dom";
 import { LIST_SIDE_BAR_DEFAULT_WIDTH } from "../../../../constants/Config";
 import { CommonListFilter } from "../../../../model/common/sidebar";
 import { MainRoute } from "../../../../routes";
@@ -18,8 +18,6 @@ interface Props {
   updateColumnsWidth: NumberArgFunction;
   SideBar: React.ComponentType<any>;
   AppFrame?: React.ComponentType<any>;
-  history: any;
-  match: any;
   filters?: CommonListFilter[];
   noSearch?: boolean;
   appFrameClass?: string;
@@ -31,8 +29,6 @@ export const SidebarWithSearch = (props: Props) => {
     leftColumnWidth,
     updateColumnsWidth,
     onInit,
-    history,
-    match,
     SideBar,
     AppFrame,
     noSearch,
@@ -44,6 +40,11 @@ export const SidebarWithSearch = (props: Props) => {
   const [sidebarWidth, setSidebarWidth] = useState(leftColumnWidth || LIST_SIDE_BAR_DEFAULT_WIDTH);
   const [activeFilters, setActveFilters] = useState<boolean[]>(Array(filters.length).fill(false));
   const [search, setSearch] = useState("");
+
+  // descendant routes are matched relative to the parent route
+  const { pathname: parentPath } = useResolvedPath(".");
+
+  const getRelativePath = (path: string) => (path.startsWith(`${parentPath}/`) ? path.slice(parentPath.length + 1) : path);
 
   useEffect(onInit, []);
 
@@ -88,19 +89,19 @@ export const SidebarWithSearch = (props: Props) => {
           {Boolean(filters.length) && (
             <FiltersList filters={filters} activeFilters={activeFilters} setActveFilters={setActveFilters}/>
           )}
-          <SideBar search={search} activeFiltersConditions={activeFiltersConditions} history={history} match={match}/>
+          <SideBar search={search} activeFiltersConditions={activeFiltersConditions}/>
         </Drawer>
       </ResizableWrapper>
 
       <div className={clsx("appFrame", appFrameClass)}>
         <LoadingIndicator/>
-        {AppFrame ? <AppFrame match={match} routes={routes}/>
+        {AppFrame ? <AppFrame routes={routes}/>
           : (
-            <Switch>
+            <Routes>
               {routes.map((route, index) => (
-                <Route exact key={index} path={route.path} component={route.main}/>
+                <Route key={index} path={getRelativePath(route.path)} element={<route.main/>}/>
               ))}
-            </Switch>
+            </Routes>
           )}
       </div>
     </div>

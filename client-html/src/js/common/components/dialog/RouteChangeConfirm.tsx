@@ -11,9 +11,9 @@ import Button from '@mui/material/Button';
 import $t from '@t';
 import { ShowConfirmCaller } from 'ish-ui';
 import * as React from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps, withRouter } from 'react-router-dom';
+import { useBlocker, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { isInvalid, submit } from 'redux-form';
 import { State } from '../../../reducers/state';
@@ -38,77 +38,81 @@ const RouteChangeConfirm = (
     when,
     isOpened,
     closeConfirm,
-    location,
-    history,
     submitForm,
     form,
     isInvalid,
     showConfirm,
     setNextLocation,
     message = "You have unsaved changes. Do you want to leave this page and discard them?"
-  }: Props & RouteComponentProps
+  }: Props
 ) => {
 
-  const unblock = useRef<any>(undefined);
+  const navigate = useNavigate();
+
+  const blocker = useBlocker(({ currentLocation, nextLocation: nextLocationCurrent }) =>
+    when && nextLocationCurrent.pathname !== currentLocation.pathname);
 
   function onCancel() {
+    if (blocker.state === "blocked") {
+      blocker.reset();
+    }
     setNextLocation("");
   }
 
-  const blockCallback = nextLocationCurrent => {
-    const isCurrent = nextLocationCurrent.pathname === location.pathname;
-
-    if (when && !isCurrent) {
-      const confirmButton = (
-        <Button
-          classes={{
-            disabled: "saveButtonEditViewDisabled"
-          }}
-          startIcon={isInvalid && <ErrorOutline color="error"/>}
-          variant="contained"
-          color="primary"
-          disabled={isInvalid}
-          onClick={() => {
-            submitForm(form);
-            closeConfirm();
-          }}
-        >
-          {$t('save')}
-        </Button>
-      );
-
-      setNextLocation(nextLocationCurrent.pathname);
-
-      showConfirm(
-        {
-          onCancel,
-          onCancelCustom: () => navigateToNextLocation(nextLocationCurrent.pathname),
-          confirmMessage: message,
-          cancelButtonText: "DISCARD CHANGES",
-          confirmCustomComponent: confirmButton
-        }
-      );
-    }
-
-    return !when as any;
-  };
-
-  unblock.current = history.block(blockCallback);
-
   function navigateToNextLocation(navigateTo) {
-    unblock.current();
-    history.push(navigateTo);
+    if (blocker.state === "blocked") {
+      blocker.proceed();
+    } else {
+      navigate(navigateTo);
+    }
     if (isOpened) {
       closeConfirm();
     }
-    onCancel();
+    setNextLocation("");
   }
+
+  useEffect(() => {
+    if (blocker.state !== "blocked") {
+      return;
+    }
+
+    const nextLocationCurrent = blocker.location;
+
+    const confirmButton = (
+      <Button
+        classes={{
+          disabled: "saveButtonEditViewDisabled"
+        }}
+        startIcon={isInvalid && <ErrorOutline color="error"/>}
+        variant="contained"
+        color="primary"
+        disabled={isInvalid}
+        onClick={() => {
+          submitForm(form);
+          closeConfirm();
+        }}
+      >
+        {$t('save')}
+      </Button>
+    );
+
+    setNextLocation(nextLocationCurrent.pathname);
+
+    showConfirm(
+      {
+        onCancel,
+        onCancelCustom: () => navigateToNextLocation(nextLocationCurrent.pathname),
+        confirmMessage: message,
+        cancelButtonText: "DISCARD CHANGES",
+        confirmCustomComponent: confirmButton
+      }
+    );
+  }, [blocker.state, blocker.location]);
 
   useEffect(() => {
     if (nextLocation && !when) {
       navigateToNextLocation(nextLocation);
     }
-    return unblock.current;
   }, [
     when,
     isInvalid,
@@ -135,6 +139,6 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   setNextLocation: (nextLocation: string) => dispatch(setNextLocation(nextLocation)),
 });
 
-export default connect(mapStateToProps, mapDispatchToProps)(withRouter(RouteChangeConfirm)) as React.ComponentType<
+export default connect(mapStateToProps, mapDispatchToProps)(RouteChangeConfirm) as React.ComponentType<
   Props
 >;

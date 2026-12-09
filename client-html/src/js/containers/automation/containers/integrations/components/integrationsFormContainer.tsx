@@ -11,7 +11,6 @@ import clsx from 'clsx';
 import { ShowConfirmCaller } from 'ish-ui';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps, withRouter } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { getFormSyncErrors, isDirty, isInvalid } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -21,6 +20,7 @@ import RouteChangeConfirm from '../../../../../common/components/dialog/RouteCha
 import FormField from '../../../../../common/components/form/formFields/FormField';
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import {
   IntegrationSchema,
   IntegrationTypesEnum
@@ -60,23 +60,23 @@ interface Props {
   nextLocation: string;
 }
 
-class FormContainer extends React.Component<Props & RouteComponentProps<any>, any> {
+class FormContainer extends React.Component<Props & WithRouterProps, any> {
   getIntegrationItem() {
-    const { match, integrations } = this.props;
+    const { params, integrations } = this.props;
 
-    if (match.params.id === "new") {
+    if (params.id === "new") {
       let fields = {};
 
       // Initial fields for Okta intrgration
-      if (Number(match.params.type) === IntegrationTypesEnum.Okta) {
+      if (Number(params.type) === IntegrationTypesEnum.Okta) {
         fields = {
           webRedirect: window.location.origin + "/login"
         };
       }
       
-      return { id: "", type: match.params.type, fields } as any;
+      return { id: "", type: params.type, fields } as any;
     }
-    return integrations.find(item => String(item.id) === match.params.id);
+    return integrations.find(item => String(item.id) === params.id);
   }
 
   handleDelete = () => {
@@ -104,7 +104,7 @@ class FormContainer extends React.Component<Props & RouteComponentProps<any>, an
       return undefined;
     }
     let match;
-    if (this.props.match.params.id === "new") {
+    if (this.props.params.id === "new") {
       match = this.props.integrations.find(item => item.name === value.trim());
     } else {
       match = this.props.integrations
@@ -128,7 +128,7 @@ class FormContainer extends React.Component<Props & RouteComponentProps<any>, an
     const typeItem = IntegrationTypes[integration.type];
     const TypeForm = typeItem.formName;
 
-    if (this.props.match.params.id === "new") {
+    if (this.props.params.id === "new") {
       onCreate(data, TypeForm);
     } else {
       onUpdate(encodedID, data, TypeForm);
@@ -137,10 +137,10 @@ class FormContainer extends React.Component<Props & RouteComponentProps<any>, an
 
   renderAppBar = ({ disableName, children }) => {
     const {
-      match, dirty, invalid, syncErrors
+      params, dirty, invalid, syncErrors
     } = this.props;
     const item = this.getIntegrationItem();
-    const isNew = match.params.id === "new";
+    const isNew = params.id === "new";
 
     return (
       <AppBarContainer
@@ -243,8 +243,8 @@ export const parseIntegrationSchema = (schema: IntegrationSchema): Integration =
   };
 };
 
-const mapStateToProps = (state: State, { match }) => {
-  const typeItem = IntegrationTypes[match.params.type];
+const mapStateToProps = (state: State, { params }) => {
+  const typeItem = IntegrationTypes[params.type];
   const formName = typeItem.formName;
   
   return {

@@ -1,27 +1,25 @@
 import * as React from "react";
 import { connect } from "react-redux";
 import { LICENSE_ACCESS_CONTROL_KEY } from "../../../../constants/Config";
-import history from "../../../../constants/History";
+import { withRouter } from "../../../../common/utils/withRouter";
 import { State } from "../../../../reducers/state";
 import UserRolesForm from "./components/UserRolesForm";
 
 class UserRoles extends React.Component<any, any> {
   shouldComponentUpdate({
-    match: {
-      params: { id }
-    },
+    params: { id },
     userRoles,
     submitSucceeded,
     form
   }) {
-    const currentName = this.props.match.params.id;
+    const currentName = this.props.params.id;
 
     if (currentName === "new" && submitSucceeded) {
       const newId = userRoles.find(item => item.name === form).id;
 
       if (newId) {
         setTimeout(() => {
-          history.push("/security/userRoles/" + newId);
+          this.props.navigate("/security/userRoles/" + newId);
         });
       }
     }
@@ -30,13 +28,13 @@ class UserRoles extends React.Component<any, any> {
   }
 
   redirectOnDelete = () => {
-    const { userRoles } = this.props;
+    const { userRoles, navigate } = this.props;
 
     if (userRoles.length) {
-      history.push("/security/userRoles/" + userRoles[0].id);
+      navigate("/security/userRoles/" + userRoles[0].id);
       return;
     }
-    history.push("/security/settings");
+    navigate("/security/settings");
   };
 
   validateUniqueNames = (val, all, props) => {
@@ -49,9 +47,7 @@ class UserRoles extends React.Component<any, any> {
 
   render() {
     const {
-      match: {
-        params: { id }
-      },
+      params: { id },
       userRoles,
       hasLicense
     } = this.props;
@@ -85,4 +81,4 @@ const mapStateToProps = (state: State) => ({
 export default connect<any, any, any>(
   mapStateToProps,
   null
-)(UserRoles);
+)(withRouter(UserRoles));

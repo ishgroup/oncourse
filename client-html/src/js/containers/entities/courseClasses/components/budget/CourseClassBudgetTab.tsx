@@ -21,6 +21,7 @@ import {
 } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { connect } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { arrayInsert, arraySplice, change, initialize } from 'redux-form';
 import { makeStyles, withStyles } from 'tss-react/mui';
@@ -36,7 +37,6 @@ import NestedList from '../../../../../common/components/form/nestedList/NestedL
 import ExpandableContainer from '../../../../../common/components/layout/expandable/ExpandableContainer';
 import { bankRounding, getCurrentTax } from '../../../../../common/utils/financial';
 import { PLAIN_LIST_MAX_PAGE_SIZE } from '../../../../../constants/Config';
-import history from '../../../../../constants/History';
 import { EditViewProps } from '../../../../../model/common/ListView';
 import { ClassCostExtended, CourseClassExtended, CourseClassRoom } from '../../../../../model/entities/CourseClass';
 import { DefinedTutorRoleExtended } from '../../../../../model/preferences/TutorRole';
@@ -298,6 +298,8 @@ const CourseClassBudgetTab = React.memo<Props>(
      classCostTypes,
      netValues
    }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
     const [anchorEl, setAnchorEl] = React.useState(null);
     const [popoverAnchor, setPopoverAnchor] = React.useState(null);
     const [tutorsMenuOpened, setTutorsMenuOpened] = React.useState(false);
@@ -327,14 +329,14 @@ const CourseClassBudgetTab = React.memo<Props>(
           const search = new URLSearchParams(window.location.search);
           search.append("expandTab", tabIndex.toString());
 
-          history.replace({
-            pathname: history.location.pathname,
+          navigate({
+            pathname: location.pathname,
             search: decodeURIComponent(search.toString())
-          });
+          }, { replace: true });
           toogleFullScreenEditView(true);
         }
       },
-      [twoColumn, tabIndex]
+      [twoColumn, tabIndex, location.pathname]
     );
 
     const openAddModal = useCallback(
