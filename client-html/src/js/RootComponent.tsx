@@ -10,7 +10,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import * as React from 'react';
 import { createContext, useContext, useState } from 'react';
-import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, createMemoryRouter, RouterProvider, useRouteError } from 'react-router-dom';
 import { AppRouter, setAppRouter } from './constants/Navigation';
 import './constants/Prototype';
 
@@ -19,8 +19,13 @@ const RootChildrenContext = createContext<React.ReactNode>(null);
 
 const RootChildren = () => <>{useContext(RootChildrenContext)}</>;
 
+// Rethrow so render errors reach the outer Bugsnag ErrorBoundary instead of the router's default error page
+const RethrowRouteError = () => {
+  throw useRouteError();
+};
+
 const createAppRouter = (): AppRouter => {
-  const routes = [{ path: '*', element: <RootChildren /> }];
+  const routes = [{ path: '*', element: <RootChildren />, errorElement: <RethrowRouteError /> }];
   const router = process.env.USE_MEMORY_ROUTER ? createMemoryRouter(routes) : createBrowserRouter(routes);
   setAppRouter(router);
   return router;

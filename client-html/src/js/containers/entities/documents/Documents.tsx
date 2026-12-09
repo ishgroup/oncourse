@@ -224,7 +224,7 @@ const Documents: React.FC<DocumentProps> = props => {
   };
 
   const closeHandler = () => {
-    updateHistory(url.replace("/new", ""), window.location.search);
+    updateHistory(window.location.search, url.replace("/new", ""));
     closeAddDialog();
   };
 
