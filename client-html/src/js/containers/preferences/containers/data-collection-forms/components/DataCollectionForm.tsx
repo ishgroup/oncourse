@@ -47,6 +47,7 @@ import {
 } from '../../../actions';
 import CollectionFormFieldsRenderer from './CollectionFormFieldsRenderer';
 import CollectionFormFieldTypesMenu from './CollectionFormFieldTypesMenu';
+import { isDuplicateFormNavigation } from '../utils';
 
 const manualUrl = getManualLink("data-collection-forms-and-rules");
 
@@ -169,7 +170,7 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
 
   private rejectPromise;
 
-  private skipNextLocationChange: boolean;
+  private duplicateFormToken: string;
 
   private isPending: boolean;
 
@@ -252,8 +253,8 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
     const { collectionForms } = this.props;
 
     if (prevProps.location !== this.props.location) {
-      if (this.skipNextLocationChange) {
-        this.skipNextLocationChange = false;
+      if (isDuplicateFormNavigation(this.props.location, this.duplicateFormToken)) {
+        this.duplicateFormToken = null;
       } else {
         this.onHistoryChange(this.props.location);
       }
@@ -492,8 +493,8 @@ class DataCollectionWrapper extends React.Component<Props & InjectedFormProps & 
     this.setTreeState(items);
 
     setTimeout(() => {
-      this.skipNextLocationChange = true;
-      navigate(`/preferences/collectionForms/new/${form.type}/`);
+      this.duplicateFormToken = Date.now().toString();
+      navigate(`/preferences/collectionForms/new/${form.type}/`, { state: { duplicateFormToken: this.duplicateFormToken } });
     }, 100);
   };
   
