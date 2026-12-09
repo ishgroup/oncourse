@@ -10,12 +10,12 @@
 import { LoginResponse } from "@api/model";
 import { CLEAR_LAST_LOCATION, FETCH_SUCCESS } from "../../../common/actions";
 import { IAction } from "../../../common/actions/IshAction";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import { State } from "../../../reducers/state";
 import { POST_AUTHENTICATION_FULFILLED } from "../actions";
 
 export const processLoginActions = (data: LoginResponse, state: State ): IAction[] => {
-  history.push(state.lastLocation || '/');
+  navigate(state.lastLocation || '/');
 
   if (data.lastLoginOn) localStorage.setItem("lastLoginOn", data.lastLoginOn);
 

@@ -10,7 +10,7 @@ import { EmailTemplate } from "@api/model";
 import { usePrevious } from "ish-ui";
 import React, { useEffect, useMemo } from "react";
 import { connect } from "react-redux";
-import { withRouter } from "react-router";
+import { useParams } from "react-router-dom";
 import { Dispatch } from "redux";
 import { getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { onSubmitFail } from "../../../../common/utils/highlightFormErrors";
@@ -44,11 +44,10 @@ const EmailTemplates = React.memo<any>(props => {
     dispatch,
     getEmailTemplate,
     emailTemplates,
-    match: {
-      params: { id }
-    },
     ...rest
   } = props;
+
+  const { id } = useParams();
 
   const prevId = usePrevious(id);
 
@@ -92,4 +91,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
 export default reduxForm({
   form: EMAIL_TEMPLATES_FORM_NAME,
   onSubmitFail,
-})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(EmailTemplates)));
+})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(EmailTemplates));

@@ -12,6 +12,7 @@ import { change, getFormValues, initialize, reduxForm } from 'redux-form';
 import FormField from '../../../../../../common/components/form/formFields/FormField';
 import { onSubmitFail } from '../../../../../../common/utils/highlightFormErrors';
 import { validateSingleMandatoryField } from '../../../../../../common/utils/validation';
+import { navigate } from '../../../../../../constants/Navigation';
 import { State } from '../../../../../../reducers/state';
 
 class MYOBBaseForm extends React.Component<any, any> {
@@ -28,7 +29,7 @@ class MYOBBaseForm extends React.Component<any, any> {
 
   componentDidMount() {
     const {
-      match: { params: { name } }, location: { search }, history, item, dispatch
+      params: { name }, location: { search, pathname }, item, dispatch
     } = this.props;
 
     const { hideConfig } = this.state;
@@ -65,10 +66,12 @@ class MYOBBaseForm extends React.Component<any, any> {
         dispatch(change("MYOBForm", "verificationCode", code));
         params.delete('code');
 
-        history.replace({
-          pathname: history.location.pathname,
+        // router-level navigate: a useNavigate() one is ignored before its component's layout effects have run,
+        // and this form mounts in the same commit as the component that provides it
+        navigate({
+          pathname,
           search: decodeURIComponent(params.toString())
-        });
+        }, { replace: true });
       }
     }
   }

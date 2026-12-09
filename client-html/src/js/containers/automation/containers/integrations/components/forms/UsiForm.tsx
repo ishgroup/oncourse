@@ -25,7 +25,7 @@ class XeroBaseForm extends React.Component<any, any> {
   componentDidMount() {
     this.props.getSoftwareId();
 
-    if (this.props.match.params.action === "new") {
+    if (this.props.params.action === "new") {
       this.props.dispatch(change("UsiForm", "name", "USI integration"));
     }
   }

@@ -8,7 +8,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import clsx from 'clsx';
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 
 const CollapseSideBarListItem: React.FC<any> = (
   {
@@ -23,31 +23,36 @@ const CollapseSideBarListItem: React.FC<any> = (
     handleCloseTooltip,
     openedTooltip,
     ItemIconRenderer
-}) => (
-  <NavLink to={to} className={clsx("link", item.disabled && "pointer-events-none")} isActive={(match, location) => isActiveLink(location, to, index, item.name)}>
-    <Tooltip
-      title={item.name}
-      disableTouchListener
-      disableFocusListener
-      open={openedTooltip === index}
-      placement="bottom"
-    >
-      <ListItemButton disabled={item.disabled} className={classes.listItemPadding} selected={activeLink === index.toString()}>
-        <Typography
-          variant="body2"
-          onMouseOver={() => handleOpenTooltip(index)}
-          onMouseLeave={handleCloseTooltip}
-          className={clsx(classes.truncateLabel, {
-            [classes.inactiveText]: item.grayOut
-          })}
-        >
-          {item.name}
-        </Typography>
-        {ItemIconRenderer ? <ItemIconRenderer className={classes.itemIcon} item={item}/> : (item.hasIcon &&
-          <ItemIcon className={classes.itemIcon} item={item}/>)}
-      </ListItemButton>
-    </Tooltip>
-  </NavLink>
-);
+}) => {
+  const location = useLocation();
+  const isActive = isActiveLink(location, to, index, item.name);
+
+  return (
+    <NavLink to={to} className={() => clsx("link", item.disabled && "pointer-events-none", isActive && "active")}>
+      <Tooltip
+        title={item.name}
+        disableTouchListener
+        disableFocusListener
+        open={openedTooltip === index}
+        placement="bottom"
+      >
+        <ListItemButton disabled={item.disabled} className={classes.listItemPadding} selected={activeLink === index.toString()}>
+          <Typography
+            variant="body2"
+            onMouseOver={() => handleOpenTooltip(index)}
+            onMouseLeave={handleCloseTooltip}
+            className={clsx(classes.truncateLabel, {
+              [classes.inactiveText]: item.grayOut
+            })}
+          >
+            {item.name}
+          </Typography>
+          {ItemIconRenderer ? <ItemIconRenderer className={classes.itemIcon} item={item}/> : (item.hasIcon &&
+            <ItemIcon className={classes.itemIcon} item={item}/>)}
+        </ListItemButton>
+      </Tooltip>
+    </NavLink>
+  );
+};
 
 export default CollapseSideBarListItem;

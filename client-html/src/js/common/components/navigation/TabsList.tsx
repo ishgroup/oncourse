@@ -10,7 +10,7 @@ import Grid, { GridSize } from '@mui/material/Grid';
 import clsx from 'clsx';
 import { AnyArgFunction, makeAppStyles } from 'ish-ui';
 import React, { useEffect, useRef, useState } from 'react';
-import { RouteComponentProps, withRouter } from 'react-router';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { APP_BAR_HEIGHT, TAB_LIST_SCROLL_TARGET_ID } from '../../../constants/Config';
 import { EditViewProps } from '../../../model/common/ListView';
 import { LSGetItem, LSSetItem } from '../../utils/storage';
@@ -54,17 +54,17 @@ const TABLIST_LOCAL_STORAGE_KEY = "localstorage_key_tab_list";
 
 const getLayoutArray = (twoColumn: boolean): { [key: string]: GridSize }[] => (twoColumn ? [{ xs: 10 }, { xs: 2 }] : [{ xs: 12 }, { xs: "auto" }]);
 
-const TabsList = React.memo<Props & RouteComponentProps>((
+const TabsList = React.memo<Props>((
   {
     items, 
     itemProps = {},
-    history, 
-    location,
     newsOffset,
     onParentScroll
   }
 ) => {
   const { classes } = useStyles();
+  const navigate = useNavigate();
+  const location = useLocation();
   const scrolledPX = useRef<number>(0);
   const scrollNodes = useRef<HTMLElement[]>([]);
   const scrollContainer = useRef<HTMLDivElement>(null);
@@ -128,10 +128,10 @@ const TabsList = React.memo<Props & RouteComponentProps>((
 
         const updatedSearch = decodeURIComponent(search.toString());
 
-        history.replace({
+        navigate({
           pathname: location.pathname,
           search: updatedSearch ? `?${updatedSearch}` : ""
-        });
+        }, { replace: true });
       }
     }
   }, [location.search]);
@@ -231,4 +231,4 @@ const TabsList = React.memo<Props & RouteComponentProps>((
   );
 });
 
-export default withRouter(TabsList);
+export default TabsList;

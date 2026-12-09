@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography';
 import $t from '@t';
 import { InfoPill, mapSelectItems, NumberArgFunction, usePrevious } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { FieldArray, Form, initialize, InjectedFormProps } from 'redux-form';
 import { IAction } from '../../../../../common/actions/IshAction';
@@ -47,7 +48,6 @@ interface Props extends InjectedFormProps {
   onUpdateInternal: (template: EmailTemplate) => void;
   onUpdate: (template: EmailTemplate) => void;
   onDelete: NumberArgFunction;
-  history: any;
   syncErrors: any;
   nextLocation: string;
   setNextLocation: (nextLocation: string) => void;
@@ -73,11 +73,12 @@ const EmailTemplatesForm: React.FC<Props> = props => {
     onUpdate,
     onUpdateInternal,
     onDelete,
-    history,
     nextLocation,
     syncErrors,
     emailTemplates
   } = props;
+
+  const navigate = useNavigate();
 
   const [disableRouteConfirm, setDisableRouteConfirm] = useState<boolean>(false);
 
@@ -145,7 +146,7 @@ const EmailTemplatesForm: React.FC<Props> = props => {
 
   useEffect(() => {
     if (!dirty && nextLocation) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }, [nextLocation, dirty]);
 

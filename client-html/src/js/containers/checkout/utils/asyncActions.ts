@@ -12,7 +12,7 @@ import EntityService from '../../../common/services/EntityService';
 import { getCustomColumnsMap } from '../../../common/utils/common';
 import { LSGetItem } from '../../../common/utils/storage';
 import uniqid from '../../../common/utils/uniqid';
-import history from '../../../constants/History';
+import { getLocation, navigate } from '../../../constants/Navigation';
 import {
   CheckoutContact,
   CheckoutCourse,
@@ -73,10 +73,10 @@ export const processCheckoutStripePaymentRedirect = async (
         dispatch(checkoutProcessPaymentFulfilled(checkoutCCResponse.checkoutResponse));
         dispatch(checkoutSetPaymentProcessing(false));
 
-        history.replace({
-          pathname: history.location.pathname,
+        navigate({
+          pathname: getLocation().pathname,
           search: ""
-        });
+        }, { replace: true });
 
         clearStoredPaymentsState();
       })

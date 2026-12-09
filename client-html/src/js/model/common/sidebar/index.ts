@@ -19,7 +19,6 @@ export interface CommonListFilter {
 
 export interface SidebarSharedProps {
   activeFiltersConditions: CommonListFilterCondition[];
-  history: any;
   search: string;
   category: string;
 }

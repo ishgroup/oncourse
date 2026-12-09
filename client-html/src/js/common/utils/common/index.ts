@@ -6,7 +6,7 @@
 import { DataRow } from '@api/model';
 import { format as formatDateTime } from 'date-fns';
 import { FormErrors } from 'redux-form';
-import history from '../../../constants/History';
+import { navigate } from '../../../constants/Navigation';
 
 export const updateHistory = (params, url) => {
   const urlParams = new URLSearchParams(params);
@@ -14,7 +14,7 @@ export const updateHistory = (params, url) => {
   const newUrl = window.location.origin + url + search;
 
   if (newUrl !== window.location.href) {
-    history.push({
+    navigate({
       pathname: url,
       search
     });

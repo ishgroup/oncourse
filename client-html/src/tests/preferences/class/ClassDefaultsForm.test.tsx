@@ -12,8 +12,7 @@ describe("Virtual rendered ClassDefaultsForm", () => {
     View: props => <ClassDefaults {...props} />,
     record: () => ({}),
     defaultProps: () => ({
-      form: "ClassDefaultsForm",
-      history: jest.fn()
+      form: "ClassDefaultsForm"
     }),
     render: ({ screen }) => {
       const classFormData = dashedCase({

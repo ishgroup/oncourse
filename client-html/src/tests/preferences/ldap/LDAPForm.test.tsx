@@ -12,8 +12,7 @@ describe("Virtual rendered LDAPForm", () => {
     View: props => <LDAP {...props} />,
     record: () => ({}),
     defaultProps: () => ({
-      form: "LDAPForm",
-      history: jest.fn()
+      form: "LDAPForm"
     }),
     render: ({ screen, fireEvent }) => {
       const ldapFormData = dashedCase({

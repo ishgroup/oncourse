@@ -51,7 +51,6 @@ interface Props {
   onDelete: (tag: Tag) => void;
   openTagEditView: (item: Tag) => void;
   closeTagEditView: () => void;
-  history: any;
   syncErrors?: any;
 }
 

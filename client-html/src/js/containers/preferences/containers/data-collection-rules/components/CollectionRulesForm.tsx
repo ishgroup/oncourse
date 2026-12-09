@@ -10,7 +10,6 @@ import $t from '@t';
 import { sortDefaultSelectItems } from 'ish-ui';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router-dom';
 import { getFormSyncErrors, initialize, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import AppBarActions from '../../../../../common/components/appBar/AppBarActions';
@@ -19,6 +18,7 @@ import FormField from '../../../../../common/components/form/formFields/FormFiel
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { State } from '../../../../../reducers/state';
 
 const manualUrl = getManualLink("data-collection-forms-and-rules");
@@ -32,7 +32,7 @@ const styles = () =>
     }
   });
 
-interface Props {
+interface Props extends WithRouterProps {
   item: DataCollectionRule;
   value: DataCollectionRule;
   onUpdate: (id: string, rule: DataCollectionRule) => void;
@@ -41,8 +41,6 @@ interface Props {
   classes: any;
   dispatch: any;
   handleSubmit: any;
-  match: any;
-  history: any;
   syncErrors: any;
   dirty: boolean;
   invalid: boolean;
@@ -56,8 +54,6 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
   private resolvePromise;
 
   private rejectPromise;
-
-  private unlisten;
 
   private promisePending: boolean = false;
 
@@ -88,14 +84,10 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
     }
   }
 
-  componentDidMount() {
-    this.unlisten = this.props.history.listen(location => {
-      this.onHistoryChange(location);
-    });
-  }
-
-  componentWillUnmount() {
-    this.unlisten();
+  componentDidUpdate(prevProps) {
+    if (prevProps.location !== this.props.location) {
+      this.onHistoryChange(this.props.location);
+    }
   }
 
   onHistoryChange = location => {
@@ -124,7 +116,7 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
   };
 
   validateUniqueNames = (value, values) => {
-    const { collectionRules, match } = this.props;
+    const { collectionRules, params } = this.props;
 
     if (!collectionRules || this.skipValidation) {
       return undefined;
@@ -136,7 +128,7 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
 
     const matching = collectionRules.filter(item => item.name.trim() === value.trim());
 
-    if (match.params.action === "edit") {
+    if (params.action === "edit") {
       const filteredMatch = matching.filter(item => item.id !== values.id);
       return filteredMatch.length > 0 ? "Form name must be unique" : undefined;
     }
@@ -145,19 +137,19 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
   };
 
   redirectOnDelete = id => {
-    const { history, collectionRules, dispatch } = this.props;
+    const { navigate, collectionRules, dispatch } = this.props;
 
     if (collectionRules[0].id === id) {
       if (collectionRules.length > 1) {
-        history.push(`/preferences/collectionRules/edit/${collectionRules[1].id}`);
+        navigate(`/preferences/collectionRules/edit/${collectionRules[1].id}`);
         setTimeout(() => dispatch(initialize(DATA_COLLECTION_RULES_FORM, collectionRules[1])), 100);
 
         return;
       }
-      history.push("/preferences");
+      navigate("/preferences");
       return;
     }
-    history.push(`/preferences/collectionRules/edit/${collectionRules[0].id}`);
+    navigate(`/preferences/collectionRules/edit/${collectionRules[0].id}`);
     setTimeout(() => dispatch(initialize(DATA_COLLECTION_RULES_FORM, collectionRules[0])), 100);
   };
 
@@ -182,9 +174,9 @@ class CollectionRulesBaseForm extends React.Component<Props, any> {
 
   render() {
     const {
-      classes, handleSubmit, match, value, dirty, form, onSubmit, invalid, syncErrors
+      classes, handleSubmit, params, value, dirty, form, onSubmit, invalid, syncErrors
     } = this.props;
-    const isNew = match.params.action === "new";
+    const isNew = params.action === "new";
 
     return (
       <form className="container" autoComplete="off" onSubmit={handleSubmit(onSubmit)} role={DATA_COLLECTION_RULES_FORM}>

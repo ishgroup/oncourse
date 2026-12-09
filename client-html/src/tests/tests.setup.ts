@@ -30,3 +30,21 @@ global.ResizeObserver = jest.fn().mockImplementation(() => ({
 
 // Mock atob
 global.atob = (args) => args;
+
+// jsdom has no Fetch API Request: react-router's data router builds one on every navigation
+// to hand to route loaders/actions, which the app does not use
+if (typeof global.Request === "undefined") {
+  global.Request = class {
+    url: string;
+
+    method: string;
+
+    signal: AbortSignal;
+
+    constructor(url, init: RequestInit = {}) {
+      this.url = String(url);
+      this.method = init.method || "GET";
+      this.signal = init.signal;
+    }
+  } as any;
+}

@@ -70,6 +70,7 @@ class MailDeliveryService {
         message.setRecipients(RecipientType.BCC, param.getAddressesBCC.get())
         message.subject = param.getSubject.get()
         message.setHeader(EMAIL_HEADER, "onCourse ${angelVersion}".toString())
+        param.headers.each { name, value -> message.setHeader(name, value) }
         message.sentDate = param.sentDate
         message.content = param.getContent.get()
         
