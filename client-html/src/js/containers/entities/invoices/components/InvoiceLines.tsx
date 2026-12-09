@@ -6,7 +6,7 @@
  *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
  */
 
-import { Course, Currency, Discount, InvoiceType, Tax } from '@api/model';
+import { Course, CourseClass, Currency, Discount, InvoiceType, Tax } from '@api/model';
 import Lock from '@mui/icons-material/Lock';
 import LockOpen from '@mui/icons-material/LockOpen';
 import { Grid, Typography } from '@mui/material';
@@ -17,10 +17,7 @@ import {
   decimalMul,
   EditInPlaceMoneyField,
   LinkAdornment,
-  NoArgFunction,
-  NumberArgFunction,
-  stubFunction,
-  usePrevious
+  stubFunction
 } from 'ish-ui';
 import { normalizeNumberToPositive } from 'ish-ui/dist/utils/numbers/numbersNormalizing';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -48,12 +45,6 @@ import { accountLabelCondition } from '../../accounts/utils';
 import CourseItemRenderer from '../../courses/components/CourseItemRenderer';
 import { courseFilterCondition, openCourseLink } from '../../courses/utils';
 import { openDiscountsLink, plainDiscountToAPIModel } from '../../discounts/utils';
-import {
-  getInvoiceLineCourse,
-  getInvoiceLineEnrolments,
-  setInvoiceLineCourse,
-  setInvoiceLineEnrolments
-} from '../actions';
 import { INVOICE_LINE_DISCOUNT_AQL, INVOICE_LINE_DISCOUNT_COLUMNS } from '../constants';
 import { InvoicesState } from '../reducers/state';
 import {
@@ -61,7 +52,8 @@ import {
   getInvoiceLineDiscount,
   getInvoiceLineDiscountRecalculation,
   getInvoiceLineTaxChangeRecalculation,
-  getInvoiceLineTotalEach
+  getInvoiceLineTotalEach,
+  sortCourseClassesByCode
 } from '../utils';
 
 interface HeaderProps {
@@ -103,14 +95,7 @@ interface InvoiceLineBaseProps {
   dispatch: Dispatch<IAction>;
   form: string;
   taxes: Tax[];
-  selectedLineCourse: InvoicesState['selectedLineCourse'];
-  getInvoiceLineCourse: NumberArgFunction;
-  clearInvoiceLineCourse: NoArgFunction;
-  selectedLineEnrolments: InvoicesState['selectedLineEnrolments'];
-  getInvoiceLineEnrolments: NumberArgFunction;
-  clearInvoiceLineEnrolments: NoArgFunction;
   accountTypes: AccountTypes;
-  courseClasses: InvoicesState['selectedLineCourseClasses'];
   selectedContact: InvoicesState['selectedContact'];
   type: InvoiceType;
 }
@@ -124,19 +109,14 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
   dispatch,
   form,
   taxes,
-  selectedLineCourse,
-  getInvoiceLineCourse,
-  clearInvoiceLineCourse,
-  selectedLineEnrolments,
-  getInvoiceLineEnrolments,
-  clearInvoiceLineEnrolments,
   accountTypes,
-  courseClasses,
   selectedContact,
   type
 }) => {
 
   const [useAllAccounts, setUseAllAccounts] = useState(false);
+  // each line keeps its own classes and enrolments, so other lines of the invoice can't replace them
+  const [courseClasses, setCourseClasses] = useState<CourseClass[]>([]);
   const [courseClassEnrolments, setCourseClassEnrolments] = useState([]);
   const [currentDiscount, setCurrentDiscount] = useState<Discount | number>(null);
   const [selectedDiscount, setSelectedDiscount] = useState<Discount>(null);
@@ -148,15 +128,9 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
   const valueOnFocus = useRef<number>(undefined);
   const feeOverridePriceEachExTax = useRef<number>(undefined);
 
-  const prevCourseClassId = usePrevious(row.courseClassId);
-  
   const plainAccounts = useAppSelector(state => state.plainSearchRecords.Account.items);
 
-  useEffect(() => {
-    if (selectedLineEnrolments) {
-      setCourseClassEnrolments(selectedLineEnrolments);
-    }
-  }, [selectedLineEnrolments]);
+  const disableFinanceFileds = type !== "Quote" && !isNew;
 
   useEffect(() => {
     // ignore response of discount which is not on the line any more
@@ -195,23 +169,61 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
   }, [row.discountId]);
 
   useEffect(() => {
-    if (!row.courseId) {
-      clearInvoiceLineCourse();
+    // ignore response for a course which is not on the line any more
+    let outdated = false;
+
+    setCourseClasses([]);
+
+    // class can't be changed on a saved invoice, its code is shown from the line
+    if (row.courseId && !disableFinanceFileds) {
+      EntityService.getPlainRecords('CourseClass', 'code', `course.id is ${row.courseId}`)
+        .then(({ rows }) => {
+          if (outdated) return;
+          setCourseClasses(sortCourseClassesByCode(rows.map(r => ({ id: Number(r.id), code: r.values[0] }))));
+        })
+        .catch(e => {
+          if (!outdated) InstantFetchErrorHandler(dispatch, e);
+        });
     }
-    if (row.courseId && (!selectedLineCourse || selectedLineCourse.id !== row.courseId)) {
-      getInvoiceLineCourse(row.courseId);
-    }
-  }, [row.courseId]);
+
+    return () => {
+      outdated = true;
+    };
+  }, [row.courseId, disableFinanceFileds]);
 
   useEffect(() => {
-    if (!row.courseClassId) {
-      clearInvoiceLineEnrolments();
-      setCourseClassEnrolments([]);
+    // ignore response for a class which is not on the line any more
+    let outdated = false;
+
+    setCourseClassEnrolments([]);
+
+    // enrolment can't be changed on a saved invoice, its student is shown from the line
+    if (row.courseClassId && !disableFinanceFileds) {
+      EntityService.getPlainRecords(
+        'Enrolment',
+        'student.contact.lastName,student.contact.firstName,status',
+        `courseClass.id == ${row.courseClassId}`,
+        0,
+        0,
+        '',
+        true
+      )
+        .then(({ rows }) => {
+          if (outdated) return;
+          setCourseClassEnrolments(rows.map(({ id, values }) => ({
+            id: Number(id),
+            label: `${values[0]}, ${values[1]} (${values[2]})`
+          })));
+        })
+        .catch(e => {
+          if (!outdated) InstantFetchErrorHandler(dispatch, e);
+        });
     }
-    if (row.courseClassId && (!selectedLineEnrolments || row.courseClassId !== prevCourseClassId)) {
-      getInvoiceLineEnrolments(row.courseClassId);
-    }
-  }, [row.courseClassId, prevCourseClassId]);
+
+    return () => {
+      outdated = true;
+    };
+  }, [row.courseClassId, disableFinanceFileds]);
 
   useEffect(() => {
     if (isNew) {
@@ -258,8 +270,14 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
       dispatch(change(form, `${item}.enrolmentId`, null));
     };
 
-  const onClassCodeChange = () => {
+  const onClassCodeChange = id => {
+    const courseClass = courseClasses.find(c => c.id === id);
+
+    // label of the class is kept on the line, so it is shown while classes of the course are loading
+    dispatch(change(form, `${item}.classCode`, courseClass ? courseClass.code : null));
+    // enrolment of the previous class doesn't belong to the line any more
     dispatch(change(form, `${item}.enrolledStudent`, null));
+    dispatch(change(form, `${item}.enrolmentId`, null));
   };
 
   const onEnrolmentIdChange =
@@ -447,7 +465,6 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
     setDiscountEachExTaxLocked(!discountEachExTaxLocked);
   };
 
-  const disableFinanceFileds = type !== "Quote" && !isNew;
   const hasFeeOverride =  typeof currentDiscount !== 'number' && currentDiscount?.discountType === 'Fee override' && discountEachExTaxLocked;
 
   return (
@@ -660,17 +677,7 @@ const InvoiceLineBase = React.memo<InvoiceLineBaseProps>(({
 });
 
 const mapStateToProps = (state: State) => ({
-  courseClasses: state.invoices.selectedLineCourseClasses,
-  selectedLineCourse: state.invoices.selectedLineCourse,
-  selectedLineEnrolments: state.invoices.selectedLineEnrolments,
   selectedContact: state.invoices.selectedContact
 });
 
-const mapDispatchToProps = (dispatch: Dispatch<any>) => ( {
-  getInvoiceLineCourse: (id: number) => dispatch(getInvoiceLineCourse(id)),
-  getInvoiceLineEnrolments: (courseClassId: number) => dispatch(getInvoiceLineEnrolments(courseClassId)),
-  clearInvoiceLineCourse: () => dispatch(setInvoiceLineCourse(null, [])),
-  clearInvoiceLineEnrolments: () => dispatch(setInvoiceLineEnrolments(null))
-});
-
-export const InvoiceLines = connect(mapStateToProps, mapDispatchToProps)(InvoiceLineBase);
+export const InvoiceLines = connect(mapStateToProps)(InvoiceLineBase);

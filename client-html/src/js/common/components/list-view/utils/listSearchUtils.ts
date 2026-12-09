@@ -7,7 +7,7 @@
  */
 
 import { ENTITY_AQL_STORAGE_NAME, FILTER_TAGS_REGEX } from '../../../../constants/Config';
-import { FilterGroup, ListUrlQuery } from '../../../../model/common/ListView';
+import { FilterGroup, FindRelatedItem, ListUrlQuery } from '../../../../model/common/ListView';
 import { FindEntityState } from '../../../../model/entities/common';
 import { FormMenuTag } from '../../../../model/tags';
 import { saveCategoryAQLLink } from '../../../utils/links';
@@ -255,4 +255,18 @@ export const expandAqlSearch = (value: string, filterGroups: FilterGroup[] = [])
 
     return filter ? `(${filter.expression})` : "";
   });
+};
+
+/**
+ * Search of the related list for the selected records. Custom expression gets the ids and
+ * is used as is, plain expression is the path to the selected records' id.
+ */
+export const getFindRelatedSearch = (item: Pick<FindRelatedItem, "expression" | "customExpression">, ids: string[]): string => {
+  const joinedIds = ids.join(", ");
+
+  if (item.customExpression) {
+    return item.customExpression(joinedIds);
+  }
+
+  return item.expression ? `${item.expression} in (${joinedIds})` : "";
 };
