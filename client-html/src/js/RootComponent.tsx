@@ -9,16 +9,38 @@
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import * as React from 'react';
-import { Router } from 'react-router-dom';
-import history from './constants/History';
+import { createContext, useContext, useState } from 'react';
+import { createBrowserRouter, createMemoryRouter, RouterProvider, useRouteError } from 'react-router-dom';
+import { AppRouter, setAppRouter } from './constants/Navigation';
 import './constants/Prototype';
 
-const RootComponent = ({ children }) => (
+// Children are passed through context so the router is created once and still renders the latest children
+const RootChildrenContext = createContext<React.ReactNode>(null);
+
+const RootChildren = () => <>{useContext(RootChildrenContext)}</>;
+
+// Rethrow so render errors reach the outer Bugsnag ErrorBoundary instead of the router's default error page
+const RethrowRouteError = () => {
+  throw useRouteError();
+};
+
+const createAppRouter = (): AppRouter => {
+  const routes = [{ path: '*', element: <RootChildren />, errorElement: <RethrowRouteError /> }];
+  const router = process.env.USE_MEMORY_ROUTER ? createMemoryRouter(routes) : createBrowserRouter(routes);
+  setAppRouter(router);
+  return router;
+};
+
+const RootComponent = ({ children }) => {
+  const [router] = useState(createAppRouter);
+
+  return (
     <LocalizationProvider dateAdapter={AdapterDateFns}>
-      <Router history={history}>
-        {children}
-      </Router>
+      <RootChildrenContext.Provider value={children}>
+        <RouterProvider router={router} />
+      </RootChildrenContext.Provider>
     </LocalizationProvider>
-);
+  );
+};
 
 export default RootComponent;

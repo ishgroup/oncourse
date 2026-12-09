@@ -9,7 +9,7 @@ import FetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/F
 import * as EpicUtils from '../../../../../common/epics/EpicUtils';
 import EntityService from '../../../../../common/services/EntityService';
 import { CATALOG_ITEM_COLUMNS, mapListToCatalogItem } from '../../../../../common/utils/Catalog';
-import history from '../../../../../constants/History';
+import { navigate } from '../../../../../constants/Navigation';
 import { CatalogItemType } from '../../../../../model/common/Catalog';
 import { GET_SCRIPTS_LIST, getScriptsListFulfilled } from '../actions';
 
@@ -23,10 +23,10 @@ const request: EpicUtils.Request<any, { nameToSelect: string; selectFirst: boole
 
     if (p) {
       if (p.nameToSelect) {
-        history.push(`/automation/script/${scripts.find(s => s.title === p.nameToSelect).id}`);
+        navigate(`/automation/script/${scripts.find(s => s.title === p.nameToSelect).id}`);
       }
       if (p.selectFirst) {
-        history.push(`/automation/scripts`);
+        navigate(`/automation/scripts`);
       }
     }
 

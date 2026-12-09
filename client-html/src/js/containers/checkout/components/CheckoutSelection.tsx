@@ -14,6 +14,7 @@ import { debounce } from 'es-toolkit/compat';
 import { AppTheme, NoArgFunction, ResizableWrapper, ShowConfirmCaller } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change, getFormValues, initialize, isDirty, isInvalid, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -31,7 +32,6 @@ import { useAppSelector } from '../../../common/utils/hooks';
 import { latestActivityStorageHandler } from '../../../common/utils/storage';
 import uniqid from '../../../common/utils/uniqid';
 import { PLAIN_LIST_MAX_PAGE_SIZE } from '../../../constants/Config';
-import history from '../../../constants/History';
 import {
   CheckoutContact,
   CheckoutCourse,
@@ -306,6 +306,8 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     salesRelations
   } = props;
 
+  const navigate = useNavigate();
+
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [activeField, setActiveField] = useState<CheckoutPageType>(CheckoutPage.default);
   const [listContacts, setListContacts] = useState(contacts);
@@ -547,7 +549,7 @@ const CheckoutSelectionForm = React.memo<Props>(props => {
     const onCourseSessionId = query.get("onCourseSessionId");
 
     if (!transactionId && window.location.search) {
-      history.replace("/checkout");
+      navigate("/checkout", { replace: true });
     }
 
     if (transactionId && onCourseSessionId) {

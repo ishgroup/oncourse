@@ -5,13 +5,13 @@ import { idsToString, ShowConfirmCaller } from 'ish-ui';
 import { isEqual } from 'es-toolkit/compat';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import { arrayInsert, arrayRemove, FieldArray, Form, initialize, reduxForm, SubmissionError } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import RouteChangeConfirm from '../../../../../common/components/dialog/RouteChangeConfirm';
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { State } from '../../../../../reducers/state';
 import { formCommonStyles } from '../../../styles/formCommonStyles';
 import PaymentTypesRenderer from './PaymentTypesRenderer';
@@ -20,7 +20,7 @@ const manualUrl = getManualLink("setting-your-general-preferences#payment-types"
 
 export const PAYMENT_TYPES_FORM: string = "PaymentTypesForm";
 
-interface Props {
+interface Props extends WithRouterProps {
   created: Date;
   modified: Date;
   data: any;
@@ -37,7 +37,6 @@ interface Props {
   form: string;
   reset: () => void;
   openConfirm?: ShowConfirmCaller;
-  history?: any;
   nextLocation?: string;
 }
 
@@ -92,11 +91,11 @@ class PaymentTypesBaseForm extends React.Component<Props, any> {
       this.props.onUpdate(this.getTouchedAndNew(value.types));
     })
       .then(() => {
-        const { nextLocation, history } = this.props;
+        const { nextLocation, navigate } = this.props;
 
         this.props.dispatch(initialize(PAYMENT_TYPES_FORM, { types: this.props.paymentTypes }));
 
-        nextLocation && history.push(nextLocation);
+        nextLocation && navigate(nextLocation);
       })
       .catch(error => {
         this.isPending = false;

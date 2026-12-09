@@ -3,6 +3,7 @@ import { MenuItem } from '@mui/material';
 import Menu from '@mui/material/Menu';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { getUserPreferences } from '../../../common/actions';
 import CollapseMenuList from '../../../common/components/layout/side-bar-list/CollapseSideBarList';
@@ -28,9 +29,11 @@ const formTypes = Object.keys(DataCollectionType).map(type => {
   return response;
 });
 
-const DataCollectionTypesMenu = React.memo<{ anchorEl, history, onClose }>(({ anchorEl, history, onClose }) => {
+const DataCollectionTypesMenu = React.memo<{ anchorEl, onClose }>(({ anchorEl, onClose }) => {
+  const navigate = useNavigate();
+
   const handleMenuClick = useCallback(e => {
-    history.push(`/preferences/collectionForms/new/${e.target.getAttribute("role")}/`);
+    navigate(`/preferences/collectionForms/new/${e.target.getAttribute("role")}/`);
     onClose();
   }, []);
 
@@ -47,7 +50,7 @@ const DataCollectionTypesMenu = React.memo<{ anchorEl, history, onClose }>(({ an
 
 const SideBar = React.memo<any>(
   ({
- search, history, match, hideAUSReporting, collectionForms, collectionRules, activeFiltersConditions, tutorRoles, accessLicense, accessTypes, onInit
+ search, hideAUSReporting, collectionForms, collectionRules, activeFiltersConditions, tutorRoles, accessLicense, accessTypes, onInit
 }) => {
     const [anchorEl, setAnchorEl] = useState(null);
     useEffect(onInit, []);
@@ -65,9 +68,9 @@ const SideBar = React.memo<any>(
 
     const sharedProps = useMemo<SidebarSharedProps>(
       () => ({
-       history, search, match, activeFiltersConditions, category: "Preferences"
+       search, activeFiltersConditions, category: "Preferences"
       }),
-      [history, search, activeFiltersConditions, match]
+      [search, activeFiltersConditions]
     );
 
     const preferencesItems = routes
@@ -92,7 +95,7 @@ const SideBar = React.memo<any>(
 
     return (
       <>
-        <DataCollectionTypesMenu anchorEl={anchorEl} history={history} onClose={dataCollectionTypesMenuClose} />
+        <DataCollectionTypesMenu anchorEl={anchorEl} onClose={dataCollectionTypesMenuClose} />
 
         <CollapseMenuList
           name="Data Collection Forms"

@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography';
 import $t from '@t';
 import { InfoPill, mapSelectItems, NumberArgFunction, usePrevious } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { FieldArray, Form, initialize, InjectedFormProps } from 'redux-form';
 import { IAction } from '../../../../../common/actions/IshAction';
@@ -47,7 +48,6 @@ interface Props extends InjectedFormProps {
   onUpdateInternal: (template: ExportTemplate) => void;
   onUpdate: (template: ExportTemplate) => void;
   onDelete: NumberArgFunction;
-  history: any,
   syncErrors: any,
   nextLocation: string,
   emailTemplates?: CatalogItemType[],
@@ -57,8 +57,10 @@ interface Props extends InjectedFormProps {
 const ExportTemplatesForm = React.memo<Props>(
   ({
     dirty, form, handleSubmit, isNew, invalid, values, syncErrors, emailTemplates, exportTemplates,
-     dispatch, onCreate, onUpdate, onUpdateInternal, onDelete, history, nextLocation
+     dispatch, onCreate, onUpdate, onUpdateInternal, onDelete, nextLocation
   }) => {
+    const navigate = useNavigate();
+
     const [disableRouteConfirm, setDisableRouteConfirm] = useState<boolean>(false);
 
     const [modalOpened, setModalOpened] = useState<boolean>(false);
@@ -125,7 +127,7 @@ const ExportTemplatesForm = React.memo<Props>(
 
     useEffect(() => {
       if (!dirty && nextLocation) {
-        history.push(nextLocation);
+        navigate(nextLocation);
       }
     }, [nextLocation, dirty]);
 

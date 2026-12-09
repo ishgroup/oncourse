@@ -9,7 +9,7 @@ import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../common/actions";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 import * as EpicUtils from "../../../common/epics/EpicUtils";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import { getAllTags, UPDATE_TAG_REQUEST } from "../actions";
 import TagsService from "../services/TagsService";
 
@@ -19,7 +19,7 @@ const request: EpicUtils.Request<any, { form: string, tag: Tag }> = {
   retrieveData: ({ tag }) => TagsService.getTag(tag.id),
   processData: (r, s, { form }) => {
     if (s.nextLocation) {
-      history.push(s.nextLocation);
+      navigate(s.nextLocation);
     }
     
     return [

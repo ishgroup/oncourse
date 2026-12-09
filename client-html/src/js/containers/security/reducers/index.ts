@@ -1,5 +1,6 @@
 import { IAction } from "../../../common/actions/IshAction";
 import {
+  CLEAR_USER_PASSWORD,
   DELETE_USER_ROLES_FULFILLED,
   DISABLE_USER_2FA_FULFILLED,
   GET_ACTIVE_USERS_REQUEST_FULFILLED,
@@ -26,6 +27,9 @@ export const securityReducer = (state: SecurityState = {}, action: IAction<any>)
         ...action.payload
       };
     }
+
+    case CLEAR_USER_PASSWORD:
+      return { ...state, newPassword: undefined };
 
     default:
       return state;

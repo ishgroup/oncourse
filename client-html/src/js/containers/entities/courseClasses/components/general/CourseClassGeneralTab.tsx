@@ -15,13 +15,13 @@ import clsx from 'clsx';
 import { decimalDivide, decimalMinus, decimalPlus, LinkAdornment } from 'ish-ui';
 import React, { useCallback, useMemo } from 'react';
 import { connect } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change } from 'redux-form';
 import { showMessage } from '../../../../../common/actions';
 import FormField from '../../../../../common/components/form/formFields/FormField';
 import FullScreenStickyHeader
   from '../../../../../common/components/list-view/components/full-screen-edit-view/FullScreenStickyHeader';
-import history from '../../../../../constants/History';
 import { EditViewProps } from '../../../../../model/common/ListView';
 import { AppMessage } from '../../../../../model/common/Message';
 import { CourseClassExtended } from '../../../../../model/entities/CourseClass';
@@ -62,6 +62,8 @@ const CourseClassGeneralTab = React.memo<Props>(
     netValues,
      classCostTypes
   }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
 
     const openBudget = useCallback(() => {
       if (!twoColumn) {
@@ -71,11 +73,11 @@ const CourseClassGeneralTab = React.memo<Props>(
       const search = new URLSearchParams(window.location.search);
       search.append("expandTab", "4");
 
-      history.replace({
-        pathname: history.location.pathname,
+      navigate({
+        pathname: location.pathname,
         search: decodeURIComponent(search.toString())
-      });
-    }, [twoColumn]);
+      }, { replace: true });
+    }, [twoColumn, location.pathname]);
 
     const onCourseIdChange = useCallback(
       course => {

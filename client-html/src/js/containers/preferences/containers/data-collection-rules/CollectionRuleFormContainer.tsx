@@ -1,9 +1,9 @@
 import { DataCollectionForm, DataCollectionRule } from "@api/model";
 import * as React from "react";
 import { connect } from "react-redux";
-import { RouteComponentProps, withRouter } from "react-router-dom";
 import { Dispatch } from "redux";
 import { getFormValues, initialize, SubmissionError } from "redux-form";
+import { withRouter, WithRouterProps } from "../../../../common/utils/withRouter";
 import { Fetch } from "../../../../model/common/Fetch";
 import { State } from "../../../../reducers/state";
 import { createDataCollectionRule, removeDataCollectionRule, updateDataCollectionRule } from "../../actions";
@@ -14,7 +14,7 @@ interface Params {
   id: string;
 }
 
-interface Props extends RouteComponentProps <Params> {
+interface Props extends WithRouterProps<keyof Params> {
   onUpdate: (id: string, rule: DataCollectionRule) => void;
   onDelete: (id: string) => void;
   onAddNew: (rule: DataCollectionRule) => void;
@@ -45,14 +45,14 @@ class CollectionRuleFormContainer extends React.Component<Props, any> {
     }
   }
 
-  getForm = (rules: DataCollectionRule[], match) => rules.find(rule => rule.id === decodeURIComponent(match.params.id));
+  getForm = (rules: DataCollectionRule[], params) => rules.find(rule => rule.id === decodeURIComponent(params.id));
 
   onSave = (value: DataCollectionRule) => {
     const {
-      onUpdate, onAddNew, match, history, initialize, nextLocation
+      onUpdate, onAddNew, params, navigate, initialize, nextLocation
     } = this.props;
 
-    const isNew = match.params.action === "new";
+    const isNew = params.action === "new";
 
     this.promisePending = true;
 
@@ -71,7 +71,7 @@ class CollectionRuleFormContainer extends React.Component<Props, any> {
         initialize(value);
 
         if (nextLocation) {
-          history.push(nextLocation);
+          navigate(nextLocation);
         }
         this.skipValidation = false;
       })
@@ -89,17 +89,15 @@ class CollectionRuleFormContainer extends React.Component<Props, any> {
 
   render() {
     const {
-     onUpdate, onDelete, onAddNew, collectionRules, collectionForms, match, value, fetch, history
+     onUpdate, onDelete, onAddNew, collectionRules, collectionForms, params, value, fetch
     } = this.props;
 
-    const item = collectionRules && this.getForm(collectionRules, match);
+    const item = collectionRules && this.getForm(collectionRules, params);
 
     const componentForm = React.cloneElement(<CollectionRulesForm />, {
       onUpdate,
       onDelete,
       onAddNew,
-      match,
-      history,
       fetch,
       collectionForms,
       collectionRules,

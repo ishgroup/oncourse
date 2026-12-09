@@ -13,6 +13,7 @@ import $t from '@t';
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { connect } from 'react-redux';
+import { useLocation, useParams } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { withStyles } from 'tss-react/mui';
 import { getFilters, setListFullScreenEditView, setListSelection, } from '../../../common/components/list-view/actions';
@@ -78,13 +79,14 @@ function PaymentsOut(
     getLockedDate,
     getAdministrationSites,
     clearContraInvoices,
-    location,
     onInit,
     updateSelection,
     setListFullScreenEditView,
-    match: { params },
     classes
   })  {
+  const location = useLocation();
+  const params = useParams();
+
   const [createNewDialogOpen, setCreateNewDialogOpen] = useState(false);
 
   const urlParams = useRef(new URLSearchParams(location.search));
