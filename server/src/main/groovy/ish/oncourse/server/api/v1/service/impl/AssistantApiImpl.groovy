@@ -17,6 +17,10 @@ import ish.oncourse.server.api.v1.model.AssistantAccessRightStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantCardChoiceDTO
 import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
@@ -30,12 +34,14 @@ import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
 import ish.oncourse.server.api.v1.model.AssistantUsageDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
+import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.AssistantFeedbackService
 import ish.oncourse.server.assistant.AssistantUsageService
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantConflict
 
 @CompileStatic
@@ -49,6 +55,9 @@ class AssistantApiImpl implements AssistantApi {
 
     @Inject
     private AssistantFeedbackService feedbackService
+
+    @Inject
+    private AssistantChangeSetService changeSetService
 
     @Override
     AssistantReplyDTO sendMessage(AssistantMessageRequestDTO request) {
@@ -79,6 +88,26 @@ class AssistantApiImpl implements AssistantApi {
     }
 
     @Override
+    AssistantChangeSetResultDTO confirmChangeSet(AssistantChangeSetRequestDTO request) {
+        return toDTO(changeSetService.confirm(request?.changeSetId))
+    }
+
+    @Override
+    AssistantChangeSetResultDTO getChangeSet(String id) {
+        AssistantChangeSet.Status status = changeSetService.status(id)
+        // a message only when the card has to say why: still being applied, stale or expired. Proposed, applied and
+        // cancelled speak for themselves
+        boolean explained = status in [AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE, AssistantChangeSet.Status.EXPIRED]
+        return new AssistantChangeSetResultDTO(changeSetId: id, status: toDTO(status),
+                errorMessage: explained ? AssistantChangeSetService.conflictMessage(status) : null)
+    }
+
+    @Override
+    AssistantChangeSetResultDTO cancelChangeSet(AssistantChangeSetRequestDTO request) {
+        return toDTO(changeSetService.cancel(request?.changeSetId))
+    }
+
+    @Override
     void sendFeedback(AssistantFeedbackRequestDTO feedback) {
         Boolean helpful = feedback?.rating == null ? null : feedback.rating == AssistantFeedbackRatingDTO.UP
         feedbackService.rate(feedback?.replyId, helpful, feedback?.comment)
@@ -100,8 +129,28 @@ class AssistantApiImpl implements AssistantApi {
                 cards: toDTO(cards))
     }
 
+    private static AssistantChangeSetResultDTO toDTO(AssistantChangeSet changeSet) {
+        return new AssistantChangeSetResultDTO(changeSetId: changeSet.id, status: toDTO(changeSet.status))
+    }
+
+    private static AssistantChangeSetStatusDTO toDTO(AssistantChangeSet.Status status) {
+        return AssistantChangeSetStatusDTO.valueOf(status.name())
+    }
+
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
         return cards.collect { AssistantCard card ->
+            if (card.reviewCard) {
+                AssistantChangeSet changeSet = card.changeSet
+                // the change set's status now, e.g. applied after a reload
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.REVIEW, title: card.title, changeSetId: changeSet.id,
+                        changes: changeSet.changes.collect { AssistantChangeSet.Change change ->
+                            new AssistantChangeDTO(entity: change.entity, entityId: change.entityId, record: change.record,
+                                    field: change.field, before: change.before, after: change.after)
+                        },
+                        notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
+                        problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
+                        status: toDTO(changeSet.status), prefilledFields: [])
+            }
             if (card.type == AssistantCard.TABLE) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,
                         columns: new ArrayList<String>(card.columns),

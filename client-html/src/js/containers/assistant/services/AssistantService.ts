@@ -5,6 +5,7 @@
 
 import {
   AssistantApi,
+  AssistantChangeSetResult,
   AssistantConversation,
   AssistantFeedbackRequest,
   AssistantMessageRequest,
@@ -34,6 +35,18 @@ class AssistantService {
 
   public sendFeedback(feedback: AssistantFeedbackRequest): Promise<any> {
     return this.assistantApi.sendFeedback(feedback);
+  }
+
+  public confirmChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
+    return this.assistantApi.confirmChangeSet({ changeSetId });
+  }
+
+  public getChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
+    return this.assistantApi.getChangeSet(changeSetId);
+  }
+
+  public cancelChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
+    return this.assistantApi.cancelChangeSet({ changeSetId });
   }
 
   public getUsage(): Promise<AssistantUsage> {

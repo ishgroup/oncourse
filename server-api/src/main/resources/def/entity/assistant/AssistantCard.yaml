@@ -149,3 +149,34 @@ properties:
       sends its message as the user's next message. Empty for other cards.
     items:
       $ref: './AssistantCardChoice.yaml'
+  changeSetId:
+    type: string
+    description: For a review card, the id of the change set it proposes, to confirm or cancel it. Absent for other cards.
+  changes:
+    type: array
+    description: For a review card, the records it changes with their values before and after. Empty for other cards.
+    items:
+      $ref: './AssistantChange.yaml'
+  notAffected:
+    type: array
+    description: For a review card, what the change leaves as it is, e.g. the invoices of existing enrolments.
+    items:
+      type: string
+  warnings:
+    type: array
+    description: For a review card, what the user should know before confirming. They don't stop the change.
+    items:
+      type: string
+  problems:
+    type: array
+    description: >
+      For a review card, why the change can't be confirmed, e.g. the user's role doesn't allow it. Empty when it can.
+    items:
+      type: string
+  canConfirm:
+    type: boolean
+    description: >
+      For a review card: true when the user may make every change of it, so the card offers Confirm. Absent for
+      other cards.
+  status:
+    $ref: '../../enum/AssistantChangeSetStatus.yaml'

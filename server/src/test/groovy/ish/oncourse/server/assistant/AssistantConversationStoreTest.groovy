@@ -11,6 +11,8 @@ package ish.oncourse.server.assistant
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -345,5 +347,170 @@ class AssistantConversationStoreTest {
 
         Assertions.assertFalse(conversation.messages.any { ModelMessage it -> it.is(first) })
         Assertions.assertTrue(conversation.cardsOf(first).isEmpty())
+    }
+
+    @Test
+    void changeSetsBelongToTheUserAndSessionAndExpireWithThem() {
+        AssistantChangeSet own = changeSet(1L, 's1')
+        AssistantChangeSet other = changeSet(2L, 's2')
+        store.addChangeSet(own)
+        store.addChangeSet(other)
+
+        Assertions.assertSame(own, store.findChangeSet(own.id, 1L, 's1'))
+        Assertions.assertNull(store.findChangeSet(own.id, 1L, 's2'))
+        Assertions.assertNull(store.findChangeSet(own.id, 2L, 's1'))
+        Assertions.assertEquals([1L, 2L] as Set<Long>, store.userIds())
+
+        // logout, a restart of the conversation or the assistant turned off for the user
+        store.clearForUser(1L)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, own.status)
+        Assertions.assertNull(store.findChangeSet(own.id, 1L, 's1'))
+        Assertions.assertSame(other, store.findChangeSet(other.id, 2L, 's2'))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, other.status)
+    }
+
+    @Test
+    void idleAndExtraChangeSetsExpire() {
+        AssistantChangeSet old = changeSet(1L, 's1')
+        store.addChangeSet(old)
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS + 1
+
+        Assertions.assertNull(store.findChangeSet(old.id, 1L, 's1'))
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, old.status)
+
+        List<AssistantChangeSet> many = (1..AssistantConversationStore.MAX_CHANGE_SETS_PER_USER + 1).collect { int it -> changeSet(1L, 's1') }
+        many.each { AssistantChangeSet it -> store.addChangeSet(it) }
+
+        Assertions.assertEquals(AssistantConversationStore.MAX_CHANGE_SETS_PER_USER, store.changeSetCount(1L))
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, many[0].status)
+        Assertions.assertSame(many[-1], store.findChangeSet(many[-1].id, 1L, 's1'))
+    }
+
+    @Test
+    void appliedChangeSetStaysAppliedWhenItExpires() {
+        AssistantChangeSet applied = changeSet(1L, 's1')
+        store.addChangeSet(applied)
+        Assertions.assertTrue(applied.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+        Assertions.assertFalse(applied.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+        Assertions.assertTrue(applied.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED))
+
+        store.clearForUser(1L)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, applied.status)
+    }
+
+    @Test
+    void changeSetsWaitingForTheUserAreNotEvictedByDecidedOnes() {
+        AssistantChangeSet waiting = changeSet(1L, 's1')
+        store.addChangeSet(waiting)
+        // decided ones don't count towards the limit, and go when the next one comes
+        List<AssistantChangeSet> decided = (1..AssistantConversationStore.MAX_CHANGE_SETS_PER_USER).collect { int it ->
+            AssistantChangeSet cancelled = changeSet(1L, 's1')
+            store.addChangeSet(cancelled)
+            Assertions.assertTrue(cancelled.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED))
+            return cancelled
+        }
+
+        store.addChangeSet(changeSet(1L, 's1'))
+
+        Assertions.assertSame(waiting, store.findChangeSet(waiting.id, 1L, 's1'))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, waiting.status)
+        Assertions.assertEquals(2, store.changeSetCount(1L))
+        Assertions.assertNull(store.findChangeSet(decided[0].id, 1L, 's1'))
+    }
+
+    @Test
+    void changeSetBeingAppliedStaysWhenTheNextOneComes() {
+        AssistantChangeSet applying = changeSet(1L, 's1')
+        store.addChangeSet(applying)
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+        AssistantChangeSet applied = changeSet(1L, 's1')
+        store.addChangeSet(applied)
+        Assertions.assertTrue(applied.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED))
+
+        // the next proposal makes room by the decided ones only
+        store.addChangeSet(changeSet(1L, 's1'))
+
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+        Assertions.assertNull(store.findChangeSet(applied.id, 1L, 's1'))
+        // its Confirm failed: it waits for the user again, and can be confirmed once more
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.PROPOSED))
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+    }
+
+    @Test
+    void changeSetsBeingAppliedDontCountTowardsTheLimit() {
+        AssistantChangeSet applying = changeSet(1L, 's1')
+        store.addChangeSet(applying)
+        Assertions.assertTrue(applying.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLYING))
+
+        (1..AssistantConversationStore.MAX_CHANGE_SETS_PER_USER + 1).each { int it -> store.addChangeSet(changeSet(1L, 's1')) }
+
+        Assertions.assertSame(applying, store.findChangeSet(applying.id, 1L, 's1'))
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLYING, applying.status)
+    }
+
+    @Test
+    void changeSetExpiresWhenIdleNotWhenOld() {
+        AssistantChangeSet used = changeSet(1L, 's1')
+        store.addChangeSet(used)
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS - 1
+        // looked up: it is in use
+        Assertions.assertSame(used, store.findChangeSet(used.id, 1L, 's1'))
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS - 1
+
+        Assertions.assertSame(used, store.findChangeSet(used.id, 1L, 's1'))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, used.status)
+    }
+
+    @Test
+    void changeSetStaysWhileItsConversationIsUsed() {
+        AssistantConversationStore.Conversation conversation = saved(1L)
+        AssistantChangeSet proposed = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(1L, null, 'Raise the fee', conversation.id), 'propose_class_fee', 'Change the fee',
+                [], [], [], [], store.now)
+        store.addChangeSet(proposed)
+
+        // the user goes on talking with the card on screen, never looking it up
+        (1..3).each { int it ->
+            store.now += AssistantConversationStore.MAX_IDLE_MILLIS - 1
+            Assertions.assertSame(conversation, store.find(conversation.id, 1L))
+        }
+
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, proposed.status)
+        Assertions.assertSame(proposed, store.findChangeSet(proposed.id, 1L))
+
+        // the conversation idle: both go
+        store.now += AssistantConversationStore.MAX_IDLE_MILLIS + 1
+        Assertions.assertNull(store.findChangeSet(proposed.id, 1L))
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, proposed.status)
+    }
+
+    @Test
+    void changeSetsGoWithTheirConversation() {
+        AssistantConversationStore.Conversation conversation = saved(1L)
+        AssistantChangeSet proposed = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(1L, null, 'Raise the fee', conversation.id), 'propose_class_fee', 'Change the fee',
+                [], [], [], [], store.now)
+        AssistantChangeSet elsewhere = changeSet(1L, null)
+        store.addChangeSet(proposed)
+        store.addChangeSet(elsewhere)
+
+        // the conversation is dropped when the user has too many
+        (1..AssistantConversationStore.MAX_CONVERSATIONS_PER_USER).each { int it ->
+            store.now++
+            saved(1L)
+        }
+
+        Assertions.assertNull(store.find(conversation.id, 1L))
+        Assertions.assertNull(store.findChangeSet(proposed.id, 1L))
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, proposed.status)
+        Assertions.assertSame(elsewhere, store.findChangeSet(elsewhere.id, 1L))
+    }
+
+    private AssistantChangeSet changeSet(Long userId, String sessionId) {
+        return new AssistantChangeSet(UUID.randomUUID().toString(), new AssistantRequest(userId, sessionId, 'Raise the fee'),
+                'propose_class_fee', 'Change the fee', [], [], [], [], store.now)
     }
 }

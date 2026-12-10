@@ -63,6 +63,7 @@ public class AssistantConfig {
     private String embeddingModelId = "amazon.titan-embed-text-v2:0";
     private String helpDocsIndexDir;
     private String helpDocsRelease;
+    private boolean dataChanges = false;
 
     /**
      * @return the model provider this configuration chooses
@@ -317,5 +318,16 @@ public class AssistantConfig {
             "For development and test servers")
     public void setHelpDocsRelease(String helpDocsRelease) {
         this.helpDocsRelease = helpDocsRelease;
+    }
+
+    public boolean isDataChanges() {
+        return dataChanges;
+    }
+
+    @BQConfigProperty("Whether the assistant may propose changes to records, for the user to review and confirm on a " +
+            "review card: off (false) by default, so the assistant only reads. When off, the AI model is not offered " +
+            "the tools that propose changes, and changes can't be confirmed")
+    public void setDataChanges(boolean dataChanges) {
+        this.dataChanges = dataChanges;
     }
 }

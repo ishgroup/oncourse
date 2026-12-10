@@ -3,17 +3,22 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantConversationMessage } from "@api/model";
+import { AssistantCard, AssistantChangeSetStatus, AssistantConversationMessage } from "@api/model";
 import { IAction } from "../../../common/actions/IshAction";
 import { GET_IS_LOGGED_FULFILLED } from "../../preferences/actions";
 import {
+  ASSISTANT_CHANGE_SET_DECIDED,
+  ASSISTANT_CHANGE_SET_FAILED,
   ASSISTANT_LINK_OPENED,
   ASSISTANT_SET_GUIDANCE_ONLY,
   ASSISTANT_SET_OPEN,
+  CANCEL_ASSISTANT_CHANGE_SET,
+  CHECK_ASSISTANT_CHANGE_SET,
   CANCEL_ASSISTANT_FILTER_CHECK,
   CHECK_ASSISTANT_FILTER,
   CHECK_ASSISTANT_FILTER_FULFILLED,
   CLEAR_ASSISTANT_PREFILL,
+  CONFIRM_ASSISTANT_CHANGE_SET,
   GET_ASSISTANT_CONVERSATION_FULFILLED,
   RESTART_ASSISTANT_CONVERSATION,
   RESTART_ASSISTANT_CONVERSATION_FAILED,
@@ -39,7 +44,8 @@ export const AssistantInitialState: AssistantState = {
   prefill: null,
   linksOpened: 0,
   guidanceOnly: false,
-  filterChecks: {}
+  filterChecks: {},
+  reviews: {}
 };
 
 let messageCounter = 0;
@@ -75,6 +81,17 @@ const updateReply = (
   replyId: number,
   changes: Partial<AssistantChatMessage>
 ): AssistantChatMessage[] => messages.map(message => (message.replyId === replyId ? { ...message, ...changes } : message));
+
+/**
+ * @return the messages with the new status on the review card of the change set
+ */
+const updateChangeSet = (
+  messages: AssistantChatMessage[],
+  changeSetId: string,
+  status: AssistantChangeSetStatus
+): AssistantChatMessage[] => messages.map(message => (message.cards?.some(card => card.changeSetId === changeSetId)
+  ? { ...message, cards: message.cards.map(card => (card.changeSetId === changeSetId ? { ...card, status } : card)) }
+  : message));
 
 /**
  * The loaded messages, keeping the ones already shown, so that only the new ones come in.
@@ -242,6 +259,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         conversationId: null,
         newConversationNext: false,
         messages: [],
+        reviews: {},
         pending: false,
         restarting: false,
         error: null,
@@ -326,6 +344,33 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
 
     case CLEAR_ASSISTANT_PREFILL:
       return state.prefill ? { ...state, prefill: null } : state;
+
+    case CONFIRM_ASSISTANT_CHANGE_SET:
+    case CANCEL_ASSISTANT_CHANGE_SET:
+    case CHECK_ASSISTANT_CHANGE_SET:
+      return {
+        ...state,
+        reviews: { ...state.reviews, [action.payload.changeSetId]: { pending: true } }
+      };
+
+    case ASSISTANT_CHANGE_SET_DECIDED: {
+      const reviews = { ...state.reviews };
+      delete reviews[action.payload.changeSetId];
+      return {
+        ...state,
+        messages: updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status),
+        reviews
+      };
+    }
+
+    case ASSISTANT_CHANGE_SET_FAILED:
+      return {
+        ...state,
+        messages: action.payload.status
+          ? updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status)
+          : state.messages,
+        reviews: { ...state.reviews, [action.payload.changeSetId]: { error: action.payload.message } }
+      };
 
     // kept on restart; logout turns it off
     case ASSISTANT_SET_GUIDANCE_ONLY:

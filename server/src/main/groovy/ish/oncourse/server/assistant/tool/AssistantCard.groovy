@@ -36,6 +36,9 @@ import java.time.LocalDate
  * <p>
  * A conflicts card ({@link #forConflicts}) lists the timetable clashes of a date range that onCourse found, each with
  * links to its classes, which the user may view.
+ * <p>
+ * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
+ * confirm or cancel. Its status is the change set's current one.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -56,6 +59,8 @@ final class AssistantCard {
     static final String REFUSAL = 'refusal'
 
     static final String DRAFT = 'draft'
+
+    static final String REVIEW = 'review'
 
     final String type
 
@@ -147,6 +152,11 @@ final class AssistantCard {
      * Text of a draft message
      */
     final String body
+
+    /**
+     * The change set of a review card, null for other cards
+     */
+    final AssistantChangeSet changeSet
 
     /**
      * Column headings of a table card, empty for other cards
@@ -411,6 +421,26 @@ final class AssistantCard {
         return new AssistantCard(recipients, subject, body)
     }
 
+    private AssistantCard(AssistantChangeSet changeSet) {
+        this.type = REVIEW
+        this.title = changeSet.title
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.changeSet = changeSet
+    }
+
+    /**
+     * A card that shows the change set for the user to review, and to confirm when they may make every change.
+     */
+    static AssistantCard forReview(AssistantChangeSet changeSet) {
+        return new AssistantCard(changeSet)
+    }
+
     boolean isStepsCard() {
         return type == STEPS
     }
@@ -425,6 +455,10 @@ final class AssistantCard {
 
     boolean isDraftCard() {
         return type == DRAFT
+    }
+
+    boolean isReviewCard() {
+        return type == REVIEW
     }
 
     @Override
@@ -449,6 +483,9 @@ final class AssistantCard {
         }
         if (conflictsCard) {
             return "AssistantCard{conflicts, ${conflictCount}}"
+        }
+        if (reviewCard) {
+            return "AssistantCard{review, ${changeSet.changes.size()}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

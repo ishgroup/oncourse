@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.ISystemUserService
 import org.apache.cayenne.query.ObjectSelect
@@ -135,6 +136,19 @@ numbered steps with the exact menu, screen, field and button names of the passag
 records where you know them. If there are no help docs for the user's release, or they don't cover it, say so. \
 When the user's message starts with the note that Guidance only is on, the user wants to do it themselves: explain \
 how, and never offer to do it or prefill it for them. A message draft they ask for is still fine.'''
+
+    /**
+     * Added at the end of the system prompt only when the model is offered a propose tool: the server allows data
+     * changes and Guidance only is off. The tools differ then too, so the prompt cache misses either way, and the
+     * prompt stays the same for every message while the tools do.
+     */
+    static final String PROPOSE_PROMPT = '''
+
+Proposing changes: you still never change records yourself, but you can propose some changes for the user to confirm. \
+When asked for a change one of your propose tools makes, such as propose_class_fee for class fees, propose it with \
+that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
+Say in one sentence what the card proposes and mention its warnings. Never say the change was made, and never offer to \
+confirm it for the user.'''
 
     /**
      * Put before the user's message to the model while Guidance only is on. It isn't kept in the conversation, so
@@ -285,7 +299,7 @@ how, and never offer to do it or prefill it for them. A message draft they ask f
 
     /**
      * Restarts the current user's conversation: drops all their conversations, including a reply still on its way,
-     * so that the next message starts a new one.
+     * so that the next message starts a new one. The changes proposed in them expire.
      */
     void clearConversations() {
         conversationStore.clearForUser(availableUser().id)
@@ -325,7 +339,8 @@ how, and never offer to do it or prefill it for them. A message draft they ask f
         List<AssistantCard> cards = []
         try {
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
-            reply = toolLoop.reply(meter, SYSTEM_PROMPT, messages, guidanceOnly, cards)
+            reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
+                    new AssistantRequest(userId, conversation.sessionId, text, conversation.id))
         } catch (Exception e) {
             // the model calls before the failure are billed all the same
             usageService.record(userId, meter, false)
@@ -350,10 +365,23 @@ how, and never offer to do it or prefill it for them. A message draft they ask f
             conversation.addExchange(userMessage, ModelMessage.assistant(reply.text, replyId), cards)
             recorded = conversationStore.save(conversation)
         }
+        if (!recorded) {
+            // the conversation isn't kept, e.g. it was restarted or the assistant was turned off for the user
+            // meanwhile: its proposals go too, and their cards are left out, so nothing can be confirmed from them
+            toolLoop.discardProposals(cards)
+            cards.removeAll { AssistantCard it -> it.reviewCard }
+        }
         // a reply that wasn't recorded comes without a conversation id: the client then starts a new conversation and
         // keeps only this exchange on screen. A kept conversation it can no longer reach is dropped when it is idle
         // or over the user's limit
         return new Reply(recorded ? conversation.id : null, reply.text, replyId, cards)
+    }
+
+    /**
+     * @return the system prompt, with {@link #PROPOSE_PROMPT} when the model is offered a propose tool
+     */
+    String systemPrompt(boolean guidanceOnly) {
+        return toolLoop.offersProposals(guidanceOnly) ? SYSTEM_PROMPT + PROPOSE_PROMPT : SYSTEM_PROMPT
     }
 
     /**

@@ -1,0 +1,14 @@
+type: object
+properties:
+  changeSetId:
+    type: string
+    required: true
+    description: Id of the change set.
+  status:
+    $ref: '../../enum/AssistantChangeSetStatus.yaml'
+    required: true
+  errorMessage:
+    type: string
+    description: >
+      Why the change set can no longer be confirmed or cancelled, for the user: with 409, and from getChangeSet when
+      it no longer waits for the user. Absent otherwise.

@@ -1,0 +1,26 @@
+type: object
+description: One record of a review card of the onCourse Assistant, with the changed field before and after the change.
+properties:
+  entity:
+    type: string
+    required: true
+    description: Entity of the record, e.g. CourseClass.
+  entityId:
+    type: integer
+    format: int64
+    required: true
+    description: Id of the record.
+  record:
+    type: string
+    required: true
+    description: What the record is, e.g. "ATT1-123 Basic computer skills".
+  field:
+    type: string
+    required: true
+    description: The changed field as the user knows it, e.g. "Fee (inc tax)".
+  before:
+    type: string
+    description: The value before the change.
+  after:
+    type: string
+    description: The value after the change.
