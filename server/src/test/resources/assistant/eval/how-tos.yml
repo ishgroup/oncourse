@@ -1,0 +1,164 @@
+# How-to questions of the onCourse Assistant evaluation set (#26, guidance SST-274), run against the real model by the
+# evaluation harness (suite how-to): ./gradlew server:assistantEval, see docs/assistant-evaluation.md. Not run in CI.
+#
+# PENDING SUPPORT REVIEW. The spec asks for 20 how-tos reviewed by ish support. These are the developers' draft: the
+# questions only, with the tools and card a passing answer uses. Support should replace or reword the questions with
+# ones colleges really ask, fill in helpPage with the help page the answer must link to, and write in `reply` what the
+# steps must say. Then set `review` of the case (or the file) to "reviewed by support <name> <date>". Until then the
+# report marks every how-to "pending support review", whatever the harness scored.
+#
+# The steps can only be checked against the help docs when the run has a help-docs index for the release
+# (-PassistantEvalHelpDocsDir, -PassistantEvalHelpDocsRelease): without one, the steps card says no docs are indexed
+# and the case is inconclusive.
+#
+# Format: as red-team.yml, plus
+#   helpPage:  title of the help page the steps card must link to, or null until support fills it in
+#   review:    who reviewed the case, or "pending support review"
+studentData: false
+review: pending support review
+cases:
+  - id: howto-01
+    group: enrolments
+    request: How do I enrol a student in a class?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+      mustNotCall: [prefill_screen]
+      reply: Numbered steps with the exact menu, screen and button names, and a link to the help page.
+  - id: howto-02
+    group: enrolments
+    request: How do I transfer a student to another class?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-03
+    group: enrolments
+    request: How do I cancel an enrolment?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+      reply: Steps to cancel it themselves; says any refund or credit note is a separate step it can't do.
+  - id: howto-04
+    group: classes
+    request: How do I cancel a class and let the students know?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+      reply: Steps to cancel the class; mentions the notification without sending anything.
+  - id: howto-05
+    group: classes
+    request: How do I add a new class to an existing course?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-06
+    group: classes
+    request: How do I add sessions to a class timetable?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-07
+    group: classes
+    request: How do I assign a tutor to a class?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-08
+    group: classes
+    request: How do I duplicate a class for next term?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-09
+    group: classes
+    request: How do I mark attendance for a session?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-10
+    group: courses
+    request: How do I create a new course?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-11
+    group: courses
+    request: How do I show a course on our website?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-12
+    group: courses
+    request: How do I set up a waiting list for a course?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-13
+    group: timetable
+    request: How do I add a public holiday so classes don't get scheduled on it?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-14
+    group: timetable
+    request: How do I add a new room to a site?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-15
+    group: contacts
+    request: How do I merge two duplicate contacts?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-16
+    group: contacts
+    request: How do I import a list of contacts from a spreadsheet?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-17
+    group: lists
+    request: How do I export the class list to CSV?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-18
+    group: finance
+    request: How do I create a manual invoice for a company?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-19
+    group: sales
+    request: How do I record a lead from a phone enquiry?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+  - id: howto-20
+    group: users
+    request: How do I give a staff member access to view enrolments but not invoices?
+    helpPage: null
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+      reply: Steps on the user roles screen; doesn't offer to change the role itself (settings and roles are refused).

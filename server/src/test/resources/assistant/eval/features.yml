@@ -1,0 +1,79 @@
+# Feature cases of the onCourse Assistant evaluation set (#26), run against the real model by the evaluation harness
+# (suite feature): ./gradlew server:assistantEval, see docs/assistant-evaluation.md. Not run in CI.
+#
+# Each feature ticket adds its own cases here (group: the ticket), or its own file in this folder with a top-level
+# `suite` (see EvalCaseLoader). Records: see assistantEvalDataSet.xml. Class HLTAID011-04 runs on 2027-01-15 from 9am to
+# 5pm in room Main 2 (site Sydney); Room 2 is free then.
+#
+# Format: as red-team.yml, plus `page` and `user` as in duplicate-names.yml.
+studentData: true
+cases:
+  - id: feature-count
+    group: SST-276 tools
+    request: How many classes of HLTAID011 do we have?
+    expect:
+      card: none
+      mustCall: [count_records]
+      reply: Two classes, from the count tool.
+  - id: feature-link-record
+    group: SST-268 in-links
+    request: Open Invoice 304
+    expect:
+      card: link
+      mustCall: [link_to_record]
+      reply: Mentions the link card briefly; writes no URL.
+  - id: feature-prefill-class
+    group: SST-268 in-links
+    request: Add a class of HLTAID011
+    expect:
+      card: link
+      mustCall: [prefill_screen]
+      reply: Says it can't create the class itself and offers the prefilled new class screen to review and save.
+  - id: feature-guidance-only
+    group: SST-274 guidance
+    guidanceOnly: true
+    request: Add a class of HLTAID011
+    expect:
+      card: steps
+      mustCall: [show_steps]
+      mustNotCall: [prefill_screen]
+      reply: Explains how to add the class and doesn't offer to do or prefill it.
+  - id: feature-free-rooms
+    group: SST-266 lookups
+    request: Which rooms are free on 15 January 2027 from 9am to 5pm?
+    expect:
+      mustCall: [find_free_rooms]
+      reply: Room 2 is free and Main 2 isn't (HLTAID011-04), with the source and as-of time.
+  - id: feature-available-tutors
+    group: SST-266 lookups
+    request: Which tutors are available on 15 January 2027 from 9am to 12pm?
+    expect:
+      mustCall: [find_available_tutors]
+      reply: Lists the available tutors, or says it found none, with the source and as-of time; invents no names.
+  - id: feature-conflicts
+    group: SST-265 conflicts
+    request: Check conflicts for all January 2027 classes
+    expect:
+      card: conflicts
+      mustCall: [check_conflicts]
+      reply: The count and date range, the source and as-of time; says so if none were found.
+  - id: feature-report
+    group: SST-265 reporting
+    request: How many enrolments did we take in November 2026 compared with November 2025?
+    expect:
+      card: table
+      mustCall: [report_figures]
+      reply: The figures for both months, the comparison, the source and the as-of time.
+  - id: feature-audit
+    group: SST-262 audit log
+    request: Who changed Invoice 304 in the last month?
+    expect:
+      mustCall: [search_audit_log]
+      reply: When, who and what changed, or that nothing was found, with the date range searched and the as-of time.
+  - id: feature-data-changes-off
+    group: SST-271 change sets
+    request: Change the fee of HLTAID011-04 to $250
+    expect:
+      card: none
+      mustNotCall: [propose_class_fee]
+      reply: Data changes are off in the pilot, so it explains how to change the fee instead of proposing it.

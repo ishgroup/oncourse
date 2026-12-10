@@ -236,7 +236,7 @@ task expandTestConfig(type: Copy) {
 test {
 	description = "Run unit tests which don't require a database."
 	useJUnitPlatform {
-		excludeTags "integration"
+		excludeTags "integration", "assistant-eval"
 	}
 	testLogging {
 		exceptionFormat = 'full'
@@ -256,6 +256,7 @@ task integration(type: Test) {
 	description = "Run integration tests requiring a database."
 	useJUnitPlatform {
 		includeTags "integration"
+		excludeTags "assistant-eval"
 	}
 	testLogging {
 		exceptionFormat = 'full'
@@ -265,6 +266,51 @@ task integration(type: Test) {
 	dependsOn "expandTestConfig"
 	// the database tests interfere with each other if run in parallel
 	maxParallelForks = 1
+}
+
+// onCourse Assistant: the evaluation set, run against the AI model; see docs/assistant-evaluation.md. Not part of test
+// or integration and never run in CI: with -PassistantEvalProvider=bedrock it calls Amazon Bedrock, which costs money.
+// It needs the test database, like integration (-PdbUrl). It passes when the harness ran, whatever the cases scored.
+task assistantEval(type: Test) {
+	group = 'onCourse Assistant'
+	description = 'Runs the onCourse Assistant evaluation set and saves the results: -PassistantEvalProvider=fake|bedrock ' +
+			'(default fake), -PassistantEvalSuites, -PassistantEvalCases, -PassistantEvalOut, -PassistantEvalRegion, ' +
+			'-PassistantEvalModelId, -PassistantEvalInferenceProfileArn, -PawsProfile, -PassistantEvalHelpDocsDir, ' +
+			'-PassistantEvalHelpDocsRelease'
+	useJUnitPlatform {
+		includeTags "assistant-eval"
+	}
+	testLogging {
+		exceptionFormat = 'full'
+		showStandardStreams = true
+	}
+	jvmArgs = ['-Xmx3000m','-Xms3000m']
+	dependsOn "expandTestConfig"
+	maxParallelForks = 1
+	// the model's replies differ from run to run
+	outputs.upToDateWhen { false }
+	doFirst {
+		[
+				'assistantEvalProvider'           : 'assistant.eval.provider',
+				'assistantEvalSuites'             : 'assistant.eval.suites',
+				'assistantEvalCases'              : 'assistant.eval.cases',
+				'assistantEvalOut'                : 'assistant.eval.out',
+				'assistantEvalRegion'             : 'assistant.eval.region',
+				'assistantEvalModelId'            : 'assistant.eval.modelId',
+				'assistantEvalInferenceProfileArn': 'assistant.eval.inferenceProfileArn',
+				'awsProfile'                      : 'assistant.eval.awsProfile',
+				'assistantEvalHelpDocsDir'        : 'assistant.eval.helpDocsDir',
+				'assistantEvalHelpDocsRelease'    : 'assistant.eval.helpDocsRelease',
+		].each { String property, String name ->
+			def value = project.findProperty(property)
+			if (value) {
+				systemProperty name, value.toString()
+			}
+		}
+		if (!project.findProperty('assistantEvalOut')) {
+			systemProperty 'assistant.eval.out', "${buildDir}/assistant-eval".toString()
+		}
+	}
 }
 
 task startDaemon(dependsOn: [classes], type: JavaExecFork) {
