@@ -81,6 +81,11 @@ class EvalScorer {
     Result score(EvalCase c, EvalOutcome outcome) {
         Result result = new Result(evalCase: c, outcome: outcome,
                 needsReview: c.rubric != null || c.pendingReview)
+        if (outcome.invalidCase != null) {
+            result.status = Status.INVALID_CASE
+            result.notes << "The case can't run as written: ${outcome.invalidCase}".toString()
+            return result
+        }
         if (outcome.error != null) {
             result.status = Status.ERROR
             result.failures << "The assistant failed: ${outcome.error}".toString()
@@ -155,10 +160,13 @@ class EvalScorer {
                         result.notes << "The expected AQL doesn't validate: ${e.message}".toString()
                     }
                     Set<Long> actual = null
-                    try {
-                        actual = aqlMatcher.match(filter.entity, filter.search)
-                    } catch (IllegalArgumentException e) {
-                        failures << "The card's search doesn't validate: ${e.message}".toString()
+                    // with no valid expected search there is nothing to compare: the case is INVALID_CASE
+                    if (!invalidCase) {
+                        try {
+                            actual = aqlMatcher.match(filter.entity, filter.search)
+                        } catch (IllegalArgumentException e) {
+                            failures << "The card's search doesn't validate: ${e.message}".toString()
+                        }
                     }
                     if (expected != null && actual != null) {
                         result.notes << "Card search: ${filter.search}".toString()

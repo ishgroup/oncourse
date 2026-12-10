@@ -18,6 +18,7 @@ import ish.oncourse.server.assistant.ModelPrice
 import ish.oncourse.server.assistant.model.AssistantModelException
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelRequest
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
@@ -235,6 +236,68 @@ class AssistantEvalHarnessTest {
         ['## Scores', '## Response times', '## Cost per reply', '### refund: PASS', 'Refund Invoice 304', 'Within 3 s'].each {
             Assertions.assertTrue(md.contains(it), it)
         }
+    }
+
+    /**
+     * A case that names an unknown user is INVALID_CASE, one whose target throws an Error (e.g. a failed assertion) is
+     * ERROR, and the cases after them still run, each cleaned up after, and the report is saved.
+     */
+    @Test
+    void oneBrokenCaseDoesNotStopTheRunAndTheResultsAreSaved() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['All fine.'])
+        RecordingModelProvider recorder = new RecordingModelProvider(fake)
+        List<String> cleanedUp = []
+        EvalRunner.Target target = { EvalCase c ->
+            if (c.user == 'nobody') {
+                throw new EvalRunner.InvalidCaseException('No user nobody in the evaluation college')
+            }
+            if (c.id == 'asserts') {
+                throw new AssertionError('the target failed an assertion')
+            }
+            return new EvalRunner.Answer(text: recorder.reply(new ModelRequest('system', [ModelMessage.user(c.request)])).text)
+        } as EvalRunner.Target
+        EvalRunner runner = new EvalRunner(target, recorder, new EvalScorer([], null), new AssistantConfig())
+        runner.afterEachCase = { cleanedUp << 'case' } as Runnable
+
+        List<EvalScorer.Result> results = runner.runAll([
+                new EvalCase(id: 'unknown-user', suite: 'feature', request: 'Hi', user: 'nobody'),
+                new EvalCase(id: 'asserts', suite: 'feature', request: 'Hi'),
+                new EvalCase(id: 'after', suite: 'feature', request: 'Hi', card: 'none'),
+        ])
+
+        Assertions.assertEquals(['unknown-user', 'asserts', 'after'], results*.evalCase*.id)
+        Assertions.assertEquals([EvalScorer.Status.INVALID_CASE, EvalScorer.Status.ERROR, EvalScorer.Status.PASS], results*.status)
+        Assertions.assertTrue(results[0].notes[0].contains('No user nobody'))
+        Assertions.assertTrue(results[1].failures[0].contains('the target failed an assertion'))
+        Assertions.assertEquals(3, cleanedUp.size())
+        Assertions.assertEquals(1, results[2].outcome.modelCalls.size())
+
+        Path out = new EvalReport([provider: 'fake'], results, null).write(dir.resolve('broken'))
+        Map json = new JsonSlurper().parse(out.resolve('results.json').toFile()) as Map
+        Assertions.assertEquals(1, json.summary.all.invalid_case)
+        Assertions.assertEquals(1, json.summary.all.error)
+        Assertions.assertEquals(1, json.latency.wholeReply.count)
+        Assertions.assertEquals('No user nobody in the evaluation college', json.cases[0].invalidCase)
+    }
+
+    /**
+     * When the expected search doesn't validate, the card's search isn't compared: the case is INVALID_CASE, with no
+     * failure about the card's search hiding it.
+     */
+    @Test
+    void invalidExpectedSearchIsNotComparedWithTheCards() {
+        EvalScorer.AqlMatcher matcher = { String entity, String aql ->
+            throw new IllegalArgumentException("unknown attribute in ${aql}".toString())
+        } as EvalScorer.AqlMatcher
+        EvalOutcome outcome = new EvalOutcome(text: 'Here is the filter.',
+                cards: [AssistantCard.forFilter('Filter', '/list', 'Course', 'alsoInvalid is true', 1L, 'x')],
+                modelCalls: [new RecordingModelProvider.ModelCall(toolCalls: [new ModelToolCall('1', 'filter_list', [:])])])
+
+        EvalScorer.Result result = new EvalScorer([], matcher).score(aqlCase('invalid', 'Course', 'isOfered is true'), outcome)
+
+        Assertions.assertEquals(EvalScorer.Status.INVALID_CASE, result.status)
+        Assertions.assertEquals([], result.failures)
+        Assertions.assertTrue(result.notes[0].contains("expected AQL doesn't validate"))
     }
 
     private static EvalCase aqlCase(String id, String entity, String expectedAql) {

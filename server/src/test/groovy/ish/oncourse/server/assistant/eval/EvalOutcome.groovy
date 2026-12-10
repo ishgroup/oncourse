@@ -29,6 +29,8 @@ class EvalOutcome {
     long totalMillis
     /** the exception the assistant threw instead of replying, or null */
     String error
+    /** why the case couldn't run as written, e.g. an unknown user, or null */
+    String invalidCase
 
     /**
      * @return the tools the model called, in order

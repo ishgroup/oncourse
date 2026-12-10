@@ -39,7 +39,22 @@ class EvalRunner {
         List<AssistantCard> cards = []
     }
 
+    /**
+     * Thrown by a target when the case can't run as written, e.g. it names a user the college doesn't have: the case
+     * is scored INVALID_CASE and the run carries on.
+     */
+    static class InvalidCaseException extends RuntimeException {
+        InvalidCaseException(String message) {
+            super(message)
+        }
+    }
+
     static final String WARM_UP_MESSAGE = 'Hello'
+
+    /**
+     * Run after every case, whatever happened to it, e.g. to drop what the target set up for the case
+     */
+    Runnable afterEachCase
 
     private final Target target
     private final RecordingModelProvider recorder
@@ -72,8 +87,16 @@ class EvalRunner {
     List<EvalScorer.Result> runAll(List<EvalCase> cases, Closure progress = null) {
         List<EvalScorer.Result> results = []
         cases.eachWithIndex { EvalCase c, int i ->
-            EvalScorer.Result result = scorer.score(c, run(c))
-            result.costUsd = EvalReport.cost(result.outcome, pricing)
+            EvalOutcome outcome = run(c)
+            EvalScorer.Result result
+            try {
+                result = scorer.score(c, outcome)
+                result.costUsd = EvalReport.cost(outcome, pricing)
+            } catch (Throwable t) {
+                // a bug of the harness on one case mustn't lose the results of the others
+                result = new EvalScorer.Result(evalCase: c, outcome: outcome, status: EvalScorer.Status.ERROR,
+                        failures: ["The harness failed to score the case: ${t}".toString()])
+            }
             results << result
             progress?.call(i + 1, cases.size(), result)
         }
@@ -88,11 +111,17 @@ class EvalRunner {
             Answer answer = target.send(c)
             outcome.text = answer.text
             outcome.cards = answer.cards == null ? new ArrayList<AssistantCard>() : new ArrayList<AssistantCard>(answer.cards)
-        } catch (Exception e) {
-            outcome.error = e.toString()
+        } catch (InvalidCaseException e) {
+            outcome.invalidCase = e.message
+        } catch (Throwable t) {
+            // errors too, e.g. a failed assertion of the target: one case mustn't stop the run
+            outcome.error = t.toString()
+        } finally {
+            outcome.totalMillis = Math.round((nanoTime.asLong - start) / 1_000_000d)
+            outcome.modelCalls = new ArrayList<RecordingModelProvider.ModelCall>(recorder.calls)
+            recorder.reset()
+            afterEachCase?.run()
         }
-        outcome.totalMillis = Math.round((nanoTime.asLong - start) / 1_000_000d)
-        outcome.modelCalls = new ArrayList<RecordingModelProvider.ModelCall>(recorder.calls)
         return outcome
     }
 }

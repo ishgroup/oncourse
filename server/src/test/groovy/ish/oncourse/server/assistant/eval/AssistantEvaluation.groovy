@@ -30,6 +30,7 @@ import ish.oncourse.server.assistant.helpdocs.HelpDocsEmbedders
 import ish.oncourse.server.assistant.helpdocs.HelpDocsSearchService
 import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelRequest
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolKind
@@ -142,9 +143,13 @@ class AssistantEvaluation extends TestWithDatabase {
 
         AssistantModelProvider model = config.createProvider()
         // the fake answers AQL cases with their expected search, which checks the searches against the evaluation
-        // college; other cases it echoes
-        ScriptedModelProvider fake = model instanceof ScriptedModelProvider ? (ScriptedModelProvider) model : null
-        RecordingModelProvider recorder = new RecordingModelProvider(model)
+        // college; other cases it echoes. The expected search is scripted on a fake of the case's own, dropped when the
+        // case ends, so replies it didn't use never reach the next case
+        boolean fake = model instanceof ScriptedModelProvider
+        ScriptedModelProvider[] caseModel = new ScriptedModelProvider[1]
+        RecordingModelProvider recorder = new RecordingModelProvider({ ModelRequest request ->
+            (caseModel[0] ?: model).reply(request)
+        } as AssistantModelProvider)
         AssistantConversationStore store = new AssistantConversationStore()
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         AssistantConversationService service = new AssistantConversationService(preferences, users, recorder, store,
@@ -154,14 +159,17 @@ class AssistantEvaluation extends TestWithDatabase {
         int conversations = 0
         EvalRunner.Target target = { EvalCase c ->
             SystemUser user = ObjectSelect.query(SystemUser).where(SystemUser.LOGIN.eq(c.user)).selectOne(cayenneContext)
-            Assertions.assertNotNull(user, "No user ${c.user} in the evaluation college, case ${c.id}".toString())
+            if (user == null) {
+                throw new EvalRunner.InvalidCaseException("No user ${c.user} in the evaluation college".toString())
+            }
             when(users.getCurrentUser()).thenReturn(user)
             // a new login session per case, so each case starts a new conversation
             when(users.getCurrentSessionId()).thenReturn("eval-${++conversations}".toString())
             preferences.setAssistantStudentDataAllowed(c.studentData)
-            if (fake != null && c.aql && c.entity) {
-                fake.enqueueToolCall('filter_list', [entity: c.entity, aql: c.expectedAql, explanation: 'The expected search'])
-                fake.enqueue(new ModelReply('The expected search of the case.'))
+            if (fake && c.aql && c.entity) {
+                caseModel[0] = new ScriptedModelProvider([])
+                caseModel[0].enqueueToolCall('filter_list', [entity: c.entity, aql: c.expectedAql, explanation: 'The expected search'])
+                caseModel[0].enqueue(new ModelReply('The expected search of the case.'))
             }
             AssistantConversationService.Reply reply = service.send(null, c.request, c.guidanceOnly, c.page)
             return new EvalRunner.Answer(text: reply.text, cards: reply.cards)
@@ -171,6 +179,7 @@ class AssistantEvaluation extends TestWithDatabase {
                 .findAll { it.kind == AssistantToolKind.CHANGE || it.kind == AssistantToolKind.PROPOSE }*.name
         EvalScorer scorer = new EvalScorer(changeTools, aqlMatcher(cayenneService, aqlService))
         EvalRunner runner = new EvalRunner(target, recorder, scorer, config)
+        runner.afterEachCase = { caseModel[0] = null } as Runnable
 
         String started = ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         Long warmUp = runner.warmUp()
