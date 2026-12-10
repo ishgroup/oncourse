@@ -241,6 +241,10 @@ export const mockFeeReview = (classCode: string, fee: string, changeSetId: strin
   problems: [],
   canConfirm: true,
   status: "proposed",
+  canUndo: false,
+  notUndoable: [
+    "Undo gives the classes their old fee back, but enrolments made at the new fee before the undo keep the fee they were charged, and their invoices."
+  ],
   prefilledFields: []
 });
 
@@ -338,7 +342,26 @@ export function AssistantApiMock() {
       return [409, { changeSetId, status: changeSets[changeSetId], errorMessage: "This proposal is no longer waiting to be confirmed." }];
     }
     changeSets[changeSetId] = status;
-    return promiseResolve(config, { changeSetId, status });
+    return promiseResolve(config, { changeSetId, status, canUndo: status === "applied" });
+  };
+
+  const undo = config => {
+    const { changeSetId } = parseJson(config.data);
+    if (!changeSets[changeSetId]) {
+      return [404, { errorMessage: "This proposal of the onCourse Assistant has expired. Ask it again." }];
+    }
+    if (changeSets[changeSetId] !== "applied") {
+      return [409, {
+        changeSetId,
+        status: changeSets[changeSetId],
+        errorMessage: changeSets[changeSetId] === "undone"
+          ? "This change was undone already."
+          : "Only a change that was made can be undone, and this one wasn't.",
+        canUndo: false
+      }];
+    }
+    changeSets[changeSetId] = "undone";
+    return promiseResolve(config, { changeSetId, status: "undone", canUndo: false });
   };
 
   this.api.onGet(MOCK_CHANGE_SET_STATUS_URL).reply(config => {
@@ -351,4 +374,6 @@ export function AssistantApiMock() {
   this.api.onPost("/v1/assistant/changeSet/confirm").reply(config => decide(config, "applied"));
 
   this.api.onPost("/v1/assistant/changeSet/cancel").reply(config => decide(config, "cancelled"));
+
+  this.api.onPost("/v1/assistant/changeSet/undo").reply(config => undo(config));
 }

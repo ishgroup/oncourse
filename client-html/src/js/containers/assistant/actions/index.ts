@@ -164,6 +164,8 @@ export const CONFIRM_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/chang
 
 export const CANCEL_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/cancel");
 
+export const UNDO_ASSISTANT_CHANGE_SET = _toRequestType("post/assistant/changeSet/undo");
+
 // asks where a change set is, changing nothing, e.g. for Check again
 export const CHECK_ASSISTANT_CHANGE_SET = _toRequestType("get/assistant/changeSet");
 
@@ -194,17 +196,33 @@ export const cancelAssistantChangeSet = (changeSetId: string) => ({
 });
 
 /**
- * The server confirmed or cancelled the change set, or says where it is: its card shows the status.
+ * The user undid a change applied from a review card: only the user does, from the card.
  */
-export const assistantChangeSetDecided = (changeSetId: string, status: AssistantChangeSetStatus) => ({
+export const undoAssistantChangeSet = (changeSetId: string) => ({
+  type: UNDO_ASSISTANT_CHANGE_SET,
+  payload: { changeSetId }
+});
+
+/**
+ * The server confirmed, cancelled or undid the change set, or says where it is: its card shows the status.
+ *
+ * @param canUndo whether the card offers Undo, when the server says; omitted when it doesn't
+ */
+export const assistantChangeSetDecided = (changeSetId: string, status: AssistantChangeSetStatus, canUndo?: boolean) => ({
   type: ASSISTANT_CHANGE_SET_DECIDED,
-  payload: { changeSetId, status }
+  payload: { changeSetId, status, ...typeof canUndo === "boolean" ? { canUndo } : {} }
 });
 
 /**
  * @param status the change set's status when the server says it changed, e.g. expired; omitted when it didn't
+ * @param canUndo whether the card still offers Undo, when that changed; omitted when it didn't
  */
-export const assistantChangeSetFailed = (changeSetId: string, message: string, status?: AssistantChangeSetStatus) => ({
+export const assistantChangeSetFailed = (
+  changeSetId: string,
+  message: string,
+  status?: AssistantChangeSetStatus,
+  canUndo?: boolean
+) => ({
   type: ASSISTANT_CHANGE_SET_FAILED,
-  payload: { changeSetId, message, ...status ? { status } : {} }
+  payload: { changeSetId, message, ...status ? { status } : {}, ...typeof canUndo === "boolean" ? { canUndo } : {} }
 });

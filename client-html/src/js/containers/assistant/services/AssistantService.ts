@@ -49,6 +49,10 @@ class AssistantService {
     return this.assistantApi.cancelChangeSet({ changeSetId });
   }
 
+  public undoChangeSet(changeSetId: string): Promise<AssistantChangeSetResult> {
+    return this.assistantApi.undoChangeSet({ changeSetId });
+  }
+
   public getUsage(): Promise<AssistantUsage> {
     return this.assistantApi.getUsage();
   }

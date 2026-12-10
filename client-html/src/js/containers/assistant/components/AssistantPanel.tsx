@@ -26,7 +26,8 @@ import {
   confirmAssistantChangeSet,
   restartAssistantConversation,
   sendAssistantMessage,
-  setAssistantGuidanceOnly
+  setAssistantGuidanceOnly,
+  undoAssistantChangeSet
 } from '../actions';
 import {
   ASSISTANT_MAX_TEXT,
@@ -660,6 +661,8 @@ const AssistantPanel = ({
                   onEdit={() => editRequest(message)}
                   onShowMeHow={() => showMeHow(card)}
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
+                  // undone only here, by the user: the assistant can't
+                  onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
                 />
               ))}
               {message.cards?.some(isLinkCard) && (

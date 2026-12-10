@@ -114,7 +114,9 @@ const STATUS_TEXT = {
   applied: "assistant_change_applied",
   cancelled: "assistant_change_cancelled",
   stale: "assistant_change_stale",
-  expired: "assistant_change_expired"
+  expired: "assistant_change_expired",
+  undoing: "assistant_change_undoing",
+  undone: "assistant_change_undone"
 };
 
 const List = ({ items, className }: { items: string[]; className?: string }) => (
@@ -138,14 +140,17 @@ interface Props {
   onEdit: () => void;
   onShowMeHow: () => void;
   onCancel: () => void;
+  // Undo on a card whose change was applied, while the server says it can still be undone
+  onUndo?: () => void;
 }
 
 /**
  * A change the assistant proposed: the records before and after, what it doesn't affect and what to know first.
- * Only the user confirms it, here; Confirm is offered only when the server says they may make every change.
+ * Only the user confirms it, here; Confirm is offered only when the server says they may make every change. Once
+ * applied, only the user undoes it, here, while the server says it can still be undone.
  */
 const AssistantReviewCard = ({
-  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel
+  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel, onUndo
 }: Props) => {
   const { classes } = useStyles();
 
@@ -153,10 +158,12 @@ const AssistantReviewCard = ({
   const notAffected = card.notAffected || [];
   const warnings = card.warnings || [];
   const problems = card.problems || [];
+  const notUndoable = card.notUndoable || [];
   const waiting = !card.status || card.status === "proposed";
-  // still being applied by another request when the server answered: Check again asks how it ended, and never
-  // confirms; if that request failed before saving, the card offers Confirm again
-  const applying = card.status === "applying";
+  // still being applied or undone by another request when the server answered: Check again asks how it ended, and
+  // never confirms or undoes; if that request failed before saving, the card offers Confirm or Undo again
+  const applying = card.status === "applying" || card.status === "undoing";
+  const undoable = card.status === "applied" && Boolean(card.canUndo) && Boolean(onUndo);
   const busy = disabled || Boolean(review?.pending);
 
   return (
@@ -199,6 +206,12 @@ const AssistantReviewCard = ({
           <List items={warnings} className={clsx(classes.list, classes.warnings)} />
         </>
       )}
+      {(waiting || undoable) && notUndoable.length > 0 && (
+        <>
+          <h4 className={classes.heading}>{$t("assistant_review_not_undoable")}</h4>
+          <List items={notUndoable} className={classes.list} />
+        </>
+      )}
       {waiting && problems.length > 0 && (
         <>
           <h4 className={classes.heading}>{$t("assistant_review_problems")}</h4>
@@ -213,6 +226,13 @@ const AssistantReviewCard = ({
         <div className={classes.actions}>
           <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onCheckAgain} className={classes.action}>
             {$t("assistant_review_check_again")}
+          </Button>
+        </div>
+      )}
+      {undoable && (
+        <div className={classes.actions}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onUndo} className={classes.action}>
+            {$t("assistant_review_undo")}
           </Button>
         </div>
       )}

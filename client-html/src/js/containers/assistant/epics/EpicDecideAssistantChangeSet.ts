@@ -19,13 +19,14 @@ import {
 } from "../actions";
 import AssistantService from "../services/AssistantService";
 
-// the statuses of a 409 the card shows with the server's message: being applied by another request, stale or expired
-const CONFLICT_STATUSES: AssistantChangeSetStatus[] = ["applying", "stale", "expired"];
+// the statuses of a 409 the card shows with the server's message: being applied or undone by another request, stale
+// or expired
+const CONFLICT_STATUSES: AssistantChangeSetStatus[] = ["applying", "undoing", "stale", "expired"];
 
 const decide = (type: string, changeSetId: string): Observable<any> => from(type === CONFIRM_ASSISTANT_CHANGE_SET
   ? AssistantService.confirmChangeSet(changeSetId)
   : AssistantService.cancelChangeSet(changeSetId)).pipe(
-  map(result => assistantChangeSetDecided(result.changeSetId, result.status)),
+  map(result => assistantChangeSetDecided(result.changeSetId, result.status, result.canUndo)),
   catchError(response => {
     const message = response?.data?.errorMessage || $t(type === CONFIRM_ASSISTANT_CHANGE_SET
       ? "assistant_change_confirm_failed"
@@ -34,7 +35,11 @@ const decide = (type: string, changeSetId: string): Observable<any> => from(type
     // tab: the card shows that, as if decided here
     const conflict: AssistantChangeSetStatus = response?.status === 409 ? response?.data?.status : undefined;
     if (conflict === "applied" || conflict === "cancelled") {
-      return of(assistantChangeSetDecided(changeSetId, conflict));
+      return of(assistantChangeSetDecided(changeSetId, conflict, response?.data?.canUndo));
+    }
+    // confirmed and then undone, e.g. in another tab
+    if (conflict === "undone") {
+      return of(assistantChangeSetDecided(changeSetId, conflict, false));
     }
     // 404: the server no longer has it, the session ended or the conversation was restarted. A 409 without a status
     // the card knows is taken for stale: either way it can't be confirmed any more, so the card stops offering it

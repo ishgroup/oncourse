@@ -4,6 +4,7 @@ description: >
   cancel it. applying: being applied after the user confirmed it. applied: all its changes were saved. cancelled: the
   user cancelled it, or a newer proposal of the same reply replaced it. stale: refused at Confirm because a record
   changed since the proposal, nothing was changed. expired: the login session ended or the conversation was restarted.
+  undoing: being undone after the user asked to undo it, once applied. undone: applied, then undone by the user.
 enum:
   - proposed
   - applying
@@ -11,3 +12,5 @@ enum:
   - cancelled
   - stale
   - expired
+  - undoing
+  - undone

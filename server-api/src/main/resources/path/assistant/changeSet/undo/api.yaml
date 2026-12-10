@@ -1,0 +1,55 @@
+post:
+  operationId: undoChangeSet
+  summary: Undo a change the onCourse Assistant made after the user confirmed it
+  description: >
+    Writes the fields a confirmed change set of the current user changed back to their values before the change, in
+    one transaction: all of them, or none. Only the user undoes a change set, from its review card; the AI model never
+    can. The user's permissions to make every change are checked again, and the undo is refused, changing nothing,
+    when any of its records changed since the change set was applied: it then can't be undone any more. Side effects
+    that can't be undone, e.g. enrolments made at a new fee meanwhile, stay as they are; the review card lists them.
+    The audit entries have the action UNDO, the source assistant, the user's message the change was proposed for, the
+    values before and after the undo, and the id of the change set. Available only while the server allows data
+    changes (onCourse.yml assistant.dataChanges), only in the login session the change was proposed in, and only to
+    users the assistant is available to.
+  tags:
+    - Assistant
+  parameters:
+    - name: request
+      in: body
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetRequest.yaml'
+      required: true
+  responses:
+    '200':
+      description: The change set is undone.
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
+    '400':
+      description: The records couldn't be saved as they were, so nothing was undone.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '403':
+      description: >
+        The onCourse Assistant is not available to the user, the server doesn't allow data changes, or the user's role
+        doesn't allow every change of the change set.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '404':
+      description: >
+        There is no such change set of the user in this login session: it expired with the session or the
+        conversation was restarted.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '409':
+      description: >
+        The change set can't be undone, with its status: applied with canUndo false (a record changed since it was
+        applied, nothing was undone), undoing (being undone by another request), undone, or not applied at all.
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission

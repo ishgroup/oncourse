@@ -23,6 +23,7 @@ import { mockedAPI, TestEntry } from '../TestEntry';
 const MESSAGE_URL = "/v1/assistant/message";
 const CONFIRM_URL = "/v1/assistant/changeSet/confirm";
 const CANCEL_URL = "/v1/assistant/changeSet/cancel";
+const UNDO_URL = "/v1/assistant/changeSet/undo";
 const STATUS_URL = "/v1/assistant/changeSet/mock-change-set-1";
 const REQUEST = "Change the fee of ATT1-123 to 250";
 const TITLE = "Change the fee of ATT1-123 Basic computer skills to 250.00";
@@ -207,6 +208,43 @@ describe("Review card of the onCourse Assistant in the panel", () => {
     expect(posted(MESSAGE_URL)[1]).toEqual(expect.objectContaining({ text: `Show me how: ${TITLE}`, guidanceOnly: true }));
   });
 
+  it("offers Undo once the change is applied, and undoes it only when the user asks", async () => {
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    // what Undo can't reverse is said before Confirm already
+    expect(card).toHaveTextContent("Undo can't reverse");
+    expect(within(card).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    const undo = await within(card).findByRole("button", { name: "Undo" });
+    expect(card).toHaveTextContent("enrolments made at the new fee before the undo keep the fee they were charged");
+    expect(posted(UNDO_URL)).toHaveLength(0);
+
+    fireEvent.click(undo);
+
+    await waitFor(() => expect(within(card).getByRole("status")).toHaveTextContent("Undone: the records have their values from before the change again."));
+    expect(posted(UNDO_URL)).toEqual([{ changeSetId: "mock-change-set-1" }]);
+    expect(within(card).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent("Undo can't reverse");
+  });
+
+  it("stops offering Undo when the server refuses it as the records changed since", async () => {
+    const message = "Nothing was undone: some of these records changed since this change was made. Change them back yourself in onCourse.";
+    mockedAPI.api.onPost(UNDO_URL).reply(409, { changeSetId: "mock-change-set-1", status: "applied", errorMessage: message, canUndo: false });
+    const panel = openPanel();
+    send(REQUEST);
+    const card = await within(panel).findByRole("region", { name: TITLE });
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+
+    fireEvent.click(await within(card).findByRole("button", { name: "Undo" }));
+
+    expect(await within(card).findByRole("alert")).toHaveTextContent(message);
+    expect(within(card).getByRole("status")).toHaveTextContent("Done: the changes are saved.");
+    expect(within(card).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
   it("puts the request back in the input to edit it", async () => {
     const panel = openPanel();
     send(REQUEST);
@@ -297,6 +335,63 @@ describe("Review card of the onCourse Assistant", () => {
     );
 
     expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled();
+  });
+
+  it("offers Undo on an applied card the server says can be undone, and disables it while it undoes", () => {
+    const props = { ...handlers(), onUndo: jest.fn() };
+    const { rerender } = render(
+      <TestEntry>
+        <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applied", canUndo: true }} {...props} />
+      </TestEntry>
+    );
+
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(within(card).queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Undo" }));
+    expect(props.onUndo).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TestEntry>
+        <AssistantReviewCard
+          card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applied", canUndo: true }}
+          review={{ pending: true }}
+          {...props}
+        />
+      </TestEntry>
+    );
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("offers no Undo on an applied card that can't be undone", () => {
+    render(
+      <TestEntry>
+        <AssistantReviewCard
+          card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "applied", canUndo: false }}
+          {...handlers()}
+          onUndo={jest.fn()}
+        />
+      </TestEntry>
+    );
+
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(within(card).getByRole("status")).toHaveTextContent("Done: the changes are saved.");
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent("Undo can't reverse");
+  });
+
+  it("offers Check again while the change is still being undone by another request", () => {
+    const props = { ...handlers(), onUndo: jest.fn() };
+    render(
+      <TestEntry>
+        <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), status: "undoing" }} {...props} />
+      </TestEntry>
+    );
+
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(within(card).getByRole("status")).toHaveTextContent("This change is still being undone.");
+    fireEvent.click(within(card).getByRole("button", { name: "Check again" }));
+    expect(props.onCheckAgain).toHaveBeenCalledTimes(1);
+    expect(props.onUndo).not.toHaveBeenCalled();
   });
 
   it("shows a stale card without the buttons", () => {

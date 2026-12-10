@@ -24,6 +24,7 @@ import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantProposeTool
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.AssistantUndoableTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.AuditContext
 import ish.oncourse.server.services.ISystemUserService
@@ -50,6 +51,10 @@ import java.util.concurrent.TimeUnit
  * user's role allows every change; refuses the change set, changing nothing, when any of its records changed since the
  * proposal; and applies all the changes in one commit, so in one transaction: all of them are saved, or none. Their
  * audit entries have the source assistant, the user's message, the values before and after and the change set's id.
+ * <p>
+ * Undo writes the fields of an applied change set back to their values before the change, with the same checks and
+ * the same locks as Confirm, in one transaction; it is refused, changing nothing, when any of its records changed since
+ * it was applied. Its audit entries have the action Undo, with the same source, message and change set id.
  */
 @Singleton
 @CompileStatic
@@ -71,6 +76,15 @@ class AssistantChangeSetService {
     static final String NOT_VALID_MSG = "Nothing was changed: onCourse can't save these changes:"
     static final String STALE_MSG = 'Nothing was changed: some of these records changed since the proposal. Ask the ' +
             'onCourse Assistant again.'
+    static final String UNDONE_MSG = 'This change was undone already.'
+    static final String UNDOING_MSG = 'This change is still being undone. Check again in a moment.'
+    static final String NOT_APPLIED_MSG = "Only a change that was made can be undone, and this one wasn't."
+    static final String NOT_UNDOABLE_MSG = "This change can't be undone here. Change the records back yourself in onCourse."
+    static final String UNDO_STALE_MSG = 'Nothing was undone: some of these records changed since this change was made. ' +
+            'Change them back yourself in onCourse.'
+    static final String UNDO_NOT_VALID_MSG = "Nothing was undone: onCourse can't save the records as they were:"
+    static final String UNDO_FAILED_MSG = "Nothing was undone: the records couldn't be saved. Please try again, or " +
+            'change them back yourself in onCourse.'
     static final int MAX_FAILURES = 5
     static final int MAX_FAILURE_LENGTH = 200
 
@@ -131,7 +145,7 @@ class AssistantChangeSetService {
      * cancels it. While another request decides it, waits for that one, as Confirm does, so that it returns the
      * settled status, e.g. proposed again after a Confirm that failed before its commit.
      *
-     * @return the status: applying only if the other request takes longer than {@link #decideWaitMillis}
+     * @return the status: applying or undoing only if the other request takes longer than {@link #decideWaitMillis}
      */
     AssistantChangeSet.Status status(String changeSetId) {
         AssistantChangeSet changeSet = find(changeSetId)
@@ -143,13 +157,22 @@ class AssistantChangeSetService {
             locked = false
         }
         if (!locked) {
-            return AssistantChangeSet.Status.APPLYING
+            return inFlight(changeSet)
         }
         try {
             return changeSet.status
         } finally {
             changeSet.decision.unlock()
         }
+    }
+
+    /**
+     * Looks the current user's change set up, changing nothing.
+     *
+     * @return true if it is applied and the user may still undo it
+     */
+    boolean canUndo(String changeSetId) {
+        return find(changeSetId).undoable
     }
 
     /**
@@ -162,6 +185,14 @@ class AssistantChangeSetService {
      * @return the change set, decided
      */
     private AssistantChangeSet decide(AssistantChangeSet changeSet, Closure action) {
+        return decide(changeSet, AssistantChangeSet.Status.PROPOSED, action)
+    }
+
+    /**
+     * @param expected the status the change set must have once it is the request's turn, otherwise the request is
+     * refused with 409: proposed for Confirm and Cancel, applied for Undo
+     */
+    private AssistantChangeSet decide(AssistantChangeSet changeSet, AssistantChangeSet.Status expected, Closure action) {
         boolean locked
         try {
             locked = changeSet.decision.tryLock(decideWaitMillis(), TimeUnit.MILLISECONDS)
@@ -170,18 +201,25 @@ class AssistantChangeSetService {
             locked = false
         }
         if (!locked) {
-            throw conflict(changeSet, AssistantChangeSet.Status.APPLYING)
+            throw conflict(changeSet, inFlight(changeSet))
         }
         try {
             AssistantChangeSet.Status status = changeSet.status
-            if (status != AssistantChangeSet.Status.PROPOSED) {
-                throw conflict(changeSet, status)
+            if (status != expected) {
+                throw expected == AssistantChangeSet.Status.APPLIED ? undoConflict(changeSet, status) : conflict(changeSet, status)
             }
             action.call()
             return changeSet
         } finally {
             changeSet.decision.unlock()
         }
+    }
+
+    /**
+     * @return what the request holding the change set's lock does with it: undoing it, or else applying it
+     */
+    private static AssistantChangeSet.Status inFlight(AssistantChangeSet changeSet) {
+        return changeSet.status == AssistantChangeSet.Status.UNDOING ? AssistantChangeSet.Status.UNDOING : AssistantChangeSet.Status.APPLYING
     }
 
     /**
@@ -198,16 +236,19 @@ class AssistantChangeSetService {
             EntityValidator.throwForbiddenErrorException(null, null, refusal)
         }
         boolean applied
+        // the records as stored right after the commit, for Undo
+        List<List<Map<String, Map<String, Object>>>> appliedRecords = []
         try {
             try {
-                applied = applyInTransaction(tool, changeSet)
+                applied = applyInTransaction(tool, changeSet, appliedRecords)
             } catch (Exception e) {
                 if (!deadlock(e)) {
                     throw e
                 }
                 // the database broke a deadlock with another transaction by rolling this one back: once more
                 logger.info("onCourse Assistant change set of {} met a deadlock at Confirm, retrying", tool.name)
-                applied = applyInTransaction(tool, changeSet)
+                appliedRecords.clear()
+                applied = applyInTransaction(tool, changeSet, appliedRecords)
             }
         } catch (Exception e) {
             ValidationException invalid = validationCause(e)
@@ -225,6 +266,9 @@ class AssistantChangeSetService {
             logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
             throw conflict(changeSet, AssistantChangeSet.Status.STALE)
         }
+        if (!appliedRecords.empty && appliedRecords[0] != null) {
+            changeSet.appliedAs(appliedRecords[0])
+        }
         // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
         try {
@@ -241,9 +285,11 @@ class AssistantChangeSetService {
      * The check and the commit in one transaction: the tool locks the records before it checks them, so none can
      * change before the commit, and every change is saved or none.
      *
+     * @param appliedRecords gets the records as stored after the commit, if the tool can undo the change set
      * @return true if committed, false if a record changed since the proposal and nothing was changed
      */
-    private boolean applyInTransaction(AssistantProposeTool tool, AssistantChangeSet changeSet) {
+    private boolean applyInTransaction(AssistantProposeTool tool, AssistantChangeSet changeSet,
+                                       List<List<Map<String, Map<String, Object>>>> appliedRecords) {
         ObjectContext context = cayenneService.newContext
         try {
             return cayenneService.serverRuntime.performInTransaction({
@@ -251,6 +297,122 @@ class AssistantChangeSetService {
                     return false
                 }
                 AuditContext.Scope scope = AuditContext.open(AuditContext.assistant(changeSet.requestText, changeSet.id))
+                try {
+                    commit(context)
+                } finally {
+                    scope.close()
+                }
+                if (tool instanceof AssistantUndoableTool) {
+                    appliedRecords.add(readAppliedRecords(tool as AssistantUndoableTool, changeSet))
+                }
+                return true
+            } as TransactionalOperation<Boolean>)
+        } catch (Exception e) {
+            context.rollbackChanges()
+            throw e
+        }
+    }
+
+    /**
+     * Reads the records as stored after the commit, still in its transaction and with the records locked, in a new
+     * context so that they come from the database, as Undo reads them.
+     *
+     * @return the records by change, or null if they couldn't be read: the change set is applied, but can't be undone
+     */
+    private List<Map<String, Map<String, Object>>> readAppliedRecords(AssistantUndoableTool tool, AssistantChangeSet changeSet) {
+        try {
+            return tool.appliedRecords(changeSet, cayenneService.newContext)
+        } catch (Exception e) {
+            logger.warn("onCourse Assistant change set of {} was applied, but can't be undone: {}", tool.name, e.class.name)
+            logger.debug("onCourse Assistant change set of {} can't be undone", tool.name, e)
+            return null
+        }
+    }
+
+    /**
+     * Undoes the current user's applied change set: writes the fields it changed back to their values before the
+     * change, in one transaction, with the permission checks and the locks of Confirm. When a record changed since the
+     * change set was applied, nothing is changed and the request is refused with 409; it then can't be undone any
+     * more. The audit entries have the action Undo, the source assistant, the user's message and the change set's id.
+     *
+     * @return the change set, undone
+     */
+    AssistantChangeSet undo(String changeSetId) {
+        AssistantChangeSet changeSet = find(changeSetId)
+        if (!config.dataChanges) {
+            EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
+        }
+        AssistantTool tool = registry.find(changeSet.toolName)
+        if (!(tool instanceof AssistantProposeTool) || !tool.pilotAllowed) {
+            EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
+        }
+        return decide(changeSet, AssistantChangeSet.Status.APPLIED) {
+            if (!(tool instanceof AssistantUndoableTool) || !changeSet.undoable) {
+                throw undoConflict(changeSet, AssistantChangeSet.Status.APPLIED)
+            }
+            // dropped meanwhile, e.g. by the user's logout
+            if (!changeSet.moveTo(AssistantChangeSet.Status.APPLIED, AssistantChangeSet.Status.UNDOING)) {
+                throw undoConflict(changeSet, changeSet.status)
+            }
+            try {
+                revert(tool as AssistantUndoableTool, changeSet)
+            } finally {
+                // refused, or failed before its commit: it stays applied
+                changeSet.moveTo(AssistantChangeSet.Status.UNDOING, AssistantChangeSet.Status.APPLIED)
+            }
+        }
+    }
+
+    private void revert(AssistantUndoableTool tool, AssistantChangeSet changeSet) {
+        String refusal = tool.refusal(changeSet)
+        if (refusal) {
+            logger.info("onCourse Assistant change set of {} refused at Undo: no permission", tool.name)
+            EntityValidator.throwForbiddenErrorException(null, null, refusal)
+        }
+        boolean undone
+        try {
+            try {
+                undone = undoInTransaction(tool, changeSet)
+            } catch (Exception e) {
+                if (!deadlock(e)) {
+                    throw e
+                }
+                logger.info("onCourse Assistant change set of {} met a deadlock at Undo, retrying", tool.name)
+                undone = undoInTransaction(tool, changeSet)
+            }
+        } catch (Exception e) {
+            ValidationException invalid = validationCause(e)
+            if (invalid != null) {
+                logger.info("onCourse Assistant change set of {} not valid at Undo", tool.name)
+                throw clientError(Response.Status.BAD_REQUEST.statusCode, "${UNDO_NOT_VALID_MSG} ${describe(invalid.validationResult)}".toString())
+            }
+            logger.warn("onCourse Assistant change set of {} could not be undone: {}", tool.name, e.class.name)
+            logger.debug("onCourse Assistant change set of {} could not be undone", tool.name, e)
+            throw clientError(Response.Status.BAD_REQUEST.statusCode, UNDO_FAILED_MSG)
+        }
+        if (!undone) {
+            // the records are someone else's now: writing the old values back would overwrite their change
+            changeSet.noLongerUndoable()
+            logger.info("onCourse Assistant change set of {} refused at Undo: records changed since", tool.name)
+            throw undoConflict(changeSet, AssistantChangeSet.Status.APPLIED)
+        }
+        changeSet.moveTo(AssistantChangeSet.Status.UNDOING, AssistantChangeSet.Status.UNDONE)
+        logger.info("onCourse Assistant change set of {} undone: {} changes", tool.name, changeSet.changes.size())
+    }
+
+    /**
+     * The check and the commit of Undo in one transaction, as for Confirm.
+     *
+     * @return true if committed, false if a record changed since the change set was applied and nothing was changed
+     */
+    private boolean undoInTransaction(AssistantUndoableTool tool, AssistantChangeSet changeSet) {
+        ObjectContext context = cayenneService.newContext
+        try {
+            return cayenneService.serverRuntime.performInTransaction({
+                if (!tool.undo(changeSet, context)) {
+                    return false
+                }
+                AuditContext.Scope scope = AuditContext.open(AuditContext.assistantUndo(changeSet.requestText, changeSet.id))
                 try {
                     commit(context)
                 } finally {
@@ -366,10 +528,42 @@ class AssistantChangeSetService {
      * @param status the status read under the change set's lock, or applying when it couldn't be taken in time
      */
     static ClientErrorException conflict(AssistantChangeSet changeSet, AssistantChangeSet.Status status) {
+        return conflictWith(changeSet, status, conflictMessage(status))
+    }
+
+    /**
+     * 409 for an Undo of a change set that isn't applied, or can't be undone any more, with its status and why.
+     *
+     * @param status the status read under the change set's lock
+     */
+    static ClientErrorException undoConflict(AssistantChangeSet changeSet, AssistantChangeSet.Status status) {
+        String message
+        switch (status) {
+            case AssistantChangeSet.Status.UNDONE:
+                message = UNDONE_MSG
+                break
+            case AssistantChangeSet.Status.UNDOING:
+                message = UNDOING_MSG
+                break
+            case AssistantChangeSet.Status.APPLYING:
+                message = APPLYING_MSG
+                break
+            case AssistantChangeSet.Status.APPLIED:
+                // applied, but its records changed since, or its tool can't undo it
+                message = changeSet.appliedRecords == null ? NOT_UNDOABLE_MSG : UNDO_STALE_MSG
+                break
+            default:
+                message = NOT_APPLIED_MSG
+        }
+        return conflictWith(changeSet, status, message)
+    }
+
+    private static ClientErrorException conflictWith(AssistantChangeSet changeSet, AssistantChangeSet.Status status, String message) {
         return new ClientErrorException(Response.status(Response.Status.CONFLICT)
                 .type(MediaType.APPLICATION_JSON_TYPE)
                 .entity(new AssistantChangeSetResultDTO(changeSetId: changeSet.id,
-                        status: AssistantChangeSetStatusDTO.valueOf(status.name()), errorMessage: conflictMessage(status)))
+                        status: AssistantChangeSetStatusDTO.valueOf(status.name()), errorMessage: message,
+                        canUndo: changeSet.undoable))
                 .build())
     }
 
@@ -385,6 +579,10 @@ class AssistantChangeSetService {
                 return STALE_MSG
             case AssistantChangeSet.Status.EXPIRED:
                 return NOT_FOUND_MSG
+            case AssistantChangeSet.Status.UNDOING:
+                return UNDOING_MSG
+            case AssistantChangeSet.Status.UNDONE:
+                return UNDONE_MSG
             default:
                 return NOT_PROPOSED_MSG
         }

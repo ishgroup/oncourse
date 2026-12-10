@@ -12,3 +12,8 @@ properties:
     description: >
       Why the change set can no longer be confirmed or cancelled, for the user: with 409, and from getChangeSet when
       it no longer waits for the user. Absent otherwise.
+  canUndo:
+    type: boolean
+    description: >
+      True when the change set is applied and the user may still undo it. False once its records changed since it
+      was applied, or once it is dropped, e.g. with the session.

@@ -421,6 +421,35 @@ class AssistantConversationStoreTest {
     }
 
     @Test
+    void appliedChangeSetsTheUserMayUndoStayWhenTheNextOneComes() {
+        List<AssistantChangeSet> undoable = (1..AssistantConversationStore.MAX_UNDOABLE_CHANGE_SETS_PER_USER + 1).collect { int it ->
+            AssistantChangeSet applied = changeSet(1L, 's1')
+            store.addChangeSet(applied)
+            Assertions.assertTrue(applied.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED))
+            applied.appliedAs([])
+            return applied
+        }
+        AssistantChangeSet undone = changeSet(1L, 's1')
+        store.addChangeSet(undone)
+        Assertions.assertTrue(undone.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.UNDONE))
+
+        store.addChangeSet(changeSet(1L, 's1'))
+
+        // the latest ones the user may undo stay; the oldest over the limit and the undone one go
+        Assertions.assertNull(store.findChangeSet(undoable[0].id, 1L, 's1'))
+        Assertions.assertFalse(undoable[0].undoable)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, undoable[0].status)
+        Assertions.assertSame(undoable[1], store.findChangeSet(undoable[1].id, 1L, 's1'))
+        Assertions.assertTrue(undoable[-1].undoable)
+        Assertions.assertNull(store.findChangeSet(undone.id, 1L, 's1'))
+
+        // they expire with the session: still applied, but no longer undoable
+        store.clearForUser(1L)
+        Assertions.assertFalse(undoable[-1].undoable)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, undoable[-1].status)
+    }
+
+    @Test
     void changeSetBeingAppliedStaysWhenTheNextOneComes() {
         AssistantChangeSet applying = changeSet(1L, 's1')
         store.addChangeSet(applying)

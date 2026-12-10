@@ -14,6 +14,7 @@ import {
   ASSISTANT_SET_OPEN,
   CANCEL_ASSISTANT_CHANGE_SET,
   CHECK_ASSISTANT_CHANGE_SET,
+  UNDO_ASSISTANT_CHANGE_SET,
   CANCEL_ASSISTANT_FILTER_CHECK,
   CHECK_ASSISTANT_FILTER,
   CHECK_ASSISTANT_FILTER_FULFILLED,
@@ -83,14 +84,22 @@ const updateReply = (
 ): AssistantChatMessage[] => messages.map(message => (message.replyId === replyId ? { ...message, ...changes } : message));
 
 /**
+ * @param status the new status, or undefined to keep it
+ * @param canUndo whether the card offers Undo, or undefined to keep it
  * @return the messages with the new status on the review card of the change set
  */
 const updateChangeSet = (
   messages: AssistantChatMessage[],
   changeSetId: string,
-  status: AssistantChangeSetStatus
+  status: AssistantChangeSetStatus,
+  canUndo?: boolean
 ): AssistantChatMessage[] => messages.map(message => (message.cards?.some(card => card.changeSetId === changeSetId)
-  ? { ...message, cards: message.cards.map(card => (card.changeSetId === changeSetId ? { ...card, status } : card)) }
+  ? {
+    ...message,
+    cards: message.cards.map(card => (card.changeSetId === changeSetId
+      ? { ...card, ...status ? { status } : {}, ...typeof canUndo === "boolean" ? { canUndo } : {} }
+      : card))
+  }
   : message));
 
 /**
@@ -348,6 +357,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
     case CONFIRM_ASSISTANT_CHANGE_SET:
     case CANCEL_ASSISTANT_CHANGE_SET:
     case CHECK_ASSISTANT_CHANGE_SET:
+    case UNDO_ASSISTANT_CHANGE_SET:
       return {
         ...state,
         reviews: { ...state.reviews, [action.payload.changeSetId]: { pending: true } }
@@ -358,7 +368,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       delete reviews[action.payload.changeSetId];
       return {
         ...state,
-        messages: updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status),
+        messages: updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status, action.payload.canUndo),
         reviews
       };
     }
@@ -366,8 +376,8 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
     case ASSISTANT_CHANGE_SET_FAILED:
       return {
         ...state,
-        messages: action.payload.status
-          ? updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status)
+        messages: action.payload.status || typeof action.payload.canUndo === "boolean"
+          ? updateChangeSet(state.messages, action.payload.changeSetId, action.payload.status, action.payload.canUndo)
           : state.messages,
         reviews: { ...state.reviews, [action.payload.changeSetId]: { error: action.payload.message } }
       };
