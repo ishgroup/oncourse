@@ -100,6 +100,12 @@ properties:
     description: >
       What the search of a filter card finds, in plain language, as plain text written by the AI model; the title of
       a filter card is the name of its list, e.g. Classes.
+  canSave:
+    type: boolean
+    description: >
+      For a filter card: true when the onCourse Assistant may propose saving its search as a filter of the list, on a
+      review card: the server allows data changes and the user's role may save filters of the list. Absent for other
+      cards.
   conflictCount:
     type: integer
     description: >

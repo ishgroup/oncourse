@@ -177,7 +177,7 @@ class AssistantApiImpl implements AssistantApi {
             if (card.filterCard) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.FILTER, title: card.title, route: card.route,
                         entity: card.entity, search: card.search, count: card.count, explanation: card.explanation,
-                        prefilledFields: [])
+                        canSave: card.canSave, prefilledFields: [])
             }
             if (card.conflictsCard) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.CONFLICTS, title: card.title,

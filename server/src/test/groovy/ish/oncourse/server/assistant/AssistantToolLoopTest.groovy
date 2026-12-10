@@ -34,6 +34,7 @@ import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
 import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
@@ -284,13 +285,13 @@ class AssistantToolLoopTest {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
-                new ProposeClassFeeTool(null, null, config))
+                new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME,
-                                 ProposeClassFeeTool.NAME],
+                                 ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME],
                 production.tools*.name)
         // Confirm is never a tool: only the user confirms a change, through the REST API
         Assertions.assertFalse(production.tools.any { AssistantTool it -> it.name.contains('confirm') || it.name.contains('apply') })
@@ -298,7 +299,7 @@ class AssistantToolLoopTest {
         // the propose tools change no records until the user confirms: they only build change sets, never run,
         // and are offered only while the server allows data changes, off by default
         List<AssistantTool> proposing = production.tools.findAll { AssistantTool it -> it.kind == AssistantToolKind.PROPOSE }
-        Assertions.assertEquals([ProposeClassFeeTool.NAME], proposing*.name)
+        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME], proposing*.name)
         proposing.each { AssistantTool tool ->
             Assertions.assertTrue(tool instanceof AssistantProposeTool, tool.name)
             Assertions.assertFalse(tool.kind.allowedInGuidanceOnly, tool.name)
@@ -353,7 +354,7 @@ class AssistantToolLoopTest {
         Assertions.assertEquals(pilot*.name, production.definitions(true)*.name)
         // Guidance only and student data compose: with both, the propose tools stay out and the others are offered
         config.dataChanges = true
-        Assertions.assertTrue(production.definitions(false, true)*.name.contains(ProposeClassFeeTool.NAME))
+        Assertions.assertTrue(production.definitions(false, true)*.name.containsAll([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME]))
         Assertions.assertEquals(pilot*.name, production.definitions(true, true)*.name)
         Assertions.assertFalse(production.definitions(true, false)*.name.contains(StudentLookupTool.NAME))
 
