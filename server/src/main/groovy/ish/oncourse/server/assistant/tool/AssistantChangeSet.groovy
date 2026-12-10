@@ -159,6 +159,13 @@ final class AssistantChangeSet {
     final List<String> warnings
 
     /**
+     * What else happens when the change is confirmed, which can't be undone: e.g. the automations it triggers, the
+     * students they may message and the website listings it changes. Only effects that will actually happen, e.g. an
+     * automation only while it is enabled
+     */
+    final List<String> sideEffects
+
+    /**
      * Why the change can't be confirmed, e.g. the user's role doesn't allow it or a record isn't valid with it.
      * Confirm is offered only without any
      */
@@ -209,6 +216,16 @@ final class AssistantChangeSet {
     AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
                        List<String> notAffected, List<String> warnings, List<String> problems, List<String> notUndoable,
                        long created) {
+        this(id, request, toolName, title, changes, notAffected, warnings, Collections.<String>emptyList(), problems,
+                notUndoable, created)
+    }
+
+    /**
+     * @param sideEffects what else happens when the change is confirmed, which can't be undone
+     */
+    AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
+                       List<String> notAffected, List<String> warnings, List<String> sideEffects, List<String> problems,
+                       List<String> notUndoable, long created) {
         this.id = id
         this.userId = request.userId
         this.sessionId = request.sessionId
@@ -219,6 +236,7 @@ final class AssistantChangeSet {
         this.changes = Collections.unmodifiableList(new ArrayList<Change>(changes))
         this.notAffected = Collections.unmodifiableList(new ArrayList<String>(notAffected))
         this.warnings = Collections.unmodifiableList(new ArrayList<String>(warnings))
+        this.sideEffects = Collections.unmodifiableList(new ArrayList<String>(sideEffects))
         this.problems = Collections.unmodifiableList(new ArrayList<String>(problems))
         this.notUndoable = Collections.unmodifiableList(new ArrayList<String>(notUndoable))
         this.created = created

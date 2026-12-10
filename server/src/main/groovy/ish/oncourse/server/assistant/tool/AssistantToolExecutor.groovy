@@ -362,6 +362,7 @@ class AssistantToolExecutor {
                 },
                 notAffected: changeSet.notAffected,
                 warnings   : changeSet.warnings,
+                sideEffects: changeSet.sideEffects,
                 canConfirm : changeSet.confirmable,
                 message    : changeSet.confirmable ? PROPOSED_MESSAGE : "${NOT_CONFIRMABLE_MESSAGE} ${changeSet.problems.join(' ')}".toString(),
         ] as Map<String, Object>

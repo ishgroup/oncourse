@@ -173,6 +173,15 @@ properties:
     description: For a review card, what the user should know before confirming. They don't stop the change.
     items:
       type: string
+  sideEffects:
+    type: array
+    description: >
+      For a review card, what else happens when the change is confirmed, which can't be undone, e.g. "Automation
+      "Fee change notice" runs when the class is saved and sends messages: it may notify up to 11 enrolled students."
+      or a website listing that will show the change. onCourse lists only effects that will actually happen, e.g. an
+      automation only while it is enabled. Empty for none.
+    items:
+      type: string
   problems:
     type: array
     description: >

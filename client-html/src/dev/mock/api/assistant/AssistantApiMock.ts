@@ -238,6 +238,7 @@ export const mockFeeReview = (classCode: string, fee: string, changeSetId: strin
     "Discounts and the other budget items of the classes."
   ],
   warnings: [],
+  sideEffects: ["The website lists this class: it will show the new fee."],
   problems: [],
   canConfirm: true,
   status: "proposed",

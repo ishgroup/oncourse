@@ -15,6 +15,8 @@ import com.google.inject.Inject
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.common.types.AccountType
+import ish.common.types.AutomationStatus
+import ish.common.types.TriggerType
 import ish.common.types.ClassCostFlowType
 import ish.math.Money
 import ish.oncourse.server.ICayenneService
@@ -24,10 +26,12 @@ import ish.oncourse.server.cayenne.ClassCost
 import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.cayenne.CourseClassPaymentPlanLine
 import ish.oncourse.server.cayenne.Enrolment
+import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.Tax
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.util.MoneyUtil
+import org.apache.cayenne.DataObject
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.Persistent
 import org.apache.cayenne.access.DataContext
@@ -81,6 +85,7 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
     private final IPermissionService permissionService
     private final AssistantConfig config
     private final Clock clock
+    private final AssistantSideEffects sideEffects
 
     @Inject
     ProposeClassFeeTool(ICayenneService cayenneService, IPermissionService permissionService, AssistantConfig config) {
@@ -92,6 +97,7 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
         this.permissionService = permissionService
         this.config = config
         this.clock = clock
+        this.sideEffects = new AssistantSideEffects(clock)
     }
 
     @Override
@@ -107,7 +113,8 @@ after, what the change doesn't affect and any warnings, and confirms it themselv
 and you can never confirm it. Use it when the user asks to change, raise or lower class or course fees; a course's \
 fee is the fee of its classes, so list its classes, e.g. found with count_records. All the classes get the same new \
 fee, at most ${AssistantChangeSet.MAX_RECORDS} classes. After it, say in one sentence what the card proposes, mention \
-its warnings, and never say the fee has changed.""".toString()
+its warnings and its side effects (what else happens on Confirm, e.g. an automation that messages students), never \
+add side effects it doesn't list, and never say the fee has changed.""".toString()
     }
 
     @Override
@@ -224,6 +231,9 @@ its warnings, and never say the fee has changed.""".toString()
         List<String> unchanged = []
         List<String> warnings = []
         List<String> problems = []
+        // the fields saving the changes writes, which decide the automations they trigger
+        Set<String> classAttributes = new LinkedHashSet<>([CourseClass.MODIFIED_ON.name])
+        Set<String> costAttributes = new LinkedHashSet<>([ClassCost.MODIFIED_ON.name])
         for (CourseClass courseClass : classes) {
             ClassCost cost = studentFee(courseClass)
             String label = label(courseClass)
@@ -242,11 +252,18 @@ its warnings, and never say the fee has changed.""".toString()
             BigDecimal rate = cost.tax?.rate
             Money exTax = Money.of(MoneyUtil.calculatePriceExFromPriceInc(fee, rate).toBigDecimal())
             Money taxAdjustment = MoneyUtil.calculateTaxAdjustment(fee, exTax, rate)
+            Map<String, Object> costBefore = [(ClassCost.PER_UNIT_AMOUNT_EX_TAX.name): cost.perUnitAmountExTax,
+                                              (ClassCost.TAX_ADJUSTMENT.name)        : cost.taxAdjustment] as Map<String, Object>
+            Map<String, Object> classBefore = [(CourseClass.FEE_EX_GST.name)    : courseClass.feeExGst,
+                                               (CourseClass.DEPOSIT.name)       : courseClass.deposit,
+                                               (CourseClass.TAX_ADJUSTMENT.name): courseClass.taxAdjustment] as Map<String, Object>
             cost.perUnitAmountExTax = exTax
             cost.taxAdjustment = taxAdjustment
             // what saving the cost does to the class's own fee
             courseClass.updateClassFee()
             Money after = courseClass.feeIncGst
+            costAttributes.addAll(changedFields(costBefore, cost))
+            classAttributes.addAll(changedFields(classBefore, courseClass))
 
             problems.addAll(problemsOf(label, courseClass, cost, fee))
             warnings.addAll(warningsOf(label, courseClass, before, after))
@@ -270,7 +287,46 @@ its warnings, and never say the fee has changed.""".toString()
                 ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
                 : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
         return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes,
-                notAffected(changed, unchanged), warnings, problems, notUndoable(changed), clock.millis())
+                notAffected(changed, unchanged), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes),
+                problems, notUndoable(changed), clock.millis())
+    }
+
+    /**
+     * @param before values of the record's fields before the change, by field
+     * @return the fields of these whose value the change sets to another
+     */
+    private static List<String> changedFields(Map<String, Object> before, DataObject record) {
+        return before.findAll { String field, Object value -> value != record.readProperty(field) }
+                .collect { String field, Object value -> field }
+    }
+
+    /**
+     * What else happens when the new fees are confirmed: the automations enabled now that saving the classes and
+     * their fees triggers, the students they may message, and the website listings that show the new fee.
+     *
+     * @param classes the classes whose fee changes
+     * @param classAttributes the fields of the classes saving them writes
+     * @param costAttributes the fields of their fees saving them writes
+     */
+    private List<String> sideEffectsOf(ObjectContext context, List<CourseClass> classes, Set<String> classAttributes,
+                                       Set<String> costAttributes) {
+        int students = AssistantSideEffects.students(context, classes)
+        String when = classes.size() == 1 ? 'when the class is saved' : 'when each class is saved'
+        List<String> effects = []
+        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes), when, students))
+        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'ClassCost', costAttributes),
+                classes.size() == 1 ? 'when the fee of the class is saved' : 'when the fee of each class is saved', students))
+        int listed = sideEffects.onWebsite(classes).size()
+        if (listed > 0) {
+            if (classes.size() == 1) {
+                effects.add('The website lists this class: it will show the new fee.')
+            } else if (listed == classes.size()) {
+                effects.add("The website lists these ${listed} classes: they will show the new fee.".toString())
+            } else {
+                effects.add("The website lists ${listed} of these classes: ${listed == 1 ? 'it' : 'they'} will show the new fee.".toString())
+            }
+        }
+        return effects
     }
 
     /**
@@ -514,6 +570,19 @@ its warnings, and never say the fee has changed.""".toString()
         records.put("payment plan of ${key(courseClass)}".toString(), [lines: plan.collect { CourseClassPaymentPlanLine it -> it.id }] as Map<String, Object>)
         for (CourseClassPaymentPlanLine line : plan) {
             records.put(key(line), snapshot(context, line))
+        }
+        // what the card's side effects come from: the course's website flag (the class's own is in its record) and the
+        // automations saving the change may trigger, e.g. one enabled since the proposal makes it stale
+        records.put("website listing of ${key(courseClass)}".toString(), [course: courseClass.course.isShownOnWeb] as Map<String, Object>)
+        List<Script> scripts = ObjectSelect.query(Script)
+                .where(Script.AUTOMATION_STATUS.eq(AutomationStatus.ENABLED))
+                .and(Script.TRIGGER_TYPE.eq(TriggerType.ENTITY_EVENT))
+                .and(Script.ENTITY_CLASS.in('CourseClass', 'ClassCost'))
+                .orderBy(Script.ID.asc())
+                .select(context)
+        records.put('automations on saving classes and fees', [ids: scripts.collect { Script it -> it.id }] as Map<String, Object>)
+        for (Script script : scripts) {
+            records.put(key(script), snapshot(context, script))
         }
         return records
     }
