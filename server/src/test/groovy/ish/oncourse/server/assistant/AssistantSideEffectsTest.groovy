@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.cayenne.Course
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.security.api.permission.PermissionCheckingResult
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.access.DataContext
@@ -30,6 +31,8 @@ import org.apache.cayenne.query.SelectById
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+
+import javax.ws.rs.HttpMethod
 
 import static org.mockito.ArgumentMatchers.anyString
 import static org.mockito.Mockito.mock
@@ -49,11 +52,12 @@ class AssistantSideEffectsTest extends TestWithDatabase {
     private static final String LMS_SYNC_TWO = 'Automation "Sync class to LMS" runs when each class is saved.'
     private static final String BUDGET_WATCHER_TWO = 'Automation "Budget watcher" runs when the fee of each class is saved.'
 
+    private IPermissionService permissions
     private ProposeClassFeeTool tool
 
     @BeforeEach
     void createTool() {
-        IPermissionService permissions = mock(IPermissionService)
+        permissions = mock(IPermissionService)
         when(permissions.hasAccess(anyString(), anyString())).thenReturn(PermissionCheckingResult.successful())
         tool = new ProposeClassFeeTool(cayenneService, permissions, new AssistantConfig(dataChanges: true))
     }
@@ -113,6 +117,34 @@ class AssistantSideEffectsTest extends TestWithDatabase {
         Assertions.assertTrue(effects.contains(
                 'Automation "Price review notice" runs when each class is saved and sends messages: it may notify up to 2 enrolled students.'),
                 effects.toString())
+    }
+
+    @Test
+    void automationsAreNotNamedToUsersWhoCantViewThem() {
+        when(permissions.hasAccess(PermissionServiceFactory.ROOT_API + ProposeClassFeeTool.VIEW_AUTOMATION_PATH, HttpMethod.GET))
+                .thenReturn(new PermissionCheckingResult(false))
+
+        Assertions.assertEquals([
+                'An automation runs when each class is saved and sends messages: it may notify up to 2 enrolled students.',
+                'An automation runs when each class is saved.',
+                'An automation runs when the fee of each class is saved.',
+                'The website lists 1 of these classes: it will show the new fee.',
+        ], propose(['ATT1-123', 'ATT1-124']).sideEffects)
+    }
+
+    @Test
+    void messageBlocksOfAutomations() {
+        ObjectContext context = cayenneService.newContext
+        Script script = context.newObject(Script)
+        ['message { template "x" }', 'email {\n to "a@example.edu" }', 'smtp { to "a@example.edu" }', 'sms(to: "0400")'].each { String body ->
+            script.script = body
+            Assertions.assertTrue(AssistantSideEffects.sendsMessages(script), body)
+        }
+        ['lms.sync(record)', 'def messageCount = 1', 'record.email = "a@example.edu"'].each { String body ->
+            script.script = body
+            Assertions.assertFalse(AssistantSideEffects.sendsMessages(script), body)
+        }
+        context.rollbackChanges()
     }
 
     @Test

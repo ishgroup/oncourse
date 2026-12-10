@@ -36,9 +36,10 @@ import java.util.regex.Pattern
 class AssistantSideEffects {
 
     /**
-     * A message block of an automation, e.g. {@code message { template ... }}, {@code email { ... }} or {@code sms(...)}
+     * A message block of an automation, one of the blocks that send messages, e.g. {@code message { template ... }},
+     * {@code email { ... }}, {@code smtp { ... }} or {@code sms(...)}
      */
-    private static final Pattern MESSAGE = Pattern.compile(/\b(message|email|sms)\s*[({]/)
+    private static final Pattern MESSAGE = Pattern.compile(/\b(message|email|smtp|sms)\s*[({]/)
 
     private final Clock clock
 
@@ -122,17 +123,20 @@ class AssistantSideEffects {
      * @param scripts the automations that run
      * @param when when they run, e.g. "when a class is saved"
      * @param students students enrolled in the classes, whom an automation that sends messages may message
+     * @param named true if the user may view automations: otherwise their names aren't shown, and the same lines are
+     * listed once
      */
-    static List<String> automations(List<Script> scripts, String when, int students) {
+    static List<String> automations(List<Script> scripts, String when, int students, boolean named) {
         return scripts.collect { Script script ->
+            String automation = named ? "Automation \"${script.name}\"" : 'An automation'
             if (sendsMessages(script) && students > 0) {
-                return "Automation \"${script.name}\" runs ${when} and sends messages: it may notify up to ${students} enrolled ${students == 1 ? 'student' : 'students'}.".toString()
+                return "${automation} runs ${when} and sends messages: it may notify up to ${students} enrolled ${students == 1 ? 'student' : 'students'}.".toString()
             }
             if (sendsMessages(script)) {
-                return "Automation \"${script.name}\" runs ${when} and sends messages.".toString()
+                return "${automation} runs ${when} and sends messages.".toString()
             }
-            return "Automation \"${script.name}\" runs ${when}.".toString()
-        }
+            return "${automation} runs ${when}.".toString()
+        }.unique()
     }
 
     private static List<Script> byName(List<Script> scripts) {

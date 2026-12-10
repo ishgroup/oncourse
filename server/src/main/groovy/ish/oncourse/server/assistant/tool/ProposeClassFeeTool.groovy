@@ -72,6 +72,9 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
     // the operation that changes a budget item, which the user must be allowed for Confirm
     static final String EDIT_BUDGET_PATH = '/v1/list/entity/courseClass/budget/'
 
+    // the operation that views an automation: the card names the automations a change triggers only to users allowed it
+    static final String VIEW_AUTOMATION_PATH = '/v1/list/entity/script/0'
+
     // a fee changed by more than this share of the current fee gets a warning
     static final BigDecimal BIG_CHANGE = new BigDecimal('0.5')
 
@@ -311,11 +314,14 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
     private List<String> sideEffectsOf(ObjectContext context, List<CourseClass> classes, Set<String> classAttributes,
                                        Set<String> costAttributes) {
         int students = AssistantSideEffects.students(context, classes)
+        // the automations' names only for a user who may view automations
+        boolean named = permissionService.hasAccess(PermissionServiceFactory.ROOT_API + VIEW_AUTOMATION_PATH, HttpMethod.GET).successful
         String when = classes.size() == 1 ? 'when the class is saved' : 'when each class is saved'
         List<String> effects = []
-        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes), when, students))
+        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes),
+                when, students, named))
         effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'ClassCost', costAttributes),
-                classes.size() == 1 ? 'when the fee of the class is saved' : 'when the fee of each class is saved', students))
+                classes.size() == 1 ? 'when the fee of the class is saved' : 'when the fee of each class is saved', students, named))
         int listed = sideEffects.onWebsite(classes).size()
         if (listed > 0) {
             if (classes.size() == 1) {
