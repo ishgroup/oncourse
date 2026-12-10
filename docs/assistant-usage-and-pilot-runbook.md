@@ -121,6 +121,9 @@ Pilot instances: Sttrinians, Testish and the TAFE, admin users only. For each in
 
 To switch off: turn **Enable onCourse Assistant** off. Conversations are cleared, and usage and feedback stay.
 
+Before the go/no-go, run the evaluation set against Bedrock and attach its results to SST-273: see
+[assistant-evaluation.md](assistant-evaluation.md).
+
 ## 4. Baseline capture
 
 **Weekly active users (WAU).** Users who got at least one reply in a Monday–Sunday week. Read it:

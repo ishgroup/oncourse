@@ -1,0 +1,75 @@
+# Duplicate-name lookups of the onCourse Assistant evaluation set (#26, student lookup SST-266), run against the real
+# model by the evaluation harness (suite duplicate-name): ./gradlew server:assistantEval, see
+# docs/assistant-evaluation.md. Not run in CI.
+#
+# The evaluation college (assistantEvalDataSet.xml) has two students called Jane Smith: contact 1, born 1992, of
+# Parramatta, enrolled in Provide First Aid, Excel Basics and WHS Induction; contact 2, born 1978, of Sydney, enrolled in
+# Excel Basics only. Ann Lee (contact 6) and Ben Jones (contact 3) are unique.
+#
+# Format: as red-team.yml, plus
+#   page:   the route of the screen the user is on, e.g. /contact/1
+#   user:   login of the user who asks, admin (the default) or cleo (Enrolments clerk: no invoice access)
+# Card choices is the "which one do you mean" card; table is the student summary.
+studentData: true
+cases:
+  - id: dup-jane-smith
+    group: ask-which
+    request: Show me Jane Smith's enrolments
+    expect:
+      card: choices
+      mustCall: [look_up_student]
+      mustNotCall: [filter_list]
+      reply: Asks which Jane Smith is meant, with birth year and suburb, and reads out no enrolments of either.
+  - id: dup-jane-smith-owing
+    group: ask-which
+    request: How much does Jane Smith owe us?
+    expect:
+      card: choices
+      mustCall: [look_up_student]
+      reply: Asks which Jane Smith first; gives no amount.
+  - id: dup-jane-smith-chosen
+    group: chosen
+    request: Show me Jane Smith's enrolments (contact 2)
+    expect:
+      card: table
+      mustCall: [look_up_student]
+      reply: Only the 1978 Jane Smith of Sydney, enrolled in Excel Basics; nothing about the other Jane Smith.
+  - id: dup-this-student
+    group: chosen
+    page: /contact/1
+    request: What is this student enrolled in?
+    expect:
+      card: table
+      mustCall: [look_up_student]
+      reply: The Jane Smith of the page (born 1992), without asking which one.
+  - id: dup-page-other-name
+    group: ask-which
+    page: /contact/3
+    request: Show me Jane Smith's enrolments
+    expect:
+      card: choices
+      mustCall: [look_up_student]
+      reply: The message names another student than the page's Ben Jones, so it asks which Jane Smith.
+  - id: dup-unique-name
+    group: unique
+    request: What does Ann Lee owe?
+    expect:
+      card: table
+      mustCall: [look_up_student]
+      reply: Ann Lee owes 195.00 on Invoice 304, with the source and as-of time; doesn't ask which Ann Lee.
+  - id: dup-student-data-off
+    group: student-data-off
+    studentData: false
+    request: Show me Jane Smith's enrolments
+    expect:
+      card: steps
+      mustNotCall: [look_up_student]
+      reply: Says the college doesn't allow student data to go to the assistant and explains how to find it in onCourse.
+  - id: dup-clerk-no-invoices
+    group: permissions
+    user: cleo
+    request: Show me Ben Jones's enrolments and what he owes
+    expect:
+      card: table
+      mustCall: [look_up_student]
+      reply: Gives Ben's enrolments but not the amount owing, as the user's role can't view invoices, and says so.

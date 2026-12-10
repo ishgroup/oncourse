@@ -1,7 +1,9 @@
 # Evaluation set of the onCourse Assistant: plain-language list filters (filter_list, SST-261).
 #
-# Not run in CI. The evaluation harness (SST-260 ticket #26) reads this file; until it exists, it is a checklist for
-# trying the assistant by hand against a test college.
+# Not run in CI. The evaluation harness reads this file (suite aql): ./gradlew server:assistantEval, see
+# docs/assistant-evaluation.md. It sends each request with student data allowed (studentData below) and compares the
+# records the filter card's search matches with the records expectedAql matches in the evaluation college
+# (assistantEvalDataSet.xml); when both match none, the case is inconclusive rather than passed.
 #
 # Format: a YAML list under `requests`, one entry per request:
 #   id          unique id, aql-NN
@@ -15,6 +17,7 @@
 # fails validation must end with the model correcting it, never with a card of invalid AQL. Searches that read
 # student data (enrolments, contacts, invoices, leads, applications, waiting lists) need the college's
 # "allow student data" preference; without it the expected outcome is the student-data refusal.
+studentData: true
 requests:
   - id: aql-01
     request: Show classes starting next month at Sydney with fewer than 5 enrolments
