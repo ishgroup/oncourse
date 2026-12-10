@@ -397,7 +397,7 @@ its warnings, and never say the fee has changed.""".toString()
             ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost == null || courseClass == null || cost.courseClass != courseClass
-                    || inputs(dataContext, courseClass, cost) != change.proposedRecords) {
+                    || !sameRecords(inputs(dataContext, courseClass, cost), change.proposedRecords)) {
                 return false
             }
             costs.put(change, cost)
@@ -434,7 +434,7 @@ its warnings, and never say the fee has changed.""".toString()
             ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost != null && courseClass != null && cost.courseClass == courseClass
-                    && inputs(context as DataContext, courseClass, cost) == applied[i]) {
+                    && sameRecords(inputs(context as DataContext, courseClass, cost), applied[i])) {
                 costs.put(change, cost)
             }
         }
@@ -516,6 +516,66 @@ its warnings, and never say the fee has changed.""".toString()
             records.put(key(line), snapshot(context, line))
         }
         return records
+    }
+
+    /**
+     * Compares records as {@link #inputs} reads them, field by field: the same records, each with the same fields, and
+     * every field with the same value by {@link #sameValue}.
+     *
+     * @return true if none of the records changed
+     */
+    static boolean sameRecords(Map<String, Map<String, Object>> now, Map<String, Map<String, Object>> before) {
+        if (now == null || before == null || now.keySet() != before.keySet()) {
+            return false
+        }
+        return now.every { String record, Map<String, Object> fields ->
+            Map<String, Object> earlier = before.get(record)
+            fields != null && earlier != null && fields.keySet() == earlier.keySet() &&
+                    fields.every { String field, Object value -> sameValue(value, earlier.get(field)) }
+        }
+    }
+
+    /**
+     * Amounts and numbers by value, whatever their class or scale: 200.0 and 200.00, an Integer and a Long, Money and
+     * BigDecimal. Arrays by content. Anything else by equals, so that values of different kinds never match, e.g. a
+     * number and a string.
+     */
+    static boolean sameValue(Object a, Object b) {
+        if (a == null || b == null) {
+            return a == null && b == null
+        }
+        BigDecimal first = decimal(a)
+        BigDecimal second = decimal(b)
+        if (first != null || second != null) {
+            return first != null && second != null && first.compareTo(second) == 0
+        }
+        if (a.class.array && b.class.array) {
+            return Objects.deepEquals(a, b)
+        }
+        return a.equals(b)
+    }
+
+    /**
+     * @return the value as a decimal if it is an amount or a number, otherwise null
+     */
+    private static BigDecimal decimal(Object value) {
+        if (value instanceof Money) {
+            return (value as Money).toBigDecimal()
+        }
+        if (value instanceof BigDecimal) {
+            return value as BigDecimal
+        }
+        if (value instanceof BigInteger) {
+            return new BigDecimal(value as BigInteger)
+        }
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            return BigDecimal.valueOf((value as Number).longValue())
+        }
+        if (value instanceof Double || value instanceof Float) {
+            double number = (value as Number).doubleValue()
+            return Double.isNaN(number) || Double.isInfinite(number) ? null : BigDecimal.valueOf(number)
+        }
+        return null
     }
 
     /**

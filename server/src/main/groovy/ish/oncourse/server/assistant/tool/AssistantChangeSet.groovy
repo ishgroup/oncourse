@@ -192,6 +192,11 @@ final class AssistantChangeSet {
     private volatile boolean undoable
 
     /**
+     * Set once it is dropped, e.g. with the session: an Undo already under way then commits nothing
+     */
+    private volatile boolean expiredForUndo
+
+    /**
      * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
      */
     final ReentrantLock decision = new ReentrantLock()
@@ -254,6 +259,13 @@ final class AssistantChangeSet {
         return (undoable && now == Status.APPLIED) || now == Status.UNDOING
     }
 
+    /**
+     * @return true once it was dropped, e.g. with the session, so that an Undo under way must not commit
+     */
+    boolean isExpiredForUndo() {
+        return expiredForUndo
+    }
+
     List<Map<String, Map<String, Object>>> getAppliedRecords() {
         return appliedRecords
     }
@@ -294,6 +306,7 @@ final class AssistantChangeSet {
      */
     void expire() {
         status.compareAndSet(Status.PROPOSED, Status.EXPIRED)
+        expiredForUndo = true
         undoable = false
     }
 

@@ -148,6 +148,27 @@ class AssistantChangeSetService {
      * @return the status: applying or undoing only if the other request takes longer than {@link #decideWaitMillis}
      */
     AssistantChangeSet.Status status(String changeSetId) {
+        return lookUp(changeSetId).status
+    }
+
+    /**
+     * Where a change set is, read once: its settled status, and whether the user may still undo it.
+     */
+    static final class Lookup {
+        final AssistantChangeSet.Status status
+        final boolean canUndo
+
+        Lookup(AssistantChangeSet.Status status, boolean canUndo) {
+            this.status = status
+            this.canUndo = canUndo
+        }
+    }
+
+    /**
+     * As {@link #status}, with whether the user may still undo it, from one lookup of the change set: it can't be
+     * found for one and gone for the other, e.g. when the session ends in between.
+     */
+    Lookup lookUp(String changeSetId) {
         AssistantChangeSet changeSet = find(changeSetId)
         boolean locked
         try {
@@ -157,22 +178,13 @@ class AssistantChangeSetService {
             locked = false
         }
         if (!locked) {
-            return inFlight(changeSet)
+            return new Lookup(inFlight(changeSet), false)
         }
         try {
-            return changeSet.status
+            return new Lookup(changeSet.status, changeSet.undoable)
         } finally {
             changeSet.decision.unlock()
         }
-    }
-
-    /**
-     * Looks the current user's change set up, changing nothing.
-     *
-     * @return true if it is applied and the user may still undo it
-     */
-    boolean canUndo(String changeSetId) {
-        return find(changeSetId).undoable
     }
 
     /**
@@ -268,6 +280,9 @@ class AssistantChangeSetService {
         }
         if (!appliedRecords.empty && appliedRecords[0] != null) {
             changeSet.appliedAs(appliedRecords[0])
+        } else {
+            // applied, but without a complete record of how: it can't be undone
+            changeSet.noLongerUndoable()
         }
         // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
@@ -317,16 +332,45 @@ class AssistantChangeSetService {
      * Reads the records as stored after the commit, still in its transaction and with the records locked, in a new
      * context so that they come from the database, as Undo reads them.
      *
-     * @return the records by change, or null if they couldn't be read: the change set is applied, but can't be undone
+     * A failure doesn't stop Confirm: its changes are committed all the same, and only Undo is lost. So the failure is
+     * logged and no records are returned, never part of them: Undo would take a record missing from them for unchanged.
+     *
+     * @return the records of every change, or null if they couldn't all be read: the change set is applied, but can't
+     * be undone
      */
     private List<Map<String, Map<String, Object>>> readAppliedRecords(AssistantUndoableTool tool, AssistantChangeSet changeSet) {
+        List<Map<String, Map<String, Object>>> records
         try {
-            return tool.appliedRecords(changeSet, cayenneService.newContext)
+            records = tool.appliedRecords(changeSet, cayenneService.newContext)
         } catch (Exception e) {
-            logger.warn("onCourse Assistant change set of {} was applied, but can't be undone: {}", tool.name, e.class.name)
+            logger.warn("onCourse Assistant change set of {} is applied, but can't be undone: its records couldn't be read after the commit: {}",
+                    tool.name, e.class.name)
             logger.debug("onCourse Assistant change set of {} can't be undone", tool.name, e)
             return null
         }
+        if (!complete(records, changeSet)) {
+            logger.warn("onCourse Assistant change set of {} is applied, but can't be undone: its records read after the commit are incomplete",
+                    tool.name)
+            return null
+        }
+        return records
+    }
+
+    /**
+     * @return true if there are the records of every change, each with every record it was proposed with, and none empty
+     */
+    static boolean complete(List<Map<String, Map<String, Object>>> records, AssistantChangeSet changeSet) {
+        if (records == null || records.size() != changeSet.changes.size()) {
+            return false
+        }
+        for (int i = 0; i < records.size(); i++) {
+            Map<String, Map<String, Object>> applied = records[i]
+            if (applied == null || applied.empty || applied.keySet() != changeSet.changes[i].proposedRecords.keySet()
+                    || applied.values().any { Map<String, Object> it -> it == null || it.empty }) {
+                return false
+            }
+        }
+        return true
     }
 
     /**
@@ -347,6 +391,10 @@ class AssistantChangeSetService {
             EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
         }
         return decide(changeSet, AssistantChangeSet.Status.APPLIED) {
+            // dropped since it was found, e.g. by the user's logout
+            if (changeSet.expiredForUndo) {
+                throw clientError(Response.Status.NOT_FOUND.statusCode, NOT_FOUND_MSG)
+            }
             if (!(tool instanceof AssistantUndoableTool) || !changeSet.undoable) {
                 throw undoConflict(changeSet, AssistantChangeSet.Status.APPLIED)
             }
@@ -381,6 +429,10 @@ class AssistantChangeSetService {
                 undone = undoInTransaction(tool, changeSet)
             }
         } catch (Exception e) {
+            if (expiredDuringUndo(e)) {
+                logger.info("onCourse Assistant change set of {} expired during Undo: nothing undone", tool.name)
+                throw clientError(Response.Status.NOT_FOUND.statusCode, NOT_FOUND_MSG)
+            }
             ValidationException invalid = validationCause(e)
             if (invalid != null) {
                 logger.info("onCourse Assistant change set of {} not valid at Undo", tool.name)
@@ -401,6 +453,29 @@ class AssistantChangeSetService {
     }
 
     /**
+     * @return true if the failure is, or was caused by, the change set expiring before Undo's commit, e.g. wrapped by
+     * the transaction
+     */
+    private static boolean expiredDuringUndo(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+        for (Throwable t = failure; t != null && seen.add(t); t = t.cause) {
+            if (t instanceof ExpiredDuringUndo) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Rolls Undo's transaction back: the change set expired before its commit.
+     */
+    private static final class ExpiredDuringUndo extends RuntimeException {
+        ExpiredDuringUndo() {
+            super('expired during undo', null, false, false)
+        }
+    }
+
+    /**
      * The check and the commit of Undo in one transaction, as for Confirm.
      *
      * @return true if committed, false if a record changed since the change set was applied and nothing was changed
@@ -411,6 +486,12 @@ class AssistantChangeSetService {
             return cayenneService.serverRuntime.performInTransaction({
                 if (!tool.undo(changeSet, context)) {
                     return false
+                }
+                // the session ended or the chat was restarted since Undo started: nothing is undone. Expiry doesn't wait
+                // for the change set's lock, so this check, the last before the commit, decides: expired before it,
+                // the transaction rolls back whole; after it, the commit undoes the change whole
+                if (changeSet.expiredForUndo) {
+                    throw new ExpiredDuringUndo()
                 }
                 AuditContext.Scope scope = AuditContext.open(AuditContext.assistantUndo(changeSet.requestText, changeSet.id))
                 try {

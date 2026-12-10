@@ -94,14 +94,16 @@ class AssistantApiImpl implements AssistantApi {
 
     @Override
     AssistantChangeSetResultDTO getChangeSet(String id) {
-        AssistantChangeSet.Status status = changeSetService.status(id)
+        // one lookup: the status and whether it can be undone come from the same change set
+        AssistantChangeSetService.Lookup lookup = changeSetService.lookUp(id)
+        AssistantChangeSet.Status status = lookup.status
         // a message only when the card has to say why: still being applied or undone, stale or expired. Proposed,
         // applied, cancelled and undone speak for themselves
         boolean explained = status in [AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.UNDOING,
                                        AssistantChangeSet.Status.STALE, AssistantChangeSet.Status.EXPIRED]
         return new AssistantChangeSetResultDTO(changeSetId: id, status: toDTO(status),
                 errorMessage: explained ? AssistantChangeSetService.conflictMessage(status) : null,
-                canUndo: changeSetService.canUndo(id))
+                canUndo: lookup.canUndo)
     }
 
     @Override

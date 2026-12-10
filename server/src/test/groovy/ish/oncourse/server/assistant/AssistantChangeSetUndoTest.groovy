@@ -127,7 +127,14 @@ class AssistantChangeSetUndoTest extends TestWithDatabase {
         created[0] = permissionService
 
         config = new AssistantConfig(dataChanges: true)
-        registry = new AssistantToolRegistry([new ProposeClassFeeTool(cayenneService, permissionService, config) as AssistantTool])
+        useTool(new ProposeClassFeeTool(cayenneService, permissionService, config))
+    }
+
+    /**
+     * Proposes, confirms and undoes with this class fee tool from now on.
+     */
+    private void useTool(ProposeClassFeeTool tool) {
+        registry = new AssistantToolRegistry([tool as AssistantTool])
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
     }
@@ -396,6 +403,97 @@ class AssistantChangeSetUndoTest extends TestWithDatabase {
         ClientErrorException expired = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
         Assertions.assertEquals(404, expired.response.status)
         assertFees('250.00', '250.00', '220.00')
+    }
+
+    /**
+     * The records read after Confirm's commit are what Undo checks: when they can't be read, Confirm still saves the
+     * change, but it can't be undone, rather than be undone against records that were never read.
+     */
+    @Test
+    void changeWhoseRecordsCantBeReadAfterTheCommitIsAppliedButCantBeUndone() {
+        useTool(new ProposeClassFeeTool(cayenneService, permissionService, config) {
+            @Override
+            List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+                throw new IllegalStateException('database gone')
+            }
+        })
+
+        AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
+
+        assertFees('250.00', '250.00', '220.00')
+        Assertions.assertFalse(changeSet.undoable)
+        Assertions.assertNull(changeSet.appliedRecords)
+        Assertions.assertFalse(service.lookUp(changeSet.id).canUndo)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetService.NOT_UNDOABLE_MSG, conflictOf(refused).errorMessage)
+        assertFees('250.00', '250.00', '220.00')
+    }
+
+    @Test
+    void incompleteRecordsAfterTheCommitAreNeverTrusted() {
+        useTool(new ProposeClassFeeTool(cayenneService, permissionService, config) {
+            @Override
+            List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+                // the first class only, and that one without its fee
+                Map<String, Map<String, Object>> first = new LinkedHashMap<>(super.appliedRecords(changeSet, context)[0])
+                first.remove('ClassCost 11')
+                List<Map<String, Map<String, Object>>> records = []
+                records.add(first)
+                return records
+            }
+        })
+
+        AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, changeSet.status)
+        Assertions.assertFalse(changeSet.undoable)
+        Assertions.assertNull(changeSet.appliedRecords)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+        Assertions.assertEquals(AssistantChangeSetService.NOT_UNDOABLE_MSG, conflictOf(refused).errorMessage)
+        assertFees('250.00', '250.00', '220.00')
+    }
+
+    /**
+     * The session ends while Undo writes the records back: expiry doesn't wait for the change set, so Undo checks again
+     * just before its commit and rolls back whole.
+     */
+    @Test
+    void sessionEndingDuringUndoUndoesNothing() {
+        AssistantConversationStore currentStore = store
+        useTool(new ProposeClassFeeTool(cayenneService, permissionService, config) {
+            @Override
+            boolean undo(AssistantChangeSet changeSet, ObjectContext context) {
+                boolean undone = super.undo(changeSet, context)
+                // logout, after the records were written back in the context, before the commit
+                currentStore.clearForUser(BELLA_ID)
+                return undone
+            }
+        })
+        AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(404, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, changeSet.status)
+        Assertions.assertFalse(changeSet.undoable)
+        assertFees('250.00', '250.00', '220.00')
+        Assertions.assertTrue(auditsOf('ClassCost', [11L, 12L]).every { Audit it -> it.action != AuditAction.UNDO })
+    }
+
+    @Test
+    void lookUpReadsTheStatusAndUndoOnce() {
+        AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
+
+        AssistantChangeSetService.Lookup applied = service.lookUp(changeSet.id)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, applied.status)
+        Assertions.assertTrue(applied.canUndo)
+
+        service.undo(changeSet.id)
+        AssistantChangeSetService.Lookup undone = service.lookUp(changeSet.id)
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, undone.status)
+        Assertions.assertFalse(undone.canUndo)
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, service.status(changeSet.id))
     }
 
     @Test
