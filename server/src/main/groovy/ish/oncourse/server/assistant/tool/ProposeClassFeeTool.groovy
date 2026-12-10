@@ -75,6 +75,9 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
     // the operation that views an automation: the card names the automations a change triggers only to users allowed it
     static final String VIEW_AUTOMATION_PATH = '/v1/list/entity/script/0'
 
+    // the key of a change's target with what its side effects come from, see sideEffectInputs
+    static final String SIDE_EFFECT_INPUTS = 'sideEffectInputs'
+
     // a fee changed by more than this share of the current fee gets a warning
     static final BigDecimal BIG_CHANGE = new BigDecimal('0.5')
 
@@ -246,8 +249,9 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
                 continue
             }
             // everything the card's amounts and checks come from, as it is now, before the change: Confirm is refused
-            // if any of it changes meanwhile
+            // if any of it changes meanwhile, and so is it if what its side effects come from changes
             Map<String, Map<String, Object>> proposed = inputs(context, courseClass, cost)
+            Map<String, Map<String, Object>> effectInputs = sideEffectInputs(context, courseClass)
 
             // what Undo writes back
             BigDecimal beforeExTax = cost.perUnitAmountExTax?.toBigDecimal()
@@ -275,7 +279,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
                      // what Confirm locks besides the class and its fee
                      taxIds: [cost.tax?.id, courseClass.tax?.id].findAll { Long it -> it != null }.unique(),
                      accountId: courseClass.incomeAccount?.id,
-                     beforePerUnitAmountExTax: beforeExTax, beforeTaxAdjustment: beforeTaxAdjustment] as Map<String, Object>,
+                     beforePerUnitAmountExTax: beforeExTax, beforeTaxAdjustment: beforeTaxAdjustment,
+                     (SIDE_EFFECT_INPUTS): effectInputs] as Map<String, Object>,
                     proposed))
             changed.add(courseClass)
         }
@@ -459,7 +464,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost == null || courseClass == null || cost.courseClass != courseClass
-                    || !sameRecords(inputs(dataContext, courseClass, cost), change.proposedRecords)) {
+                    || !sameRecords(inputs(dataContext, courseClass, cost), change.proposedRecords)
+                    || !sameRecords(sideEffectInputs(dataContext, courseClass), change.target.get(SIDE_EFFECT_INPUTS) as Map<String, Map<String, Object>>)) {
                 return false
             }
             costs.put(change, cost)
@@ -577,8 +583,20 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         for (CourseClassPaymentPlanLine line : plan) {
             records.put(key(line), snapshot(context, line))
         }
-        // what the card's side effects come from: the course's website flag (the class's own is in its record) and the
-        // automations saving the change may trigger, e.g. one enabled since the proposal makes it stale
+        return records
+    }
+
+    /**
+     * What the card's side effects come from, which Confirm checks besides {@link #inputs}: it is refused when the side
+     * effects it listed no longer hold. Undo checks only {@link #inputs}, the records the change wrote: an automation or
+     * a website flag changed since doesn't stop it. Kept in the change's target, apart from its proposed records.
+     *
+     * @return the records as stored, by record
+     */
+    static Map<String, Map<String, Object>> sideEffectInputs(DataContext context, CourseClass courseClass) {
+        Map<String, Map<String, Object>> records = new LinkedHashMap<>()
+        // the course's website flag (the class's own is in its record) and the automations saving the change may
+        // trigger, e.g. one enabled since the proposal makes it stale
         records.put("website listing of ${key(courseClass)}".toString(), [course: courseClass.course.isShownOnWeb] as Map<String, Object>)
         List<Script> scripts = ObjectSelect.query(Script)
                 .where(Script.AUTOMATION_STATUS.eq(AutomationStatus.ENABLED))

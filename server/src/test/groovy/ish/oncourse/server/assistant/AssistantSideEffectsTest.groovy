@@ -16,23 +16,35 @@ import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.common.types.AutomationStatus
 import ish.common.types.SystemEventType
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantSideEffects
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Course
+import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.cayenne.SystemUser
+import ish.oncourse.server.scripting.GroovyScriptService
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.security.api.permission.PermissionCheckingResult
+import ish.oncourse.server.services.AuditService
+import ish.oncourse.server.services.ISystemUserService
+import ish.oncourse.types.AuditAction
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.access.DataContext
+import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.query.SelectById
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 import javax.ws.rs.HttpMethod
+import java.util.concurrent.TimeUnit
 
 import static org.mockito.ArgumentMatchers.anyString
 import static org.mockito.Mockito.mock
@@ -52,14 +64,92 @@ class AssistantSideEffectsTest extends TestWithDatabase {
     private static final String LMS_SYNC_TWO = 'Automation "Sync class to LMS" runs when each class is saved.'
     private static final String BUDGET_WATCHER_TWO = 'Automation "Budget watcher" runs when the fee of each class is saved.'
 
+    private static final String SESSION = 'session-1'
+
     private IPermissionService permissions
     private ProposeClassFeeTool tool
+    private AssistantConversationStore store
+    private AssistantChangeSetService service
 
     @BeforeEach
     void createTool() {
         permissions = mock(IPermissionService)
         when(permissions.hasAccess(anyString(), anyString())).thenReturn(PermissionCheckingResult.successful())
-        tool = new ProposeClassFeeTool(cayenneService, permissions, new AssistantConfig(dataChanges: true))
+        AssistantConfig config = new AssistantConfig(dataChanges: true)
+        tool = new ProposeClassFeeTool(cayenneService, permissions, config)
+
+        // Confirm and Undo as the admin, in their session
+        ISystemUserService users = mock(ISystemUserService)
+        when(users.getCurrentSessionId()).thenReturn(SESSION)
+        when(users.getCurrentUser()).thenReturn(SelectById.query(SystemUser, 1L).selectOne(cayenneService.newContext))
+        PreferenceController preferences = injector.getInstance(PreferenceController)
+        preferences.setAssistantEnabled(true)
+        preferences.setAssistantAdminOnly(false)
+        store = new AssistantConversationStore()
+        service = new AssistantChangeSetService(preferences, users, store,
+                new AssistantToolRegistry([tool as AssistantTool]), config, cayenneService)
+    }
+
+    @Test
+    void confirmFiresTheListedAutomationsOnly() {
+        // the automations' entity triggers as the server loads them at start, from the automations enabled now
+        GroovyScriptService scripts = injector.getInstance(GroovyScriptService)
+        scripts.initTriggers()
+
+        AssistantChangeSet changeSet = propose(['ATT1-123', 'ATT1-124'])
+        Assertions.assertEquals([FEE_NOTICE_TWO, LMS_SYNC_TWO, BUDGET_WATCHER_TWO,
+                                 'The website lists 1 of these classes: it will show the new fee.'], changeSet.sideEffects)
+        store.addChangeSet(changeSet)
+
+        // a real Confirm: the commit listener of the server runs the automations its changes trigger
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(changeSet.id).status)
+
+        // the automations run one at a time, in the order they were triggered: once one run after the Confirm has
+        // finished, every one the Confirm triggered has
+        scripts.runScript(SelectById.query(Script, 30L).selectOne(cayenneService.newContext))
+        Set<Long> ran = scriptsRun()
+        long waitUntil = System.currentTimeMillis() + 20000
+        while (!ran.contains(30L) && System.currentTimeMillis() < waitUntil) {
+            Thread.sleep(200)
+            ran = scriptsRun()
+        }
+        Assertions.assertTrue(ran.contains(30L), ran.toString())
+        ran.remove(30L)
+        // exactly the automations on the card: Fee change notice, Sync class to LMS and Budget watcher; not the
+        // disabled one, nor those of maximumPlaces, of creating a class, or of contacts
+        Assertions.assertEquals([10L, 11L, 13L] as Set, ran)
+    }
+
+    @Test
+    void undoIsNotRefusedWhenAnAutomationOrTheWebsiteFlagChangedSince() {
+        AssistantChangeSet changeSet = propose(['ATT1-123'])
+        store.addChangeSet(changeSet)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(changeSet.id).status)
+
+        // an enabled class fee automation is edited, another one enabled and the course taken off the website: they
+        // would refuse a Confirm, but Undo checks only the records the change wrote
+        ObjectContext context = cayenneService.newContext
+        Script script = SelectById.query(Script, 10L).selectOne(context)
+        script.script = 'message { template "ish.email.feeChangeV2"; record record.enrolments }'
+        SelectById.query(Script, 12L).selectOne(context).automationStatus = AutomationStatus.ENABLED
+        SelectById.query(Course, 1L).selectOne(context).isShownOnWeb = false
+        context.commitChanges()
+
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, service.undo(changeSet.id).status)
+        Assertions.assertEquals(0, new BigDecimal('220.00').compareTo(
+                SelectById.query(CourseClass, 1L).selectOne(cayenneService.newContext).feeIncGst.toBigDecimal()))
+    }
+
+    /**
+     * @return the ids of the automations that ran, successfully or not, as audited
+     */
+    private Set<Long> scriptsRun() {
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        return ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq('Script'))
+                .and(Audit.ACTION.in(AuditAction.SCRIPT_EXECUTED, AuditAction.SCRIPT_FAILED))
+                .select(cayenneService.newContext)
+                .collect { Audit it -> it.entityId } as Set<Long>
     }
 
     @Test

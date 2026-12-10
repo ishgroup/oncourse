@@ -109,6 +109,9 @@ class AssistantSideEffects {
     }
 
     /**
+     * An assumption, pending the PO's confirmation: onCourse has no single rule here for what the website lists, so a
+     * class counts as listed when it and its course are shown on the web, it isn't cancelled and hasn't finished.
+     *
      * @return true if the website lists the class now
      */
     boolean listed(CourseClass courseClass) {

@@ -60,6 +60,12 @@ describe("Side effects on the review card of the onCourse Assistant", () => {
     expect(screen.queryByRole("heading", { name: HEADING })).not.toBeInTheDocument();
   });
 
+  it("lists the side effects only before Confirm, not once the change is applied", () => {
+    renderCard([WEBSITE], { status: "applied" });
+
+    expect(screen.queryByRole("heading", { name: HEADING })).not.toBeInTheDocument();
+  });
+
   it("keeps the side effects separate from the warnings", () => {
     renderCard([WEBSITE], { warnings: ["ATT1-123 Basic computer skills is cancelled."] });
 

@@ -19,6 +19,7 @@
     16 New class notice: enabled, class created, sends messages
     20 Send class cancellation: enabled, class cancelled, sends messages
     21 Tutor cancellation notice: disabled, class cancelled, sends messages
+    30 Marker: on demand, run by a test after a Confirm to know when the automations it triggered have run
 -->
 <dataset>
   <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
@@ -127,6 +128,8 @@
           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <Script id="20" triggerType="3" name="Send class cancellation" enabled="2" onCourseEventType="3"
           script="message { template cancellationTemplate; record records }"
+          createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Script id="30" triggerType="4" name="Marker" enabled="2" script="def done = true"
           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <Script id="21" triggerType="3" name="Tutor cancellation notice" enabled="1" onCourseEventType="3"
           script="message { template classCancellationTemplate; record records }"
