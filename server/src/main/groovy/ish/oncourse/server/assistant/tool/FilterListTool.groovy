@@ -209,7 +209,8 @@ replaces it.'''
         }
 
         String explanation = text(input.get(EXPLANATION))
-        // Save as filter sends the search to the assistant, which proposes saving it: offered only when it may
+        // Save as filter sends the search to the assistant, which proposes saving it: offered only when it may, by the
+        // same check as Confirm of the proposal
         boolean canSave = saveFilter != null && saveFilter.pilotAllowed && saveFilter.maySave(entity)
         AssistantCard card = AssistantCard.forFilter(LISTS[entity][1], LISTS[entity][0], entity, aql, count.count, explanation, canSave)
         return new AssistantLink(card, [

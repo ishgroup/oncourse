@@ -60,6 +60,8 @@ import org.junit.jupiter.api.function.Executable
 
 import javax.ws.rs.ClientErrorException
 import javax.ws.rs.ForbiddenException
+import java.sql.Connection
+import java.sql.PreparedStatement
 import java.util.concurrent.TimeUnit
 
 import static org.mockito.Mockito.mock
@@ -77,9 +79,10 @@ class AssistantSavedFilterTest extends TestWithDatabase {
 
     private static final Long FIONA_ID = 2L
     private static final Long NORA_ID = 3L
+    private static final Long GARY_ID = 4L
 
     private static final String SESSION = 'session-1'
-    private static final String REQUEST = 'Save this search of the Classes list as a filter: isCancelled is true'
+    private static final String REQUEST = 'Save this search as a filter of the Classes list (CourseClass): isCancelled is true'
     private static final String AQL = 'isCancelled is true'
     private static final String NAME = 'Cancelled classes'
 
@@ -310,6 +313,50 @@ class AssistantSavedFilterTest extends TestWithDatabase {
         Assertions.assertEquals(1, ObjectSelect.query(SavedFind).where(SavedFind.NAME.eq(NAME)).selectCount(cayenneService.newContext))
     }
 
+    /**
+     * A filter shown only to its user is never saved without that user, as it would be shown to every user: without
+     * the user, the card offers no Confirm.
+     */
+    @Test
+    void privateFilterWithoutItsUserIsNotConfirmable() {
+        loginAs(GARY_ID)
+        deleteUser(GARY_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = executor.execute(call(AQL, NAME, false), false, new AssistantToolExecutor.RoleCache(), cards,
+                new AssistantRequest(GARY_ID, SESSION, REQUEST))
+
+        Assertions.assertFalse(result.error, result.content)
+        AssistantChangeSet changeSet = cards[0].changeSet
+        Assertions.assertFalse(changeSet.confirmable)
+        Assertions.assertTrue(changeSet.problems.contains(ProposeSavedFilterTool.NO_OWNER), changeSet.problems.toString())
+        Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertNull(savedFilter(NAME))
+    }
+
+    /**
+     * The user is gone between the proposal and Confirm: refused, and nothing is saved.
+     */
+    @Test
+    void privateFilterWithoutItsUserIsRefusedAtConfirm() {
+        loginAs(GARY_ID)
+        List<AssistantCard> cards = []
+        ModelToolResult result = executor.execute(call(AQL, NAME, false), false, new AssistantToolExecutor.RoleCache(), cards,
+                new AssistantRequest(GARY_ID, SESSION, REQUEST))
+        Assertions.assertFalse(result.error, result.content)
+        AssistantChangeSet changeSet = cards[0].changeSet
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        deleteUser(GARY_ID)
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(400, refused.response.status)
+        String message = (refused.response.entity as ValidationErrorDTO).errorMessage
+        Assertions.assertTrue(message.contains(ProposeSavedFilterTool.NO_OWNER), message)
+        Assertions.assertNull(savedFilter(NAME))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
     @Test
     void invalidNamesAreRefused() {
         ModelToolResult result = propose(FIONA_ID, AQL, 'Cancelled <script>', false, false, [])
@@ -392,10 +439,28 @@ class AssistantSavedFilterTest extends TestWithDatabase {
     private ModelToolResult propose(Long userId, String aql, String name, boolean shared, boolean guidanceOnly,
                                     List<AssistantCard> cards) {
         loginAs(userId)
-        ModelToolCall call = new ModelToolCall('call-1', ProposeSavedFilterTool.NAME,
-                [entity: 'CourseClass', aql: aql, name: name, shared: shared] as Map<String, Object>)
-        return executor.execute(call, guidanceOnly, new AssistantToolExecutor.RoleCache(), cards,
+        return executor.execute(call(aql, name, shared), guidanceOnly, new AssistantToolExecutor.RoleCache(), cards,
                 new AssistantRequest(userId, SESSION, REQUEST))
+    }
+
+    private static ModelToolCall call(String aql, String name, boolean shared) {
+        return new ModelToolCall('call-1', ProposeSavedFilterTool.NAME,
+                [entity: 'CourseClass', aql: aql, name: name, shared: shared] as Map<String, Object>)
+    }
+
+    /**
+     * Deletes the user on a connection of its own, while the session still has them as the current user.
+     */
+    private void deleteUser(Long id) {
+        Connection connection = cayenneService.dataSource.connection
+        try {
+            connection.autoCommit = true
+            PreparedStatement statement = connection.prepareStatement('DELETE FROM SystemUser WHERE id = ?')
+            statement.setLong(1, id)
+            Assertions.assertEquals(1, statement.executeUpdate())
+        } finally {
+            connection.close()
+        }
     }
 
     private AssistantChangeSet proposed(Long userId, String aql, String name, boolean shared) {

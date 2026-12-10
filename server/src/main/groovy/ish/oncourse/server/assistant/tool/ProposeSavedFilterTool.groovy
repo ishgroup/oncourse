@@ -70,6 +70,7 @@ class ProposeSavedFilterTool implements AssistantProposeTool, AssistantViewingTo
 
     static final String NOT_ALLOWED = "Your role doesn't allow saving filters of this list."
     static final String NO_RECORDS = 'The search matches no records now.'
+    static final String NO_OWNER = "Your user couldn't be found, so a filter shown only to you can't be saved."
 
     private final ICayenneService cayenneService
     private final AqlService aqlService
@@ -263,28 +264,37 @@ proposes, and never say the filter was saved.""".toString()
             SavedFind find = newFilter(context, entity, aql, filterName, shared, userId)
             ValidationResult result = new ValidationResult()
             find.validateForInsert(result)
-            return result.failures.collect { ValidationFailure it -> String.valueOf(it.description) }
+            List<String> problems = result.failures.collect { ValidationFailure it -> String.valueOf(it.description) }
+            if (ownerMissing(find, shared)) {
+                problems.add(NO_OWNER)
+            }
+            return problems
         } finally {
             context.rollbackChanges()
         }
     }
 
     /**
-     * @return true if the current user's role may save filters of the entity's list, as POST /v1/filter checks it
+     * The one check of whether the current user may save filters of the entity's list, for the filter card's Save as
+     * filter, the proposal's Confirm and Confirm itself: listing the list's filters, viewing its records (the search
+     * counts them) and saving a filter, as GET and POST /v1/filter and /list/count check them.
      */
     boolean maySave(String entity) {
-        return permissionService.hasAccess(filterPath(entity), HttpMethod.POST).successful
+        return permissionService.hasAccess(filterPath(entity), HttpMethod.GET).successful &&
+                permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/count?entity=' + URLEncoder.encode(entity, 'UTF-8'), HttpMethod.GET).successful &&
+                permissionService.hasAccess(filterPath(entity), HttpMethod.POST).successful
     }
 
     @Override
     String refusal(AssistantChangeSet changeSet) {
-        String entity = changeSet.changes[0].target.entity as String
-        if (!permissionService.hasAccess(filterPath(entity), HttpMethod.GET).successful
-                || !permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/count?entity=' + entity, HttpMethod.GET).successful
-                || !maySave(entity)) {
-            return NOT_ALLOWED
-        }
-        return null
+        return maySave(changeSet.changes[0].target.entity as String) ? null : NOT_ALLOWED
+    }
+
+    /**
+     * @return true if the filter should be shown only to its user, but has none: saved so, every user would see it
+     */
+    private static boolean ownerMissing(SavedFind find, boolean shared) {
+        return !shared && find.systemUser == null
     }
 
     /**
@@ -309,7 +319,14 @@ proposes, and never say the filter was saved.""".toString()
         if (existing(entity, filterName, context) != null) {
             return false
         }
-        newFilter(context, entity, aql, filterName, Boolean.TRUE == target.shared, changeSet.userId)
+        boolean shared = Boolean.TRUE == target.shared
+        SavedFind find = newFilter(context, entity, aql, filterName, shared, changeSet.userId)
+        // fails closed: a filter for the user only is never saved without them, which would show it to every user
+        if (ownerMissing(find, shared)) {
+            ValidationResult result = new ValidationResult()
+            result.addFailure(new SimpleValidationFailure(null, NO_OWNER))
+            throw new ValidationException(result)
+        }
         return true
     }
 
@@ -323,13 +340,16 @@ proposes, and never say the filter was saved.""".toString()
         find.aqlExpressionString = aql
         find.tableName = entity
         if (!shared) {
-            find.systemUser = SelectById.query(SystemUser, userId).selectOne(context)
+            find.systemUser = userId == null ? (SystemUser) null : SelectById.query(SystemUser, userId).selectOne(context)
         }
         return find
     }
 
     /**
-     * @return the filter of the list with the name, as POST /v1/filter looks it up: whoever it is shown to
+     * The rule of POST /v1/filter (FilterApiImpl.save): a list's filter names are unique among the filters of every
+     * user, the shared ones and those shown only to their user, as it looks a name up without regard to the user.
+     *
+     * @return the filter of the list with the name, whoever it is shown to
      */
     private static SavedFind existing(String entity, String filterName, ObjectContext context) {
         return ObjectSelect.query(SavedFind)

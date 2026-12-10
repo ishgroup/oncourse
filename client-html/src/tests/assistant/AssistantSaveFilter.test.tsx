@@ -75,7 +75,7 @@ describe("Save as filter on a filter card of the onCourse Assistant", () => {
 
     fireEvent.click(within(card).getByRole("button", { name: "Save as filter" }));
 
-    expect(onSave).toHaveBeenCalledWith(`Save this search of the Classes list as a filter: ${SEARCH}`);
+    expect(onSave).toHaveBeenCalledWith(`Save this search as a filter of the Classes list (CourseClass): ${SEARCH}`);
     expect(changingRequests()).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe("Save as filter on a filter card of the onCourse Assistant", () => {
     fireEvent.change(within(card).getByRole("textbox", { name: "AQL search" }), { target: { value: " isCancelled is false " } });
     fireEvent.click(within(card).getByRole("button", { name: "Save as filter" }));
 
-    expect(onSave).toHaveBeenCalledWith("Save this search of the Classes list as a filter: isCancelled is false");
+    expect(onSave).toHaveBeenCalledWith("Save this search as a filter of the Classes list (CourseClass): isCancelled is false");
   });
 
   it("isn't offered when the server can't propose it", () => {

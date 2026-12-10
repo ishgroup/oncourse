@@ -177,9 +177,10 @@ const AssistantFilterCard = ({
   };
 
   // the assistant proposes saving the search, as edited, on a review card, and validates it first: nothing is saved
-  // until the user confirms that card. The search follows the message's text, so a translation can't change it
+  // until the user confirms that card. The entity and the search follow the message's text, so a translation can't
+  // change them, and the assistant gets the list's entity as the card has it
   const onSaveClick = () => {
-    onSave(`${$t("assistant_filter_save_message", [card.title])} ${search.trim()}`);
+    onSave(`${$t("assistant_filter_save_message", [card.title])} (${card.entity}): ${search.trim()}`);
   };
 
   return (

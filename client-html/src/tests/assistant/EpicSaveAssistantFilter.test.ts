@@ -20,7 +20,7 @@ import { AssistantInitialState } from '../../js/containers/assistant/reducers';
 const MESSAGE_URL = "/v1/assistant/message";
 const CONFIRM_URL = "/v1/assistant/changeSet/confirm";
 
-const MESSAGE = "Save this search of the Classes list as a filter: isCancelled is true";
+const MESSAGE = "Save this search as a filter of the Classes list (CourseClass): isCancelled is true";
 
 const review = {
   type: "review",
