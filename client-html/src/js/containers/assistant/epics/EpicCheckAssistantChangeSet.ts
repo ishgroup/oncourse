@@ -21,7 +21,8 @@ const check = (changeSetId: string): Observable<any> => from(AssistantService.ge
       case "proposed":
       case "applied":
       case "cancelled":
-        return assistantChangeSetDecided(changeSetId, result.status);
+      case "undone":
+        return assistantChangeSetDecided(changeSetId, result.status, result.status === "undone" ? false : result.canUndo);
       // still being applied: Check again stays. Stale or expired: it can't be confirmed any more
       default:
         return assistantChangeSetFailed(changeSetId, result.errorMessage || $t("assistant_change_check_failed"), result.status);

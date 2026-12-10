@@ -186,3 +186,15 @@ properties:
       other cards.
   status:
     $ref: '../../enum/AssistantChangeSetStatus.yaml'
+  canUndo:
+    type: boolean
+    description: >
+      For a review card: true when its change set is applied and the user may still undo it, so the card offers Undo.
+      Absent for other cards.
+  notUndoable:
+    type: array
+    description: >
+      For a review card, what undoing the change can't reverse, e.g. enrolments made at a new fee meanwhile; shown
+      before Confirm and with Undo. Empty for other cards.
+    items:
+      type: string

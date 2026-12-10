@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * It also keeps the change sets the assistant proposed on review cards, the same way: each belongs to the user and
  * the login session it was proposed in, and expires with the session, when the user's conversations are cleared, when
  * its conversation is dropped, or when it is idle for too long. Only the change sets waiting for the user count
- * towards the user's limit; the others are dropped when the user's next change set comes.
+ * towards the user's limit; the others are dropped when the user's next change set comes, except the applied ones the
+ * user may still undo, of which the user keeps their latest.
  */
 @Singleton
 @CompileStatic
@@ -43,6 +44,8 @@ class AssistantConversationStore {
     static final int MAX_CONVERSATIONS = 1000
     static final long MAX_IDLE_MILLIS = TimeUnit.HOURS.toMillis(12)
     static final int MAX_CHANGE_SETS_PER_USER = 20
+    // applied change sets the user may still undo
+    static final int MAX_UNDOABLE_CHANGE_SETS_PER_USER = 20
 
     static class Conversation {
 
@@ -235,9 +238,17 @@ class AssistantConversationStore {
     synchronized void addChangeSet(AssistantChangeSet changeSet) {
         long now = currentTimeMillis()
         evictIdle(now)
-        // the user's decided ones: applied, cancelled, stale or expired. One being applied stays: if it fails, it
-        // waits for the user again and can be confirmed once more
-        changeSets.values().removeIf { AssistantChangeSet it -> it.userId == changeSet.userId && it.decided }
+        // the user's decided ones: applied, cancelled, stale, expired or undone. One being applied stays: if it fails,
+        // it waits for the user again and can be confirmed once more. So do the applied ones that may still be undone,
+        // and one being undone
+        changeSets.values().removeIf { AssistantChangeSet it -> it.userId == changeSet.userId && it.decided && !it.keptForUndo }
+        List<AssistantChangeSet> undoable = changeSets.values()
+                .findAll { AssistantChangeSet it -> it.userId == changeSet.userId && it.undoable }
+                .sort { AssistantChangeSet it -> lastUsed(it) }
+        for (int i = 0; i < undoable.size() - MAX_UNDOABLE_CHANGE_SETS_PER_USER; i++) {
+            undoable[i].expire()
+            changeSets.remove(undoable[i].id)
+        }
         List<AssistantChangeSet> waiting = changeSets.values()
                 .findAll { AssistantChangeSet it -> it.userId == changeSet.userId && it.status == AssistantChangeSet.Status.PROPOSED }
                 .sort { AssistantChangeSet it -> lastUsed(it) }
@@ -311,7 +322,7 @@ class AssistantConversationStore {
     }
 
     /**
-     * Drops the matching change sets: those still waiting for the user expire.
+     * Drops the matching change sets: those still waiting for the user expire, and the applied ones can't be undone.
      */
     private void dropChangeSets(Closure<Boolean> matching) {
         changeSets.values().removeIf { AssistantChangeSet it ->

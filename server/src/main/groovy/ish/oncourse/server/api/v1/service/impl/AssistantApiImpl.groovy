@@ -94,17 +94,26 @@ class AssistantApiImpl implements AssistantApi {
 
     @Override
     AssistantChangeSetResultDTO getChangeSet(String id) {
-        AssistantChangeSet.Status status = changeSetService.status(id)
-        // a message only when the card has to say why: still being applied, stale or expired. Proposed, applied and
-        // cancelled speak for themselves
-        boolean explained = status in [AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.STALE, AssistantChangeSet.Status.EXPIRED]
+        // one lookup: the status and whether it can be undone come from the same change set
+        AssistantChangeSetService.Lookup lookup = changeSetService.lookUp(id)
+        AssistantChangeSet.Status status = lookup.status
+        // a message only when the card has to say why: still being applied or undone, stale or expired. Proposed,
+        // applied, cancelled and undone speak for themselves
+        boolean explained = status in [AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.UNDOING,
+                                       AssistantChangeSet.Status.STALE, AssistantChangeSet.Status.EXPIRED]
         return new AssistantChangeSetResultDTO(changeSetId: id, status: toDTO(status),
-                errorMessage: explained ? AssistantChangeSetService.conflictMessage(status) : null)
+                errorMessage: explained ? AssistantChangeSetService.conflictMessage(status) : null,
+                canUndo: lookup.canUndo)
     }
 
     @Override
     AssistantChangeSetResultDTO cancelChangeSet(AssistantChangeSetRequestDTO request) {
         return toDTO(changeSetService.cancel(request?.changeSetId))
+    }
+
+    @Override
+    AssistantChangeSetResultDTO undoChangeSet(AssistantChangeSetRequestDTO request) {
+        return toDTO(changeSetService.undo(request?.changeSetId))
     }
 
     @Override
@@ -130,7 +139,8 @@ class AssistantApiImpl implements AssistantApi {
     }
 
     private static AssistantChangeSetResultDTO toDTO(AssistantChangeSet changeSet) {
-        return new AssistantChangeSetResultDTO(changeSetId: changeSet.id, status: toDTO(changeSet.status))
+        return new AssistantChangeSetResultDTO(changeSetId: changeSet.id, status: toDTO(changeSet.status),
+                canUndo: changeSet.undoable)
     }
 
     private static AssistantChangeSetStatusDTO toDTO(AssistantChangeSet.Status status) {
@@ -149,7 +159,8 @@ class AssistantApiImpl implements AssistantApi {
                         },
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
-                        status: toDTO(changeSet.status), prefilledFields: [])
+                        status: toDTO(changeSet.status), canUndo: changeSet.undoable,
+                        notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])
             }
             if (card.type == AssistantCard.TABLE) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,

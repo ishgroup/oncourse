@@ -65,6 +65,7 @@ public final class AuditContext {
     private final String requestText;
     private final String changeSetRef;
     private final boolean recordValues;
+    private final boolean undo;
 
     /**
      * @param source where the changes come from
@@ -75,10 +76,18 @@ public final class AuditContext {
      * @param recordValues whether the audit listeners record before/after values
      */
     public AuditContext(AuditSource source, String requestText, String changeSetRef, boolean recordValues) {
+        this(source, requestText, changeSetRef, recordValues, false);
+    }
+
+    /**
+     * @param undo whether the changes undo earlier ones: their updates are audited as {@code UNDO}, not {@code UPDATE}
+     */
+    public AuditContext(AuditSource source, String requestText, String changeSetRef, boolean recordValues, boolean undo) {
         this.source = source;
         this.requestText = truncateUtf8(requestText, REQUEST_TEXT_MAX_BYTES);
         this.changeSetRef = fitChangeSetRef(changeSetRef);
         this.recordValues = recordValues;
+        this.undo = undo;
     }
 
     /**
@@ -93,6 +102,14 @@ public final class AuditContext {
      */
     public static AuditContext assistant(String requestText, String changeSetRef) {
         return new AuditContext(AuditSource.ASSISTANT, requestText, changeSetRef, true);
+    }
+
+    /**
+     * The assistant undoing the changes of its change set, recorded with their before/after values: the updates are
+     * audited as {@code UNDO}, with the request text and the reference of the change set they undo.
+     */
+    public static AuditContext assistantUndo(String requestText, String changeSetRef) {
+        return new AuditContext(AuditSource.ASSISTANT, requestText, changeSetRef, true, true);
     }
 
     /**
@@ -125,6 +142,13 @@ public final class AuditContext {
 
     public boolean isRecordValues() {
         return recordValues;
+    }
+
+    /**
+     * @return true if the changes undo earlier ones, so updates are audited as {@code UNDO}
+     */
+    public boolean isUndo() {
+        return undo;
     }
 
     /**

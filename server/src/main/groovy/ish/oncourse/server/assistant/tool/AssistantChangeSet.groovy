@@ -22,7 +22,8 @@ import java.util.concurrent.locks.ReentrantLock
  * records, by confirming the card: then all the changes are applied in one transaction, or none.
  * <p>
  * It belongs to the user and the login session it was proposed in, and is kept with their conversations: it expires
- * with the session.
+ * with the session. Once applied, the user can undo it while it is kept, if its tool can undo it
+ * ({@link AssistantUndoableTool}) and its records haven't changed since.
  */
 @CompileStatic
 final class AssistantChangeSet {
@@ -50,7 +51,15 @@ final class AssistantChangeSet {
         /**
          * The session ended or the conversation was restarted before it was confirmed
          */
-        EXPIRED
+        EXPIRED,
+        /**
+         * Being undone after the user asked to undo it, once applied
+         */
+        UNDOING,
+        /**
+         * Applied, then undone: its records were written back to the values before the change
+         */
+        UNDONE
     }
 
     /**
@@ -155,6 +164,11 @@ final class AssistantChangeSet {
      */
     final List<String> problems
 
+    /**
+     * What undoing the change can't reverse, e.g. the enrolments made at the new fee meanwhile; shown before Confirm
+     */
+    final List<String> notUndoable
+
     final long created
 
     /**
@@ -165,12 +179,36 @@ final class AssistantChangeSet {
     private final AtomicReference<Status> status = new AtomicReference<>(Status.PROPOSED)
 
     /**
+     * The records each change wrote as they were stored right after the commit, by record as
+     * {@link Change#proposedRecords}, in the order of the changes: Undo is refused when any of them changed since.
+     * Null until applied, or if its tool can't undo it
+     */
+    private volatile List<Map<String, Map<String, Object>>> appliedRecords
+
+    /**
+     * Whether it may still be undone, once applied: false once it is dropped, e.g. with the session, or after an undo
+     * refused because its records changed since
+     */
+    private volatile boolean undoable
+
+    /**
+     * Set once it is dropped, e.g. with the session: an Undo already under way then commits nothing
+     */
+    private volatile boolean expiredForUndo
+
+    /**
      * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
      */
     final ReentrantLock decision = new ReentrantLock()
 
     AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
                        List<String> notAffected, List<String> warnings, List<String> problems, long created) {
+        this(id, request, toolName, title, changes, notAffected, warnings, problems, Collections.<String>emptyList(), created)
+    }
+
+    AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
+                       List<String> notAffected, List<String> warnings, List<String> problems, List<String> notUndoable,
+                       long created) {
         this.id = id
         this.userId = request.userId
         this.sessionId = request.sessionId
@@ -182,6 +220,7 @@ final class AssistantChangeSet {
         this.notAffected = Collections.unmodifiableList(new ArrayList<String>(notAffected))
         this.warnings = Collections.unmodifiableList(new ArrayList<String>(warnings))
         this.problems = Collections.unmodifiableList(new ArrayList<String>(problems))
+        this.notUndoable = Collections.unmodifiableList(new ArrayList<String>(notUndoable))
         this.created = created
         this.lastUsed = created
     }
@@ -198,11 +237,59 @@ final class AssistantChangeSet {
     }
 
     /**
-     * @return true once it can't change any more: applied, cancelled, stale or expired
+     * @return true once it can't be confirmed any more: applied, cancelled, stale, expired, or being undone or undone
      */
     boolean isDecided() {
         Status now = status.get()
         return now != Status.PROPOSED && now != Status.APPLYING
+    }
+
+    /**
+     * @return true if it is applied and the user may still ask to undo it
+     */
+    boolean isUndoable() {
+        return undoable && status.get() == Status.APPLIED
+    }
+
+    /**
+     * @return true if it is applied and may still be undone, or is being undone: the store keeps it for that
+     */
+    boolean isKeptForUndo() {
+        Status now = status.get()
+        return (undoable && now == Status.APPLIED) || now == Status.UNDOING
+    }
+
+    /**
+     * @return true once it was dropped, e.g. with the session, so that an Undo under way must not commit
+     */
+    boolean isExpiredForUndo() {
+        return expiredForUndo
+    }
+
+    List<Map<String, Map<String, Object>>> getAppliedRecords() {
+        return appliedRecords
+    }
+
+    /**
+     * Keeps the records as they were stored right after the commit, by change, so that it can be undone.
+     */
+    void appliedAs(List<Map<String, Map<String, Object>>> records) {
+        List<Map<String, Map<String, Object>>> copy = records.collect { Map<String, Map<String, Object>> byRecord ->
+            Map<String, Map<String, Object>> change = new LinkedHashMap<>()
+            byRecord.each { String key, Map<String, Object> values ->
+                change.put(key, Collections.unmodifiableMap(new LinkedHashMap<String, Object>(values)))
+            }
+            Collections.unmodifiableMap(change)
+        }
+        appliedRecords = Collections.unmodifiableList(copy)
+        undoable = true
+    }
+
+    /**
+     * It can no longer be undone, e.g. its records changed since it was applied.
+     */
+    void noLongerUndoable() {
+        undoable = false
     }
 
     /**
@@ -215,10 +302,12 @@ final class AssistantChangeSet {
     }
 
     /**
-     * Expires the change set if it still waits for the user
+     * Expires the change set if it still waits for the user; one applied can no longer be undone
      */
     void expire() {
         status.compareAndSet(Status.PROPOSED, Status.EXPIRED)
+        expiredForUndo = true
+        undoable = false
     }
 
     @Override

@@ -12,7 +12,8 @@ import {
   confirmAssistantChangeSet,
   restartAssistantConversationFulfilled,
   sendAssistantMessage,
-  sendAssistantMessageFulfilled
+  sendAssistantMessageFulfilled,
+  undoAssistantChangeSet
 } from '../../js/containers/assistant/actions';
 import { AssistantInitialState, assistantReducer } from '../../js/containers/assistant/reducers';
 import { AssistantState } from '../../js/containers/assistant/model';
@@ -79,6 +80,43 @@ describe("Review cards in the onCourse Assistant reducer", () => {
     const failed = assistantReducer(withReview(), assistantChangeSetFailed("cs-1", "This proposal has expired.", "expired"));
 
     expect(reviewCard(failed).status).toBe("expired");
+  });
+
+  it("offers Undo once the server applied it, and shows the card undone after Undo", () => {
+    const applied = assistantReducer(withReview(), assistantChangeSetDecided("cs-1", "applied", true));
+
+    expect(reviewCard(applied).status).toBe("applied");
+    expect(reviewCard(applied).canUndo).toBe(true);
+
+    const undoing = assistantReducer(applied, undoAssistantChangeSet("cs-1"));
+
+    expect(undoing.reviews).toEqual({ "cs-1": { pending: true } });
+
+    const undone = assistantReducer(undoing, assistantChangeSetDecided("cs-1", "undone", false));
+
+    expect(reviewCard(undone).status).toBe("undone");
+    expect(reviewCard(undone).canUndo).toBe(false);
+    expect(undone.reviews).toEqual({});
+  });
+
+  it("keeps the card applied, without Undo, when the server refuses the undo", () => {
+    const applied = assistantReducer(withReview(), assistantChangeSetDecided("cs-1", "applied", true));
+
+    const refused = assistantReducer(applied, assistantChangeSetFailed("cs-1", "Nothing was undone", "applied", false));
+
+    expect(reviewCard(refused).status).toBe("applied");
+    expect(reviewCard(refused).canUndo).toBe(false);
+    expect(refused.reviews).toEqual({ "cs-1": { error: "Nothing was undone" } });
+  });
+
+  it("keeps Undo when the server says nothing about it", () => {
+    const applied = assistantReducer(withReview(), assistantChangeSetDecided("cs-1", "applied", true));
+
+    const failed = assistantReducer(applied, assistantChangeSetFailed("cs-1", "Couldn't save"));
+    const checked = assistantReducer(failed, assistantChangeSetDecided("cs-1", "applied"));
+
+    expect(reviewCard(failed).canUndo).toBe(true);
+    expect(reviewCard(checked).canUndo).toBe(true);
   });
 
   it("forgets the cards' decisions on restart", () => {

@@ -50,10 +50,12 @@ import java.time.Clock
  * class shows it.
  * <p>
  * Courses have no fee of their own in onCourse: a course's fee is the fee of its classes.
+ * <p>
+ * Once applied, the user can undo it: the costs get their amount and tax adjustment back, and the classes their fee.
  */
 @Singleton
 @CompileStatic
-class ProposeClassFeeTool implements AssistantProposeTool, AssistantViewingTool {
+class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool {
 
     static final String NAME = 'propose_class_fee'
     static final String CLASSES = 'classes'
@@ -70,6 +72,10 @@ class ProposeClassFeeTool implements AssistantProposeTool, AssistantViewingTool 
     static final BigDecimal BIG_CHANGE = new BigDecimal('0.5')
 
     static final String NOT_ALLOWED = "Your role doesn't allow changing class fees: it can't edit class budgets."
+
+    static final String NOT_UNDONE_ENROLMENTS = 'Undo gives the classes their old fee back, but enrolments made at the new ' +
+            'fee before the undo keep the fee they were charged, and their invoices.'
+    static final String NOT_UNDONE_WEBSITE = 'The website shows the new fee of the classes on it until the undo.'
 
     private final ICayenneService cayenneService
     private final IPermissionService permissionService
@@ -230,6 +236,9 @@ its warnings, and never say the fee has changed.""".toString()
             // if any of it changes meanwhile
             Map<String, Map<String, Object>> proposed = inputs(context, courseClass, cost)
 
+            // what Undo writes back
+            BigDecimal beforeExTax = cost.perUnitAmountExTax?.toBigDecimal()
+            BigDecimal beforeTaxAdjustment = cost.taxAdjustment?.toBigDecimal()
             BigDecimal rate = cost.tax?.rate
             Money exTax = Money.of(MoneyUtil.calculatePriceExFromPriceInc(fee, rate).toBigDecimal())
             Money taxAdjustment = MoneyUtil.calculateTaxAdjustment(fee, exTax, rate)
@@ -245,7 +254,8 @@ its warnings, and never say the fee has changed.""".toString()
                     [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal(),
                      // what Confirm locks besides the class and its fee
                      taxIds: [cost.tax?.id, courseClass.tax?.id].findAll { Long it -> it != null }.unique(),
-                     accountId: courseClass.incomeAccount?.id] as Map<String, Object>,
+                     accountId: courseClass.incomeAccount?.id,
+                     beforePerUnitAmountExTax: beforeExTax, beforeTaxAdjustment: beforeTaxAdjustment] as Map<String, Object>,
                     proposed))
             changed.add(courseClass)
         }
@@ -260,7 +270,7 @@ its warnings, and never say the fee has changed.""".toString()
                 ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
                 : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
         return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes,
-                notAffected(changed, unchanged), warnings, problems, clock.millis())
+                notAffected(changed, unchanged), warnings, problems, notUndoable(changed), clock.millis())
     }
 
     /**
@@ -346,6 +356,18 @@ its warnings, and never say the fee has changed.""".toString()
         return notAffected
     }
 
+    /**
+     * @param classes the classes whose fee changes
+     * @return what undoing the change can't reverse
+     */
+    private static List<String> notUndoable(List<CourseClass> classes) {
+        List<String> notUndoable = [NOT_UNDONE_ENROLMENTS]
+        if (classes.any { CourseClass it -> Boolean.TRUE == it.isShownOnWeb }) {
+            notUndoable.add(NOT_UNDONE_WEBSITE)
+        }
+        return notUndoable
+    }
+
     private boolean mayEdit(List<AssistantChangeSet.Change> changes) {
         return changes.every { AssistantChangeSet.Change it ->
             permissionService.hasAccess(PermissionServiceFactory.ROOT_API + EDIT_BUDGET_PATH + it.target.classCostId, HttpMethod.PUT).successful
@@ -375,7 +397,7 @@ its warnings, and never say the fee has changed.""".toString()
             ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost == null || courseClass == null || cost.courseClass != courseClass
-                    || inputs(dataContext, courseClass, cost) != change.proposedRecords) {
+                    || !sameRecords(inputs(dataContext, courseClass, cost), change.proposedRecords)) {
                 return false
             }
             costs.put(change, cost)
@@ -384,6 +406,47 @@ its warnings, and never say the fee has changed.""".toString()
             cost.perUnitAmountExTax = Money.of(change.target.perUnitAmountExTax as BigDecimal)
             cost.taxAdjustment = Money.of(change.target.taxAdjustment as BigDecimal)
             // the class is saved too, so that it works its fee out again from the cost, as the budget tab does
+            cost.courseClass.modifiedOn = new Date()
+        }
+        return true
+    }
+
+    @Override
+    List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+        return changeSet.changes.collect { AssistantChangeSet.Change change ->
+            ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
+            CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
+            inputs(context as DataContext, courseClass, cost)
+        }
+    }
+
+    @Override
+    boolean undo(AssistantChangeSet changeSet, ObjectContext context) {
+        List<Map<String, Map<String, Object>>> applied = changeSet.appliedRecords
+        if (applied == null || applied.size() != changeSet.changes.size()) {
+            return false
+        }
+        // the locks of Confirm, in its order: no one can change the records between the check and the commit
+        lock(changeSet, context)
+        Map<AssistantChangeSet.Change, ClassCost> costs = [:]
+        // every record is checked before any is changed
+        changeSet.changes.eachWithIndex { AssistantChangeSet.Change change, int i ->
+            ClassCost cost = ObjectSelect.query(ClassCost).where(ClassCost.ID.eq(change.target.classCostId as Long)).selectOne(context)
+            CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
+            if (cost != null && courseClass != null && cost.courseClass == courseClass
+                    && sameRecords(inputs(context as DataContext, courseClass, cost), applied[i])) {
+                costs.put(change, cost)
+            }
+        }
+        if (costs.size() != changeSet.changes.size()) {
+            return false
+        }
+        costs.each { AssistantChangeSet.Change change, ClassCost cost ->
+            BigDecimal exTax = change.target.beforePerUnitAmountExTax as BigDecimal
+            BigDecimal taxAdjustment = change.target.beforeTaxAdjustment as BigDecimal
+            cost.perUnitAmountExTax = exTax == null ? (Money) null : Money.of(exTax)
+            cost.taxAdjustment = taxAdjustment == null ? (Money) null : Money.of(taxAdjustment)
+            // the class works its fee out again from the cost
             cost.courseClass.modifiedOn = new Date()
         }
         return true
@@ -453,6 +516,87 @@ its warnings, and never say the fee has changed.""".toString()
             records.put(key(line), snapshot(context, line))
         }
         return records
+    }
+
+    /**
+     * Compares records as {@link #inputs} reads them, field by field: the same records, each with the same fields, and
+     * every field with the same value by {@link #sameValue}.
+     *
+     * @return true if none of the records changed
+     */
+    static boolean sameRecords(Map<String, Map<String, Object>> now, Map<String, Map<String, Object>> before) {
+        if (now == null || before == null || now.keySet() != before.keySet()) {
+            return false
+        }
+        return now.every { String record, Map<String, Object> fields ->
+            Map<String, Object> earlier = before.get(record)
+            fields != null && earlier != null && fields.keySet() == earlier.keySet() &&
+                    fields.every { String field, Object value -> sameValue(value, earlier.get(field)) }
+        }
+    }
+
+    /**
+     * Amounts and numbers by value, whatever their class or scale: 200.0 and 200.00, an Integer and a Long, Money and
+     * BigDecimal. Dates and times by the instant: a {@link java.sql.Timestamp} and a {@link Date} of the same
+     * millisecond match either way round, and so does a date and its milliseconds, as {@link #snapshot} keeps them.
+     * Arrays by content. Anything else by equals, so that values of different kinds never match, e.g. a number and a
+     * string.
+     */
+    static boolean sameValue(Object a, Object b) {
+        if (a == null || b == null) {
+            return a == null && b == null
+        }
+        // Timestamp.equals(Date) is false even for the same instant, and Date.equals(Timestamp) may be true
+        if (a instanceof Date || b instanceof Date) {
+            Long first = millis(a)
+            Long second = millis(b)
+            return first != null && second != null && first.longValue() == second.longValue()
+        }
+        BigDecimal first = decimal(a)
+        BigDecimal second = decimal(b)
+        if (first != null || second != null) {
+            return first != null && second != null && first.compareTo(second) == 0
+        }
+        if (a.class.array && b.class.array) {
+            return Objects.deepEquals(a, b)
+        }
+        return a.equals(b)
+    }
+
+    /**
+     * @return the instant of a date or time, or a number of milliseconds as is; otherwise null
+     */
+    private static Long millis(Object value) {
+        if (value instanceof Date) {
+            return (value as Date).time
+        }
+        if (value instanceof Long || value instanceof Integer) {
+            return (value as Number).longValue()
+        }
+        return null
+    }
+
+    /**
+     * @return the value as a decimal if it is an amount or a number, otherwise null
+     */
+    private static BigDecimal decimal(Object value) {
+        if (value instanceof Money) {
+            return (value as Money).toBigDecimal()
+        }
+        if (value instanceof BigDecimal) {
+            return value as BigDecimal
+        }
+        if (value instanceof BigInteger) {
+            return new BigDecimal(value as BigInteger)
+        }
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            return BigDecimal.valueOf((value as Number).longValue())
+        }
+        if (value instanceof Double || value instanceof Float) {
+            double number = (value as Number).doubleValue()
+            return Double.isNaN(number) || Double.isInfinite(number) ? null : BigDecimal.valueOf(number)
+        }
+        return null
     }
 
     /**

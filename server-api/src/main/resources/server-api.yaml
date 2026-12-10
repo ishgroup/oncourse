@@ -41,6 +41,8 @@ paths:
     $ref: './path/assistant/changeSet/cancel/api.yaml'
   /assistant/changeSet/confirm:
     $ref: './path/assistant/changeSet/confirm/api.yaml'
+  /assistant/changeSet/undo:
+    $ref: './path/assistant/changeSet/undo/api.yaml'
   /assistant/conversation:
     $ref: './path/assistant/conversation/api.yaml'
   /assistant/feedback:

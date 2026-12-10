@@ -125,6 +125,10 @@ class AuditService {
         def created = new Timestamp(new Date().time)
         // the context and the values belong to the calling thread, read them before going async
         AuditContext context = AuditContext.current()
+        // an undo writes the records back: its updates are audited as such
+        if (context?.undo && action == AuditAction.UPDATE) {
+            action = AuditAction.UNDO
+        }
         String source = context?.source?.databaseValue
         String requestText = context?.requestText
         String changeSetRef = context?.changeSetRef

@@ -224,10 +224,13 @@ class AssistantApiImplTest {
     @Test
     void changeSetStatusGoesToTheClientWithWhyItCantBeConfirmed() {
         AssistantChangeSetService service = mock(AssistantChangeSetService)
-        when(service.status('change-set-1')).thenReturn(AssistantChangeSet.Status.PROPOSED)
-        when(service.status('change-set-2')).thenReturn(AssistantChangeSet.Status.STALE)
-        when(service.status('change-set-3')).thenReturn(AssistantChangeSet.Status.APPLIED)
-        when(service.status('change-set-4')).thenReturn(AssistantChangeSet.Status.APPLYING)
+        // one lookup gives the status and whether it can be undone; an unknown id never gets here, find refuses it with 404
+        when(service.lookUp('change-set-1')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.PROPOSED, false))
+        when(service.lookUp('change-set-2')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.STALE, false))
+        when(service.lookUp('change-set-3')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.APPLIED, true))
+        when(service.lookUp('change-set-4')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.APPLYING, false))
+        when(service.lookUp('change-set-5')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.UNDOING, false))
+        when(service.lookUp('change-set-6')).thenReturn(new AssistantChangeSetService.Lookup(AssistantChangeSet.Status.UNDONE, false))
         AssistantApiImpl api = new AssistantApiImpl()
         api.@changeSetService = service
 
@@ -235,6 +238,8 @@ class AssistantApiImplTest {
         def stale = api.getChangeSet('change-set-2')
         def applied = api.getChangeSet('change-set-3')
         def applying = api.getChangeSet('change-set-4')
+        def undoing = api.getChangeSet('change-set-5')
+        def undone = api.getChangeSet('change-set-6')
 
         Assertions.assertEquals('change-set-1', proposed.changeSetId)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.PROPOSED, proposed.status)
@@ -245,6 +250,14 @@ class AssistantApiImplTest {
         Assertions.assertNull(applied.errorMessage)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLYING, applying.status)
         Assertions.assertEquals(AssistantChangeSetService.APPLYING_MSG, applying.errorMessage)
+        // Undo is offered once applied, while it can be undone
+        Assertions.assertTrue(applied.canUndo)
+        Assertions.assertFalse(proposed.canUndo)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.UNDOING, undoing.status)
+        Assertions.assertEquals(AssistantChangeSetService.UNDOING_MSG, undoing.errorMessage)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.UNDONE, undone.status)
+        Assertions.assertNull(undone.errorMessage)
+        Assertions.assertFalse(undone.canUndo)
     }
 
     /**
