@@ -31,6 +31,8 @@ class EvalOutcome {
     String error
     /** why the case couldn't run as written, e.g. an unknown user, or null */
     String invalidCase
+    /** the exception the runner's clean-up after the case threw, or null */
+    String cleanUpFailure
 
     /**
      * @return the tools the model called, in order

@@ -15,6 +15,7 @@ import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.assistant.tool.AssistantCard
 
+import java.lang.reflect.UndeclaredThrowableException
 import java.util.function.LongSupplier
 
 /**
@@ -113,14 +114,34 @@ class EvalRunner {
             outcome.cards = answer.cards == null ? new ArrayList<AssistantCard>() : new ArrayList<AssistantCard>(answer.cards)
         } catch (InvalidCaseException e) {
             outcome.invalidCase = e.message
+        } catch (VirtualMachineError e) {
+            // out of memory and the like: the run can't go on
+            throw e
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt()
+            throw e
+        } catch (UndeclaredThrowableException e) {
+            // a target coerced from a closure wraps the checked exceptions it throws
+            if (e.undeclaredThrowable instanceof InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw e.undeclaredThrowable
+            }
+            outcome.error = (e.undeclaredThrowable ?: e).toString()
         } catch (Throwable t) {
-            // errors too, e.g. a failed assertion of the target: one case mustn't stop the run
+            // other errors too, e.g. a failed assertion of the target: one case mustn't stop the run
             outcome.error = t.toString()
         } finally {
             outcome.totalMillis = Math.round((nanoTime.asLong - start) / 1_000_000d)
             outcome.modelCalls = new ArrayList<RecordingModelProvider.ModelCall>(recorder.calls)
             recorder.reset()
-            afterEachCase?.run()
+            try {
+                afterEachCase?.run()
+            } catch (VirtualMachineError e) {
+                throw e
+            } catch (Throwable t) {
+                // a failed clean-up may leave state behind for the next case: the case says so, the run goes on
+                outcome.cleanUpFailure = t.toString()
+            }
         }
         return outcome
     }

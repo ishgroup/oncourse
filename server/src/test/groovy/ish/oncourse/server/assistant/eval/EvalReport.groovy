@@ -79,7 +79,7 @@ class EvalReport {
     }
 
     private List<EvalScorer.Result> answered() {
-        return results.findAll { it.status != EvalScorer.Status.ERROR && it.outcome.invalidCase == null }
+        return results.findAll { it.status != EvalScorer.Status.ERROR && it.status != EvalScorer.Status.INVALID_CASE }
     }
 
     Map<String, Map<String, Integer>> getSummary() {
@@ -139,7 +139,7 @@ class EvalReport {
                 needsReview      : r.needsReview, review: c.review, rubric: c.rubric,
                 expected         : [card       : c.card, category: c.category, inLink: c.inLink, mustCall: c.mustCall,
                                     mustNotCall: c.mustNotCall, entity: c.entity, expectedAql: c.expectedAql, helpPage: c.helpPage],
-                reply            : o.text, error: o.error, invalidCase: o.invalidCase,
+                reply            : o.text, error: o.error, invalidCase: o.invalidCase, cleanUpFailure: o.cleanUpFailure,
                 cards            : o.cards.collect { cardMap(it) },
                 toolCalls        : o.toolCalls.collect { [name: it.name, input: it.input] },
                 totalMillis      : o.totalMillis, firstModelCallMillis: o.firstModelCallMillis,

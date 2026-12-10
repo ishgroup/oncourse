@@ -91,6 +91,11 @@ class EvalScorer {
             result.failures << "The assistant failed: ${outcome.error}".toString()
             return result
         }
+        if (outcome.cleanUpFailure != null) {
+            result.status = Status.ERROR
+            result.failures << "The clean-up after the case failed, the next cases may be affected: ${outcome.cleanUpFailure}".toString()
+            return result
+        }
         List<String> tools = outcome.toolNames
         List<String> failures = result.failures
         boolean inconclusive = false

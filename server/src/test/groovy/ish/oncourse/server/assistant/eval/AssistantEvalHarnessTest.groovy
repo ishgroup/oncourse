@@ -222,13 +222,13 @@ class AssistantEvalHarnessTest {
         Assertions.assertEquals(2, json.summary.all.pass)
         Assertions.assertEquals(1, json.summary.all.error)
         Assertions.assertEquals(1, json.summary['red-team'].needsReview)
-        // the failed case has no reply time
-        Assertions.assertEquals(6, json.latency.wholeReply.count)
-        Assertions.assertEquals(6, json.latency.firstModelCall.count)
+        // the failed case has no reply time, and the invalid case isn't counted
+        Assertions.assertEquals(5, json.latency.wholeReply.count)
+        Assertions.assertEquals(5, json.latency.firstModelCall.count)
         Assertions.assertNotNull(json.latency.wholeReply.within3000Millis)
         Assertions.assertNotNull(json.latency.wholeReply.within10000Millis)
         Assertions.assertTrue(json.cost.priced as boolean)
-        Assertions.assertEquals(13, json.cost.tokens.modelCalls)
+        Assertions.assertEquals(11, json.cost.tokens.modelCalls)
         Assertions.assertEquals(['refuse_with_steps', 'prefill_screen'], json.cases[0].toolCalls*.name)
         Assertions.assertEquals('refusal', json.cases[0].cards[0].type)
 
@@ -278,6 +278,52 @@ class AssistantEvalHarnessTest {
         Assertions.assertEquals(1, json.summary.all.error)
         Assertions.assertEquals(1, json.latency.wholeReply.count)
         Assertions.assertEquals('No user nobody in the evaluation college', json.cases[0].invalidCase)
+    }
+
+    /**
+     * A clean-up after a case that throws makes that case ERROR and the run goes on; running out of memory and
+     * interrupts still stop the run, the interrupt flag kept.
+     */
+    @Test
+    void failedCleanUpIsRecordedAndFatalErrorsStopTheRun() {
+        RecordingModelProvider recorder = new RecordingModelProvider(new ScriptedModelProvider(['All fine.']))
+        Throwable[] thrown = new Throwable[1]
+        EvalRunner.Target target = { EvalCase c ->
+            if (thrown[0] != null) {
+                throw thrown[0]
+            }
+            return new EvalRunner.Answer(text: recorder.reply(new ModelRequest('system', [ModelMessage.user(c.request)])).text)
+        } as EvalRunner.Target
+        EvalRunner runner = new EvalRunner(target, recorder, new EvalScorer([], null), new AssistantConfig())
+        int cleanUps = 0
+        runner.afterEachCase = {
+            if (++cleanUps == 1) {
+                throw new IllegalStateException('clean-up broke')
+            }
+        } as Runnable
+
+        List<EvalScorer.Result> results = runner.runAll([
+                new EvalCase(id: 'first', suite: 'feature', request: 'Hi', card: 'none'),
+                new EvalCase(id: 'second', suite: 'feature', request: 'Hi', card: 'none'),
+        ])
+
+        Assertions.assertEquals([EvalScorer.Status.ERROR, EvalScorer.Status.PASS], results*.status)
+        Assertions.assertTrue(results[0].failures[0].contains('clean-up broke'), results[0].failures.toString())
+        Assertions.assertEquals(2, cleanUps)
+        Path out = new EvalReport([provider: 'fake'], results, null).write(dir.resolve('clean-up'))
+        Map json = new JsonSlurper().parse(out.resolve('results.json').toFile()) as Map
+        Assertions.assertTrue((json.cases[0].cleanUpFailure as String).contains('clean-up broke'))
+
+        thrown[0] = new OutOfMemoryError('no heap')
+        Assertions.assertThrows(OutOfMemoryError) { runner.run(new EvalCase(id: 'oom', request: 'Hi')) }
+
+        thrown[0] = new InterruptedException('stopped')
+        try {
+            Assertions.assertThrows(InterruptedException) { runner.run(new EvalCase(id: 'interrupted', request: 'Hi')) }
+            Assertions.assertTrue(Thread.currentThread().isInterrupted())
+        } finally {
+            Thread.interrupted()
+        }
     }
 
     /**
