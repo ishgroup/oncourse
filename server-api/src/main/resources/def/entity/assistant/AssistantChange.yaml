@@ -8,8 +8,7 @@ properties:
   entityId:
     type: integer
     format: int64
-    required: true
-    description: Id of the record.
+    description: Id of the record; absent for a record the change creates, e.g. a saved filter.
   record:
     type: string
     required: true

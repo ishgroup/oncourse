@@ -73,12 +73,20 @@ class FilterListTool implements AssistantTool {
     private final ICayenneService cayenneService
     private final AqlService aqlService
     private final CountRecordsTool countRecords
+    // tells whether the card may offer Save as filter; null: it never does
+    private final ProposeSavedFilterTool saveFilter
+
+    FilterListTool(ICayenneService cayenneService, AqlService aqlService, CountRecordsTool countRecords) {
+        this(cayenneService, aqlService, countRecords, null)
+    }
 
     @Inject
-    FilterListTool(ICayenneService cayenneService, AqlService aqlService, CountRecordsTool countRecords) {
+    FilterListTool(ICayenneService cayenneService, AqlService aqlService, CountRecordsTool countRecords,
+                   ProposeSavedFilterTool saveFilter) {
         this.cayenneService = cayenneService
         this.aqlService = aqlService
         this.countRecords = countRecords
+        this.saveFilter = saveFilter
     }
 
     @Override
@@ -201,7 +209,10 @@ replaces it.'''
         }
 
         String explanation = text(input.get(EXPLANATION))
-        AssistantCard card = AssistantCard.forFilter(LISTS[entity][1], LISTS[entity][0], entity, aql, count.count, explanation)
+        // Save as filter sends the search to the assistant, which proposes saving it: offered only when it may, by the
+        // same check as Confirm of the proposal
+        boolean canSave = saveFilter != null && saveFilter.pilotAllowed && saveFilter.maySave(entity)
+        AssistantCard card = AssistantCard.forFilter(LISTS[entity][1], LISTS[entity][0], entity, aql, count.count, explanation, canSave)
         return new AssistantLink(card, [
                 shown : "filter card of the ${LISTS[entity][1]} list with the search, the explanation, the count and an Apply to list button".toString(),
                 entity: entity,
@@ -227,6 +238,13 @@ replaces it.'''
     static String entity(Map<String, Object> input) {
         String entity = text(input.get(ENTITY))
         return entity ? ENTITIES.find { String it -> it.equalsIgnoreCase(entity) } : null
+    }
+
+    /**
+     * @return the name of the entity's list, e.g. Classes, or null if its list can't be filtered
+     */
+    static String listName(String entity) {
+        return LISTS[entity]?.get(1)
     }
 
     private static Map<String, Object> countInput(Map<String, Object> input) {

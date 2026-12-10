@@ -108,6 +108,10 @@ interface Props {
   // the card's key in the conversation, which the check of its edited search is kept by
   cardKey: string;
   className?: string;
+  // a message can't be sent now
+  disabled?: boolean;
+  // sends the message asking the assistant to save the search as a filter; absent: the card doesn't offer it
+  onSave?: (message: string) => void;
 }
 
 /**
@@ -115,7 +119,9 @@ interface Props {
  * how many records it matched. "Apply to list" opens the list with the search, without saving anything. The user may
  * edit the search first: an edited search is checked again through /list/count, and an invalid one isn't applied.
  */
-const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
+const AssistantFilterCard = ({
+  card, cardKey, className, disabled = false, onSave
+}: Props) => {
   const { classes } = useStyles();
   const dispatch = useAppDispatch();
   const store = useStore<State>();
@@ -170,6 +176,13 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
     apply();
   };
 
+  // the assistant proposes saving the search, as edited, on a review card, and validates it first: nothing is saved
+  // until the user confirms that card. The entity and the search follow the message's text, so a translation can't
+  // change them, and the assistant gets the list's entity as the card has it
+  const onSaveClick = () => {
+    onSave(`${$t("assistant_filter_save_message", [card.title])} (${card.entity}): ${search.trim()}`);
+  };
+
   return (
     <section aria-label={card.title || $t("assistant_filter")} className={clsx(classes.card, className)}>
       <span className={classes.label}>{$t("assistant_filter")}</span>
@@ -214,6 +227,18 @@ const AssistantFilterCard = ({ card, cardKey, className }: Props) => {
         >
           {$t("assistant_filter_apply")}
         </Button>
+        {card.canSave && onSave && (
+          <Button
+            size="small"
+            variant="outlined"
+            color="primary"
+            disabled={disabled || checking || !search.trim() || errors.length > 0}
+            onClick={onSaveClick}
+            className={classes.action}
+          >
+            {$t("assistant_filter_save")}
+          </Button>
+        )}
       </div>
       <span className={classes.note}>{$t("assistant_filter_applies_without_saving")}</span>
     </section>

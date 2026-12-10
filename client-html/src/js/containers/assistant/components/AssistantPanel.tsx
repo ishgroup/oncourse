@@ -618,6 +618,9 @@ const AssistantPanel = ({
                   card={card}
                   cardKey={`${message.id}-filter-${index}`}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  disabled={busy}
+                  // saving is proposed on a review card, which Guidance only never shows
+                  onSave={guidanceOnly ? undefined : choose}
                 />
               ))}
               {message.cards?.filter(isConflictsCard).map((card, index) => (

@@ -199,6 +199,12 @@ final class AssistantCard {
     final String explanation
 
     /**
+     * For a filter card: true if it offers Save as filter, which asks the assistant to propose saving its search on a
+     * review card: the server allows data changes and the user may save filters of the list. Null for other cards
+     */
+    final Boolean canSave
+
+    /**
      * For a conflicts card: how many clashes the date range has, which may be more than {@link #conflicts} lists.
      * Null for other cards
      */
@@ -360,8 +366,10 @@ final class AssistantCard {
         return type == CONFLICTS
     }
 
-    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation) {
+    private AssistantCard(String title, String route, String entity, String search, Long count, String explanation,
+                          boolean canSave) {
         this.type = FILTER
+        this.canSave = canSave
         this.title = title
         this.route = route
         this.entity = entity
@@ -385,7 +393,15 @@ final class AssistantCard {
      * @param count records the search matched
      */
     static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation) {
-        return new AssistantCard(title, route, entity, search, count, explanation)
+        return forFilter(title, route, entity, search, count, explanation, false)
+    }
+
+    /**
+     * @param canSave true if the card offers Save as filter
+     */
+    static AssistantCard forFilter(String title, String route, String entity, String search, Long count, String explanation,
+                                   boolean canSave) {
+        return new AssistantCard(title, route, entity, search, count, explanation, canSave)
     }
 
     /**
