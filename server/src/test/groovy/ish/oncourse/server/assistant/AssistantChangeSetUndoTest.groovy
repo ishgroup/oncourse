@@ -482,6 +482,51 @@ class AssistantChangeSetUndoTest extends TestWithDatabase {
     }
 
     @Test
+    void everyRecordOfAChangeSetOfSeveralClassesIsKeptAndUndone() {
+        List<String> all = ['ATT1-123', 'ATT1-124', 'ATT1-125']
+
+        AssistantChangeSet changeSet = confirmed(all, '250.00')
+
+        assertFees('250.00', '250.00', '250.00')
+        Assertions.assertTrue(changeSet.undoable)
+        // the records of every change, each with every record it was proposed with
+        Assertions.assertEquals(3, changeSet.appliedRecords.size())
+        changeSet.changes.eachWithIndex { AssistantChangeSet.Change change, int i ->
+            Assertions.assertEquals(change.proposedRecords.keySet(), changeSet.appliedRecords[i].keySet())
+            Assertions.assertTrue(changeSet.appliedRecords[i].containsKey("ClassCost ${change.target.classCostId}".toString()))
+        }
+
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, service.undo(changeSet.id).status)
+
+        assertFees('220.00', '220.00', '220.00')
+        Assertions.assertEquals(3, auditsOf('ClassCost', [11L, 12L, 13L]).count { Audit it -> it.action == AuditAction.UNDO })
+    }
+
+    @Test
+    void aChangeSetIsNotUndoableWhenTheRecordsOfOneOfItsChangesAreIncomplete() {
+        useTool(new ProposeClassFeeTool(cayenneService, permissionService, config) {
+            @Override
+            List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+                List<Map<String, Map<String, Object>>> records = new ArrayList<>(super.appliedRecords(changeSet, context))
+                // the last class without its fee: the others are complete
+                Map<String, Map<String, Object>> last = new LinkedHashMap<>(records[-1])
+                last.remove('ClassCost 13')
+                records[-1] = last
+                return records
+            }
+        })
+
+        AssistantChangeSet changeSet = confirmed(['ATT1-123', 'ATT1-124', 'ATT1-125'], '250.00')
+
+        assertFees('250.00', '250.00', '250.00')
+        Assertions.assertFalse(changeSet.undoable)
+        Assertions.assertNull(changeSet.appliedRecords)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+        Assertions.assertEquals(AssistantChangeSetService.NOT_UNDOABLE_MSG, conflictOf(refused).errorMessage)
+        assertFees('250.00', '250.00', '250.00')
+    }
+
+    @Test
     void lookUpReadsTheStatusAndUndoOnce() {
         AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
 

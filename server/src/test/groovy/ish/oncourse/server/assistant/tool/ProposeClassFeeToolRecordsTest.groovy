@@ -33,6 +33,33 @@ class ProposeClassFeeToolRecordsTest {
     }
 
     @Test
+    void datesCompareByTheInstantWhateverTheirClass() {
+        long instant = 1764547200123L
+        java.sql.Timestamp timestamp = new java.sql.Timestamp(instant)
+        Date date = new Date(instant)
+        // Timestamp.equals(Date) is false for the same instant: compared by it, the record would look changed
+        Assertions.assertFalse(timestamp.equals(date))
+        Assertions.assertTrue(ProposeClassFeeTool.sameValue(timestamp, date))
+        Assertions.assertTrue(ProposeClassFeeTool.sameValue(date, timestamp))
+        Assertions.assertTrue(ProposeClassFeeTool.sameValue(new java.sql.Date(instant), timestamp))
+        // a date and its milliseconds, as the snapshots keep dates
+        Assertions.assertTrue(ProposeClassFeeTool.sameValue(timestamp, Long.valueOf(instant)))
+        Assertions.assertTrue(ProposeClassFeeTool.sameValue(Long.valueOf(instant), date))
+
+        Assertions.assertFalse(ProposeClassFeeTool.sameValue(new java.sql.Timestamp(instant + 1), date))
+        Assertions.assertFalse(ProposeClassFeeTool.sameValue(date, new java.sql.Timestamp(instant - 1000)))
+        Assertions.assertFalse(ProposeClassFeeTool.sameValue(date, null))
+        Assertions.assertFalse(ProposeClassFeeTool.sameValue(date, String.valueOf(instant)))
+
+        Map<String, Map<String, Object>> stored = new LinkedHashMap<>()
+        stored.put('CourseClass 1', fields('startDateTime', timestamp, 'code', '123'))
+        Map<String, Map<String, Object>> read = new LinkedHashMap<>()
+        read.put('CourseClass 1', fields('startDateTime', date, 'code', '123'))
+        Assertions.assertTrue(ProposeClassFeeTool.sameRecords(read, stored))
+        Assertions.assertTrue(ProposeClassFeeTool.sameRecords(stored, read))
+    }
+
+    @Test
     void differentValuesOrKindsNeverMatch() {
         Assertions.assertFalse(ProposeClassFeeTool.sameValue(new BigDecimal('200.00'), new BigDecimal('200.01')))
         Assertions.assertFalse(ProposeClassFeeTool.sameValue(Money.of(new BigDecimal('227.27')), Money.of(new BigDecimal('227.28'))))

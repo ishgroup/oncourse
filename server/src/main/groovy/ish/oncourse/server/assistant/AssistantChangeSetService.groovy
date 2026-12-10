@@ -42,6 +42,7 @@ import javax.ws.rs.core.MediaType
 import javax.ws.rs.core.Response
 import java.sql.SQLException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Confirms and cancels the changes the onCourse Assistant proposed on review cards. Only the user does it, through the
@@ -248,8 +249,8 @@ class AssistantChangeSetService {
             EntityValidator.throwForbiddenErrorException(null, null, refusal)
         }
         boolean applied
-        // the records as stored right after the commit, for Undo
-        List<List<Map<String, Map<String, Object>>>> appliedRecords = []
+        // the records of every change as stored right after the commit, for Undo; set by the attempt that commits
+        AtomicReference<List<Map<String, Map<String, Object>>>> appliedRecords = new AtomicReference<>()
         try {
             try {
                 applied = applyInTransaction(tool, changeSet, appliedRecords)
@@ -259,7 +260,7 @@ class AssistantChangeSetService {
                 }
                 // the database broke a deadlock with another transaction by rolling this one back: once more
                 logger.info("onCourse Assistant change set of {} met a deadlock at Confirm, retrying", tool.name)
-                appliedRecords.clear()
+                appliedRecords.set(null)
                 applied = applyInTransaction(tool, changeSet, appliedRecords)
             }
         } catch (Exception e) {
@@ -278,11 +279,11 @@ class AssistantChangeSetService {
             logger.info("onCourse Assistant change set of {} refused at Confirm: records changed since the proposal", tool.name)
             throw conflict(changeSet, AssistantChangeSet.Status.STALE)
         }
-        if (!appliedRecords.empty && appliedRecords[0] != null) {
-            changeSet.appliedAs(appliedRecords[0])
-        } else {
-            // applied, but without a complete record of how: it can't be undone
-            changeSet.noLongerUndoable()
+        // undoable only with the records of all its changes, each complete; otherwise it stays as it is, not undoable,
+        // as nothing but this makes a change set undoable
+        List<Map<String, Map<String, Object>>> records = appliedRecords.get()
+        if (records != null && complete(records, changeSet)) {
+            changeSet.appliedAs(records)
         }
         // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
@@ -300,11 +301,12 @@ class AssistantChangeSetService {
      * The check and the commit in one transaction: the tool locks the records before it checks them, so none can
      * change before the commit, and every change is saved or none.
      *
-     * @param appliedRecords gets the records as stored after the commit, if the tool can undo the change set
+     * @param appliedRecords gets the records of every change as stored after the commit, if the tool can undo the
+     * change set and they could all be read
      * @return true if committed, false if a record changed since the proposal and nothing was changed
      */
     private boolean applyInTransaction(AssistantProposeTool tool, AssistantChangeSet changeSet,
-                                       List<List<Map<String, Map<String, Object>>>> appliedRecords) {
+                                       AtomicReference<List<Map<String, Map<String, Object>>>> appliedRecords) {
         ObjectContext context = cayenneService.newContext
         try {
             return cayenneService.serverRuntime.performInTransaction({
@@ -318,7 +320,7 @@ class AssistantChangeSetService {
                     scope.close()
                 }
                 if (tool instanceof AssistantUndoableTool) {
-                    appliedRecords.add(readAppliedRecords(tool as AssistantUndoableTool, changeSet))
+                    appliedRecords.set(readAppliedRecords(tool as AssistantUndoableTool, changeSet))
                 }
                 return true
             } as TransactionalOperation<Boolean>)

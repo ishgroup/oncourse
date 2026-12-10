@@ -537,12 +537,20 @@ its warnings, and never say the fee has changed.""".toString()
 
     /**
      * Amounts and numbers by value, whatever their class or scale: 200.0 and 200.00, an Integer and a Long, Money and
-     * BigDecimal. Arrays by content. Anything else by equals, so that values of different kinds never match, e.g. a
-     * number and a string.
+     * BigDecimal. Dates and times by the instant: a {@link java.sql.Timestamp} and a {@link Date} of the same
+     * millisecond match either way round, and so does a date and its milliseconds, as {@link #snapshot} keeps them.
+     * Arrays by content. Anything else by equals, so that values of different kinds never match, e.g. a number and a
+     * string.
      */
     static boolean sameValue(Object a, Object b) {
         if (a == null || b == null) {
             return a == null && b == null
+        }
+        // Timestamp.equals(Date) is false even for the same instant, and Date.equals(Timestamp) may be true
+        if (a instanceof Date || b instanceof Date) {
+            Long first = millis(a)
+            Long second = millis(b)
+            return first != null && second != null && first.longValue() == second.longValue()
         }
         BigDecimal first = decimal(a)
         BigDecimal second = decimal(b)
@@ -553,6 +561,19 @@ its warnings, and never say the fee has changed.""".toString()
             return Objects.deepEquals(a, b)
         }
         return a.equals(b)
+    }
+
+    /**
+     * @return the instant of a date or time, or a number of milliseconds as is; otherwise null
+     */
+    private static Long millis(Object value) {
+        if (value instanceof Date) {
+            return (value as Date).time
+        }
+        if (value instanceof Long || value instanceof Integer) {
+            return (value as Number).longValue()
+        }
+        return null
     }
 
     /**
