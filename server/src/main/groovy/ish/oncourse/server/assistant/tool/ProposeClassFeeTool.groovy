@@ -15,8 +15,6 @@ import com.google.inject.Inject
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.common.types.AccountType
-import ish.common.types.AutomationStatus
-import ish.common.types.TriggerType
 import ish.common.types.ClassCostFlowType
 import ish.math.Money
 import ish.oncourse.server.ICayenneService
@@ -32,6 +30,8 @@ import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.util.MoneyUtil
 import org.apache.cayenne.DataObject
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.Persistent
 import org.apache.cayenne.access.DataContext
@@ -75,8 +75,10 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
     // the operation that views an automation: the card names the automations a change triggers only to users allowed it
     static final String VIEW_AUTOMATION_PATH = '/v1/list/entity/script/0'
 
-    // the key of a change's target with what its side effects come from, see sideEffectInputs
+    // the key of a change's target with what the card's side effects were worked out from, see sideEffectsHold
     static final String SIDE_EFFECT_INPUTS = 'sideEffectInputs'
+
+    private static final Logger logger = LogManager.getLogger(ProposeClassFeeTool)
 
     // a fee changed by more than this share of the current fee gets a warning
     static final BigDecimal BIG_CHANGE = new BigDecimal('0.5')
@@ -86,6 +88,8 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
     static final String NOT_UNDONE_ENROLMENTS = 'Undo gives the classes their old fee back, but enrolments made at the new ' +
             'fee before the undo keep the fee they were charged, and their invoices.'
     static final String NOT_UNDONE_WEBSITE = 'The website shows the new fee of the classes on it until the undo.'
+    static final String NOT_UNDONE_AUTOMATIONS = 'Undo saves the classes and their fees again, so the automations listed ' +
+            'run again, and may message the students again.'
 
     private final ICayenneService cayenneService
     private final IPermissionService permissionService
@@ -240,6 +244,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         // the fields saving the changes writes, which decide the automations they trigger
         Set<String> classAttributes = new LinkedHashSet<>([CourseClass.MODIFIED_ON.name])
         Set<String> costAttributes = new LinkedHashSet<>([ClassCost.MODIFIED_ON.name])
+        // the changes, made once the fields saving them writes are all known
+        List<Map<String, Object>> pending = []
         for (CourseClass courseClass : classes) {
             ClassCost cost = studentFee(courseClass)
             String label = label(courseClass)
@@ -249,9 +255,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
                 continue
             }
             // everything the card's amounts and checks come from, as it is now, before the change: Confirm is refused
-            // if any of it changes meanwhile, and so is it if what its side effects come from changes
+            // if any of it changes meanwhile
             Map<String, Map<String, Object>> proposed = inputs(context, courseClass, cost)
-            Map<String, Map<String, Object>> effectInputs = sideEffectInputs(context, courseClass)
 
             // what Undo writes back
             BigDecimal beforeExTax = cost.perUnitAmountExTax?.toBigDecimal()
@@ -274,18 +279,33 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
 
             problems.addAll(problemsOf(label, courseClass, cost, fee))
             warnings.addAll(warningsOf(label, courseClass, before, after))
-            changes.add(new AssistantChangeSet.Change('CourseClass', courseClass.id, label, FIELD, amount(before), amount(after),
-                    [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal(),
-                     // what Confirm locks besides the class and its fee
-                     taxIds: [cost.tax?.id, courseClass.tax?.id].findAll { Long it -> it != null }.unique(),
-                     accountId: courseClass.incomeAccount?.id,
-                     beforePerUnitAmountExTax: beforeExTax, beforeTaxAdjustment: beforeTaxAdjustment,
-                     (SIDE_EFFECT_INPUTS): effectInputs] as Map<String, Object>,
-                    proposed))
+            pending.add([courseClass: courseClass, label: label, before: amount(before), after: amount(after), proposed: proposed,
+                         target: [classCostId: cost.id, perUnitAmountExTax: exTax.toBigDecimal(), taxAdjustment: taxAdjustment.toBigDecimal(),
+                                  // what Confirm locks besides the class and its fee
+                                  taxIds: [cost.tax?.id, courseClass.tax?.id].findAll { Long it -> it != null }.unique(),
+                                  accountId: courseClass.incomeAccount?.id,
+                                  beforePerUnitAmountExTax: beforeExTax, beforeTaxAdjustment: beforeTaxAdjustment] as Map<String, Object>
+                        ] as Map<String, Object>)
             changed.add(courseClass)
         }
-        if (changes.empty) {
+        if (pending.empty) {
             throw new AssistantToolException('All these classes already have this fee: there is nothing to change.')
+        }
+        // what the card's side effects are worked out from, which Confirm checks again: the automations the change
+        // triggers (once every field it writes is known) and whether the website lists each class
+        boolean named = permissionService.hasAccess(PermissionServiceFactory.ROOT_API + VIEW_AUTOMATION_PATH, HttpMethod.GET).successful
+        List<Map<String, Object>> automations = automationInputs(context, classAttributes, costAttributes, named)
+        for (Map<String, Object> change : pending) {
+            CourseClass courseClass = change.courseClass as CourseClass
+            Map<String, Object> target = new LinkedHashMap<String, Object>(change.target as Map<String, Object>)
+            target.put(SIDE_EFFECT_INPUTS, [classAttributes: new ArrayList<String>(classAttributes),
+                                            costAttributes : new ArrayList<String>(costAttributes),
+                                            named          : named,
+                                            automations    : automations,
+                                            listed         : sideEffects.listed(courseClass)] as Map<String, Object>)
+            changes.add(new AssistantChangeSet.Change('CourseClass', courseClass.id, change.label as String, FIELD,
+                    change.before as String, change.after as String, target,
+                    change.proposed as Map<String, Map<String, Object>>))
         }
         if (!mayEdit(changes)) {
             problems.add(0, NOT_ALLOWED)
@@ -295,8 +315,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
                 ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
                 : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
         return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes,
-                notAffected(changed, unchanged), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes),
-                problems, notUndoable(changed), clock.millis())
+                notAffected(changed, unchanged), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes, named),
+                problems, notUndoable(changed, !automations.empty), clock.millis())
     }
 
     /**
@@ -315,12 +335,11 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
      * @param classes the classes whose fee changes
      * @param classAttributes the fields of the classes saving them writes
      * @param costAttributes the fields of their fees saving them writes
+     * @param named true if the user may view automations: only then are they named
      */
     private List<String> sideEffectsOf(ObjectContext context, List<CourseClass> classes, Set<String> classAttributes,
-                                       Set<String> costAttributes) {
+                                       Set<String> costAttributes, boolean named) {
         int students = AssistantSideEffects.students(context, classes)
-        // the automations' names only for a user who may view automations
-        boolean named = permissionService.hasAccess(PermissionServiceFactory.ROOT_API + VIEW_AUTOMATION_PATH, HttpMethod.GET).successful
         String when = classes.size() == 1 ? 'when the class is saved' : 'when each class is saved'
         List<String> effects = []
         effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes),
@@ -425,12 +444,17 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
 
     /**
      * @param classes the classes whose fee changes
+     * @param automations true if the card lists automations the change triggers: Undo triggers them again
      * @return what undoing the change can't reverse
      */
-    private static List<String> notUndoable(List<CourseClass> classes) {
+    private static List<String> notUndoable(List<CourseClass> classes, boolean automations) {
         List<String> notUndoable = [NOT_UNDONE_ENROLMENTS]
         if (classes.any { CourseClass it -> Boolean.TRUE == it.isShownOnWeb }) {
             notUndoable.add(NOT_UNDONE_WEBSITE)
+        }
+        // Undo saves the same records again: the same automations run
+        if (automations) {
+            notUndoable.add(NOT_UNDONE_AUTOMATIONS)
         }
         return notUndoable
     }
@@ -465,7 +489,7 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             CourseClass courseClass = ObjectSelect.query(CourseClass).where(CourseClass.ID.eq(change.entityId)).selectOne(context)
             if (cost == null || courseClass == null || cost.courseClass != courseClass
                     || !sameRecords(inputs(dataContext, courseClass, cost), change.proposedRecords)
-                    || !sameRecords(sideEffectInputs(dataContext, courseClass), change.target.get(SIDE_EFFECT_INPUTS) as Map<String, Map<String, Object>>)) {
+                    || !sideEffectsHold(change, courseClass, context)) {
                 return false
             }
             costs.put(change, cost)
@@ -587,28 +611,46 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
     }
 
     /**
-     * What the card's side effects come from, which Confirm checks besides {@link #inputs}: it is refused when the side
-     * effects it listed no longer hold. Undo checks only {@link #inputs}, the records the change wrote: an automation or
-     * a website flag changed since doesn't stop it. Kept in the change's target, apart from its proposed records.
+     * The automations the card lists, by the fields that decide whether and how they run and what the card says of
+     * them: an unrelated change of an automation, e.g. its description or last run, doesn't change these.
      *
-     * @return the records as stored, by record
+     * @param classAttributes the fields of the classes saving the change writes
+     * @param costAttributes the fields of their fees saving the change writes
+     * @param named true if the card names the automations
      */
-    static Map<String, Map<String, Object>> sideEffectInputs(DataContext context, CourseClass courseClass) {
-        Map<String, Map<String, Object>> records = new LinkedHashMap<>()
-        // the course's website flag (the class's own is in its record) and the automations saving the change may
-        // trigger, e.g. one enabled since the proposal makes it stale
-        records.put("website listing of ${key(courseClass)}".toString(), [course: courseClass.course.isShownOnWeb] as Map<String, Object>)
-        List<Script> scripts = ObjectSelect.query(Script)
-                .where(Script.AUTOMATION_STATUS.eq(AutomationStatus.ENABLED))
-                .and(Script.TRIGGER_TYPE.eq(TriggerType.ENTITY_EVENT))
-                .and(Script.ENTITY_CLASS.in('CourseClass', 'ClassCost'))
-                .orderBy(Script.ID.asc())
-                .select(context)
-        records.put('automations on saving classes and fees', [ids: scripts.collect { Script it -> it.id }] as Map<String, Object>)
-        for (Script script : scripts) {
-            records.put(key(script), snapshot(context, script))
+    private static List<Map<String, Object>> automationInputs(ObjectContext context, Collection<String> classAttributes,
+                                                              Collection<String> costAttributes, boolean named) {
+        List<Script> scripts = []
+        scripts.addAll(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes))
+        scripts.addAll(AssistantSideEffects.onUpdate(context, 'ClassCost', costAttributes))
+        return scripts.collect { Script it ->
+            [id           : it.id,
+             status       : it.automationStatus?.name(),
+             entity       : it.entityClass,
+             event        : it.entityEventType?.name(),
+             field        : it.entityAttribute,
+             name         : named ? it.name : null,
+             sendsMessages: AssistantSideEffects.sendsMessages(it)] as Map<String, Object>
         }
-        return records
+    }
+
+    /**
+     * Checks at Confirm that the card's side effects still hold for the change: the same automations would run, said the
+     * same way, and the website still lists the class, or still doesn't. How many students are enrolled doesn't count:
+     * the card says "up to". Undo never checks this, only the records the change wrote.
+     *
+     * @return false if the card's side effects no longer hold; true too for a change proposed without them recorded
+     */
+    private boolean sideEffectsHold(AssistantChangeSet.Change change, CourseClass courseClass, ObjectContext context) {
+        Map<String, Object> recorded = change.target.get(SIDE_EFFECT_INPUTS) as Map<String, Object>
+        if (recorded == null) {
+            // e.g. proposed by a version before side effects were recorded: there is nothing to compare
+            logger.debug('onCourse Assistant change of {} has no side effects recorded, not checked at Confirm', NAME)
+            return true
+        }
+        return Boolean.valueOf(sideEffects.listed(courseClass)) == recorded.get('listed') &&
+                automationInputs(context, recorded.get('classAttributes') as List<String>, recorded.get('costAttributes') as List<String>,
+                        Boolean.TRUE == recorded.get('named')) == recorded.get('automations')
     }
 
     /**

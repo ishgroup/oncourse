@@ -80,6 +80,9 @@ class AssistantSideEffects {
     }
 
     /**
+     * A heuristic: it looks for a message block in the automation's text, without running or parsing it, so a block
+     * built another way isn't seen, and one that never runs, e.g. behind a condition, still counts.
+     *
      * @return true if the automation has a block that sends an email or SMS, e.g. {@code message { ... }}
      */
     static boolean sendsMessages(Script script) {

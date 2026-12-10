@@ -167,6 +167,8 @@ class AssistantSideEffectsTest extends TestWithDatabase {
                 'The website lists 1 of these classes: it will show the new fee.',
         ], changeSet.sideEffects)
         Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        // Undo saves the classes again: the card says the automations run again
+        Assertions.assertTrue(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_AUTOMATIONS), changeSet.notUndoable.toString())
         // side effects aren't warnings
         Assertions.assertFalse(changeSet.warnings.any { String it -> it.contains('Automation') }, changeSet.warnings.toString())
     }
@@ -241,7 +243,64 @@ class AssistantSideEffectsTest extends TestWithDatabase {
     void noSideEffectsWithoutAutomationsOrListings() {
         [10L, 11L, 13L].each { Long id -> setStatus(id, AutomationStatus.INSTALLED_DISABLED) }
 
-        Assertions.assertEquals([], propose(['HID1-125']).sideEffects)
+        AssistantChangeSet changeSet = propose(['HID1-125'])
+        Assertions.assertEquals([], changeSet.sideEffects)
+        Assertions.assertFalse(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_AUTOMATIONS), changeSet.notUndoable.toString())
+    }
+
+    @Test
+    void unrelatedAutomationChangesAndNewEnrolmentsDontRefuseConfirm() {
+        AssistantChangeSet changeSet = propose(['ATT1-123'])
+
+        // the listed automation's description and text change, but it still runs and still sends messages; the
+        // disabled one and the contact one change too; and student 3 enrols again
+        ObjectContext context = cayenneService.newContext
+        Script notice = SelectById.query(Script, 10L).selectOne(context)
+        notice.description = 'Tells the students about the new fee'
+        notice.script = 'message { template "ish.email.feeChangeV2"; record record.enrolments }'
+        SelectById.query(Script, 12L).selectOne(context).description = 'Not used'
+        SelectById.query(Script, 15L).selectOne(context).name = 'Contact sync v2'
+        context.commitChanges()
+        Assertions.assertEquals(1, sql('UPDATE Enrolment SET status = 3 WHERE id = 3'))
+
+        Assertions.assertTrue(applies(changeSet))
+
+        // what the card says of it changes: it no longer sends messages
+        notice = SelectById.query(Script, 10L).selectOne(context)
+        notice.script = 'lms.notify(record)'
+        context.commitChanges()
+        Assertions.assertFalse(applies(changeSet))
+    }
+
+    @Test
+    void changeProposedWithoutSideEffectsRecordedCanBeConfirmed() {
+        AssistantChangeSet proposed = propose(['ATT1-123'])
+        // e.g. proposed before side effects were recorded
+        List<AssistantChangeSet.Change> changes = proposed.changes.collect { AssistantChangeSet.Change it ->
+            new AssistantChangeSet.Change(it.entity, it.entityId, it.record, it.field, it.before, it.after,
+                    it.target.findAll { String key, Object value -> key != ProposeClassFeeTool.SIDE_EFFECT_INPUTS },
+                    it.proposedRecords)
+        }
+        AssistantChangeSet old = new AssistantChangeSet(proposed.id, new AssistantRequest(1L, SESSION, 'Change the fee to $250'),
+                proposed.toolName, proposed.title, changes, proposed.notAffected, proposed.warnings, proposed.problems, proposed.created)
+        setStatus(12L, AutomationStatus.ENABLED)
+
+        Assertions.assertTrue(applies(old))
+    }
+
+    /**
+     * Saves on a connection of its own, as another user's request would, without lifecycle callbacks.
+     *
+     * @return the rows changed
+     */
+    private int sql(String statement) {
+        java.sql.Connection connection = cayenneService.dataSource.connection
+        try {
+            connection.autoCommit = true
+            return connection.prepareStatement(statement).executeUpdate()
+        } finally {
+            connection.close()
+        }
     }
 
     @Test

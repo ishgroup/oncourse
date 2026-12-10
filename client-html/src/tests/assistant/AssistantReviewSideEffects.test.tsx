@@ -60,6 +60,17 @@ describe("Side effects on the review card of the onCourse Assistant", () => {
     expect(screen.queryByRole("heading", { name: HEADING })).not.toBeInTheDocument();
   });
 
+  it("says before Confirm that Undo runs the listed automations again", () => {
+    const again = "Undo saves the classes and their fees again, so the automations listed run again, "
+      + "and may message the students again.";
+    renderCard([NOTIFICATION], { notUndoable: [again] });
+
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(card).toHaveTextContent("Undo can't reverse");
+    expect(card).toHaveTextContent(again);
+    expect(within(card).getByRole("list", { name: HEADING })).toHaveTextContent(NOTIFICATION);
+  });
+
   it("lists the side effects only before Confirm, not once the change is applied", () => {
     renderCard([WEBSITE], { status: "applied" });
 
