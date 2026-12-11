@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
+import java.util.regex.Pattern
+
 /**
  * The approved blocks of an automation of the onCourse Assistant: rendered as the Automations screen's editor renders
  * its cards, read back only when the body is exactly those blocks, and every value kept a plain string, never Groovy.
@@ -151,12 +153,51 @@ class AutomationBlocksTest {
                 [type: 'message', to: 'a@example.edu', subject: 'Use the template\u00A0below', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\u00A0java.io.File now'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\tjava.io.File now'],
-                // getMessageTemplate would leave out its own attachment line, so the card wouldn't read back the same
-                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment file below'],
-                [type: 'message', to: 'a@example.edu', subject: 'Attachment File', content: 'x'],
+                // a byte order mark and other separators JavaScript's \s matches but Java's \s, even with (?U), may not
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\uFEFFjava.io.File now'],
+                [type: 'message', to: 'a@example.edu', subject: 'Use the template\uFEFFbelow', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Use the template\u2028below'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\u3000java.io.File now'],
+                [type: 'report', keycode: 'ish.report', fileName: 'import data'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
         }
+    }
+
+    /**
+     * getMessageTemplate leaves out its own attachment line when the message's fields include "attachment file", so
+     * the card wouldn't read back the same.
+     */
+    @Test
+    void messageValuesNeverHoldTheWordsAttachmentFile() {
+        [
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment file below'],
+                [type: 'message', to: 'a@example.edu', subject: 'Attachment File', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment  file below'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment\nfile below'],
+                [type: 'message', to: 'a@example.edu', subject: 'attachment\uFEFFfile', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'attachment\u00A0file', content: 'x'],
+        ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
+            AssistantToolException e = Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
+            Assertions.assertTrue(e.message.contains('attachment file'), e.message)
+            Assertions.assertFalse(e.message.contains('characters an automation block'), e.message)
+        }
+        // the words apart are fine
+        Assertions.assertEquals(1, AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'Your file',
+                                                           content: 'The file is in the attachment.']]).size())
+    }
+
+    /**
+     * The class holds exactly the characters JavaScript's \s matches (ECMAScript WhiteSpace and LineTerminator).
+     */
+    @Test
+    void whitespaceIsWhatJavaScriptReadsAsWhitespace() {
+        Pattern ws = Pattern.compile(AutomationBlocks.JS_WHITESPACE)
+        List<Integer> js = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680] + (0x2000..0x200A).toList() +
+                [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
+        List<Integer> matched = (0..0xFFFF).findAll { int c -> ws.matcher(new String(Character.toChars(c))).matches() }
+
+        Assertions.assertEquals(js, matched)
     }
 
     @Test

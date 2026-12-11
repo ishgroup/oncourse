@@ -78,15 +78,23 @@ final class AutomationBlocks {
     // AQL keeps its quotes: they are escaped as the editor escapes them
     private static final Pattern AQL_CODE_CHARS = ~/[\$\\{}`]/
     private static final Pattern CONTROL = ~/[\p{Cntrl}&&[^\n]]/
-    // the editor reads "import x.y" anywhere in the body as an import (importsRegexp), and these markers as its own
-    // cards. (?U): \s matches any whitespace the client's JavaScript \s matches, e.g. a non-breaking space, not only ASCII
-    private static final Pattern IMPORT = ~/(?iU)import\s/
+    /**
+     * Exactly the characters JavaScript's \s matches, which the editor's regular expressions use: ECMAScript's
+     * WhiteSpace (tab, vertical tab, form feed, U+FEFF and every Zs space separator: space, U+00A0, U+1680,
+     * U+2000-U+200A, U+202F, U+205F, U+3000) and LineTerminator (LF, CR, U+2028, U+2029). Java's \s, even with (?U),
+     * leaves out U+FEFF, so it isn't used here.
+     */
+    static final String JS_WHITESPACE = '[\\t\\n\\u000B\\f\\r\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]'
+    // the editor reads "import x.y" anywhere in the body as an import (importsRegexp, /import(\s+static)?\s+.../), and
+    // these markers as its own cards
+    private static final Pattern IMPORT = Pattern.compile("(?i)import${JS_WHITESPACE}")
     // the editor opens a message whose text matches /template\s+/ without "record records" as a Groovy card
     // (messageFilter), not a message card
-    private static final Pattern TEMPLATE_WORD = ~/(?iU)template\s/
+    private static final Pattern TEMPLATE_WORD = Pattern.compile("(?i)template${JS_WHITESPACE}")
     private static final String CARD_MARKER = 'CLOSURE-'
-    // getMessageTemplate leaves out its own "attachment file" line when the message's text already has these words
-    private static final Pattern ATTACHMENT_WORDS = ~/(?i)attachment file/
+    // getMessageTemplate leaves out its own "attachment file" line when the message's fields include
+    // "attachment file" (a case-sensitive includes); refused here in any case and with any whitespace between them
+    private static final Pattern ATTACHMENT_WORDS = Pattern.compile("(?i)attachment${JS_WHITESPACE}+file")
 
     /**
      * Words and values of credentials: an automation never holds a secret, it uses a message template or an
@@ -241,6 +249,10 @@ final class AutomationBlocks {
                     if (TEMPLATE_WORD.matcher(block.get(SUBJECT)).find() || TEMPLATE_WORD.matcher(block.get(CONTENT)).find()) {
                         return 'leave out the word template followed by whitespace: the Automations screen would not open the message as a message card. Reword it, or send an email template instead.'
                     }
+                    // the only message fields that can hold spaces: to, from and template are an email or a key code
+                    if (ATTACHMENT_WORDS.matcher(block.get(SUBJECT)).find() || ATTACHMENT_WORDS.matcher(block.get(CONTENT)).find()) {
+                        return 'leave out the words attachment file: the Automations screen would then leave out the message\'s own attachment line, and the card would not read back as approved. Reword it.'
+                    }
                 }
                 if (block.get(FROM) != null && !(block.get(FROM) ==~ EMAIL)) {
                     return 'from must be one email address.'
@@ -252,6 +264,9 @@ final class AutomationBlocks {
                 }
                 if (block.get(FILE_NAME) != null && !(block.get(FILE_NAME) ==~ FILE)) {
                     return "fileName may have only letters, numbers, spaces, '.', '-' and '_'."
+                }
+                if (block.get(FILE_NAME) != null && IMPORT.matcher(block.get(FILE_NAME)).find()) {
+                    return 'fileName has the word import followed by whitespace, which the Automations screen would read as a Groovy import. Reword it.'
                 }
                 return null
             default:
@@ -290,10 +305,9 @@ final class AutomationBlocks {
     }
 
     private static String plain(String field, String value, Pattern codeChars) {
-        if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)
-                || ATTACHMENT_WORDS.matcher(value).find()) {
+        if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)) {
             String allowedQuotes = codeChars.is(AQL_CODE_CHARS) ? '' : ', quotes'
-            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks, control characters or the words attachment file. Blocks hold plain values, never Groovy code.".toString()
+            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks or control characters. Blocks hold plain values, never Groovy code.".toString()
         }
         if (IMPORT.matcher(value).find()) {
             return "${field} has the word import followed by whitespace, which the Automations screen would read as a Groovy import. Reword it.".toString()
