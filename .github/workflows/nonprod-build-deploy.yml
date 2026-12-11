@@ -21,6 +21,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  actions: write
 
 concurrency:
   group: nonprod-angel-${{ github.ref }}
@@ -76,7 +77,8 @@ jobs:
           tags: |
             ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:sha-${{ steps.meta.outputs.short_sha }}
             ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.float_tag }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=angel-dev
+          cache-to: type=gha,mode=max,scope=angel-dev
 
       - name: Build and push (with plugins)
         id: push_plugins
@@ -94,7 +96,8 @@ jobs:
             PLUGINS_VERSION=${{ steps.meta.outputs.plugins_version }}
           secrets: |
             oncourse_secret_pat=${{ secrets.ONCOURSE_SECRET_PAT }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=angel-dev
+          cache-to: type=gha,mode=max,scope=angel-dev
 
       - name: Export outputs
         id: out
