@@ -48,8 +48,8 @@ import java.time.Clock
  * the Automations screen. The assistant never runs a script, and no tool of it does: running one is deny-listed
  * ({@link AssistantDenyList#SCRIPT_EXECUTION}).
  * <p>
- * Only for users whose role may create automations (Scripts, as POST /v1/list/entity/script checks it, with the
- * scripting licence): the executor refuses the call for anyone else, naming the roles that can, and Confirm checks it
+ * Only for users whose role may create automations (Scripts, as the permission service checks POST
+ * /v1/list/entity/script, including that operation's scripting licence check): the executor refuses the call for anyone else, naming the roles that can, and Confirm checks it
  * again. The blocks are checked at the proposal and again at Confirm, on what the change set holds: a script body that
  * isn't exactly approved blocks is never saved. Its audit entry holds the automation as it was saved.
  * <p>
@@ -228,7 +228,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
 
     /**
      * Saving a new automation, as the Automations screen does: the executor refuses the call, naming the roles that
-     * can, unless the user's role may create automations and the college has the scripting licence.
+     * can, unless the permission service allows the operation: the user's role may create automations, and the
+     * operation's licence check (license.scripting in its x-permission) passes.
      */
     @Override
     String getApiPath() {
@@ -373,8 +374,11 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * The one check of whether the current user may create automations: the permission of the Automations screen's
-     * Save of a new automation, with the scripting licence, for the proposal's Confirm and Confirm itself.
+     * The one check of whether the current user may create automations, for the proposal's Confirm and Confirm itself:
+     * the permission of the Automations screen's Save of a new automation, POST /v1/list/entity/script. The permission
+     * service checks that operation as the REST API does, so the result includes its scripting licence check: the
+     * operation's x-permission names license.scripting, which the permission service adds to the operation's checks
+     * (ChainPermissionBuilder, LicensePermission). This tool makes no separate licence check.
      */
     boolean mayCreate() {
         return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + SCRIPT_PATH, HttpMethod.POST).successful
@@ -454,6 +458,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
         script.triggerType = trigger.type
         script.entityEventType = trigger.entityEvent
         script.systemEventType = trigger.systemEvent
+        // as the Automations screen's Save does for every trigger: the form sets the automation's entity to the trigger's
+        // entity, and AutomationApiService.toCayenneModel saves it as entityClass, On demand included (updateTrigger
+        // doesn't set it, as toCayenneModel has). ScriptApiService.toRestModel reads it back as the On demand entity
         script.entityClass = draft.entity
         if (trigger.type == TriggerType.CRON) {
             script.cronSchedule = SCHEDULES.get(draft.schedule).databaseValue

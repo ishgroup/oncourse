@@ -78,11 +78,15 @@ final class AutomationBlocks {
     // AQL keeps its quotes: they are escaped as the editor escapes them
     private static final Pattern AQL_CODE_CHARS = ~/[\$\\{}`]/
     private static final Pattern CONTROL = ~/[\p{Cntrl}&&[^\n]]/
-    // the editor reads "import x.y" anywhere in the body as an import, and these markers as its own cards
-    private static final Pattern IMPORT = ~/(?i)import\s/
-    // the editor opens a message whose text has "template " without "record records" as a Groovy card, not a message card
-    private static final Pattern TEMPLATE_WORD = ~/(?i)template\s/
+    // the editor reads "import x.y" anywhere in the body as an import (importsRegexp), and these markers as its own
+    // cards. (?U): \s matches any whitespace the client's JavaScript \s matches, e.g. a non-breaking space, not only ASCII
+    private static final Pattern IMPORT = ~/(?iU)import\s/
+    // the editor opens a message whose text matches /template\s+/ without "record records" as a Groovy card
+    // (messageFilter), not a message card
+    private static final Pattern TEMPLATE_WORD = ~/(?iU)template\s/
     private static final String CARD_MARKER = 'CLOSURE-'
+    // getMessageTemplate leaves out its own "attachment file" line when the message's text already has these words
+    private static final Pattern ATTACHMENT_WORDS = ~/(?i)attachment file/
 
     /**
      * Words and values of credentials: an automation never holds a secret, it uses a message template or an
@@ -235,7 +239,7 @@ final class AutomationBlocks {
                         return problem
                     }
                     if (TEMPLATE_WORD.matcher(block.get(SUBJECT)).find() || TEMPLATE_WORD.matcher(block.get(CONTENT)).find()) {
-                        return 'leave out the word template followed by a space: the Automations screen would not open the message as a message card. Reword it, or send an email template instead.'
+                        return 'leave out the word template followed by whitespace: the Automations screen would not open the message as a message card. Reword it, or send an email template instead.'
                     }
                 }
                 if (block.get(FROM) != null && !(block.get(FROM) ==~ EMAIL)) {
@@ -286,12 +290,13 @@ final class AutomationBlocks {
     }
 
     private static String plain(String field, String value, Pattern codeChars) {
-        if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)) {
+        if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)
+                || ATTACHMENT_WORDS.matcher(value).find()) {
             String allowedQuotes = codeChars.is(AQL_CODE_CHARS) ? '' : ', quotes'
-            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks or control characters. Blocks hold plain values, never Groovy code.".toString()
+            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks, control characters or the words attachment file. Blocks hold plain values, never Groovy code.".toString()
         }
         if (IMPORT.matcher(value).find()) {
-            return "${field} has the word import followed by a space, which the Automations screen would read as a Groovy import. Reword it.".toString()
+            return "${field} has the word import followed by whitespace, which the Automations screen would read as a Groovy import. Reword it.".toString()
         }
         if (looksSecret(value)) {
             return SECRET_REFUSED
@@ -325,6 +330,9 @@ final class AutomationBlocks {
                     it.key == CONTENT ? "${it.key} \"\"\"${it.value}\"\"\"".toString() : "${it.key} \"${it.value}\"".toString()
                 }.join('\n\t\t')
                 String record = block.templateMessage ? "\n\t\trecord ${RECORDS}".toString() : ''
+                // the editor's getMessageTemplate writes "attachment file" in every message card, with or without a report
+                // card: its fields never include an attachment, and the values here can't hold those words. Without a report,
+                // onCourse binds file to null before the script runs, and the message has no attachment
                 return "\nmessage {\n    ${lines}${record}\n    attachment file\n  }\n\n".toString()
             case REPORT:
                 String lines = block.fields.entrySet().collect { Map.Entry<String, String> it -> "${it.key} \"${it.value}\"".toString() }.join('\n\t\t')

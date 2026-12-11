@@ -57,6 +57,25 @@ class AutomationBlocksTest {
         Assertions.assertEquals(blocks, AutomationBlocks.parse(GOLDEN_BODY))
     }
 
+    /**
+     * getMessageTemplate writes "attachment file" in every message card, with or without a report card; the server
+     * binds file to null when no report sets it.
+     */
+    @Test
+    void messageWithoutAReportRendersAsTheEditorRendersIt() {
+        List<AutomationBlocks.Block> blocks = AutomationBlocks.read([
+                [type: 'query', entity: 'Enrolment', query: 'status is SUCCESS'],
+                [type: 'message', template: 'ish.email.enrolmentConfirmation'],
+                [type: 'message', to: 'manager@example.edu', subject: 'Weekly enrolments', content: 'Hello'],
+        ] as List<Object>)
+        String body = '\nrecords = query {\n    entity "Enrolment"\n    query "status is SUCCESS"\n  }\n\n' +
+                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n' +
+                '\nmessage {\n    to "manager@example.edu"\n\t\tsubject "Weekly enrolments"\n\t\tcontent """Hello"""\n    attachment file\n  }\n\n'
+
+        Assertions.assertEquals(body, AutomationBlocks.render(blocks))
+        Assertions.assertEquals(blocks, AutomationBlocks.parse(body))
+    }
+
     @Test
     void bodyWithAnyFreeFormGroovyIsRefused() {
         [
@@ -126,6 +145,15 @@ class AutomationBlocksTest {
                 // the editor reads these words as an import or as a template message, so the card wouldn't open
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'We will reimport the data'],
                 [type: 'message', to: 'a@example.edu', subject: 'Use the template below', content: 'x'],
+                // any whitespace the client's JavaScript \s matches after the word, not only a space
+                [type: 'message', to: 'a@example.edu', subject: 'Use the template\tbelow', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Use the template\nbelow'],
+                [type: 'message', to: 'a@example.edu', subject: 'Use the template\u00A0below', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\u00A0java.io.File now'],
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'Please import\tjava.io.File now'],
+                // getMessageTemplate would leave out its own attachment line, so the card wouldn't read back the same
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment file below'],
+                [type: 'message', to: 'a@example.edu', subject: 'Attachment File', content: 'x'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
         }
