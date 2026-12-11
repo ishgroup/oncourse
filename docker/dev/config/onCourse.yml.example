@@ -1,4 +1,3 @@
-# Copy to onCourse.yml and fill secrets (onCourse.yml is gitignored).
 jetty:
   connectors:
     - port: 8182

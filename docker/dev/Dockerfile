@@ -1,24 +1,9 @@
 # syntax=docker/dockerfile:1.7
-#
-# Dev / nonprod image: build onCourse from THIS repo checkout (not a release tarball).
-# Does not replace the root Dockerfile used by the release → ECR workflow.
-#
-# Build from repo root:
-#   docker build -f docker/dev/Dockerfile -t angel:dev .
-#
-# Optional BuildKit secret for commercial plugins:
-#   --secret id=oncourse_secret_pat,env=ONCOURSE_SECRET_PAT
-#   --build-arg PLUGINS_VERSION=1.100.1
-
 ARG PLUGINS_VERSION=
 
-# ---------------------------------------------------------------------------
-# 1. Build server distribution from source in the build context
-# ---------------------------------------------------------------------------
 FROM node:24.5.0-bookworm AS nodebin
 
 FROM eclipse-temurin:11-jdk AS builder
-# node-gradle 3.x needs a system Node (download defaults to false)
 COPY --from=nodebin /usr/local /usr/local
 RUN node -v && npm -v
 
@@ -35,9 +20,6 @@ RUN mkdir -p /out \
     && tar xzf "$(ls /src/oncourse/server/build/distributions/onCourseServer-*.tgz | head -n 1)" --strip-components=1 -C /out \
     && cp /tmp/BUILD_COMMIT /out/BUILD_COMMIT
 
-# ---------------------------------------------------------------------------
-# 2. Optional commercial plugins (same set as release ECR workflow)
-# ---------------------------------------------------------------------------
 FROM eclipse-temurin:11-jdk AS plugins
 ARG PLUGINS_VERSION
 
@@ -67,9 +49,6 @@ RUN --mount=type=secret,id=oncourse_secret_pat \
     rm -f /tmp/release.json; \
     ls -l /plugins
 
-# ---------------------------------------------------------------------------
-# 3. Runtime
-# ---------------------------------------------------------------------------
 FROM eclipse-temurin:11-jdk
 
 WORKDIR /app

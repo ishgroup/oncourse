@@ -1,0 +1,269 @@
+# Vars/secrets: GitHub Environments dev + uat only (not in repo).
+name: Nonprod build and deploy
+
+on:
+  push:
+    branches: [develop, devops/docker-dev]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      plugins_version:
+        description: 'Plugins version (optional; overrides env PLUGINS_VERSION)'
+        required: false
+        default: ''
+      skip_uat:
+        description: 'Skip UAT deploy'
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: nonprod-angel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and push ECR
+    runs-on: self-hosted
+    environment: dev
+    outputs:
+      image_uri: ${{ steps.out.outputs.image_uri }}
+      short_sha: ${{ steps.out.outputs.short_sha }}
+      digest: ${{ steps.out.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          echo "short_sha=$(echo '${{ github.sha }}' | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "region=${{ vars.AWS_REGION || 'ap-southeast-2' }}" >> "$GITHUB_OUTPUT"
+          echo "repo=${{ vars.ECR_REPOSITORY || 'angel' }}" >> "$GITHUB_OUTPUT"
+          FLOAT="${{ vars.IMAGE_FLOATING_TAG }}"
+          echo "float_tag=${FLOAT:-nonprod-develop}" >> "$GITHUB_OUTPUT"
+          PLUGINS="${{ github.event.inputs.plugins_version || vars.PLUGINS_VERSION }}"
+          echo "plugins_version=${PLUGINS}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ steps.meta.outputs.region }}
+          role-session-name: oncourse-nonprod-build-${{ github.run_id }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push (no plugins)
+        id: push
+        if: ${{ steps.meta.outputs.plugins_version == '' }}
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/dev/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:sha-${{ steps.meta.outputs.short_sha }}
+            ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.float_tag }}
+          cache-from: type=gha
+
+      - name: Build and push (with plugins)
+        id: push_plugins
+        if: ${{ steps.meta.outputs.plugins_version != '' }}
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/dev/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:sha-${{ steps.meta.outputs.short_sha }}
+            ${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.float_tag }}
+          build-args: |
+            PLUGINS_VERSION=${{ steps.meta.outputs.plugins_version }}
+          secrets: |
+            oncourse_secret_pat=${{ secrets.ONCOURSE_SECRET_PAT }}
+          cache-from: type=gha
+
+      - name: Export outputs
+        id: out
+        run: |
+          set -euo pipefail
+          DIGEST="${{ steps.push.outputs.digest || steps.push_plugins.outputs.digest }}"
+          if [[ -z "$DIGEST" ]]; then
+            echo "Missing image digest from build" >&2
+            exit 1
+          fi
+          URI="${{ steps.ecr.outputs.registry }}/${{ steps.meta.outputs.repo }}@${DIGEST}"
+          echo "image_uri=$URI" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${{ steps.meta.outputs.short_sha }}" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Built $URI"
+
+      - name: Upload deploy script to S3
+        env:
+          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
+          REGION: ${{ steps.meta.outputs.region }}
+        run: |
+          aws s3 cp docker/dev/scripts/deploy-angel.sh \
+            "s3://${BUCKET}/scripts/deploy-angel.sh" \
+            --region "$REGION" \
+            --sse AES256
+
+  deploy-dev:
+    name: Deploy Dev
+    needs: build
+    runs-on: self-hosted
+    environment: dev
+    steps:
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+          role-session-name: oncourse-nonprod-deploy-dev-${{ github.run_id }}
+
+      - name: SSM deploy
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          COMPOSE_DIR: ${{ vars.COMPOSE_DIR }}
+          IMAGE_URI: ${{ needs.build.outputs.image_uri }}
+          REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
+        run: |
+          set -euo pipefail
+          : "${INSTANCE_ID:?EC2_INSTANCE_ID missing in Environment dev}"
+          : "${COMPOSE_DIR:?COMPOSE_DIR missing in Environment dev}"
+          PARAMS=$(jq -nc \
+            --arg img "$IMAGE_URI" \
+            --arg dir "$COMPOSE_DIR" \
+            --arg bucket "$BUCKET" \
+            --arg region "$REGION" \
+            '{commands:[
+              "set -euo pipefail",
+              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-angel.sh /tmp/deploy-angel.sh --region " + $region),
+              "chmod +x /tmp/deploy-angel.sh",
+              ("/tmp/deploy-angel.sh " + $img + " " + $dir)
+            ]}')
+          CID=$(aws ssm send-command \
+            --region "$REGION" \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Angel Dev ${{ github.sha }}" \
+            --parameters "$PARAMS" \
+            --query 'Command.CommandId' --output text)
+          echo "SSM CommandId=$CID"
+          for _ in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation --region "$REGION" --command-id "$CID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            echo "status=$STATUS"
+            case "$STATUS" in
+              Success) exit 0 ;;
+              Failed|Cancelled|TimedOut)
+                aws ssm get-command-invocation --region "$REGION" --command-id "$CID" --instance-id "$INSTANCE_ID" \
+                  --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          echo "SSM timed out" >&2
+          exit 1
+
+  deploy-uat:
+    name: Deploy UAT
+    needs: [build, deploy-dev]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_uat) }}
+    runs-on: self-hosted
+    environment: uat
+    steps:
+      - name: Gate — skip until UAT instance configured
+        id: gate
+        run: |
+          if [[ -z "${{ vars.EC2_INSTANCE_ID }}" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "UAT EC2_INSTANCE_ID empty — skipping"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS (OIDC)
+        if: steps.gate.outputs.skip != 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+          role-session-name: oncourse-nonprod-deploy-uat-${{ github.run_id }}
+
+      - name: Point floating UAT tag at same digest
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+          REPO: ${{ vars.ECR_REPOSITORY || 'angel' }}
+          FLOAT: ${{ vars.IMAGE_FLOATING_TAG || 'nonprod-uat' }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          MANIFEST=$(aws ecr batch-get-image --region "$REGION" --repository-name "$REPO" \
+            --image-ids "imageDigest=${DIGEST}" \
+            --query 'images[0].imageManifest' --output text)
+          aws ecr put-image --region "$REGION" --repository-name "$REPO" \
+            --image-tag "$FLOAT" --image-manifest "$MANIFEST" >/dev/null
+          echo "Tagged ${FLOAT} → ${DIGEST}"
+
+      - name: SSM deploy
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+          COMPOSE_DIR: ${{ vars.COMPOSE_DIR }}
+          IMAGE_URI: ${{ needs.build.outputs.image_uri }}
+          REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
+        run: |
+          set -euo pipefail
+          : "${INSTANCE_ID:?}"
+          : "${COMPOSE_DIR:?}"
+          PARAMS=$(jq -nc \
+            --arg img "$IMAGE_URI" \
+            --arg dir "$COMPOSE_DIR" \
+            --arg bucket "$BUCKET" \
+            --arg region "$REGION" \
+            '{commands:[
+              "set -euo pipefail",
+              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-angel.sh /tmp/deploy-angel.sh --region " + $region),
+              "chmod +x /tmp/deploy-angel.sh",
+              ("/tmp/deploy-angel.sh " + $img + " " + $dir)
+            ]}')
+          CID=$(aws ssm send-command \
+            --region "$REGION" \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Angel UAT ${{ github.sha }}" \
+            --parameters "$PARAMS" \
+            --query 'Command.CommandId' --output text)
+          echo "SSM CommandId=$CID"
+          for _ in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation --region "$REGION" --command-id "$CID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            echo "status=$STATUS"
+            case "$STATUS" in
+              Success) exit 0 ;;
+              Failed|Cancelled|TimedOut)
+                aws ssm get-command-invocation --region "$REGION" --command-id "$CID" --instance-id "$INSTANCE_ID" \
+                  --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          exit 1

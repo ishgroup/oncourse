@@ -1,5 +1,3 @@
-# Standalone MariaDB for Dev. Shared later by Willow via willow_dev.
-# Create the Docker network once: docker network create ish-nonprod-net
 name: ish-dev-db
 
 services:

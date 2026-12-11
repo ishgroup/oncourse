@@ -1,4 +1,3 @@
-# Angel / onCourse + nginx (public 80/443 only). MariaDB is separate.
 name: ish-dev-oncourse
 
 services:

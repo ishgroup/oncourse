@@ -1,4 +1,3 @@
-# Used when building with: docker build -f docker/dev/Dockerfile .
 .git
 .github
 **/.DS_Store

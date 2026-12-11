@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# PoC TLS until ACM / Let's Encrypt hostname is ready.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)/certs"
 mkdir -p "$DIR"
