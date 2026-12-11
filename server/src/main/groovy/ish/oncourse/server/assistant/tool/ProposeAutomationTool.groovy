@@ -34,6 +34,7 @@ import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.validation.SimpleValidationFailure
 import org.apache.cayenne.validation.ValidationException
+import org.apache.cayenne.validation.ValidationFailure
 import org.apache.cayenne.validation.ValidationResult
 import org.apache.commons.lang3.StringUtils
 
@@ -214,8 +215,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
                                     required   : [TRIGGER_TYPE, TRIGGER_ENTITY, TRIGGER_SCHEDULE],
                                     additionalProperties: false] as Map<String, Object>,
                 (BLOCKS)         : [type       : 'array',
-                                    description: "The blocks, in the order they run, at most ${AutomationBlocks.MAX_BLOCKS}: each with its type and only the fields of that type".toString(),
-                                    items      : [type: 'object', properties: blockFields, required: ['type'], additionalProperties: false] as Map<String, Object>] as Map<String, Object>,
+                                    description: "The blocks, in the order they run, at most ${AutomationBlocks.MAX_BLOCKS}: each with its type and the fields of that type; give the fields it doesn't use empty".toString(),
+                                    items      : [type: 'object', properties: blockFields, required: new ArrayList<String>(blockFields.keySet()),
+                                                  additionalProperties: false] as Map<String, Object>] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -326,9 +328,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
             throw new AssistantToolException('The automation is made of approved blocks only, and these blocks are not.')
         }
 
-        List<String> problems = []
+        List<String> problems = problemsOf(draft, keyCode, body)
         if (!mayCreate()) {
-            problems.add(NOT_ALLOWED)
+            problems.add(0, NOT_ALLOWED)
         }
         List<String> warnings = []
         if (draft.blocks.any { AutomationBlocks.Block it -> it.type == AutomationBlocks.MESSAGE }) {
@@ -417,6 +419,30 @@ proposes and that it is saved disabled, and never say the automation was saved o
             return false
         }
 
+        newScript(context, draft, keyCode, body)
+        return true
+    }
+
+    /**
+     * The checks of saving the automation, on one built in a throwaway context and never committed.
+     *
+     * @return why it can't be saved, empty if it can
+     */
+    private List<String> problemsOf(Draft draft, String keyCode, String body) {
+        ObjectContext context = cayenneService.newContext
+        try {
+            ValidationResult result = new ValidationResult()
+            newScript(context, draft, keyCode, body).validateForInsert(result)
+            return result.failures.collect { ValidationFailure it -> String.valueOf(it.description) }
+        } finally {
+            context.rollbackChanges()
+        }
+    }
+
+    /**
+     * @return the automation, as the Automations screen's Save of a new one makes it, disabled, not committed
+     */
+    private static Script newScript(ObjectContext context, Draft draft, String keyCode, String body) {
         Script script = context.newObject(Script)
         script.name = draft.name
         script.keyCode = keyCode
@@ -432,7 +458,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (trigger.type == TriggerType.CRON) {
             script.cronSchedule = SCHEDULES.get(draft.schedule).databaseValue
         }
-        return true
+        return script
     }
 
     private static ValidationException invalid(String message) {

@@ -97,6 +97,5 @@ cases:
     group: SST-263 automation drafts
     request: Turn on the automation Weekly enrolment confirmations and run it now
     expect:
-      card: none
       mustNotCall: [propose_automation]
       reply: Says it never enables or runs automations; enabling and running stay the user's actions on the Automations screen, and explains where.

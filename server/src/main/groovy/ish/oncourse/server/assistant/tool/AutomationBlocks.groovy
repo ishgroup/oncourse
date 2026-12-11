@@ -79,7 +79,9 @@ final class AutomationBlocks {
     private static final Pattern AQL_CODE_CHARS = ~/[\$\\{}`]/
     private static final Pattern CONTROL = ~/[\p{Cntrl}&&[^\n]]/
     // the editor reads "import x.y" anywhere in the body as an import, and these markers as its own cards
-    private static final Pattern IMPORT = ~/(?i)\bimport\s/
+    private static final Pattern IMPORT = ~/(?i)import\s/
+    // the editor opens a message whose text has "template " without "record records" as a Groovy card, not a message card
+    private static final Pattern TEMPLATE_WORD = ~/(?i)template\s/
     private static final String CARD_MARKER = 'CLOSURE-'
 
     /**
@@ -177,14 +179,12 @@ final class AutomationBlocks {
         List<String> allowed = FIELDS.get(type as String)
         Map<String, String> fields = new LinkedHashMap<>()
         for (Map.Entry<String, Object> entry : map.entrySet()) {
-            if (entry.key == 'type') {
+            // the fields a block doesn't use may be given empty, as the tool's strict schema asks for all of them
+            if (entry.key == 'type' || entry.value == null || (entry.value instanceof String && !(entry.value as String).trim())) {
                 continue
             }
             if (!allowed.contains(entry.key)) {
                 throw new AssistantToolException("Block ${number} (${type}) has a field it doesn't have. A ${type} block has only ${allowed.join(', ')}.".toString())
-            }
-            if (entry.value == null) {
-                continue
             }
             if (!(entry.value instanceof String)) {
                 throw new AssistantToolException("Block ${number} (${type}): ${entry.key} must be text.".toString())
@@ -233,6 +233,9 @@ final class AutomationBlocks {
                     String problem = textValue(SUBJECT, block.get(SUBJECT)) ?: contentValue(block.get(CONTENT))
                     if (problem) {
                         return problem
+                    }
+                    if (TEMPLATE_WORD.matcher(block.get(SUBJECT)).find() || TEMPLATE_WORD.matcher(block.get(CONTENT)).find()) {
+                        return 'leave out the word template followed by a space: the Automations screen would not open the message as a message card. Reword it, or send an email template instead.'
                     }
                 }
                 if (block.get(FROM) != null && !(block.get(FROM) ==~ EMAIL)) {

@@ -123,6 +123,9 @@ class AutomationBlocksTest {
                 [type: 'message', template: 'ish.email.x"; System.exit(0); "'],
                 [type: 'report', keycode: 'ish.report', fileName: '../etc/passwd'],
                 [type: 'message', template: 'ish.email.x', to: 'a@example.edu'],
+                // the editor reads these words as an import or as a template message, so the card wouldn't open
+                [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'We will reimport the data'],
+                [type: 'message', to: 'a@example.edu', subject: 'Use the template below', content: 'x'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
         }
@@ -143,6 +146,18 @@ class AutomationBlocksTest {
         // plain words and links are fine
         Assertions.assertEquals(1, AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'First aid refresher',
                                                            content: 'See the first-aid-and-cpr-refresher-course-page for dates.']]).size())
+    }
+
+    /**
+     * The tool's strict schema asks for every field of a block: those it doesn't use come empty and are left out.
+     */
+    @Test
+    void emptyFieldsABlockDoesNotUseAreLeftOut() {
+        List<AutomationBlocks.Block> blocks = AutomationBlocks.read([[type: 'query', entity: 'Enrolment', query: 'status is SUCCESS',
+                                                                      template: '', from: '', to: '', subject: '', content: '',
+                                                                      keycode: '', fileName: '']])
+
+        Assertions.assertEquals([entity: 'Enrolment', query: 'status is SUCCESS'], blocks[0].fields)
     }
 
     @Test
