@@ -112,8 +112,9 @@ class AssistantSideEffects {
     }
 
     /**
-     * An assumption, pending the PO's confirmation: onCourse has no single rule here for what the website lists, so a
-     * class counts as listed when it and its course are shown on the web, it isn't cancelled and hasn't finished.
+     * The rule agreed for the assistant, as onCourse has no single rule elsewhere for what the website lists: a class
+     * counts as listed when it and its course are shown on the web, it isn't cancelled and hasn't finished. The side
+     * effects, what Undo can't reverse and Confirm's check of the side effects all use it.
      *
      * @return true if the website lists the class now
      */

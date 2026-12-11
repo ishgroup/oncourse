@@ -447,9 +447,10 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
      * @param automations true if the card lists automations the change triggers: Undo triggers them again
      * @return what undoing the change can't reverse
      */
-    private static List<String> notUndoable(List<CourseClass> classes, boolean automations) {
+    private List<String> notUndoable(List<CourseClass> classes, boolean automations) {
         List<String> notUndoable = [NOT_UNDONE_ENROLMENTS]
-        if (classes.any { CourseClass it -> Boolean.TRUE == it.isShownOnWeb }) {
+        // the classes the side effects say the website lists
+        if (!sideEffects.onWebsite(classes).empty) {
             notUndoable.add(NOT_UNDONE_WEBSITE)
         }
         // Undo saves the same records again: the same automations run

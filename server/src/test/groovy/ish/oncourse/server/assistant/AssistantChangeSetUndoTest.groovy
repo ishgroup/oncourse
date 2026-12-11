@@ -142,9 +142,10 @@ class AssistantChangeSetUndoTest extends TestWithDatabase {
     @Test
     void undoWritesTheFeesBackAndIsAuditedAsUndo() {
         AssistantChangeSet changeSet = confirmed(CLASSES, '250.00')
-        // the card offers Undo, and says what it can't reverse, before Confirm already
+        // the card offers Undo, and says what it can't reverse, before Confirm already. The classes are shown on the
+        // web but their course isn't: the website doesn't list them, so nothing about it
         Assertions.assertTrue(changeSet.undoable)
-        Assertions.assertEquals([ProposeClassFeeTool.NOT_UNDONE_ENROLMENTS, ProposeClassFeeTool.NOT_UNDONE_WEBSITE], changeSet.notUndoable)
+        Assertions.assertEquals([ProposeClassFeeTool.NOT_UNDONE_ENROLMENTS], changeSet.notUndoable)
         assertFees('250.00', '250.00', '220.00')
 
         AssistantChangeSet undone = service.undo(changeSet.id)
