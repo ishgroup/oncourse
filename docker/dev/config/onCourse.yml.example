@@ -30,7 +30,7 @@ document:
   region: ap-southeast-2
 
 smtp:
-  host: mailpit
+  host: ''
   port: 1025
   mode: unsafe
   username: ''
