@@ -158,6 +158,7 @@ class AssistantApiImpl implements AssistantApi {
                                     field: change.field, before: change.before, after: change.after)
                         },
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
+                        sideEffects: new ArrayList<String>(changeSet.sideEffects),
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
                         notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])

@@ -145,7 +145,8 @@ interface Props {
 }
 
 /**
- * A change the assistant proposed: the records before and after, what it doesn't affect and what to know first.
+ * A change the assistant proposed: the records before and after, what it doesn't affect, what to know first and what
+ * else happens on Confirm that can't be undone, e.g. automations that message students or website listings.
  * Only the user confirms it, here; Confirm is offered only when the server says they may make every change. Once
  * applied, only the user undoes it, here, while the server says it can still be undone.
  */
@@ -157,6 +158,7 @@ const AssistantReviewCard = ({
   const changes = card.changes || [];
   const notAffected = card.notAffected || [];
   const warnings = card.warnings || [];
+  const sideEffects = card.sideEffects || [];
   const problems = card.problems || [];
   const notUndoable = card.notUndoable || [];
   const waiting = !card.status || card.status === "proposed";
@@ -210,6 +212,16 @@ const AssistantReviewCard = ({
         <>
           <h4 className={classes.heading}>{$t("assistant_review_not_undoable")}</h4>
           <List items={notUndoable} className={classes.list} />
+        </>
+      )}
+      {waiting && sideEffects.length > 0 && (
+        <>
+          <h4 id={`${card.changeSetId}-side-effects`} className={classes.heading}>{$t("assistant_review_side_effects")}</h4>
+          <ul aria-labelledby={`${card.changeSetId}-side-effects`} className={clsx(classes.list, classes.warnings)}>
+            {sideEffects.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
         </>
       )}
       {waiting && problems.length > 0 && (

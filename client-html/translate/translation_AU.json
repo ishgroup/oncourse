@@ -215,6 +215,7 @@
   "assistant_review_after": "After",
   "assistant_review_not_affected": "Not affected",
   "assistant_review_warnings": "Before you confirm",
+  "assistant_review_side_effects": "What else happens when you confirm (can't be undone)",
   "assistant_review_problems": "This change can't be confirmed",
   "assistant_review_confirm": "Confirm",
   "assistant_review_edit": "Edit",
