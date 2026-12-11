@@ -1,4 +1,4 @@
-# Vars/secrets: GitHub Environments dev + uat only (not in repo).
+# Uses repository Actions vars/secrets (Settings → Secrets and variables → Actions).
 name: Nonprod build and deploy
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       plugins_version:
-        description: 'Plugins version (optional; overrides env PLUGINS_VERSION)'
+        description: 'Plugins version (optional; overrides vars.PLUGINS_VERSION)'
         required: false
         default: ''
       skip_uat:
@@ -30,7 +30,6 @@ jobs:
   build:
     name: Build and push ECR
     runs-on: self-hosted
-    environment: dev
     outputs:
       image_uri: ${{ steps.out.outputs.image_uri }}
       short_sha: ${{ steps.out.outputs.short_sha }}
@@ -46,7 +45,7 @@ jobs:
           echo "short_sha=$(echo '${{ github.sha }}' | cut -c1-12)" >> "$GITHUB_OUTPUT"
           echo "region=${{ vars.AWS_REGION || 'ap-southeast-2' }}" >> "$GITHUB_OUTPUT"
           echo "repo=${{ vars.ECR_REPOSITORY || 'angel' }}" >> "$GITHUB_OUTPUT"
-          FLOAT="${{ vars.IMAGE_FLOATING_TAG }}"
+          FLOAT="${{ vars.DEV_IMAGE_FLOATING_TAG }}"
           echo "float_tag=${FLOAT:-nonprod-develop}" >> "$GITHUB_OUTPUT"
           PLUGINS="${{ github.event.inputs.plugins_version || vars.PLUGINS_VERSION }}"
           echo "plugins_version=${PLUGINS}" >> "$GITHUB_OUTPUT"
@@ -126,7 +125,6 @@ jobs:
     name: Deploy Dev
     needs: build
     runs-on: self-hosted
-    environment: dev
     steps:
       - name: Configure AWS (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -137,15 +135,15 @@ jobs:
 
       - name: SSM deploy
         env:
-          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          COMPOSE_DIR: ${{ vars.COMPOSE_DIR }}
+          INSTANCE_ID: ${{ vars.DEV_EC2_INSTANCE_ID }}
+          COMPOSE_DIR: ${{ vars.DEV_COMPOSE_DIR }}
           IMAGE_URI: ${{ needs.build.outputs.image_uri }}
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
         run: |
           set -euo pipefail
-          : "${INSTANCE_ID:?EC2_INSTANCE_ID missing in Environment dev}"
-          : "${COMPOSE_DIR:?COMPOSE_DIR missing in Environment dev}"
+          : "${INSTANCE_ID:?DEV_EC2_INSTANCE_ID missing}"
+          : "${COMPOSE_DIR:?DEV_COMPOSE_DIR missing}"
           PARAMS=$(jq -nc \
             --arg img "$IMAGE_URI" \
             --arg dir "$COMPOSE_DIR" \
@@ -186,14 +184,13 @@ jobs:
     needs: [build, deploy-dev]
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_uat) }}
     runs-on: self-hosted
-    environment: uat
     steps:
-      - name: Gate — skip until UAT instance configured
+      - name: Gate
         id: gate
         run: |
-          if [[ -z "${{ vars.EC2_INSTANCE_ID }}" ]]; then
+          if [[ -z "${{ vars.UAT_EC2_INSTANCE_ID }}" ]]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "UAT EC2_INSTANCE_ID empty — skipping"
+            echo "UAT_EC2_INSTANCE_ID empty — skipping"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
@@ -206,12 +203,12 @@ jobs:
           aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           role-session-name: oncourse-nonprod-deploy-uat-${{ github.run_id }}
 
-      - name: Point floating UAT tag at same digest
+      - name: Retag for UAT
         if: steps.gate.outputs.skip != 'true'
         env:
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           REPO: ${{ vars.ECR_REPOSITORY || 'angel' }}
-          FLOAT: ${{ vars.IMAGE_FLOATING_TAG || 'nonprod-uat' }}
+          FLOAT: ${{ vars.UAT_IMAGE_FLOATING_TAG || 'nonprod-uat' }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           set -euo pipefail
@@ -225,15 +222,15 @@ jobs:
       - name: SSM deploy
         if: steps.gate.outputs.skip != 'true'
         env:
-          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-          COMPOSE_DIR: ${{ vars.COMPOSE_DIR }}
+          INSTANCE_ID: ${{ vars.UAT_EC2_INSTANCE_ID }}
+          COMPOSE_DIR: ${{ vars.UAT_COMPOSE_DIR }}
           IMAGE_URI: ${{ needs.build.outputs.image_uri }}
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
         run: |
           set -euo pipefail
           : "${INSTANCE_ID:?}"
-          : "${COMPOSE_DIR:?}"
+          : "${COMPOSE_DIR:?UAT_COMPOSE_DIR missing}"
           PARAMS=$(jq -nc \
             --arg img "$IMAGE_URI" \
             --arg dir "$COMPOSE_DIR" \
