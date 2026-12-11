@@ -1,4 +1,4 @@
-# Uses repository Actions vars/secrets (Settings → Secrets and variables → Actions).
+# Repo Actions vars/secrets. Deploy = SSM on EC2 → ECR pull (instance role). No S3.
 name: Nonprod build and deploy
 
 on:
@@ -114,16 +114,6 @@ jobs:
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
           echo "Built $URI"
 
-      - name: Upload deploy script to S3
-        env:
-          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
-          REGION: ${{ steps.meta.outputs.region }}
-        run: |
-          aws s3 cp docker/dev/scripts/deploy-angel.sh \
-            "s3://${BUCKET}/scripts/deploy-angel.sh" \
-            --region "$REGION" \
-            --sse AES256
-
   deploy-dev:
     name: Deploy Dev
     needs: build
@@ -136,28 +126,38 @@ jobs:
           aws-region: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
           role-session-name: oncourse-nonprod-deploy-dev-${{ github.run_id }}
 
-      - name: SSM deploy
+      - name: SSM deploy (ECR pull on instance)
         env:
           INSTANCE_ID: ${{ vars.DEV_EC2_INSTANCE_ID }}
           COMPOSE_DIR: ${{ vars.DEV_COMPOSE_DIR }}
           IMAGE_URI: ${{ needs.build.outputs.image_uri }}
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
-          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
         run: |
           set -euo pipefail
           : "${INSTANCE_ID:?DEV_EC2_INSTANCE_ID missing}"
           : "${COMPOSE_DIR:?DEV_COMPOSE_DIR missing}"
-          PARAMS=$(jq -nc \
-            --arg img "$IMAGE_URI" \
-            --arg dir "$COMPOSE_DIR" \
-            --arg bucket "$BUCKET" \
-            --arg region "$REGION" \
-            '{commands:[
-              "set -euo pipefail",
-              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-angel.sh /tmp/deploy-angel.sh --region " + $region),
-              "chmod +x /tmp/deploy-angel.sh",
-              ("/tmp/deploy-angel.sh " + $img + " " + $dir)
-            ]}')
+          aws() { docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_DEFAULT_REGION \
+            amazon/aws-cli:2.27.50 "$@"; }
+          PARAMS=$(IMAGE_URI="$IMAGE_URI" COMPOSE_DIR="$COMPOSE_DIR" REGION="$REGION" python3 - <<'PY'
+          import json, os
+          img, d, region = os.environ["IMAGE_URI"], os.environ["COMPOSE_DIR"], os.environ["REGION"]
+          cmds = [
+            "set -euo pipefail",
+            f"cd '{d}'",
+            "test -f .env",
+            f"REGION='{region}'",
+            "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)",
+            "aws ecr get-login-password --region \"$REGION\" | docker login --username AWS --password-stdin \"${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com\"",
+            f"IMAGE_URI='{img}'",
+            "if grep -q '^ANGEL_IMAGE=' .env; then tmp=$(mktemp); sed \"s|^ANGEL_IMAGE=.*|ANGEL_IMAGE=${IMAGE_URI}|\" .env >\"$tmp\"; mv \"$tmp\" .env; else printf '\\nANGEL_IMAGE=%s\\n' \"$IMAGE_URI\" >>.env; fi",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env pull oncourse",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env up -d --no-build",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env ps",
+          ]
+          print(json.dumps({"commands": cmds}))
+          PY
+          )
           CID=$(aws ssm send-command \
             --region "$REGION" \
             --instance-ids "$INSTANCE_ID" \
@@ -215,6 +215,9 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           set -euo pipefail
+          aws() { docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_DEFAULT_REGION \
+            amazon/aws-cli:2.27.50 "$@"; }
           MANIFEST=$(aws ecr batch-get-image --region "$REGION" --repository-name "$REPO" \
             --image-ids "imageDigest=${DIGEST}" \
             --query 'images[0].imageManifest' --output text)
@@ -222,29 +225,39 @@ jobs:
             --image-tag "$FLOAT" --image-manifest "$MANIFEST" >/dev/null
           echo "Tagged ${FLOAT} → ${DIGEST}"
 
-      - name: SSM deploy
+      - name: SSM deploy (ECR pull on instance)
         if: steps.gate.outputs.skip != 'true'
         env:
           INSTANCE_ID: ${{ vars.UAT_EC2_INSTANCE_ID }}
           COMPOSE_DIR: ${{ vars.UAT_COMPOSE_DIR }}
           IMAGE_URI: ${{ needs.build.outputs.image_uri }}
           REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
-          BUCKET: ${{ vars.DEPLOY_S3_BUCKET || 'ish-nonprod-deploy-196650981908' }}
         run: |
           set -euo pipefail
           : "${INSTANCE_ID:?}"
           : "${COMPOSE_DIR:?UAT_COMPOSE_DIR missing}"
-          PARAMS=$(jq -nc \
-            --arg img "$IMAGE_URI" \
-            --arg dir "$COMPOSE_DIR" \
-            --arg bucket "$BUCKET" \
-            --arg region "$REGION" \
-            '{commands:[
-              "set -euo pipefail",
-              ("aws s3 cp s3://" + $bucket + "/scripts/deploy-angel.sh /tmp/deploy-angel.sh --region " + $region),
-              "chmod +x /tmp/deploy-angel.sh",
-              ("/tmp/deploy-angel.sh " + $img + " " + $dir)
-            ]}')
+          aws() { docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_DEFAULT_REGION \
+            amazon/aws-cli:2.27.50 "$@"; }
+          PARAMS=$(IMAGE_URI="$IMAGE_URI" COMPOSE_DIR="$COMPOSE_DIR" REGION="$REGION" python3 - <<'PY'
+          import json, os
+          img, d, region = os.environ["IMAGE_URI"], os.environ["COMPOSE_DIR"], os.environ["REGION"]
+          cmds = [
+            "set -euo pipefail",
+            f"cd '{d}'",
+            "test -f .env",
+            f"REGION='{region}'",
+            "ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)",
+            "aws ecr get-login-password --region \"$REGION\" | docker login --username AWS --password-stdin \"${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com\"",
+            f"IMAGE_URI='{img}'",
+            "if grep -q '^ANGEL_IMAGE=' .env; then tmp=$(mktemp); sed \"s|^ANGEL_IMAGE=.*|ANGEL_IMAGE=${IMAGE_URI}|\" .env >\"$tmp\"; mv \"$tmp\" .env; else printf '\\nANGEL_IMAGE=%s\\n' \"$IMAGE_URI\" >>.env; fi",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env pull oncourse",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env up -d --no-build",
+            "docker compose -f docker-compose.oncourse.yml --env-file .env ps",
+          ]
+          print(json.dumps({"commands": cmds}))
+          PY
+          )
           CID=$(aws ssm send-command \
             --region "$REGION" \
             --instance-ids "$INSTANCE_ID" \
