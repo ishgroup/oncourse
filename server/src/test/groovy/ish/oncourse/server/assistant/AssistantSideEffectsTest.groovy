@@ -183,6 +183,8 @@ class AssistantSideEffectsTest extends TestWithDatabase {
                 'Automation "Sync class to LMS" runs when the class is saved.',
                 'Automation "Budget watcher" runs when the fee of the class is saved.',
         ], changeSet.sideEffects)
+        // nor does Undo say the website shows the new fee
+        Assertions.assertFalse(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_WEBSITE), changeSet.notUndoable.toString())
     }
 
     @Test
@@ -193,6 +195,35 @@ class AssistantSideEffectsTest extends TestWithDatabase {
                 'Automation "Fee change notice" runs when the class is saved and sends messages: it may notify up to 2 enrolled students.'),
                 changeSet.sideEffects.toString())
         Assertions.assertEquals('The website lists this class: it will show the new fee.', changeSet.sideEffects.last())
+        // and Undo says the website shows the new fee until then
+        Assertions.assertTrue(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_WEBSITE), changeSet.notUndoable.toString())
+    }
+
+    @Test
+    void noListingWhenTheClassIsCancelled() {
+        ObjectContext context = cayenneService.newContext
+        SelectById.query(CourseClass, 1L).selectOne(context).isCancelled = true
+        context.commitChanges()
+
+        assertNotListed(propose(['ATT1-123']))
+    }
+
+    @Test
+    void noListingWhenTheClassHasFinished() {
+        // the class has no sessions: its end is kept as set
+        ObjectContext context = cayenneService.newContext
+        SelectById.query(CourseClass, 1L).selectOne(context).endDateTime = new Date(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1))
+        context.commitChanges()
+
+        assertNotListed(propose(['ATT1-123']))
+    }
+
+    /**
+     * Neither the card's side effects nor what Undo can't reverse mention the website.
+     */
+    private static void assertNotListed(AssistantChangeSet changeSet) {
+        Assertions.assertFalse(changeSet.sideEffects.any { String it -> it.contains('website') }, changeSet.sideEffects.toString())
+        Assertions.assertFalse(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_WEBSITE), changeSet.notUndoable.toString())
     }
 
     @Test
