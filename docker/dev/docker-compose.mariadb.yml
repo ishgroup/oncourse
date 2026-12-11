@@ -1,0 +1,34 @@
+# Standalone MariaDB for Dev. Shared later by Willow via willow_dev.
+# Create the Docker network once: docker network create ish-nonprod-net
+name: ish-dev-db
+
+services:
+  mariadb:
+    image: mariadb:10.11
+    container_name: ish-dev-mariadb
+    hostname: mariadb
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_USER: ${MARIADB_USER:-maria}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-angel_dev}
+    volumes:
+      - ish-dev-mariadb-data:/var/lib/mysql
+      - ./mariadb-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ish-nonprod-net
+
+networks:
+  ish-nonprod-net:
+    name: ish-nonprod-net
+    external: true
+
+volumes:
+  ish-dev-mariadb-data:

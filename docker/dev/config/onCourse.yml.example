@@ -1,0 +1,40 @@
+# Copy to onCourse.yml and fill secrets (onCourse.yml is gitignored).
+jetty:
+  connectors:
+    - port: 8182
+      type: http
+
+http:
+  ip: 0.0.0.0
+  port: 8182
+
+db:
+  uri: 'jdbc:mariadb://mariadb/angel_dev?user=maria&password=CHANGE_ME'
+
+license:
+  services_host: http://services:8302
+  usi_host: http://usi:8307
+  max_concurrent_users: 99
+  custom_scripts: True
+  access_control: True
+
+archives:
+  accessKeyId: local-dev
+  accessSecretKey: local-dev
+  bucket: local-dev-archives
+  region: ap-southeast-2
+
+document:
+  accessKeyId: local-dev
+  accessSecretKey: local-dev
+  bucket: local-dev-documents
+  region: ap-southeast-2
+
+smtp:
+  host: mailpit
+  port: 1025
+  mode: unsafe
+  username: ''
+  password: ''
+  email_batch: 100000
+  notSupportsTls13: false

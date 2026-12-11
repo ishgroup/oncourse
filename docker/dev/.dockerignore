@@ -1,0 +1,13 @@
+# Used when building with: docker build -f docker/dev/Dockerfile .
+.git
+.github
+**/.DS_Store
+**/node_modules
+**/.gradle
+**/build
+client-html/node_modules
+docker/dev/nginx/certs/*
+!docker/dev/nginx/certs/.gitkeep
+*.md
+selenium-test
+api-test

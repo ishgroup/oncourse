@@ -1,0 +1,8 @@
+.env
+config/onCourse.yml
+nginx/certs/*
+!nginx/certs/.gitkeep
+nginx/certbot/*
+!nginx/certbot/.gitkeep
+*.pem
+*.key
