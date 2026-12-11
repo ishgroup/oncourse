@@ -30,8 +30,6 @@ import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.util.MoneyUtil
 import org.apache.cayenne.DataObject
-import org.apache.logging.log4j.LogManager
-import org.apache.logging.log4j.Logger
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.Persistent
 import org.apache.cayenne.access.DataContext
@@ -39,6 +37,8 @@ import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.query.SQLSelect
 import org.apache.cayenne.validation.ValidationFailure
 import org.apache.cayenne.validation.ValidationResult
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
 
 import javax.ws.rs.HttpMethod
 import java.math.RoundingMode
