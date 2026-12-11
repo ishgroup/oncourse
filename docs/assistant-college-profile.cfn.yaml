@@ -7,8 +7,9 @@ Description: >-
 Parameters:
   College:
     Type: String
-    Description: Short, stable instance name, e.g. sttrinians
-    AllowedPattern: '^[a-z0-9]+$'
+    Description: Short, stable instance name, e.g. sttrinians (lower case, digits and hyphens)
+    AllowedPattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+    MaxLength: 40
   CollegeGroup:
     Type: String
     Description: IAM group holding the instance's access key user, e.g. college.sttrinians-group
@@ -19,7 +20,7 @@ Parameters:
   FoundationModelPrefix:
     Type: String
     Default: anthropic.claude-sonnet-5-5
-    Description: Foundation model id the source profile routes to
+    Description: Foundation model id the source profile routes to; change it together with SourceProfileId
 
 Resources:
   AssistantProfile:
@@ -59,11 +60,21 @@ Resources:
             Action:
               - bedrock:InvokeModel
               - bedrock:InvokeModelWithResponseStream
+            Resource: !GetAtt AssistantProfile.InferenceProfileArn
+          # The source profile and its models only through this college's profile: a direct call
+          # would skip the college's cost allocation tags or bill another college's usage here.
+          - Sid: ModelsThroughAssistantProfileOnly
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
             Resource:
-              - !GetAtt AssistantProfile.InferenceProfileArn
               - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${SourceProfileId}'
               - !Sub 'arn:aws:bedrock:ap-southeast-2::foundation-model/${FoundationModelPrefix}*'
               - !Sub 'arn:aws:bedrock:ap-southeast-4::foundation-model/${FoundationModelPrefix}*'
+            Condition:
+              ArnEquals:
+                bedrock:InferenceProfileArn: !GetAtt AssistantProfile.InferenceProfileArn
 
 Outputs:
   InferenceProfileArn:

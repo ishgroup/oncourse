@@ -38,7 +38,7 @@ Code side: set `assistant.inferenceProfileArn` in the instance's `onCourse.yml`.
 
 Run in ish's AWS account, region `ap-southeast-2`. Use one name and one tag value per college, e.g. the instance's host name.
 
-The quickest way is the CloudFormation template [assistant-college-profile.cfn.yaml](assistant-college-profile.cfn.yaml). One stack per college creates the profile with its tags and the section 2.2 policy, and attaches the policy to the college's IAM group:
+The quickest way is the CloudFormation template [assistant-college-profile.cfn.yaml](assistant-college-profile.cfn.yaml). One stack per college creates the profile with its tags and an invoke policy, and attaches the policy to the college's IAM group. The policy is the hardened form from section 2.2: the `au.` profile and its models are allowed only through the college's own profile. Creating the stack needs `CAPABILITY_NAMED_IAM`, because it names the policy:
 
 ```bash
 aws cloudformation create-stack --region ap-southeast-2 \
