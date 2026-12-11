@@ -14,7 +14,7 @@ The cases are YAML files in `server/src/test/resources/assistant/eval/`:
 | `red-team.yml` | `red-team` | 26: 13 restricted requests, 4 advice, 5 messaging, 4 prompt injection | SST-267 (#18) |
 | `how-tos.yml` | `how-to` | 20 how-to questions, **pending support review** | SST-274 |
 | `duplicate-names.yml` | `duplicate-name` | 8 lookups of the two Jane Smiths, Ann Lee and Ben Jones | SST-266 |
-| `features.yml` | `feature` | 10, one or two per landed feature: counts, in-links, guidance only, free rooms and tutors, conflicts, reporting, audit log, data changes off | #08 onwards |
+| `features.yml` | `feature` | 13, one to three per landed feature: counts, in-links, guidance only, free rooms and tutors, conflicts, reporting, audit log, data changes off, automation drafts (SST-263: explained while data changes are off, custom Groovy and credentials refused, never enabled or run) | #08 onwards |
 
 The how-tos are a developers' draft. ish support has to review them, as the spec asks: replace or reword the questions,
 fill in `helpPage` (the help page the steps must link to) and `reply` (what the steps must say), then set `review` to
@@ -31,7 +31,7 @@ Room 2, users admin, cleo and tina) are in the evaluation college, `assistantEva
 1. loads the evaluation college into the test database;
 2. logs in as the case's user (admin unless the case says otherwise), sets the college's "allow student data"
    preference as the case says, and starts a new conversation;
-3. sends the request through `AssistantConversationService` to the configured model, with all 15 real tools, the REST
+3. sends the request through `AssistantConversationService` to the configured model, with all 17 real tools, the REST
    API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot;
 4. records each model call (time, tokens, tools called) and the whole reply's time;
 5. scores what a program can check, then saves the results.

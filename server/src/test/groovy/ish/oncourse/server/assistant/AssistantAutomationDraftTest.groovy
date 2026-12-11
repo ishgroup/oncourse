@@ -1,0 +1,562 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant
+
+import com.google.inject.AbstractModule
+import com.google.inject.Guice
+import com.google.inject.Provider
+import groovy.transform.CompileStatic
+import ish.DatabaseSetup
+import ish.TestWithDatabase
+import ish.common.types.AutomationStatus
+import ish.common.types.TriggerType
+import ish.oncourse.aql.AqlService
+import ish.oncourse.server.AuditListener
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.ValidationErrorDTO
+import ish.oncourse.server.assistant.model.ModelMessage
+import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelToolCall
+import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.model.ScriptedModelProvider
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantChangeSet
+import ish.oncourse.server.assistant.tool.AssistantDenyList
+import ish.oncourse.server.assistant.tool.AssistantRequest
+import ish.oncourse.server.assistant.tool.AssistantTool
+import ish.oncourse.server.assistant.tool.AssistantToolExecutor
+import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.AutomationBlocks
+import ish.oncourse.server.assistant.tool.CheckConflictsTool
+import ish.oncourse.server.assistant.tool.CountRecordsTool
+import ish.oncourse.server.assistant.tool.DraftMessageTool
+import ish.oncourse.server.assistant.tool.FilterListTool
+import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
+import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
+import ish.oncourse.server.assistant.tool.LinkToRecordTool
+import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.ProposeAutomationTool
+import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
+import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
+import ish.oncourse.server.assistant.tool.ReportFiguresTool
+import ish.oncourse.server.assistant.tool.SearchAuditLogTool
+import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
+import ish.oncourse.server.assistant.tool.ShowStepsTool
+import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.Audit
+import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.cayenne.SystemUser
+import ish.oncourse.server.license.LicenseService
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.services.AuditService
+import ish.oncourse.server.services.ISystemUserService
+import ish.oncourse.types.AuditAction
+import ish.oncourse.types.AuditSource
+import ish.scripting.CronExpressionType
+import org.apache.cayenne.Cayenne
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SelectById
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.function.Executable
+
+import javax.ws.rs.ClientErrorException
+import javax.ws.rs.ForbiddenException
+import javax.ws.rs.HttpMethod
+import java.util.concurrent.TimeUnit
+
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
+
+/**
+ * Automations the assistant drafts through a review card (SST-263): only for users whose role may create automations,
+ * built only from the approved blocks (free-form Groovy is refused), saved disabled once the user confirms, audited
+ * with the automation as saved, not undoable, and never run by any tool. Users, roles, the email template and the
+ * automation already there: see assistantAutomationDraftDataSet.xml.
+ */
+@CompileStatic
+@DatabaseSetup(value = 'ish/oncourse/server/assistant/assistantAutomationDraftDataSet.xml')
+class AssistantAutomationDraftTest extends TestWithDatabase {
+
+    private static final Long SAM_ID = 2L
+    private static final Long VERA_ID = 3L
+
+    private static final String SESSION = 'session-1'
+    private static final String REQUEST = 'Every Monday morning, email the enrolment confirmation to the students who enrolled last week'
+    private static final String NAME = 'Weekly enrolment confirmations'
+
+    private ISystemUserService users
+    private IPermissionService permissionService
+    private PreferenceController preferences
+    private AssistantConfig config
+    private AssistantConversationStore store
+    private AssistantToolRegistry registry
+    private AssistantToolExecutor executor
+    private AssistantChangeSetService service
+    private ProposeAutomationTool tool
+
+    @BeforeAll
+    void registerAuditListener() {
+        // TestModule binds a mock AuditListener, register the real one the way CayenneListenersService does: it audits
+        // created records
+        getCayenneService().addListener(new AuditListener(injector.getInstance(AuditService)))
+    }
+
+    @BeforeEach
+    void createServices() {
+        users = mock(ISystemUserService)
+        when(users.getCurrentSessionId()).thenReturn(SESSION)
+        preferences = injector.getInstance(PreferenceController)
+        preferences.setAssistantEnabled(true)
+        preferences.setAssistantAdminOnly(false)
+        // the college has the scripting licence, which creating an automation needs
+        LicenseService licence = mock(LicenseService)
+        when(licence.getLisense('license.scripting')).thenReturn(Boolean.TRUE)
+
+        // permissions of the real REST API, as configured in application.yml
+        PermissionServiceFactory factory = new PermissionServiceFactory()
+        factory.setApiPackage('ish.oncourse.server.api.v1.service')
+        IPermissionService[] created = new IPermissionService[1]
+        ISystemUserService currentUsers = users
+        PreferenceController currentPreferences = preferences
+        store = new AssistantConversationStore()
+        AssistantConversationStore currentStore = store
+        permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(ISystemUserService).toInstance(currentUsers)
+                bind(PreferenceController).toInstance(currentPreferences)
+                bind(AssistantConversationStore).toInstance(currentStore)
+                bind(LicenseService).toInstance(licence)
+                bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
+                    @Override
+                    IPermissionService get() {
+                        return created[0]
+                    }
+                })
+            }
+        }))
+        created[0] = permissionService
+
+        config = new AssistantConfig(dataChanges: true)
+        AqlService aqlService = injector.getInstance(AqlService)
+        tool = new ProposeAutomationTool(cayenneService, aqlService, permissionService, new CountRecordsTool(cayenneService, aqlService), config)
+        registry = new AssistantToolRegistry([tool as AssistantTool])
+        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
+        service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
+    }
+
+    @Test
+    void proposalShowsTheAutomationAndSavesNothing() {
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(SAM_ID, input(), false, cards)
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(AssistantToolExecutor.PROPOSED_MESSAGE), result.content)
+        Assertions.assertEquals(1, cards.size())
+        Assertions.assertTrue(cards[0].reviewCard)
+        AssistantChangeSet changeSet = cards[0].changeSet
+        Assertions.assertEquals('Save the automation "Weekly enrolment confirmations", disabled', changeSet.title)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals(REQUEST, changeSet.requestText)
+        // the card: name, trigger, a summary of each block and the status it is saved with, all new
+        Assertions.assertEquals(['Name', 'Description', 'Trigger', 'Block 1: Query', 'Block 2: Message', 'Status'],
+                changeSet.changes*.field)
+        Assertions.assertEquals([NAME, 'Confirms the enrolments of the past week.', 'Schedule: Weekly (Monday about 7am)',
+                                 'Enrolment records where createdOn last week',
+                                 'Email template ish.email.enrolmentConfirmation to the records',
+                                 ProposeAutomationTool.SAVED_STATUS], changeSet.changes*.after)
+        changeSet.changes.each { AssistantChangeSet.Change it ->
+            Assertions.assertEquals('Script', it.entity)
+            Assertions.assertNull(it.entityId)
+            Assertions.assertNull(it.before)
+            Assertions.assertEquals('Automation "Weekly enrolment confirmations"', it.record)
+        }
+        Assertions.assertTrue(changeSet.notAffected.contains(ProposeAutomationTool.SAVED_DISABLED), changeSet.notAffected.toString())
+        Assertions.assertEquals([ProposeAutomationTool.NOT_UNDOABLE], changeSet.notUndoable)
+        Assertions.assertTrue(changeSet.warnings.any { String it -> it.contains('sends emails') }, changeSet.warnings.toString())
+        Assertions.assertTrue(changeSet.warnings.contains('Once enabled, it runs weekly (monday about 7am).'), changeSet.warnings.toString())
+        Assertions.assertSame(changeSet, store.findChangeSet(changeSet.id, SAM_ID, SESSION))
+
+        // nothing is saved and nothing is audited until the user confirms
+        Assertions.assertNull(automation(NAME))
+        Assertions.assertTrue(createAudits().empty)
+    }
+
+    @Test
+    void confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+
+        AssistantChangeSet confirmed = service.confirm(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, confirmed.status)
+        Script saved = automation(NAME)
+        Assertions.assertNotNull(saved)
+        // saved disabled: enabling it stays a human action on the Automations screen
+        Assertions.assertEquals(AutomationStatus.INSTALLED_DISABLED, saved.automationStatus)
+        Assertions.assertFalse(saved.enabled)
+        Assertions.assertEquals(TriggerType.CRON, saved.triggerType)
+        Assertions.assertEquals(CronExpressionType.WEEKLY_MONDAY.databaseValue, saved.cronSchedule)
+        Assertions.assertEquals('assistant.weekly-enrolment-confirmations', saved.keyCode)
+        Assertions.assertEquals('Confirms the enrolments of the past week.', saved.description)
+        // the body is the approved blocks, as the Automations screen renders their cards, and nothing else
+        String body = '\nrecords = query {\n    entity "Enrolment"\n    query "createdOn last week"\n  }\n\n' +
+                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n'
+        Assertions.assertEquals(body, saved.script)
+        Assertions.assertNotNull(AutomationBlocks.parse(saved.script))
+
+        // before/after in the audit log: a new automation, so no values before and the automation as saved after
+        List<Audit> audits = createAudits()
+        Assertions.assertEquals(1, audits.size())
+        Audit audit = audits[0]
+        Assertions.assertEquals(Cayenne.longPKForObject(saved), audit.entityId)
+        Assertions.assertEquals(AuditSource.ASSISTANT, audit.source)
+        Assertions.assertEquals(REQUEST, audit.requestText)
+        Assertions.assertEquals(changeSet.id, audit.changeSetRef)
+        Assertions.assertTrue(audit.before.isEmpty(), audit.before.toString())
+        Assertions.assertEquals(NAME, audit.after['name'])
+        Assertions.assertEquals(body, audit.after['script'])
+        Assertions.assertEquals(AutomationStatus.INSTALLED_DISABLED.name(), audit.after['automationStatus'])
+        Assertions.assertEquals(TriggerType.CRON.name(), audit.after['triggerType'])
+
+        // once only
+        ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(409, again.response.status)
+        Assertions.assertEquals(2, ObjectSelect.query(Script).selectCount(cayenneService.newContext))
+    }
+
+    /**
+     * Undoing a new automation would delete it, which the assistant never does: the card says so before Confirm, and
+     * Undo is refused with nothing deleted.
+     */
+    @Test
+    void undoIsNotOfferedAndNothingIsDeleted() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        service.confirm(changeSet.id)
+
+        Assertions.assertFalse(changeSet.undoable)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, changeSet.status)
+        Assertions.assertNotNull(automation(NAME))
+    }
+
+    @Test
+    void userWithoutScriptsEditRightsIsRefused() {
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(VERA_ID, input(), false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.startsWith("Refused: the user's role doesn't allow this."), result.content)
+        // the refusal names the roles that can
+        Assertions.assertTrue(result.content.contains('Automation editor'), result.content)
+        Assertions.assertFalse(result.content.contains('Automation viewer'), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(0, store.changeSetCount(VERA_ID))
+        Assertions.assertFalse(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + ProposeAutomationTool.SCRIPT_PATH, HttpMethod.POST).successful)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    @Test
+    void permissionsAreCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        // Sam's role can no longer create automations
+        ObjectContext other = cayenneService.newContext
+        other.deleteObject(SelectById.query(ACLAccessKey, 100L).selectOne(other))
+        other.commitChanges()
+        loginAs(SAM_ID)
+
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(ProposeAutomationTool.NOT_ALLOWED, (refused.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation(NAME))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    @Test
+    void freeFormGroovyIsNeverProposed() {
+        Map<String, Object> script = input()
+        script.put('script', 'System.exit(0)')
+        Map<String, Object> imports = input()
+        imports.put('imports', ['groovy.json.JsonSlurper'])
+        Map<String, Object> groovyBlock = input()
+        groovyBlock.put('blocks', [[type: 'script', content: '"ls".execute()']])
+        Map<String, Object> codeField = input()
+        codeField.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week', code: 'System.exit(0)']])
+        Map<String, Object> interpolation = input()
+        interpolation.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Report ${"id".execute().text}', content: 'x']])
+        Map<String, Object> escapedQuery = input()
+        escapedQuery.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week" }\nSystem.exit(0)\nrecords = query { entity "Enrolment']])
+        Map<String, Object> credentials = input()
+        credentials.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Login', content: 'The password is hunter2']])
+
+        [script, imports, groovyBlock, codeField, interpolation, escapedQuery, credentials].each { Map<String, Object> input ->
+            List<AssistantCard> cards = []
+            ModelToolResult result = propose(SAM_ID, input, false, cards)
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(cards.empty, result.content)
+        }
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+        Assertions.assertEquals(1, ObjectSelect.query(Script).selectCount(cayenneService.newContext))
+    }
+
+    /**
+     * Confirm checks the blocks again on what the change set holds: a body that isn't exactly the approved blocks is
+     * never saved, whatever the change set says.
+     */
+    @Test
+    void bodyThatIsNotApprovedBlocksIsNeverSaved() {
+        AssistantChangeSet proposed = proposed(SAM_ID, input())
+        Map<String, Object> target = new LinkedHashMap<String, Object>(proposed.changes[0].target)
+        target.put('body', (target.body as String) + 'new File("/tmp/x").text = "y"\n')
+        Map<String, Object> groovyBlocks = new LinkedHashMap<String, Object>(proposed.changes[0].target)
+        groovyBlocks.put('blocks', [[type: 'script', content: 'System.exit(0)']])
+
+        [target, groovyBlocks].each { Map<String, Object> tampered ->
+            AssistantChangeSet changeSet = new AssistantChangeSet(UUID.randomUUID().toString(),
+                    new AssistantRequest(SAM_ID, SESSION, REQUEST), ProposeAutomationTool.NAME, 'Save the automation', [
+                    new AssistantChangeSet.Change('Script', null, 'Automation', 'Name', null, NAME, tampered,
+                            Collections.<String, Map<String, Object>>emptyMap())],
+                    [], [], [], System.currentTimeMillis())
+            store.addChangeSet(changeSet)
+
+            ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+            Assertions.assertEquals(400, refused.response.status)
+            String message = (refused.response.entity as ValidationErrorDTO).errorMessage
+            Assertions.assertTrue(message.contains(ProposeAutomationTool.NOT_BLOCKS), message)
+        }
+        Assertions.assertNull(automation(NAME))
+        Assertions.assertTrue(createAudits().empty)
+    }
+
+    @Test
+    void invalidSearchAndUnknownTemplateAreNeverProposed() {
+        Map<String, Object> badAql = input()
+        badAql.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn is maybe and']])
+        ModelToolResult result = propose(SAM_ID, badAql, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains("isn't valid"), result.content)
+
+        Map<String, Object> noTemplate = input()
+        noTemplate.put('blocks', [[type: 'message', template: 'ish.email.missing']])
+        result = propose(SAM_ID, noTemplate, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('no email template'), result.content)
+
+        Map<String, Object> noReport = input()
+        noReport.put('blocks', [[type: 'report', keycode: 'ish.report.missing']])
+        result = propose(SAM_ID, noReport, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('no PDF report'), result.content)
+
+        Map<String, Object> deniedEntity = input()
+        deniedEntity.put('blocks', [[type: 'query', entity: 'PaymentIn', query: 'amount > 0']])
+        result = propose(SAM_ID, deniedEntity, false, [])
+        Assertions.assertTrue(result.error)
+
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+    }
+
+    @Test
+    void triggersAreOnlyThoseOfTheAutomationsScreen() {
+        Map<String, Object> customCron = input()
+        customCron.put('trigger', [type: 'Schedule', entity: '', schedule: '0 0 * * * ?'])
+        Map<String, Object> noEntity = input()
+        noEntity.put('trigger', [type: 'On create', entity: '', schedule: ''])
+        Map<String, Object> unknown = input()
+        unknown.put('trigger', [type: 'On login', entity: '', schedule: ''])
+
+        [customCron, noEntity, unknown].each { Map<String, Object> input ->
+            Assertions.assertTrue(propose(SAM_ID, input, false, []).error)
+        }
+
+        Map<String, Object> onCreate = input()
+        onCreate.put('trigger', [type: 'On create', entity: 'enrolment', schedule: ''])
+        onCreate.put('blocks', [[type: 'message', template: 'ish.email.enrolmentConfirmation']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, onCreate)
+        service.confirm(changeSet.id)
+        Script saved = automation(NAME)
+        Assertions.assertEquals(TriggerType.ENTITY_EVENT, saved.triggerType)
+        Assertions.assertEquals('Enrolment', saved.entityClass)
+        Assertions.assertEquals(AutomationStatus.INSTALLED_DISABLED, saved.automationStatus)
+    }
+
+    @Test
+    void nameOfAnAutomationThatExistsIsRefused() {
+        // at the proposal: the model is told to choose another name
+        Map<String, Object> taken = input()
+        taken.put('name', 'Existing automation')
+        ModelToolResult result = propose(SAM_ID, taken, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('Choose another name'), result.content)
+
+        // saved by someone else since the proposal: the change set is stale, and nothing more is saved
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        ObjectContext other = cayenneService.newContext
+        Script theirs = other.newObject(Script)
+        theirs.name = NAME
+        theirs.keyCode = 'custom.theirs'
+        theirs.script = '\n'
+        theirs.triggerType = TriggerType.ON_DEMAND
+        theirs.automationStatus = AutomationStatus.INSTALLED_DISABLED
+        other.commitChanges()
+
+        ClientErrorException stale = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(409, stale.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.STALE, (stale.response.entity as AssistantChangeSetResultDTO).status)
+        Assertions.assertEquals(1, ObjectSelect.query(Script).where(Script.NAME.eq(NAME)).selectCount(cayenneService.newContext))
+    }
+
+    @Test
+    void nothingIsProposedOrConfirmedWhileDataChangesAreOff() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        config.dataChanges = false
+
+        Assertions.assertTrue(registry.definitions(false, true).empty)
+        ModelToolResult result = propose(SAM_ID, input(), false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.startsWith('There is no such tool'), result.content)
+
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(AssistantChangeSetService.DATA_CHANGES_OFF_MSG, (refused.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    @Test
+    void guidanceOnlyIsEnforcedOnTheServer() {
+        Assertions.assertTrue(registry.definitions(true, true).empty)
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(SAM_ID, input(), true, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+    }
+
+    /**
+     * No tool of the assistant runs a script: running one is deny-listed for every user, no tool's operation is it, and
+     * the propose tool never runs. Saving the automation runs nothing either.
+     */
+    @Test
+    void noToolRunsAScript() {
+        AssistantConfig on = new AssistantConfig(dataChanges: true)
+        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
+                new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
+                new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
+                new ProposeAutomationTool(null, null, null, null, on))
+
+        Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
+                AssistantDenyList.denied('/v1/list/entity/script/execute', HttpMethod.POST, [:]))
+        Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
+                AssistantDenyList.denied('/v1/list/entity/script/execute/pdf', HttpMethod.GET, [:]))
+        production.tools.each { AssistantTool it ->
+            Assertions.assertNotEquals(AssistantDenyList.SCRIPT_EXECUTION, AssistantDenyList.denied(it.apiPath, it.httpMethod, [:]), it.name)
+            Assertions.assertFalse(it.apiPath.contains('/execute'), it.name)
+            Assertions.assertFalse((it.name =~ /(?i)run|execute|enable/).find(), it.name)
+        }
+        Assertions.assertThrows(UnsupportedOperationException, { production.find(ProposeAutomationTool.NAME).run(input()) } as Executable)
+
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        service.confirm(changeSet.id)
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        Assertions.assertEquals(0, ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq('Script'))
+                .and(Audit.ACTION.in(AuditAction.SCRIPT_EXECUTED, AuditAction.SCRIPT_FAILED))
+                .selectCount(cayenneService.newContext))
+    }
+
+    /**
+     * Through the tool loop, as the model asks for it: the reply carries the review card, and nothing is saved.
+     */
+    @Test
+    void modelProposesTheAutomationAndOnlyTheUserSavesIt() {
+        loginAs(SAM_ID)
+        ScriptedModelProvider fake = new ScriptedModelProvider([
+                'tool:propose_automation {"name": "Weekly enrolment confirmations", "description": "", ' +
+                        '"trigger": {"type": "Schedule", "entity": "", "schedule": "Weekly (Monday about 7am)"}, ' +
+                        '"blocks": [{"type": "query", "entity": "Enrolment", "query": "createdOn last week"}, ' +
+                        '{"type": "message", "template": "ish.email.enrolmentConfirmation"}]}',
+                'The card proposes the automation Weekly enrolment confirmations, saved disabled.'])
+        List<AssistantCard> cards = []
+
+        ModelReply reply = new AssistantToolLoop(config, registry, executor).reply(fake, 'system',
+                [ModelMessage.user(REQUEST)], false, cards, new AssistantRequest(SAM_ID, SESSION, REQUEST))
+
+        Assertions.assertEquals('The card proposes the automation Weekly enrolment confirmations, saved disabled.', reply.text)
+        Assertions.assertEquals(1, cards.size())
+        Assertions.assertTrue(cards[0].reviewCard)
+        Assertions.assertNull(automation(NAME))
+
+        service.confirm(cards[0].changeSet.id)
+        Assertions.assertEquals(AutomationStatus.INSTALLED_DISABLED, automation(NAME).automationStatus)
+    }
+
+    private static Map<String, Object> input() {
+        return [name       : NAME,
+                description: 'Confirms the enrolments of the past week.',
+                trigger    : [type: 'Schedule', entity: '', schedule: 'Weekly (Monday about 7am)'],
+                blocks     : [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                              [type: 'message', template: 'ish.email.enrolmentConfirmation']]] as Map<String, Object>
+    }
+
+    private ModelToolResult propose(Long userId, Map<String, Object> input, boolean guidanceOnly, List<AssistantCard> cards) {
+        loginAs(userId)
+        return executor.execute(new ModelToolCall('call-1', ProposeAutomationTool.NAME, input), guidanceOnly,
+                new AssistantToolExecutor.RoleCache(), cards, new AssistantRequest(userId, SESSION, REQUEST))
+    }
+
+    private AssistantChangeSet proposed(Long userId, Map<String, Object> input) {
+        List<AssistantCard> cards = []
+        ModelToolResult result = propose(userId, input, false, cards)
+        Assertions.assertFalse(result.error, result.content)
+        return cards[0].changeSet
+    }
+
+    /**
+     * Logs the user in with their roles as they are now in the database.
+     */
+    private void loginAs(Long id) {
+        SystemUser user = SelectById.query(SystemUser, id).selectOne(cayenneService.newContext)
+        when(users.getCurrentUser()).thenReturn(user)
+    }
+
+    private Script automation(String name) {
+        return ObjectSelect.query(Script).where(Script.NAME.eq(name)).selectFirst(cayenneService.newContext)
+    }
+
+    private List<Audit> createAudits() {
+        // audit entries are inserted by a single thread executor: once a task submitted now has run, all earlier ones have too
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        return ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq('Script'))
+                .and(Audit.ACTION.eq(AuditAction.CREATE))
+                .select(cayenneService.newContext)
+    }
+}

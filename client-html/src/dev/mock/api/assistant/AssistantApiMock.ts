@@ -249,6 +249,46 @@ export const mockFeeReview = (classCode: string, fee: string, changeSetId: strin
   prefilledFields: []
 });
 
+export const MOCK_AUTOMATION_REPLY = "I've proposed the automation on the card below. It is saved disabled once you "
+  + "confirm it, and you enable it yourself on the Automations screen.";
+
+/**
+ * The card the server sends for a new automation (SST-263): built from approved blocks, saved disabled, no Undo.
+ */
+export const mockAutomationReview = (changeSetId: string): AssistantCard => {
+  const record = "Automation \"Weekly enrolment confirmations\"";
+  const row = (field: string, after: string) => ({ entity: "Script", record, field, after });
+  return {
+    type: "review",
+    title: "Save the automation \"Weekly enrolment confirmations\", disabled",
+    changeSetId,
+    changes: [
+      row("Name", "Weekly enrolment confirmations"),
+      row("Trigger", "Schedule: Weekly (Monday about 7am)"),
+      row("Block 1: Query", "Enrolment records where createdOn last week"),
+      row("Block 2: Message", "Email template ish.email.enrolmentConfirmation to the records"),
+      row("Status", "Installed but disabled")
+    ],
+    notAffected: [
+      "Nothing runs now: the automation is saved disabled. Someone whose role allows editing automations enables it "
+      + "on the Automations screen.",
+      "No records change: it only saves the automation.",
+      "Your other automations."
+    ],
+    warnings: [
+      "Once enabled, it sends emails every time it runs: check who receives them before enabling it.",
+      "Once enabled, it runs weekly (monday about 7am)."
+    ],
+    sideEffects: [],
+    problems: [],
+    canConfirm: true,
+    status: "proposed",
+    canUndo: false,
+    notUndoable: ["Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."],
+    prefilledFields: []
+  };
+};
+
 export function AssistantApiMock() {
   // the conversation of the logged in user, kept like on the server until it is restarted
   let conversationId: string = null;
@@ -274,6 +314,7 @@ export function AssistantApiMock() {
     const studentChosen = /\(contact \d+\)$/.test(text?.trim() || "");
     const conflicts = /^check conflicts for all december classes$/i.test(text?.trim() || "");
     const fee = /^change the fee of (\S+) to \$?(\d+(?:\.\d{1,2})?)$/i.exec(text?.trim() || "");
+    const automation = /^every monday,? email the enrolment confirmation/i.test(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
     let cards: AssistantCard[] = [];
     if (refund) {
@@ -302,6 +343,11 @@ export function AssistantApiMock() {
       changeSets[changeSetId] = "proposed";
       reply = MOCK_FEE_REPLY;
       cards = [mockFeeReview(fee[1], Number(fee[2]).toFixed(2), changeSetId)];
+    } else if (automation) {
+      const changeSetId = `mock-change-set-${replyId + 1}`;
+      changeSets[changeSetId] = "proposed";
+      reply = MOCK_AUTOMATION_REPLY;
+      cards = [mockAutomationReview(changeSetId)];
     }
     replyId++;
     const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };

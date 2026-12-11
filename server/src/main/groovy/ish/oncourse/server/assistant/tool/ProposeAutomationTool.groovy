@@ -1,0 +1,646 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.tool
+
+import com.google.inject.Inject
+import com.google.inject.Singleton
+import groovy.transform.CompileStatic
+import ish.common.types.AutomationStatus
+import ish.common.types.EntityEvent
+import ish.common.types.SystemEventType
+import ish.common.types.TriggerType
+import ish.oncourse.aql.AqlService
+import ish.oncourse.aql.CompilationError
+import ish.oncourse.aql.CompilationResult
+import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.assistant.AssistantConfig
+import ish.oncourse.server.cayenne.EmailTemplate
+import ish.oncourse.server.cayenne.Report
+import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.scripting.validation.ScriptValidator
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.scripting.CronExpressionType
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.validation.SimpleValidationFailure
+import org.apache.cayenne.validation.ValidationException
+import org.apache.cayenne.validation.ValidationResult
+import org.apache.commons.lang3.StringUtils
+
+import javax.ws.rs.HttpMethod
+import java.time.Clock
+
+/**
+ * Proposes a new automation, on a review card for the user to confirm: built only from the approved blocks of the
+ * Automations screen's script editor (a trigger, then query, message and report blocks; see {@link AutomationBlocks}),
+ * never from free-form Groovy. Confirm saves it disabled ("Installed but disabled"); enabling it stays a human action on
+ * the Automations screen. The assistant never runs a script, and no tool of it does: running one is deny-listed
+ * ({@link AssistantDenyList#SCRIPT_EXECUTION}).
+ * <p>
+ * Only for users whose role may create automations (Scripts, as POST /v1/list/entity/script checks it, with the
+ * scripting licence): the executor refuses the call for anyone else, naming the roles that can, and Confirm checks it
+ * again. The blocks are checked at the proposal and again at Confirm, on what the change set holds: a script body that
+ * isn't exactly approved blocks is never saved. Its audit entry holds the automation as it was saved.
+ * <p>
+ * Automations that send messages, change many records or touch money still need a second admin's approval under the
+ * Q13 recommendation; that is not part of this tool (SST-263 follows the rest of Q13, not yet approved by the PO).
+ */
+@Singleton
+@CompileStatic
+class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingTool {
+
+    static final String NAME = 'propose_automation'
+    static final String AUTOMATION_NAME = 'name'
+    static final String DESCRIPTION = 'description'
+    static final String TRIGGER = 'trigger'
+    static final String BLOCKS = 'blocks'
+
+    static final String TRIGGER_TYPE = 'type'
+    static final String TRIGGER_ENTITY = 'entity'
+    static final String TRIGGER_SCHEDULE = 'schedule'
+
+    static final Set<String> INPUTS = ([AUTOMATION_NAME, DESCRIPTION, TRIGGER, BLOCKS] as LinkedHashSet<String>).asImmutable()
+
+    // the operation of the Automations screen's Save of a new automation: the executor checks it before the proposal
+    static final String SCRIPT_PATH = '/v1/list/entity/script'
+
+    // as the Automations screen checks a name: at most 100 characters, no quotation marks
+    static final String NAME_PATTERN = /[A-Za-z0-9 _()&,.:+-]{1,100}/
+    static final int MAX_DESCRIPTION_CHARS = 500
+    static final String KEY_CODE_PREFIX = 'assistant.'
+    static final int MAX_KEY_CODE_CHARS = 80
+
+    static final String SAVED_STATUS = 'Installed but disabled'
+
+    static final String NOT_ALLOWED = "Your role doesn't allow creating automations (Scripts)."
+    static final String NOT_BLOCKS = 'The automation is no longer made of approved blocks only, so it is never saved.'
+    static final String SAVED_DISABLED = 'Nothing runs now: the automation is saved disabled. Someone whose role allows ' +
+            'editing automations enables it on the Automations screen.'
+    static final String NOT_UNDOABLE = "Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."
+
+    /**
+     * The triggers of the Automations screen the assistant may set, by the name the screen shows. Triggers on a tag or
+     * a checklist need the id of the tag or checklist, and custom cron schedules are left to the screen.
+     */
+    static final Map<String, Trigger> TRIGGERS = [
+            'On demand'             : new Trigger(TriggerType.ON_DEMAND, null, null, false, true),
+            'Schedule'              : new Trigger(TriggerType.CRON, null, null, false, false),
+            'On create'             : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.CREATE, null, true, false),
+            'On edit'               : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.UPDATE, null, true, false),
+            'On create and edit'    : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.CREATE_OR_UPDATE, null, true, false),
+            'On delete'             : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.REMOVE, null, true, false),
+            'Enrolment successful'  : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_SUCCESSFUL, false, false),
+            'Enrolment cancelled'   : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_CANCELLED, false, false),
+            'Class cancelled'       : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_CANCELLED, false, false),
+            'Class published on web': new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_PUBLISHED, false, false),
+            'Payslip approved'      : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_APPROVED, false, false),
+            'Payslip paid'          : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_PAID, false, false),
+    ].asImmutable() as Map<String, Trigger>
+
+    /**
+     * The schedules of the Schedule trigger, by the name the Automations screen shows
+     */
+    static final Map<String, CronExpressionType> SCHEDULES = [
+            'Daily morning (about 6am)': CronExpressionType.DAILY_MORNING,
+            'Daily evening (about 8pm)': CronExpressionType.DAILY_EVENING,
+            'Weekly (Monday about 7am)': CronExpressionType.WEEKLY_MONDAY,
+            'Hourly'                   : CronExpressionType.HOURLY,
+    ].asImmutable() as Map<String, CronExpressionType>
+
+    /**
+     * Entities an automation may be triggered by or query: those of the lists the assistant filters
+     */
+    static final List<String> ENTITIES = FilterListTool.ENTITIES
+
+    /**
+     * A trigger of the Automations screen, as ScriptApiService.updateTrigger saves it.
+     */
+    static final class Trigger {
+        final TriggerType type
+        final EntityEvent entityEvent
+        final SystemEventType systemEvent
+        final boolean entityRequired
+        final boolean entityAllowed
+
+        Trigger(TriggerType type, EntityEvent entityEvent, SystemEventType systemEvent, boolean entityRequired,
+                boolean entityOptional) {
+            this.type = type
+            this.entityEvent = entityEvent
+            this.systemEvent = systemEvent
+            this.entityRequired = entityRequired
+            this.entityAllowed = entityRequired || entityOptional
+        }
+    }
+
+    private final ICayenneService cayenneService
+    private final AqlService aqlService
+    private final IPermissionService permissionService
+    private final CountRecordsTool countRecords
+    private final AssistantConfig config
+    private final Clock clock
+
+    @Inject
+    ProposeAutomationTool(ICayenneService cayenneService, AqlService aqlService, IPermissionService permissionService,
+                          CountRecordsTool countRecords, AssistantConfig config) {
+        this(cayenneService, aqlService, permissionService, countRecords, config, Clock.systemDefaultZone())
+    }
+
+    ProposeAutomationTool(ICayenneService cayenneService, AqlService aqlService, IPermissionService permissionService,
+                          CountRecordsTool countRecords, AssistantConfig config, Clock clock) {
+        this.cayenneService = cayenneService
+        this.aqlService = aqlService
+        this.permissionService = permissionService
+        this.countRecords = countRecords
+        this.config = config
+        this.clock = clock
+    }
+
+    @Override
+    String getName() {
+        return NAME
+    }
+
+    @Override
+    String getDescription() {
+        return """\
+Proposes a new automation, on a review card under your reply: the user reviews it and confirms it themselves, and it \
+is saved disabled. Nothing is saved until they do, you can never confirm it, and you can never enable or run an \
+automation: enabling it stays the user's action on the Automations screen. Use it when the user asks for an \
+automation, e.g. "Every Monday email me the enrolments of the past week". Build it only from the approved blocks: \
+a trigger, then query blocks (records = the entity's records an AQL search finds), message blocks (an email \
+template sent to the records, or a plain email to one address) and report blocks (a PDF report of the records, \
+which a later message attaches). Never write Groovy: there is no input for it, and anything that isn't these blocks \
+is refused. When the user asks for custom Groovy, code, imports, or passwords, tokens or keys in an automation, \
+don't call this tool: say the assistant only builds automations from the approved blocks and never holds \
+credentials, and that a developer can write custom scripts on the Automations screen. Values are plain text \
+without \$, quotes, backslashes or braces; AQL may use double quotes. After it, say in one sentence what the card \
+proposes and that it is saved disabled, and never say the automation was saved or enabled.""".toString()
+    }
+
+    @Override
+    Map<String, Object> getInputProperties() {
+        Map<String, Object> blockFields = [
+                type          : [type: 'string', enum: AutomationBlocks.TYPES, description: 'The block: query, message or report'] as Map<String, Object>,
+                entity        : [type: 'string', description: "query: entity of the records, one of ${ENTITIES.join(', ')}".toString()] as Map<String, Object>,
+                query         : [type: 'string', description: 'query: AQL search of the records, e.g. createdOn last week'] as Map<String, Object>,
+                template      : [type: 'string', description: 'message: key code of the email template sent to the records'] as Map<String, Object>,
+                from          : [type: 'string', description: 'message: optional sender email address'] as Map<String, Object>,
+                to            : [type: 'string', description: 'message without a template: the one email address it is sent to'] as Map<String, Object>,
+                subject       : [type: 'string', description: 'message without a template: the subject'] as Map<String, Object>,
+                content       : [type: 'string', description: 'message without a template: the plain text body'] as Map<String, Object>,
+                keycode       : [type: 'string', description: 'report: key code of the PDF report of the records'] as Map<String, Object>,
+                fileName      : [type: 'string', description: 'report: optional file name of the PDF'] as Map<String, Object>,
+        ] as Map<String, Object>
+        return [
+                (AUTOMATION_NAME): [type: 'string', description: 'Name of the automation, unique, e.g. "Weekly enrolments email"'] as Map<String, Object>,
+                (DESCRIPTION)    : [type: 'string', description: 'What it does, in one or two sentences; may be empty'] as Map<String, Object>,
+                (TRIGGER)        : [type       : 'object',
+                                    description: 'When it runs',
+                                    properties : [
+                                            (TRIGGER_TYPE)    : [type: 'string', enum: new ArrayList<String>(TRIGGERS.keySet()), description: 'The trigger, as the Automations screen names it'] as Map<String, Object>,
+                                            (TRIGGER_ENTITY)  : [type: 'string', description: "On create, On edit, On create and edit, On delete: the entity whose records trigger it, one of ${ENTITIES.join(', ')}; On demand: optional entity of the records it runs on; otherwise empty".toString()] as Map<String, Object>,
+                                            (TRIGGER_SCHEDULE): [type: 'string', description: "Schedule: one of ${SCHEDULES.keySet().join(', ')}; otherwise empty".toString()] as Map<String, Object>,
+                                    ] as Map<String, Object>,
+                                    required   : [TRIGGER_TYPE, TRIGGER_ENTITY, TRIGGER_SCHEDULE],
+                                    additionalProperties: false] as Map<String, Object>,
+                (BLOCKS)         : [type       : 'array',
+                                    description: "The blocks, in the order they run, at most ${AutomationBlocks.MAX_BLOCKS}: each with its type and only the fields of that type".toString(),
+                                    items      : [type: 'object', properties: blockFields, required: ['type'], additionalProperties: false] as Map<String, Object>] as Map<String, Object>,
+        ] as Map<String, Object>
+    }
+
+    @Override
+    AssistantToolKind getKind() {
+        return AssistantToolKind.PROPOSE
+    }
+
+    /**
+     * Saving a new automation, as the Automations screen does: the executor refuses the call, naming the roles that
+     * can, unless the user's role may create automations and the college has the scripting licence.
+     */
+    @Override
+    String getApiPath() {
+        return SCRIPT_PATH
+    }
+
+    @Override
+    String getHttpMethod() {
+        return HttpMethod.POST
+    }
+
+    @Override
+    boolean isReturnsStudentData() {
+        return false
+    }
+
+    /**
+     * Only when the server allows data changes: the pilot stays read-only.
+     */
+    @Override
+    boolean isPilotAllowed() {
+        return config.dataChanges
+    }
+
+    @Override
+    String invalidInput(Map<String, Object> input) {
+        try {
+            draft(input)
+            return null
+        } catch (AssistantToolException e) {
+            return e.message
+        }
+    }
+
+    @Override
+    Map<String, String> apiQuery(Map<String, Object> input) {
+        return Collections.<String, String>emptyMap()
+    }
+
+    /**
+     * The records the automation reads when it runs: the trigger's entity and those its queries find. The user's role
+     * must allow viewing them.
+     */
+    @Override
+    List<String> viewedEntities(Map<String, Object> input) {
+        Draft draft = draft(input)
+        List<String> entities = []
+        if (draft.entity) {
+            entities.add(draft.entity)
+        }
+        draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }.each { AutomationBlocks.Block it ->
+            entities.add(it.get(AutomationBlocks.ENTITY))
+        }
+        return entities.unique()
+    }
+
+    /**
+     * What the queries read, checked as count_records checks a search: deny-listed data and data it can't check are
+     * refused. The proposal reads no records itself, so student data isn't refused here: the automation reads it only
+     * once a person enables it.
+     */
+    @Override
+    ToolDataAccess dataAccess(Map<String, Object> input) {
+        for (AutomationBlocks.Block block : draft(input).blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }) {
+            ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): block.get(AutomationBlocks.ENTITY),
+                                                             (CountRecordsTool.AQL)   : block.get(AutomationBlocks.AQL)] as Map<String, Object>)
+            if (access.denied || access.unsupported) {
+                return new ToolDataAccess(access.denied, access.deniedEntity, access.unsupported, new TreeSet<String>())
+            }
+        }
+        return ToolDataAccess.NONE
+    }
+
+    /**
+     * Never called: the executor asks for a proposal instead. No tool of the assistant runs a script.
+     */
+    @Override
+    Object run(Map<String, Object> input) throws AssistantToolException {
+        throw new UnsupportedOperationException('A propose tool only proposes')
+    }
+
+    @Override
+    AssistantChangeSet propose(Map<String, Object> input, AssistantRequest request) throws AssistantToolException {
+        Draft draft = draft(input)
+        ObjectContext context = cayenneService.newReadonlyContext
+        String problem = recordsProblem(draft, context)
+        if (problem) {
+            throw new AssistantToolException(problem)
+        }
+        if (existingByName(draft.name, context) != null) {
+            throw new AssistantToolException("There is an automation called \"${draft.name}\" already. Choose another name.".toString())
+        }
+        String keyCode = keyCode(draft.name, context)
+        String body = AutomationBlocks.render(draft.blocks)
+        // the structural check on the body itself: exactly the approved blocks, nothing else
+        if (AutomationBlocks.parse(body) != draft.blocks || !new ScriptValidator(body).scriptHasCorrectDefinition()) {
+            throw new AssistantToolException('The automation is made of approved blocks only, and these blocks are not.')
+        }
+
+        List<String> problems = []
+        if (!mayCreate()) {
+            problems.add(NOT_ALLOWED)
+        }
+        List<String> warnings = []
+        if (draft.blocks.any { AutomationBlocks.Block it -> it.type == AutomationBlocks.MESSAGE }) {
+            warnings.add('Once enabled, it sends emails every time it runs: check who receives them before enabling it.')
+        }
+        if (draft.schedule) {
+            warnings.add("Once enabled, it runs ${draft.schedule.toLowerCase()}.".toString())
+        }
+        List<String> notAffected = [SAVED_DISABLED,
+                                    'No records change: it only saves the automation.',
+                                    'Your other automations.']
+
+        Map<String, Object> target = [name       : draft.name, description: draft.description, keyCode: keyCode,
+                                      trigger    : draft.triggerName, entity: draft.entity, schedule: draft.schedule,
+                                      blocks     : draft.blocks.collect { AutomationBlocks.Block it -> it.toMap() },
+                                      body       : body] as Map<String, Object>
+        String record = "Automation \"${draft.name}\"".toString()
+        List<AssistantChangeSet.Change> changes = []
+        changes.add(row(record, 'Name', draft.name, target))
+        if (draft.description) {
+            changes.add(row(record, 'Description', draft.description))
+        }
+        changes.add(row(record, 'Trigger', triggerLabel(draft)))
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            changes.add(row(record, "Block ${index + 1}: ${block.type.capitalize()}".toString(), blockLabel(block)))
+        }
+        changes.add(row(record, 'Status', SAVED_STATUS))
+        String title = "Save the automation \"${draft.name}\", disabled".toString()
+        return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes, notAffected, warnings,
+                problems, [NOT_UNDOABLE], clock.millis())
+    }
+
+    private static AssistantChangeSet.Change row(String record, String field, String after) {
+        return row(record, field, after, Collections.<String, Object>emptyMap())
+    }
+
+    private static AssistantChangeSet.Change row(String record, String field, String after, Map<String, Object> target) {
+        return new AssistantChangeSet.Change('Script', null, record, field, null, after, target,
+                Collections.<String, Map<String, Object>>emptyMap())
+    }
+
+    /**
+     * The one check of whether the current user may create automations: the permission of the Automations screen's
+     * Save of a new automation, with the scripting licence, for the proposal's Confirm and Confirm itself.
+     */
+    boolean mayCreate() {
+        return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + SCRIPT_PATH, HttpMethod.POST).successful
+    }
+
+    @Override
+    String refusal(AssistantChangeSet changeSet) {
+        return mayCreate() ? null : NOT_ALLOWED
+    }
+
+    /**
+     * Checks the automation again, from what the change set holds, and saves it disabled. A body that isn't exactly
+     * the approved blocks, or blocks that no longer check out, are refused and nothing is saved.
+     *
+     * @return false, saving nothing, if an automation of that name or key code was saved meanwhile
+     */
+    @Override
+    boolean apply(AssistantChangeSet changeSet, ObjectContext context) {
+        Map<String, Object> target = changeSet.changes[0].target
+        Draft draft
+        try {
+            draft = ProposeAutomationTool.draft([(AUTOMATION_NAME): target.name, (DESCRIPTION): target.description,
+                           (TRIGGER)        : [(TRIGGER_TYPE): target.trigger, (TRIGGER_ENTITY): target.entity ?: '',
+                                               (TRIGGER_SCHEDULE): target.schedule ?: ''],
+                           (BLOCKS)         : target.blocks] as Map<String, Object>)
+        } catch (AssistantToolException ignored) {
+            throw invalid(NOT_BLOCKS)
+        }
+        String body = target.body as String
+        if (body != AutomationBlocks.render(draft.blocks) || AutomationBlocks.parse(body) != draft.blocks) {
+            throw invalid(NOT_BLOCKS)
+        }
+        String problem = recordsProblem(draft, context)
+        if (problem) {
+            throw invalid(problem)
+        }
+        String keyCode = target.keyCode as String
+        if (!(keyCode ==~ AutomationBlocks.KEY_CODE) || !keyCode.startsWith(KEY_CODE_PREFIX)) {
+            throw invalid(NOT_BLOCKS)
+        }
+        if (existingByName(draft.name, context) != null || existingByKeyCode(keyCode, context) != null) {
+            return false
+        }
+
+        Script script = context.newObject(Script)
+        script.name = draft.name
+        script.keyCode = keyCode
+        script.description = draft.description
+        script.script = body
+        // never from the input: an automation of the assistant is always saved disabled
+        script.automationStatus = AutomationStatus.INSTALLED_DISABLED
+        Trigger trigger = TRIGGERS.get(draft.triggerName)
+        script.triggerType = trigger.type
+        script.entityEventType = trigger.entityEvent
+        script.systemEventType = trigger.systemEvent
+        script.entityClass = draft.entity
+        if (trigger.type == TriggerType.CRON) {
+            script.cronSchedule = SCHEDULES.get(draft.schedule).databaseValue
+        }
+        return true
+    }
+
+    private static ValidationException invalid(String message) {
+        ValidationResult result = new ValidationResult()
+        result.addFailure(new SimpleValidationFailure(null, message))
+        return new ValidationException(result)
+    }
+
+    /**
+     * The automation as the assistant asked for it, checked: only the inputs of the tool, a valid name, a trigger of
+     * the Automations screen and approved blocks.
+     */
+    static final class Draft {
+        String name
+        String description
+        String triggerName
+        String entity
+        String schedule
+        List<AutomationBlocks.Block> blocks
+    }
+
+    /**
+     * @throws AssistantToolException what is wrong with the input, for the model; it never quotes the input
+     */
+    static Draft draft(Map<String, Object> input) throws AssistantToolException {
+        Collection<String> unknown = input.keySet().findAll { String it -> !INPUTS.contains(it) }
+        if (!unknown.empty) {
+            throw new AssistantToolException("Give only ${INPUTS.join(', ')}. An automation is built only from approved blocks: there is no input for Groovy, imports, options or variables.".toString())
+        }
+        Draft draft = new Draft()
+        draft.name = text(input.get(AUTOMATION_NAME))
+        if (!draft.name || !(draft.name ==~ NAME_PATTERN)) {
+            throw new AssistantToolException("Give a name of at most 100 letters, numbers, spaces and ( ) & , . : + - _".toString())
+        }
+        if (AutomationBlocks.looksSecret(draft.name)) {
+            throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
+        }
+        Object description = input.get(DESCRIPTION)
+        if (description != null && !(description instanceof String)) {
+            throw new AssistantToolException('Give the description as text, or empty.')
+        }
+        draft.description = text(description)
+        if (draft.description) {
+            if (draft.description.length() > MAX_DESCRIPTION_CHARS || draft.description.find(/[\p{Cntrl}&&[^\n]]/)) {
+                throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
+            }
+            if (AutomationBlocks.looksSecret(draft.description)) {
+                throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
+            }
+        }
+        readTrigger(input.get(TRIGGER), draft)
+        draft.blocks = AutomationBlocks.read(input.get(BLOCKS))
+        for (AutomationBlocks.Block block : draft.blocks) {
+            if (block.type == AutomationBlocks.QUERY) {
+                String entity = entity(block.get(AutomationBlocks.ENTITY))
+                if (entity == null) {
+                    throw new AssistantToolException("A query block's entity must be one of ${ENTITIES.join(', ')}.".toString())
+                }
+            }
+        }
+        // the entity as onCourse names it, e.g. enrolment is Enrolment
+        draft.blocks = draft.blocks.collect { AutomationBlocks.Block it ->
+            if (it.type != AutomationBlocks.QUERY) {
+                return it
+            }
+            Map<String, String> fields = new LinkedHashMap<>(it.fields)
+            fields.put(AutomationBlocks.ENTITY, entity(it.get(AutomationBlocks.ENTITY)))
+            return new AutomationBlocks.Block(it.type, fields)
+        }
+        return draft
+    }
+
+    private static void readTrigger(Object value, Draft draft) throws AssistantToolException {
+        if (!(value instanceof Map)) {
+            throw new AssistantToolException("Give the trigger: its type, one of ${TRIGGERS.keySet().join(', ')}, its entity and its schedule.".toString())
+        }
+        Map<String, Object> trigger = value as Map<String, Object>
+        if (trigger.keySet().any { String it -> !(it in [TRIGGER_TYPE, TRIGGER_ENTITY, TRIGGER_SCHEDULE]) }) {
+            throw new AssistantToolException('Give the trigger with only its type, entity and schedule.')
+        }
+        String type = text(trigger.get(TRIGGER_TYPE))
+        String name = type ? TRIGGERS.keySet().find { String it -> it.equalsIgnoreCase(type) } : null
+        if (name == null) {
+            throw new AssistantToolException("The trigger's type must be one of ${TRIGGERS.keySet().join(', ')}.".toString())
+        }
+        Trigger spec = TRIGGERS.get(name)
+        draft.triggerName = name
+        String entityName = text(trigger.get(TRIGGER_ENTITY))
+        if (entityName) {
+            if (!spec.entityAllowed) {
+                throw new AssistantToolException("The ${name} trigger has no entity: leave it empty.".toString())
+            }
+            draft.entity = entity(entityName)
+            if (draft.entity == null) {
+                throw new AssistantToolException("The trigger's entity must be one of ${ENTITIES.join(', ')}.".toString())
+            }
+        } else if (spec.entityRequired) {
+            throw new AssistantToolException("The ${name} trigger needs the entity whose records trigger it, one of ${ENTITIES.join(', ')}.".toString())
+        }
+        String schedule = text(trigger.get(TRIGGER_SCHEDULE))
+        if (spec.type == TriggerType.CRON) {
+            draft.schedule = schedule ? SCHEDULES.keySet().find { String it -> it.equalsIgnoreCase(schedule) } : null
+            if (draft.schedule == null) {
+                throw new AssistantToolException("The Schedule trigger needs a schedule, one of ${SCHEDULES.keySet().join(', ')}.".toString())
+            }
+        } else if (schedule) {
+            throw new AssistantToolException("Only the Schedule trigger has a schedule: leave it empty.")
+        }
+    }
+
+    /**
+     * What the blocks name that onCourse doesn't have: an AQL search that doesn't compile, an email template or a PDF
+     * report that doesn't exist.
+     *
+     * @return why the automation can't be saved, or null
+     */
+    private String recordsProblem(Draft draft, ObjectContext context) {
+        for (AutomationBlocks.Block block : draft.blocks) {
+            switch (block.type) {
+                case AutomationBlocks.QUERY:
+                    String entity = block.get(AutomationBlocks.ENTITY)
+                    Class<?> entityClass = context.entityResolver.getObjEntity(entity).javaClass
+                    CompilationResult compiled = aqlService.compile(block.get(AutomationBlocks.AQL), entityClass, context)
+                    List<CompilationError> errors = new ArrayList<CompilationError>(compiled.lexerErrors ?: Collections.<CompilationError>emptyList())
+                    errors.addAll(compiled.errors ?: Collections.<CompilationError>emptyList())
+                    if (!errors.empty || !compiled.cayenneExpression.present) {
+                        return "The AQL search of the ${entity} query isn't valid: ${errors.collect { CompilationError it -> it.message }.join('; ')}".toString()
+                    }
+                    break
+                case AutomationBlocks.MESSAGE:
+                    String template = block.get(AutomationBlocks.TEMPLATE)
+                    if (template && ObjectSelect.query(EmailTemplate).where(EmailTemplate.KEY_CODE.eq(template)).selectFirst(context) == null) {
+                        return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
+                    }
+                    break
+                case AutomationBlocks.REPORT:
+                    if (ObjectSelect.query(Report).where(Report.KEY_CODE.eq(block.get(AutomationBlocks.KEYCODE))).selectFirst(context) == null) {
+                        return 'There is no PDF report with that key code. Find its key code on the PDF reports screen, or ask the user.'
+                    }
+                    break
+            }
+        }
+        return null
+    }
+
+    private static Script existingByName(String name, ObjectContext context) {
+        return ObjectSelect.query(Script).where(Script.NAME.eq(name)).selectFirst(context)
+    }
+
+    private static Script existingByKeyCode(String keyCode, ObjectContext context) {
+        return ObjectSelect.query(Script).where(Script.KEY_CODE.eq(keyCode)).selectFirst(context)
+    }
+
+    /**
+     * @return a key code for the automation, which the Automations screen requires: assistant. and the name, unique
+     */
+    static String keyCode(String name, ObjectContext context) {
+        String slug = name.toLowerCase().replaceAll(/[^a-z0-9]+/, '-').replaceAll(/^-+|-+$/, '') ?: 'automation'
+        String base = (KEY_CODE_PREFIX + slug).take(MAX_KEY_CODE_CHARS - 4)
+        String keyCode = base
+        for (int i = 2; existingByKeyCode(keyCode, context) != null; i++) {
+            keyCode = "${base}-${i}".toString()
+        }
+        return keyCode
+    }
+
+    private static String triggerLabel(Draft draft) {
+        Trigger trigger = TRIGGERS.get(draft.triggerName)
+        if (trigger.type == TriggerType.CRON) {
+            return "Schedule: ${draft.schedule}".toString()
+        }
+        if (trigger.type == TriggerType.ENTITY_EVENT) {
+            return "${draft.triggerName} of ${draft.entity}".toString()
+        }
+        if (trigger.type == TriggerType.ON_DEMAND && draft.entity) {
+            return "On demand, for ${draft.entity} records".toString()
+        }
+        return draft.triggerName
+    }
+
+    /**
+     * @return what the block does, for the card
+     */
+    static String blockLabel(AutomationBlocks.Block block) {
+        switch (block.type) {
+            case AutomationBlocks.QUERY:
+                return "${block.get(AutomationBlocks.ENTITY)} records where ${block.get(AutomationBlocks.AQL)}".toString()
+            case AutomationBlocks.MESSAGE:
+                String from = block.get(AutomationBlocks.FROM) ? ", from ${block.get(AutomationBlocks.FROM)}".toString() : ''
+                return block.templateMessage
+                        ? "Email template ${block.get(AutomationBlocks.TEMPLATE)} to the records${from}".toString()
+                        : "Email to ${block.get(AutomationBlocks.TO)}${from}: ${block.get(AutomationBlocks.SUBJECT)}".toString()
+            case AutomationBlocks.REPORT:
+                String file = block.get(AutomationBlocks.FILE_NAME) ? " as ${block.get(AutomationBlocks.FILE_NAME)}".toString() : ''
+                return "PDF report ${block.get(AutomationBlocks.KEYCODE)} of the records${file}".toString()
+            default:
+                return block.type
+        }
+    }
+
+    /**
+     * @return the entity as onCourse names it, if an automation may use it, else null
+     */
+    static String entity(String value) {
+        return value ? ENTITIES.find { String it -> it.equalsIgnoreCase(value.trim()) } : null
+    }
+
+    private static String text(Object value) {
+        return value instanceof String ? StringUtils.trimToNull(value as String) : null
+    }
+}
