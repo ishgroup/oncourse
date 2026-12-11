@@ -38,7 +38,9 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
 import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
@@ -71,7 +73,8 @@ class AssistantEvalHarnessTest {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
-                new ProposeClassFeeTool(null, null, config)).tools*.name
+                new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
+                new ProposeAutomationTool(null, null, null, null, config)).tools*.name
     }
 
     @Test
