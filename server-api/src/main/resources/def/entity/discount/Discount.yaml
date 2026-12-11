@@ -85,10 +85,10 @@ properties:
     required: true
   relationDiscount:
     type: boolean
-  courseIdMustEnrol:
-    type: integer
-    format: int64
-  courseNameMustEnrol:
-    type: string
+  coursesMustEnrol:
+    type: array
+    description: Student must have completed an enrolment in any of these courses to get the discount
+    items:
+      $ref: './DiscountCourse.yaml'
   minEnrolmentsForAnyCourses:
     type: integer

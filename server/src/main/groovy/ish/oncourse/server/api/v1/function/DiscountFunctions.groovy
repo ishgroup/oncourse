@@ -70,6 +70,33 @@ class DiscountFunctions {
         }
     }
 
+    static DiscountCourseDTO toRestDiscountCourse(DiscountCourse discountCourse) {
+        new DiscountCourseDTO().with { dto ->
+            dto.id = discountCourse.course.id
+            dto.code = discountCourse.course.code
+            dto.name = discountCourse.course.name
+            dto
+        }
+    }
+
+    static void updateDiscountCourses(ObjectContext context, DbDiscount dbDiscount, List<DiscountCourseDTO> courses) {
+        List<Long> relationsToSave = (courses*.id ?: []) as List<Long>
+        dbDiscount.discountCourses.findAll {
+            !relationsToSave.contains(it.course.id)
+        }.each { DiscountCourse it ->
+            dbDiscount.removeFromDiscountCourses(it)
+            context.deleteObject(it)
+        }
+        List<Long> existingIds = dbDiscount.discountCourses*.course*.id
+        relationsToSave.unique().findAll { !existingIds.contains(it) }.each { Long courseId ->
+            context.newObject(DiscountCourse).with { dc ->
+                dc.discount = dbDiscount
+                dc.course = getRecordById(context, Course, courseId)
+                dc
+            }
+        }
+    }
+
     static void updateDiscountMemberships(ObjectContext context, DbDiscount dbDiscount, List<DiscountMembershipDTO> restMemberships) {
         List<Long> relationsToSave = restMemberships*.productId.findAll() as List<Long>
         dbDiscount.discountMemberships.findAll {

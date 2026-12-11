@@ -1160,6 +1160,7 @@
   "these_records_are_not_a_likely_match": "These records are not a likely match",
   "this_api_token_will_behave_as_if_this_user_were_lo": "This API token will behave as if this user were logged in. You should try to restrict that user`s access rights as much as possible to safeguard your data.",
   "this_contact_does_not_have_a_stored_card_you_can_p": "This contact does not have a stored card. You can process the payment manually.",
+  "this_discount_will_only_be_available_to_students_who_completed_any_of_these_courses": "This discount will only be available to students who have completed an enrolment in any of these courses",
   "this_discount_will_only_be_available_with_the_following_concession_types": "This discount will only be available with the following concession types",
   "this_document_will_be_permanently_deleted_after": "This document will be permanently deleted after",
   "this_enrolment_will_be_cancelled": "This enrolment will be cancelled and a credit note created (if\n                selected below). Quick Enrol will then open and allow you to complete the enrolment into the new class,\n                using the credit created here.",

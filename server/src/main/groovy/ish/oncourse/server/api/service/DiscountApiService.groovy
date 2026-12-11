@@ -90,8 +90,7 @@ class DiscountApiService extends EntityApiService<DiscountDTO, Discount, Discoun
             dto.createdOn = LocalDateUtils.dateToTimeValue(dbDiscount.createdOn)
             dto.modifiedOn = LocalDateUtils.dateToTimeValue(dbDiscount.modifiedOn)
             dto.limitPreviousEnrolment = dbDiscount.limitPreviousEnrolment
-            dto.courseIdMustEnrol = dbDiscount.courseMustEnrol?.id
-            dto.courseNameMustEnrol = dbDiscount.courseMustEnrol?.name
+            dto.coursesMustEnrol = dbDiscount.discountCourses.collect { toRestDiscountCourse(it) }.sort { it.name }
             dto.minEnrolmentsForAnyCourses = dbDiscount.minEnrolmentsForAnyCourses
 
             dto
@@ -185,7 +184,7 @@ class DiscountApiService extends EntityApiService<DiscountDTO, Discount, Discoun
         dbDiscount.minValue = Money.exactOf(dto.minValue)
         dbDiscount.limitPreviousEnrolment = dto.limitPreviousEnrolment != null ? dto.limitPreviousEnrolment : false
         dbDiscount.minEnrolmentsForAnyCourses = dto.minEnrolmentsForAnyCourses
-        dbDiscount.courseMustEnrol = dto.courseIdMustEnrol ? getRecordById(dbDiscount.context, Course, dto.courseIdMustEnrol) : null
+        updateDiscountCourses(dbDiscount.context, dbDiscount, dto.coursesMustEnrol)
         updateCorporatePassDiscount(dbDiscount.context, dbDiscount, dto.corporatePassDiscounts)
         dbDiscount
     }
@@ -332,8 +331,13 @@ class DiscountApiService extends EntityApiService<DiscountDTO, Discount, Discoun
             validator.throwClientErrorException(discountDTO?.id, 'minEnrolmentsForAnyCourses', 'Student Age should be positive.')
         }
 
-        if(discountDTO.courseIdMustEnrol && !getRecordById(context, Course, discountDTO.courseIdMustEnrol))
-            validator.throwClientErrorException(discountDTO?.id, 'courseIdMustEnrol', "Course with id=$discountDTO.courseIdMustEnrol not found.")
+        discountDTO.coursesMustEnrol?.eachWithIndex { DiscountCourseDTO course, int i ->
+            if (!course.id) {
+                validator.throwClientErrorException(discountDTO?.id, "coursesMustEnrol[$i].id", 'Course id is required.')
+            } else if (!getRecordById(context, Course, course.id)) {
+                validator.throwClientErrorException(discountDTO?.id, "coursesMustEnrol[$i].id", "Course with id=$course.id not found.")
+            }
+        }
     }
 
     @Override

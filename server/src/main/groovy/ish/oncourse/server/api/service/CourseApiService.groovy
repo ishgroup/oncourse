@@ -398,6 +398,9 @@ class CourseApiService extends TaggableApiService<CourseDTO, Course, CourseDao> 
         if (!course.voucherProductCourses.empty) {
             validator.throwClientErrorException(course.id, 'voucherProductCourses', 'Course cannot be deleted because it has relations with voucher products.')
         }
+        if (!course.discountCourses.empty) {
+            validator.throwClientErrorException(course.id, 'discountCourses', 'Course cannot be deleted because discounts require a completed enrolment in it.')
+        }
     }
 
 

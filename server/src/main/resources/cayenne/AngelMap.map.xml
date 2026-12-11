@@ -545,7 +545,6 @@
 		<db-attribute name="validToOffset" type="INTEGER"/>
 		<db-attribute name="willowId" type="BIGINT"/>
 		<db-attribute name="minEnrolmentsForAnyCourses" type="INTEGER"/>
-		<db-attribute name="courseIdMustEnrol" type="BIGINT"/>
 	</db-entity>
 	<db-entity name="Discount_ConcessionType">
 		<db-attribute name="concessionTypeId" type="BIGINT" isMandatory="true"/>
@@ -554,6 +553,13 @@
 		<db-attribute name="id" type="BIGINT" isPrimaryKey="true" isGenerated="true" isMandatory="true"/>
 		<db-attribute name="modifiedOn" type="TIMESTAMP"/>
 		<db-attribute name="willowId" type="BIGINT"/>
+	</db-entity>
+	<db-entity name="Discount_Course">
+		<db-attribute name="courseId" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="createdOn" type="TIMESTAMP" isMandatory="true"/>
+		<db-attribute name="discountId" type="BIGINT" isMandatory="true"/>
+		<db-attribute name="id" type="BIGINT" isPrimaryKey="true" isGenerated="true" isMandatory="true"/>
+		<db-attribute name="modifiedOn" type="TIMESTAMP" isMandatory="true"/>
 	</db-entity>
 	<db-entity name="Discount_CourseClass">
 		<db-attribute name="courseClassId" type="BIGINT" isMandatory="true"/>
@@ -2309,6 +2315,11 @@
 		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
 		<obj-attribute name="willowId" type="java.lang.Long" db-attribute-path="willowId"/>
 	</obj-entity>
+	<obj-entity name="DiscountCourse" className="ish.oncourse.server.cayenne.DiscountCourse" clientClassName="ish.oncourse.cayenne.DiscountCourse" dbEntityName="Discount_Course" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject" clientSuperClassName="ish.oncourse.cayenne.glue.PersistentObject">
+		<obj-attribute name="createdOn" type="java.util.Date" db-attribute-path="createdOn"/>
+		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
+		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
+	</obj-entity>
 	<obj-entity name="DiscountCourseClass" className="ish.oncourse.server.cayenne.DiscountCourseClass" clientClassName="ish.oncourse.cayenne.DiscountCourseClass" dbEntityName="Discount_CourseClass" superClassName="ish.oncourse.server.cayenne.glue.CayenneDataObject" clientSuperClassName="ish.oncourse.cayenne.glue.PersistentObject">
 		<obj-attribute name="createdOn" type="java.util.Date" db-attribute-path="createdOn"/>
 		<obj-attribute name="discountDollar" type="ish.math.Money" db-attribute-path="discountDollar"/>
@@ -3951,6 +3962,9 @@
 	<db-relationship name="customFileds" source="Course" target="CustomField" toMany="true">
 		<db-attribute-pair source="id" target="foreignId"/>
 	</db-relationship>
+	<db-relationship name="discountCourses" source="Course" target="Discount_Course" toMany="true">
+		<db-attribute-pair source="id" target="courseId"/>
+	</db-relationship>
 	<db-relationship name="fieldConfigurationSchema" source="Course" target="FieldConfigurationScheme">
 		<db-attribute-pair source="fieldConfigurationSchemaId" target="id"/>
 	</db-relationship>
@@ -4146,13 +4160,13 @@
 	<db-relationship name="corporatePassDiscount" source="Discount" target="CorporatePass_Discount" toMany="true">
 		<db-attribute-pair source="id" target="discountId"/>
 	</db-relationship>
-	<db-relationship name="courseMustEnrol" source="Discount" target="Course">
-		<db-attribute-pair source="courseIdMustEnrol" target="id"/>
-	</db-relationship>
 	<db-relationship name="cosAccount" source="Discount" target="Account">
 		<db-attribute-pair source="cosAccountId" target="id"/>
 	</db-relationship>
 	<db-relationship name="discount_concessionTypes" source="Discount" target="Discount_ConcessionType" toMany="true">
+		<db-attribute-pair source="id" target="discountId"/>
+	</db-relationship>
+	<db-relationship name="discount_courses" source="Discount" target="Discount_Course" toMany="true">
 		<db-attribute-pair source="id" target="discountId"/>
 	</db-relationship>
 	<db-relationship name="discount_courseclasses" source="Discount" target="Discount_CourseClass" toMany="true">
@@ -4168,6 +4182,12 @@
 		<db-attribute-pair source="concessionTypeId" target="id"/>
 	</db-relationship>
 	<db-relationship name="discount" source="Discount_ConcessionType" target="Discount">
+		<db-attribute-pair source="discountId" target="id"/>
+	</db-relationship>
+	<db-relationship name="course" source="Discount_Course" target="Course">
+		<db-attribute-pair source="courseId" target="id"/>
+	</db-relationship>
+	<db-relationship name="discount" source="Discount_Course" target="Discount">
 		<db-attribute-pair source="discountId" target="id"/>
 	</db-relationship>
 	<db-relationship name="classCost" source="Discount_CourseClass" target="ClassCost">
@@ -5448,6 +5468,7 @@
 	<obj-relationship name="courseClasses" source="Course" target="CourseClass" deleteRule="Deny" db-relationship-path="courseClasses"/>
 	<obj-relationship name="courseModules" source="Course" target="CourseModule" deleteRule="Cascade" db-relationship-path="modules"/>
 	<obj-relationship name="customFields" source="Course" target="CourseCustomField" deleteRule="Cascade" db-relationship-path="customFileds"/>
+	<obj-relationship name="discountCourses" source="Course" target="DiscountCourse" deleteRule="Deny" db-relationship-path="discountCourses"/>
 	<obj-relationship name="enrolments" source="Course" target="Enrolment" deleteRule="Deny" db-relationship-path="courseClasses.enrolments"/>
 	<obj-relationship name="fieldConfigurationSchema" source="Course" target="FieldConfigurationScheme" deleteRule="Nullify" db-relationship-path="fieldConfigurationSchema"/>
 	<obj-relationship name="leadItems" source="Course" target="LeadItem" deleteRule="Cascade" db-relationship-path="leadItems"/>
@@ -5502,13 +5523,15 @@
 	<obj-relationship name="tutorRoles" source="DefinedTutorRole" target="CourseClassTutor" deleteRule="Deny" db-relationship-path="tutorRoles"/>
 	<obj-relationship name="corporatePassDiscount" source="Discount" target="CorporatePassDiscount" deleteRule="Deny" db-relationship-path="corporatePassDiscount"/>
 	<obj-relationship name="cosAccount" source="Discount" target="Account" deleteRule="Nullify" db-relationship-path="cosAccount"/>
-	<obj-relationship name="courseMustEnrol" source="Discount" target="Course" deleteRule="Nullify" db-relationship-path="courseMustEnrol"/>
 	<obj-relationship name="discountConcessionTypes" source="Discount" target="DiscountConcessionType" deleteRule="Deny" db-relationship-path="discount_concessionTypes"/>
+	<obj-relationship name="discountCourses" source="Discount" target="DiscountCourse" deleteRule="Cascade" db-relationship-path="discount_courses"/>
 	<obj-relationship name="discountCourseClasses" source="Discount" target="DiscountCourseClass" deleteRule="Deny" db-relationship-path="discount_courseclasses"/>
 	<obj-relationship name="discountMemberships" source="Discount" target="DiscountMembership" deleteRule="Deny" db-relationship-path="discount_membershipProducts"/>
 	<obj-relationship name="invoiceLineDiscounts" source="Discount" target="InvoiceLineDiscount" deleteRule="Deny" db-relationship-path="invoiceline_discounts"/>
 	<obj-relationship name="concessionType" source="DiscountConcessionType" target="ConcessionType" deleteRule="Nullify" db-relationship-path="concessionType"/>
 	<obj-relationship name="discount" source="DiscountConcessionType" target="Discount" deleteRule="Deny" db-relationship-path="discount"/>
+	<obj-relationship name="course" source="DiscountCourse" target="Course" deleteRule="Nullify" db-relationship-path="course"/>
+	<obj-relationship name="discount" source="DiscountCourse" target="Discount" deleteRule="Nullify" db-relationship-path="discount"/>
 	<obj-relationship name="classCost" source="DiscountCourseClass" target="ClassCost" deleteRule="Cascade" db-relationship-path="classCost"/>
 	<obj-relationship name="courseClass" source="DiscountCourseClass" target="CourseClass" deleteRule="Nullify" db-relationship-path="courseClass"/>
 	<obj-relationship name="discount" source="DiscountCourseClass" target="Discount" deleteRule="Nullify" db-relationship-path="discount"/>

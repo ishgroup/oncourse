@@ -1,0 +1,74 @@
+databaseChangeLog:
+  # CS-669: a discount can require a completed enrolment in any of several courses (was a single Discount.courseIdMustEnrol)
+  - changeSet:
+      id: 156-1
+      author: yury
+      preConditions:
+        - onFail: HALT
+        - not:
+            - tableExists:
+                tableName: Discount_Course
+      changes:
+        - createTable:
+            tableName: Discount_Course
+            columns:
+              - column:
+                  autoIncrement: true
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                  name: id
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: discountId
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: courseId
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: createdOn
+                  type: datetime
+              - column:
+                  constraints:
+                    nullable: false
+                  name: modifiedOn
+                  type: datetime
+        - addUniqueConstraint:
+            tableName: Discount_Course
+            columnNames: discountId, courseId
+            constraintName: Discount_Course_discount_course_unique
+        - addForeignKeyConstraint:
+            baseColumnNames: discountId
+            baseTableName: Discount_Course
+            constraintName: fk_Discount_Course_Discount
+            referencedColumnNames: id
+            referencedTableName: Discount
+        - addForeignKeyConstraint:
+            baseColumnNames: courseId
+            baseTableName: Discount_Course
+            constraintName: fk_Discount_Course_Course
+            referencedColumnNames: id
+            referencedTableName: Course
+
+  - changeSet:
+      id: 156-2
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: Discount
+            columnName: courseIdMustEnrol
+      changes:
+        - sql: "INSERT INTO Discount_Course (discountId, courseId, createdOn, modifiedOn) SELECT id, courseIdMustEnrol, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM Discount WHERE courseIdMustEnrol IS NOT NULL"
+        - dropForeignKeyConstraint:
+            baseTableName: Discount
+            constraintName: Discount_Course_FK
+        - dropColumn:
+            tableName: Discount
+            columnName: courseIdMustEnrol
