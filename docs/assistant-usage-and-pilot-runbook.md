@@ -36,7 +36,7 @@ Code side: set `assistant.inferenceProfileArn` in the instance's `onCourse.yml`.
 
 ### 2.1 Create a profile per college (once per instance)
 
-Run in ish's AWS account, region `ap-southeast-2`. Use one name and one tag value per college, e.g. the instance's host name.
+Run in ish's AWS account, region `ap-southeast-2`. Use one name and one tag value per college: a short, stable instance name in lower case, digits and hyphens, at most 40 characters (e.g. `sttrinians`).
 
 The quickest way is the CloudFormation template [assistant-college-profile.cfn.yaml](assistant-college-profile.cfn.yaml). One stack per college creates the profile with its tags and an invoke policy, and attaches the policy to the college's IAM group. The policy is the hardened form from section 2.2: the `au.` profile and its models are allowed only through the college's own profile. Creating the stack needs `CAPABILITY_NAMED_IAM`, because it names the policy:
 
@@ -93,7 +93,7 @@ The instance's credentials (an instance role, or the access key from `onCourse.y
 }
 ```
 
-To stop an instance from bypassing its profile, leave the `au.` profile out of the policy as a direct target. Then add the condition `"Condition": {"StringLike": {"bedrock:InferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>"}}` to the foundation-model statement. Test this in a non-pilot instance first.
+To stop an instance from bypassing its profile, keep the application profile as the only direct target and move the `au.` profile and the foundation models into a second statement with the condition `"Condition": {"ArnEquals": {"bedrock:InferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>"}}`. The template in section 2.1 does this. The IAM policy simulator confirms the logic, but a real call has not yet confirmed which profile ARN Bedrock puts in that key. So after section 2.3, check that the instance's first answer works. If it fails with AccessDenied, fall back to the policy above.
 
 ### 2.3 Instance configuration
 
