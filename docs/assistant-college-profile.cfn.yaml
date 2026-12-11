@@ -1,0 +1,73 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  onCourse Assistant per-college Bedrock application inference profile (runbook 2.1)
+  and the scoped invoke policy for the college's IAM group (runbook 2.2).
+  One stack per college, named oncourse-assistant-<college>.
+
+Parameters:
+  College:
+    Type: String
+    Description: Short, stable instance name, e.g. sttrinians
+    AllowedPattern: '^[a-z0-9]+$'
+  CollegeGroup:
+    Type: String
+    Description: IAM group holding the instance's access key user, e.g. college.sttrinians-group
+  SourceProfileId:
+    Type: String
+    Default: au.anthropic.claude-sonnet-5-5
+    Description: System-defined inference profile to copy (must route only to ap-southeast-2 and ap-southeast-4)
+  FoundationModelPrefix:
+    Type: String
+    Default: anthropic.claude-sonnet-5-5
+    Description: Foundation model id the source profile routes to
+
+Resources:
+  AssistantProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Per-college cost attribution in Cost Explorer via the oncourse:college tag.
+        must:
+          - Models must list only ap-southeast-2 and ap-southeast-4 foundation-model ARNs (data residency).
+          - Description allows only letters, digits, colon, dot and single separators (no commas).
+    Properties:
+      InferenceProfileName: !Sub 'oncourse-assistant-${College}'
+      Description: !Sub 'onCourse Assistant for ${College}'
+      ModelSource:
+        CopyFrom: !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${SourceProfileId}'
+      Tags:
+        - Key: oncourse:college
+          Value: !Ref College
+        - Key: oncourse:app
+          Value: assistant
+
+  AssistantInvokePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Lets the college's onCourse instance invoke only its own profile and the models it routes to.
+    Properties:
+      ManagedPolicyName: !Sub 'oncourse-assistant-${College}-invoke'
+      Description: !Sub 'Invoke Bedrock through the oncourse-assistant-${College} inference profile'
+      Groups:
+        - !Ref CollegeGroup
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: InvokeAssistantProfile
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource:
+              - !GetAtt AssistantProfile.InferenceProfileArn
+              - !Sub 'arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${SourceProfileId}'
+              - !Sub 'arn:aws:bedrock:ap-southeast-2::foundation-model/${FoundationModelPrefix}*'
+              - !Sub 'arn:aws:bedrock:ap-southeast-4::foundation-model/${FoundationModelPrefix}*'
+
+Outputs:
+  InferenceProfileArn:
+    Description: Value for assistant.inferenceProfileArn in onCourse.yml (runbook 2.3)
+    Value: !GetAtt AssistantProfile.InferenceProfileArn
+  InvokePolicyArn:
+    Value: !Ref AssistantInvokePolicy

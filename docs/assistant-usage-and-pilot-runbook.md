@@ -38,13 +38,26 @@ Code side: set `assistant.inferenceProfileArn` in the instance's `onCourse.yml`.
 
 Run in ish's AWS account, region `ap-southeast-2`. Use one name and one tag value per college, e.g. the instance's host name.
 
+The quickest way is the CloudFormation template [assistant-college-profile.cfn.yaml](assistant-college-profile.cfn.yaml). One stack per college creates the profile with its tags and the section 2.2 policy, and attaches the policy to the college's IAM group:
+
+```bash
+aws cloudformation create-stack --region ap-southeast-2 \
+  --stack-name oncourse-assistant-sttrinians \
+  --template-body file://docs/assistant-college-profile.cfn.yaml \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameters ParameterKey=College,ParameterValue=sttrinians \
+               ParameterKey=CollegeGroup,ParameterValue=college.sttrinians-group
+```
+
+The stack output `InferenceProfileArn` is the value for section 2.3. Then run the routing check below. The manual commands:
+
 ```bash
 ACCOUNT=<ish account id>
 COLLEGE=sttrinians            # short, stable instance name
 
 aws bedrock create-inference-profile --region ap-southeast-2 \
   --inference-profile-name "oncourse-assistant-${COLLEGE}" \
-  --description "onCourse Assistant, ${COLLEGE}" \
+  --description "onCourse Assistant for ${COLLEGE}" \
   --model-source copyFrom=arn:aws:bedrock:ap-southeast-2:${ACCOUNT}:inference-profile/au.anthropic.claude-sonnet-5-5 \
   --tags key=oncourse:college,value=${COLLEGE} key=oncourse:app,value=assistant
 
@@ -55,6 +68,8 @@ aws bedrock get-inference-profile --region ap-southeast-2 \
 ```
 
 The models must list only `ap-southeast-2` and `ap-southeast-4` foundation-model ARNs. If they list anything else, don't use the profile.
+
+The description accepts only letters, digits, `:`, `.` and single spaces, `_` or `-` between them. A comma makes the call fail.
 
 ### 2.2 IAM
 
