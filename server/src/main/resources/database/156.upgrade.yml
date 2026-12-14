@@ -1,0 +1,96 @@
+databaseChangeLog:
+  # CS-669: a discount can require a completed enrolment in any of several courses (was a single Discount.courseIdMustEnrol)
+  - changeSet:
+      id: 156-1
+      author: yury
+      preConditions:
+        - onFail: HALT
+        - not:
+            - tableExists:
+                tableName: Discount_Course
+      changes:
+        - createTable:
+            tableName: Discount_Course
+            columns:
+              - column:
+                  autoIncrement: true
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                  name: id
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: discountId
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: courseId
+                  type: BIGINT
+              - column:
+                  constraints:
+                    nullable: false
+                  name: createdOn
+                  type: datetime
+              - column:
+                  constraints:
+                    nullable: false
+                  name: modifiedOn
+                  type: datetime
+        - addUniqueConstraint:
+            tableName: Discount_Course
+            columnNames: discountId, courseId
+            constraintName: Discount_Course_discount_course_unique
+        - addForeignKeyConstraint:
+            baseColumnNames: discountId
+            baseTableName: Discount_Course
+            constraintName: fk_Discount_Course_Discount
+            referencedColumnNames: id
+            referencedTableName: Discount
+        - addForeignKeyConstraint:
+            baseColumnNames: courseId
+            baseTableName: Discount_Course
+            constraintName: fk_Discount_Course_Course
+            referencedColumnNames: id
+            referencedTableName: Course
+
+  # 156-2..156-4 are separate changesets, each with its own precondition, so a run that stops halfway can be resumed
+  # (MariaDB commits DDL immediately). The copy skips pairs already in Discount_Course for the same reason.
+  - changeSet:
+      id: 156-2
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: Discount
+            columnName: courseIdMustEnrol
+      changes:
+        - sql: "INSERT INTO Discount_Course (discountId, courseId, createdOn, modifiedOn) SELECT d.id, d.courseIdMustEnrol, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM Discount d WHERE d.courseIdMustEnrol IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Discount_Course dc WHERE dc.discountId = d.id AND dc.courseId = d.courseIdMustEnrol)"
+
+  - changeSet:
+      id: 156-3
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - foreignKeyConstraintExists:
+            foreignKeyTableName: Discount
+            foreignKeyName: Discount_Course_FK
+      changes:
+        - dropForeignKeyConstraint:
+            baseTableName: Discount
+            constraintName: Discount_Course_FK
+
+  - changeSet:
+      id: 156-4
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: Discount
+            columnName: courseIdMustEnrol
+      changes:
+        - dropColumn:
+            tableName: Discount
+            columnName: courseIdMustEnrol

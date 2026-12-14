@@ -483,8 +483,18 @@ class Discount extends _Discount implements DiscountTrait, DiscountInterface, Qu
 		return super.getCosAccount()
 	}
 
+	/**
+	 * @return courses the student must have completed an enrolment in (any of them) to be eligible for this discount
+	 */
+	@Nonnull
+	@API
 	@Override
-	Long getCourseIdMustEnrol() {
-		return courseMustEnrol?.id
+	List<DiscountCourse> getDiscountCourses() {
+		return super.getDiscountCourses()
+	}
+
+	@Override
+	List<Long> getCourseIdsMustEnrol() {
+		return discountCourses*.course*.id
 	}
 }

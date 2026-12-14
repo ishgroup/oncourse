@@ -80,8 +80,7 @@ Feature: Main feature for all GET requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -139,8 +138,7 @@ Feature: Main feature for all GET requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }

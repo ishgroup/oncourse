@@ -49,7 +49,7 @@ trait DiscountTrait {
 
     abstract Integer getMinEnrolmentsForAnyCourses()
 
-    abstract Long getCourseIdMustEnrol()
+    abstract List<Long> getCourseIdsMustEnrol()
 
     abstract ObjectContext getObjectContext()
 
@@ -87,14 +87,18 @@ trait DiscountTrait {
     }
 
 
-    private boolean enrolledAndCompletedOnRequiredCourse(Contact contact) {
-        if (!courseIdMustEnrol)
+    /**
+     * The student must have completed an enrolment in at least one of the required courses (any of them, not all).
+     */
+    boolean enrolledAndCompletedOnRequiredCourse(Contact contact) {
+        List<Long> courseIds = courseIdsMustEnrol
+        if (!courseIds)
             return true
 
         if (!contact.student)
             return false
 
-        return contact.student.enrolments.find { it.courseClass.course.id == courseIdMustEnrol && it.completed }
+        return contact.student.enrolments.any { it.completed && it.courseClass.course.id in courseIds }
     }
 
 
