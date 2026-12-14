@@ -50,6 +50,10 @@ public class EmailDequeueJob implements Job {
 
 	private static final Logger logger = LogManager.getLogger(EmailDequeueJob.class);
 
+	private static final String LIST_UNSUBSCRIBE_HEADER = "List-Unsubscribe";
+	private static final String LIST_UNSUBSCRIBE_POST_HEADER = "List-Unsubscribe-Post";
+	private static final String LIST_UNSUBSCRIBE_POST_VALUE = "List-Unsubscribe=One-Click";
+
 	@Inject
 	private ICayenneService cayenneService;
 
@@ -62,8 +66,28 @@ public class EmailDequeueJob implements Job {
 	@Inject
 	private MailDeliveryService mailDeliveryService;
 
+	@Inject
+	private UnsubscribeService unsubscribeService;
+
 	public EmailDequeueJob() {
 		super();
+	}
+
+	/**
+	 * RFC 8058 one-click unsubscribe headers, so mail clients show their own "Unsubscribe" button.
+	 * Added to every email sent to a contact, whatever template it was made from.
+	 */
+	private void addUnsubscribeHeaders(MailDeliveryParam mailDeliveryParam, Contact aReceiver) {
+		try {
+			var unsubscribeLink = unsubscribeService.createLink(aReceiver);
+			if (unsubscribeLink != null) {
+				mailDeliveryParam.addHeader(LIST_UNSUBSCRIBE_HEADER, "<" + unsubscribeLink + ">");
+				mailDeliveryParam.addHeader(LIST_UNSUBSCRIBE_POST_HEADER, LIST_UNSUBSCRIBE_POST_VALUE);
+			}
+		} catch (Exception e) {
+			// never block delivery because of the unsubscribe link
+			logger.warn("Unsubscribe headers not added for contact {}", aReceiver.getId(), e);
+		}
 	}
 
 	public MessageStatus sendMessageToRecipient(final Message message, final Contact aReceiver, final StringBuffer theResponse) {
@@ -79,6 +103,7 @@ public class EmailDequeueJob implements Job {
 			var getContent = GetContent.valueOf(getEmailPlainBody, getEmailHtmlBody);
 
 			var mailDeliveryParam = MailDeliveryParam.valueOf(getFrom, getEnvelopeFrom, getAddressesTO, getSubject, getContent);
+			addUnsubscribeHeaders(mailDeliveryParam, aReceiver);
 
 			mailDeliveryService.sendEmail(mailDeliveryParam);
 

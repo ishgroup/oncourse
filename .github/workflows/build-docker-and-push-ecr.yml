@@ -6,10 +6,10 @@ on:
       app_version:
         type: string
         required: false
-        description: App version (e.g., 123.54.2). Leave empty to build snapshot only
+        description: App version (e.g., 123.54.2). Leave empty when building 99-SNAPSHOT
         default: ''
       build_snapshot:
-        description: 'Build 99-SNAPSHOT'
+        description: 'Build 99-SNAPSHOT from the selected branch (leave app_version empty)'
         type: boolean
         default: false
       plugins_version:
@@ -27,69 +27,128 @@ env:
   ECR_REPOSITORY: angel
 
 jobs:
+  validate:
+    name: Validate inputs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that exactly one of app_version / build_snapshot is set
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
+          BUILD_SNAPSHOT: ${{ inputs.build_snapshot }}
+        run: |
+          if [[ -z "$APP_VERSION" && "$BUILD_SNAPSHOT" != "true" ]]; then
+            echo "❌ Either app_version must be set or build_snapshot must be enabled"
+            exit 1
+          fi
+          if [[ -n "$APP_VERSION" && "$BUILD_SNAPSHOT" == "true" ]]; then
+            echo "❌ Set app_version or enable build_snapshot, not both"
+            exit 1
+          fi
+
+  build-snapshot:
+    name: Build 99-SNAPSHOT (${{ github.ref_name }})
+    needs: validate
+    if: ${{ inputs.build_snapshot }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 11
+
+      - name: Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            **/node_modules
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: 11-node-${{ hashFiles('**/package-lock.json') }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: 11-
+
+      - name: Build server distribution
+        run: |
+          chmod +x gradlew
+          ./gradlew clean server:build -x server:test -x client-html:test
+          ls -lh server/build/distributions/onCourseServer-99-SNAPSHOT.tgz
+
+      - name: Upload snapshot distribution
+        uses: actions/upload-artifact@v4
+        with:
+          name: onCourseServer-99-SNAPSHOT
+          path: server/build/distributions/onCourseServer-99-SNAPSHOT.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   build-and-push:
     name: Build and Push Docker Image
+    needs: [validate, build-snapshot]
+    # build-snapshot is skipped for release builds; run unless something failed or was cancelled.
+    if: ${{ !cancelled() && needs.validate.result == 'success' && (needs.build-snapshot.result == 'success' || needs.build-snapshot.result == 'skipped') }}
     runs-on: self-hosted
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Validate inputs
+      - name: Resolve artifact and image version
+        env:
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
-          if [[ -z "${{ inputs.app_version }}" && "${{ inputs.build_snapshot }}" == "false" ]]; then
-            echo "❌ Either app_version must be set or build_snapshot must be enabled"
-            exit 1
+          if [[ -n "$APP_VERSION" ]]; then
+            echo "APP_ARTIFACT=onCourseServer-${APP_VERSION}.tgz" >> "$GITHUB_ENV"
+            echo "IMAGE_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          else
+            echo "APP_ARTIFACT=onCourseServer-99-SNAPSHOT.tgz" >> "$GITHUB_ENV"
+            echo "IMAGE_VERSION=99-SNAPSHOT" >> "$GITHUB_ENV"
           fi
+          # Clear leftovers from earlier runs on this self-hosted runner.
+          rm -rf artifacts
 
       - name: Download release artifact
         if: ${{ inputs.app_version != '' }}
         run: |
+          set -euo pipefail
           VERSION="${{ inputs.app_version }}"
-          ASSET_NAME="onCourseServer-${VERSION}.tgz"
           TAG_NAME="v${VERSION}"
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/$TAG_NAME/$APP_ARTIFACT"
 
-          echo "TAG_NAME=$TAG_NAME"
-          echo "ASSET_NAME=$ASSET_NAME"
-          echo "Download URL: https://github.com/${{ github.repository }}/releases/download/$TAG_NAME/$ASSET_NAME"
+          echo "Download URL: $DOWNLOAD_URL"
 
-          curl -L -H "Authorization: token ${{ secrets.TEMP_SECRET }}" \
-            -H "Accept: application/octet-stream" \
-            "https://github.com/${{ github.repository }}/releases/download/$TAG_NAME/$ASSET_NAME" \
-            --output "$ASSET_NAME"
-          
           mkdir -p artifacts
-          mv $ASSET_NAME artifacts/
-          echo "✓ Downloaded successfully: $ASSET_NAME"
-        env:
-          GITHUB_TOKEN: ${{ secrets.ONCOURSE_SECRET_PAT }}
+          # -f: fail on HTTP errors instead of saving the error page as the .tgz
+          curl -fsSL --retry 3 \
+            -H "Authorization: token ${{ secrets.TEMP_SECRET }}" \
+            -H "Accept: application/octet-stream" \
+            "$DOWNLOAD_URL" \
+            --output "artifacts/$APP_ARTIFACT"
+
+          echo "✓ Downloaded successfully: $APP_ARTIFACT"
 
       - name: Download snapshot artifact
-        if: ${{ inputs.build_snapshot == true }}
-        run: |
-          SNAPSHOT_ASSET="onCourseServer-99-SNAPSHOT.tgz"
-          SNAPSHOT_URL="https://github.com/ishgroup/oncourse/releases/download/99-SNAPSHOT/${SNAPSHOT_ASSET}"
-
-          echo "Downloading snapshot from: $SNAPSHOT_URL"
-
-          curl -L \
-            -H "Accept: application/octet-stream" \
-            "$SNAPSHOT_URL" \
-            --output "$SNAPSHOT_ASSET"
-
-          mkdir -p artifacts
-          mv $SNAPSHOT_ASSET artifacts/
-          echo "✓ Downloaded successfully: $SNAPSHOT_ASSET"
+        if: ${{ inputs.build_snapshot }}
+        uses: actions/download-artifact@v4
+        with:
+          name: onCourseServer-99-SNAPSHOT
+          path: artifacts
 
       - name: Extract artifact
         run: |
-          file=$(find artifacts/ -type f -name "*.tgz" | head -n1)
-          name=$(basename "$file")
-          echo "APP_ARTIFACT=$name" >> $GITHUB_ENV
-          
+          set -euo pipefail
+          if [[ ! -f "artifacts/$APP_ARTIFACT" ]]; then
+            echo "✗ artifacts/$APP_ARTIFACT not found. Present:"
+            ls -la artifacts/ || true
+            exit 1
+          fi
+
           mkdir -p artifacts/unpack
-          tar xvf artifacts/$name --strip-components=1 -C artifacts/unpack
-          echo "✓ Extracted: $name"
+          tar xzf "artifacts/$APP_ARTIFACT" --strip-components=1 -C artifacts/unpack
+          echo "✓ Extracted: $APP_ARTIFACT ($(cat artifacts/unpack/VERSION 2>/dev/null || echo 'no VERSION file'))"
 
       - name: Download plugins
         run: |
@@ -157,14 +216,16 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v5
         with:
           context: .
           file: ./Dockerfile
           push: true
+          # :latest only follows releases; a 99-SNAPSHOT build must not replace it.
           tags: |
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ inputs.app_version != '' && inputs.app_version || '99-SNAPSHOT' }}
-            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_VERSION }}
+            ${{ inputs.app_version != '' && format('{0}/{1}:latest', steps.login-ecr.outputs.registry, env.ECR_REPOSITORY) || '' }}
           # cache-to dropped: measured on ARC, exporting the gha cache took 111s of
           # a 3m3s job and the same build without it ran in 1m31s with a
           # byte-identical image. With an artifact that changes every build the
@@ -174,9 +235,10 @@ jobs:
 
       - name: Image digest
         run: |
-          VERSION="${{ inputs.app_version != '' && inputs.app_version || '99-SNAPSHOT' }}"
+          VERSION="$IMAGE_VERSION"
           echo "✓ Image pushed successfully!"
           echo "ECR Repository: ${{ env.ECR_REPOSITORY }}"
           echo "Version: $VERSION"
           echo "Registry: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
           echo "Plugins Version: ${{ inputs.plugins_version }}"
+          echo "Digest: ${{ steps.build.outputs.digest }}"

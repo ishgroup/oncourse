@@ -28,7 +28,6 @@ interface Props {
   timestamps: Date[];
   fetch: Fetch;
   openConfirm: ShowConfirmCaller;
-  history: any;
   nextLocation: string;
 }
 

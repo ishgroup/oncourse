@@ -8,19 +8,20 @@
 
 import $t from '@t';
 import * as React from 'react';
-import { RouteComponentProps } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import CatalogWithSearch from '../../common/components/layout/catalog/CatalogWithSearch';
 import { useAppSelector } from '../../common/utils/hooks';
 
-export const ChecklistsCatalog = ({ history }: RouteComponentProps) => {
+export const ChecklistsCatalog = () => {
+  const navigate = useNavigate();
   const allChecklists = useAppSelector(state => state.tags.allChecklists);
 
   const onOpen = id => {
-    history.push(`/tags/checklist/${id}`);
+    navigate(`/tags/checklist/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/tags/checklist/new");
+    navigate("/tags/checklist/new");
   };
 
   return (

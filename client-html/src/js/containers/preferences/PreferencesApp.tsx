@@ -36,8 +36,6 @@ import routes from './routes';
 
 const PreferencesApp = ({
   onInit,
-  history,
-  match,
   updateColumnsWidth,
   preferenceLeftColumnWidth,
   accessLicense,
@@ -66,8 +64,6 @@ const PreferencesApp = ({
     onInit={onInit}
     SideBar={SideBar}
     routes={preferencesRoutes}
-    history={history}
-    match={match}
   />;
 };
 

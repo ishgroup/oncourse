@@ -28,7 +28,7 @@ class XeroBaseForm extends React.Component<any, any> {
 
   componentDidMount() {
     const {
-     match: { params: { name } }, item, dispatch
+     params: { name }, item, dispatch
     } = this.props;
 
     if (name && !item.name) {
@@ -38,7 +38,7 @@ class XeroBaseForm extends React.Component<any, any> {
 
   componentDidUpdate(prevProps) {
     const {
-     item, dispatch, location: { search }, history, dirty
+     item, dispatch, location: { search, pathname }, navigate, dirty
     } = this.props;
     const { hideConfig } = this.state;
 
@@ -69,10 +69,10 @@ class XeroBaseForm extends React.Component<any, any> {
         dispatch(change("XeroForm", "name", name));
         params.delete('code');
 
-        history.replace({
-          pathname: history.location.pathname,
+        navigate({
+          pathname,
           search: decodeURIComponent(params.toString())
-        });
+        }, { replace: true });
       }
     }
   }

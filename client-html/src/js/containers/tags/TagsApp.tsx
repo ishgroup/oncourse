@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { connect } from "react-redux";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Dispatch } from "redux";
 import { SidebarWithSearch } from "../../common/components/layout/sidebar-with-search/SidebarWithSearch";
 import { State } from "../../reducers/state";
@@ -11,18 +12,15 @@ import tagRoutes from "./routes";
 const TagsApp = React.memo<any>(
   ({
      onInit,
-     history,
-     match,
      updateColumnsWidth,
-     tagLeftColumnWidth,
-     location: {
-       pathname
-     }
+     tagLeftColumnWidth
   }) => {
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
 
     useEffect(() => {
       if (pathname === "/tags") {
-        history.replace("/tags/tagGroups");
+        navigate("/tags/tagGroups", { replace: true });
       }
     }, []);
 
@@ -33,8 +31,6 @@ const TagsApp = React.memo<any>(
         onInit={onInit}
         SideBar={TagSidebar}
         routes={tagRoutes}
-        history={history}
-        match={match}
         noSearch
       />
     );

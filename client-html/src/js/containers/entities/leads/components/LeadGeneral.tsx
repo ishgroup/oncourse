@@ -14,6 +14,7 @@ import clsx from 'clsx';
 import { decimalMul, decimalPlus, makeAppStyles, mapSelectItems, normalizeNumberToZero } from 'ish-ui';
 import React, { useEffect } from 'react';
 import { connect } from 'react-redux';
+import { useLocation } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change } from 'redux-form';
 import { IAction } from '../../../../common/actions/IshAction';
@@ -27,7 +28,7 @@ import FullScreenStickyHeader
   from '../../../../common/components/list-view/components/full-screen-edit-view/FullScreenStickyHeader';
 import EntityService from '../../../../common/services/EntityService';
 import { getCustomColumnsMap } from '../../../../common/utils/common';
-import history from '../../../../constants/History';
+import { getLocation, navigate } from '../../../../constants/Navigation';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { State } from '../../../../reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
@@ -108,6 +109,8 @@ const LeadGeneral = (props: Props) => {
     syncErrors
   } = props;
 
+  const location = useLocation();
+
   const { classes } = useStyles();
 
   const onContactChange = value => {
@@ -115,18 +118,19 @@ const LeadGeneral = (props: Props) => {
   };
 
   useEffect(() => {
-    if (history.location.search) {
-      const params = new URLSearchParams(history.location.search);
+    if (location.search) {
+      const params = new URLSearchParams(location.search);
 
       const courseIds = params.get('courseIds');
       const contactId = params.get('contactId');
       const contactName = params.get('contactName');
       
       const clearParams = () => {
-        history.replace({
-          pathname: history.location.pathname,
+        // runs after a request: replace the location that is current then
+        navigate({
+          pathname: getLocation().pathname,
           search: decodeURIComponent(params.toString())
-        });
+        }, { replace: true });
       };
       
       if (contactId) {

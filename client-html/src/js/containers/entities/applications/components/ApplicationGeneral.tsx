@@ -9,6 +9,7 @@ import $t from '@t';
 import { LinkAdornment } from 'ish-ui';
 import React, { useEffect } from 'react';
 import { connect } from 'react-redux';
+import { useLocation } from 'react-router-dom';
 import { change } from 'redux-form';
 import instantFetchErrorHandler from '../../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import {
@@ -20,7 +21,7 @@ import Uneditable from '../../../../common/components/form/formFields/Uneditable
 import FullScreenStickyHeader
   from '../../../../common/components/list-view/components/full-screen-edit-view/FullScreenStickyHeader';
 import EntityService from '../../../../common/services/EntityService';
-import history from '../../../../constants/History';
+import { getLocation, navigate } from '../../../../constants/Navigation';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { State } from '../../../../reducers/state';
 import { EntityChecklists } from '../../../tags/components/EntityChecklists';
@@ -51,19 +52,22 @@ const ApplicationGeneral: React.FC<ApplicationGeneralProps> = props => {
     dispatch,
     syncErrors
   } = props;
+
+  const location = useLocation();
   
   useEffect(() => {
-    if (history.location.search && isNew) {
-      const params = new URLSearchParams(history.location.search);
+    if (location.search && isNew) {
+      const params = new URLSearchParams(location.search);
       const leadId = params.get('leadId');
       const contactId = params.get('contactId');
       const contactName = params.get('contactName');
       
       const clearParams = () => {
-        history.replace({
-          pathname: history.location.pathname,
+        // runs after a request: replace the location that is current then
+        navigate({
+          pathname: getLocation().pathname,
           search: decodeURIComponent(params.toString())
-        });
+        }, { replace: true });
       };
 
       if (contactId) {

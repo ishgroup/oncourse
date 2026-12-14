@@ -16,7 +16,6 @@ import clsx from 'clsx';
 import { AppBarHelpMenu } from 'ish-ui';
 import React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router-dom';
 import { getFormSyncErrors, getFormValues, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { APPLICATION_THEME_STORAGE_NAME, TAB_LIST_SCROLL_TARGET_ID } from '../../../../../constants/Config';
@@ -266,5 +265,5 @@ const mapStateToProps = (state: State, props) => ({
 export default reduxForm<any, EditViewContainerProps>({
   destroyOnUnmount: false
 })(
-  connect(mapStateToProps, null)(withStyles(withRouter(FullScreenEditViewBase as any), styles))
+  connect(mapStateToProps, null)(withStyles(FullScreenEditViewBase as any, styles))
 );

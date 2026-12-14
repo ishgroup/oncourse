@@ -6,7 +6,7 @@
 import { Epic } from "redux-observable";
 import { FETCH_SUCCESS } from "../../../common/actions";
 import * as EpicUtils from "../../../common/epics/EpicUtils";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import { POST_CREATE_PASSWORD_FULFILLED, POST_CREATE_PASSWORD_REQUEST } from "../actions";
 import LoginService from "../services/LoginService";
 import LoginServiceErrorsHandler from "../services/LoginServiceErrorsHandler";
@@ -15,7 +15,7 @@ const request: EpicUtils.Request = {
   type: POST_CREATE_PASSWORD_REQUEST,
   getData: payload => LoginService.createPasswordByToken(payload.token, payload.password),
   processData: () => {
-    history.push("/login");
+    navigate("/login");
 
     return [
       {

@@ -6,7 +6,7 @@
 import { NumberArgFunction } from "ish-ui";
 import React, { useEffect } from "react";
 import { connect } from "react-redux";
-import { RouteComponentProps } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Dispatch } from "redux";
 import { SidebarWithSearch } from "../../common/components/layout/sidebar-with-search/SidebarWithSearch";
 import { ADMIN_EMAIL_KEY } from "../../constants/Config";
@@ -23,7 +23,7 @@ import { getAutomationPdfReportsList } from "./containers/pdf-reports/actions";
 import { getScriptsList, getTimeZone } from "./containers/scripts/actions";
 import automationRoutes from "./routes";
 
-interface Props extends RouteComponentProps {
+interface Props {
   formName: string;
   dirty: boolean;
   onSetSwipeableDrawerDirtyForm: (isDirty: boolean, formName: string) => void;
@@ -32,16 +32,12 @@ interface Props extends RouteComponentProps {
 }
 
 const Automation = React.memo<Props>(props => {
-  const {
-    history,
-    location: {
-      pathname
-    }
-  } = props;
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     if (pathname === "/automation") {
-      history.replace("/automation/scripts");
+      navigate("/automation/scripts", { replace: true });
     }
   }, []);
 

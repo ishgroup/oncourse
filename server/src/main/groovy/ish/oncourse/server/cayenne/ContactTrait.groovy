@@ -18,6 +18,7 @@ import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.dao.PaymentInDao
 import ish.oncourse.server.api.service.PortalWebsiteService
 import ish.oncourse.server.license.LicenseService
+import ish.oncourse.server.messaging.UnsubscribeService
 import ish.util.RuntimeUtil
 import ish.util.UrlUtil
 import org.apache.cayenne.ObjectContext
@@ -54,6 +55,23 @@ trait ContactTrait {
     @Inject
     private PortalWebsiteService portalWebsiteService
     
+    @Inject
+    private UnsubscribeService unsubscribeService
+
+    /**
+     * One-touch link that stops marketing emails to this contact. Add it to any email template,
+     * for example: <a href="${to.unsubscribeLink}">Unsubscribe</a>
+     *
+     * Opening the link sets the contact's email to 'not accepting marketing'. Other emails, such as
+     * invoices and class notices, are still sent. The link doesn't expire.
+     *
+     * @return signed unsubscribe URL, or null if the contact has no email address or the server has no security key
+     */
+    @API
+    String getUnsubscribeLink() {
+        unsubscribeService.createLink(this as Contact)
+    }
+
     boolean hasMembership(MembershipProduct membership) {
         memberships.any { it.status == ProductStatus.ACTIVE && it.expiryDate > new Date() && it.product.id == membership.id  }
 

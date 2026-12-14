@@ -4,14 +4,10 @@
  */
 
 import $t from '@t';
-import { History } from 'history';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
+import { Location, useLocation, useNavigate } from 'react-router-dom';
 import SideBarHeader from '../../../common/components/layout/side-bar-list/SideBarHeader';
-
-interface Props {
-  history: History;
-}
 
 const useStyles = makeAppStyles()(theme => ({
   root: {
@@ -21,35 +17,36 @@ const useStyles = makeAppStyles()(theme => ({
   }
 }));
 
-const getSelected = (history: History) => {
+const getSelected = (location: Location) => {
   switch (true) {
-    case history.location.pathname.startsWith("/automation/script"):
+    case location.pathname.startsWith("/automation/script"):
       return 1;
-    case history.location.pathname.startsWith("/automation/import-template"):
+    case location.pathname.startsWith("/automation/import-template"):
       return 2;
-    case history.location.pathname.startsWith("/automation/export-template"):
+    case location.pathname.startsWith("/automation/export-template"):
       return 3;
-    case history.location.pathname.startsWith("/automation/email-template"):
+    case location.pathname.startsWith("/automation/email-template"):
       return 4;
-    case history.location.pathname.startsWith("/automation/pdf-background"):
+    case location.pathname.startsWith("/automation/pdf-background"):
       return 5;
-    case history.location.pathname.startsWith("/automation/pdf-report"):
+    case location.pathname.startsWith("/automation/pdf-report"):
       return 6;
-    case history.location.pathname.startsWith("/automation/integration"):
+    case location.pathname.startsWith("/automation/integration"):
       return 7;
     default:
       return 0;
   }
 };
 
-const AutomationSideBar = ({
-    history
-  }: Props) => {
+const AutomationSideBar = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const selectHandler = route => () => {
-    history.push(route);
+    navigate(route);
   };
 
-  const selected = getSelected(history);
+  const selected = getSelected(location);
 
   const { classes } = useStyles();
 

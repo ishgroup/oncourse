@@ -12,8 +12,7 @@ describe("Virtual rendered MessagingForm", () => {
     View: props => <Messaging {...props} />,
     record: () => ({}),
     defaultProps: () => ({
-      form: "MessagingForm",
-      history: jest.fn()
+      form: "MessagingForm"
     }),
     render: ({ screen, fireEvent }) => {
       const messagingFormData = dashedCase({

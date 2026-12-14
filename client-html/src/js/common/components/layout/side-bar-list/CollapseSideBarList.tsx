@@ -11,6 +11,7 @@ import clsx from 'clsx';
 import { debounce } from 'es-toolkit/compat';
 import { AddButton } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { withStyles } from 'tss-react/mui';
 import { CommonListItem, SidebarSharedProps } from '../../../../model/common/sidebar';
 import { latestActivityStorageHandler } from '../../../utils/storage';
@@ -90,11 +91,14 @@ const CollapseMenuListBase = React.memo<Props>(
      ItemIcon,
      linkCondition,
      sharedProps: {
-       search, history, activeFiltersConditions, category
+       search, activeFiltersConditions, category
      },
      defaultCollapsed,
      ItemIconRenderer
    }) => {
+    const navigate = useNavigate();
+    const location = useLocation();
+
     const [collapsed, setCollapsed] = useState<boolean>(defaultCollapsed || false);
     const [activeLink, setActiveLink] = useState<string>("");
     const [openedTooltip, setOpenOpenTooltip] = React.useState<number>(null);
@@ -145,7 +149,7 @@ const CollapseMenuListBase = React.memo<Props>(
     const onClickPlus = useCallback(
       e => {
         e.stopPropagation();
-        customPlusHandler ? customPlusHandler(e) : history.push(plusIconFullPath || basePath + plusIconPath);
+        customPlusHandler ? customPlusHandler(e) : navigate(plusIconFullPath || basePath + plusIconPath);
       },
       [plusIconFullPath, basePath, plusIconPath, customPlusHandler]
     );
@@ -165,10 +169,10 @@ const CollapseMenuListBase = React.memo<Props>(
     }, [search, data, activeFiltersConditions]);
 
     useEffect(() => {
-      if (filtered.length && history.location?.pathname?.replaceAll('/', '') === basePath?.replaceAll('/', '')) {
-        history.push(linkCondition ? linkCondition(filtered[0]) : basePath + filtered[0].id);
+      if (filtered.length && location.pathname?.replaceAll('/', '') === basePath?.replaceAll('/', '')) {
+        navigate(linkCondition ? linkCondition(filtered[0]) : basePath + filtered[0].id);
       }
-    }, [history.location.pathname, basePath, linkCondition, filtered]);
+    }, [location.pathname, basePath, linkCondition, filtered]);
 
     return (
       <List disablePadding className="pt-1">

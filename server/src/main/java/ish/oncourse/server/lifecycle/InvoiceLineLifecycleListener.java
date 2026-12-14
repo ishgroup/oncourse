@@ -11,6 +11,7 @@
 package ish.oncourse.server.lifecycle;
 
 import ish.oncourse.server.accounting.AccountTransactionService;
+import ish.oncourse.server.accounting.DeadlockRetry;
 import ish.oncourse.server.accounting.builder.InvoiceLineTransactionsBuilder;
 import ish.oncourse.server.cayenne.InvoiceLine;
 import org.apache.cayenne.annotation.PostPersist;
@@ -43,6 +44,6 @@ public class InvoiceLineLifecycleListener {
 		// @PostPersist fires after the main flush, so AccountTransactions registered here will NOT
 		// be auto-flushed by the outer commit — an explicit commitChanges() is required.
 		accountTransactionService.createTransactions(InvoiceLineTransactionsBuilder.valueOf(invoiceLine), invoiceLine.getObjectContext());
-		invoiceLine.getObjectContext().commitChanges();
+		DeadlockRetry.commit(invoiceLine.getObjectContext());
 	}
 }

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Route, Routes } from "react-router-dom";
 import { defaultComponents } from "../../common/Default.Components";
 import CollectionRulesForm, { DATA_COLLECTION_RULES_FORM }
   from "../../../js/containers/preferences/containers/data-collection-rules/components/CollectionRulesForm";
@@ -6,7 +7,12 @@ import CollectionRulesForm, { DATA_COLLECTION_RULES_FORM }
 describe("Virtual rendered CollectionRules", () => {
   defaultComponents({
     entity: DATA_COLLECTION_RULES_FORM,
-    View: props => <CollectionRulesForm {...props} />,
+    // TestEntry provides the router; the route provides the form params
+    View: props => (
+      <Routes location={`/preferences/collectionRules/edit/${props.item.id}`}>
+        <Route path="/preferences/collectionRules/:action/:id?" element={<CollectionRulesForm {...props} />} />
+      </Routes>
+    ),
     record: mockedApi => mockedApi.db.dataCollectionRules,
     defaultProps: ({ initialValues, mockedApi }) => {
       const value = initialValues[0];
@@ -20,15 +26,6 @@ describe("Virtual rendered CollectionRules", () => {
         collectionForms: mockedApi.db.dataCollectionForms,
         collectionRules: initialValues,
         fetch: false,
-        match: {
-          params: {
-            action: "edit",
-            id: value.id
-          }
-        },
-        history: {
-          listen: jest.fn()
-        },
         onSubmit: jest.fn()
       };
     },

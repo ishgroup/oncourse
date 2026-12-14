@@ -1,7 +1,7 @@
 import { Button, Card, CardActions, CardContent, CardMedia, Grid } from '@mui/material';
 import $t from '@t';
 import React, { useCallback } from 'react';
-import { withRouter } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { withStyles } from 'tss-react/mui';
 import AppBarContainer from '../../../../common/components/layout/AppBarContainer';
 import IntegrationDescription from './components/IntegrationDescription';
@@ -18,13 +18,15 @@ const styles = theme => ({
 });
 
 const Integrations = React.memo<any>(({
-   classes, history
+   classes
   }) => {
+  const navigate = useNavigate();
+
   const handleClick = useCallback(
     type => {
-      history.push(`/automation/integration/${type}/new`);
+      navigate(`/automation/integration/${type}/new`);
     },
-    [history]
+    [navigate]
   );
 
   return (
@@ -69,4 +71,4 @@ const Integrations = React.memo<any>(({
   );
 });
 
-export default withStyles(withRouter(Integrations), styles);
+export default withStyles(Integrations, styles);

@@ -14,7 +14,7 @@ import { debounce } from 'es-toolkit/compat';
 import { DD_MMM_YYYY_MINUSED, makeAppStyles, usePrevious } from 'ish-ui';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps, withRouter } from 'react-router-dom';
+import { useLocation, useResolvedPath } from 'react-router-dom';
 import { Virtuoso, VirtuosoHandle } from 'react-virtuoso';
 import { Dispatch } from 'redux';
 import { IAction } from '../../../../common/actions/IshAction';
@@ -85,7 +85,7 @@ const useStyles = makeAppStyles()(theme => ({
   }
 }));
 
-interface Props extends RouteComponentProps {
+interface Props {
   classes?: any;
   months?: TimetableMonth[];
   search?: string;
@@ -160,13 +160,14 @@ const Calendar = React.memo<Props>(props => {
     search,
     months,
     sessionsLoading,
-    location,
     filters,
     searchError,
     scrollToDay,
-    match: { url },
     dispatch,
   } = props;
+
+  const location = useLocation();
+  const url = useResolvedPath(".").pathname;
 
   const { classes } = useStyles();
 
@@ -488,4 +489,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
 export default connect<any, any, any>(
   mapStateToProps,
   mapDispatchToProps
-)((withRouter(Calendar)));
+)(Calendar);

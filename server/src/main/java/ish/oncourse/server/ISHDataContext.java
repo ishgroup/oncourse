@@ -112,10 +112,12 @@ public class ISHDataContext extends DataContext {
 		var transactionKey = transactionKeyStack.isEmpty() ? generateTransactionKey() : transactionKeyStack.peek();
 
 		transactionKeyStack.push(transactionKey);
-		var diff = super.onSync(originatingContext, changes, syncType);
-		transactionKeyStack.pop();
-
-		return diff;
+		try {
+			return super.onSync(originatingContext, changes, syncType);
+		} finally {
+			// a failed sync must not leave its key for later commits of this context
+			transactionKeyStack.pop();
+		}
 	}
 
 	/**
@@ -139,7 +141,10 @@ public class ISHDataContext extends DataContext {
 		var transactionKey = transactionKeyStack.isEmpty() ? generateTransactionKey() : transactionKeyStack.peek();
 
 		transactionKeyStack.push(transactionKey);
-		super.commitChanges();
-		transactionKeyStack.pop();
+		try {
+			super.commitChanges();
+		} finally {
+			transactionKeyStack.pop();
+		}
 	}
 }

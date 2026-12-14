@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import $t from '@t';
 import React, { useMemo } from 'react';
 import { connect } from 'react-redux';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import CollapseMenuList from '../../../common/components/layout/side-bar-list/CollapseSideBarList';
 import { LICENSE_ACCESS_CONTROL_KEY } from '../../../constants/Config';
 import { SidebarSharedProps } from '../../../model/common/sidebar';
@@ -29,7 +29,7 @@ const UserIconRenderer = ({ item, ...rest }: { item: User }) => {
 
 const SecuritySideBar = React.memo<any>(
   ({
-    className, userRoles, users, hasLicense, search, history, activeFiltersConditions
+    className, userRoles, users, hasLicense, search, activeFiltersConditions
   }) => {
     const usersItems = useMemo(
       () =>
@@ -50,12 +50,12 @@ const SecuritySideBar = React.memo<any>(
 
     const sharedProps = useMemo<SidebarSharedProps>(
       () => ({
-     history, search, activeFiltersConditions, category: "Security"
+     search, activeFiltersConditions, category: "Security"
     }),
-      [history, search, activeFiltersConditions]
+      [search, activeFiltersConditions]
     );
 
-    const { location: { pathname } } = history;
+    const { pathname } = useLocation();
 
     return (
       <div className={`mt-2 ${className}`}>
