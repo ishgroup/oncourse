@@ -1116,6 +1116,11 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "rounding":"No Rounding",
         "availableFor":'Online and office',
         "limitPreviousEnrolment":false,
+        "predictedStudentsPercentage":0.1,
+        "hideOnWeb":false,
+        "addByDefault":false,
+        "minEnrolments":0,
+        "minValue":0,
         "discountConcessionTypes":[],
         "discountMemberships":[],
         "discountCourseClasses":[],
@@ -1142,7 +1147,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         Then status 200
         And match $.coursesMustEnrol == [{"id":1,"code":"course1","name":"Course1"},{"id":2,"code":"course2","name":"Course2"}]
 
-        * def discountToUpdate = {"id":"#(id)","name":"testDiscountCoursesMustEnrol","discountType":"Percent","discountPercent":0.1,"rounding":"No Rounding","availableFor":'Online and office',"limitPreviousEnrolment":false,"discountConcessionTypes":[],"discountMemberships":[],"discountCourseClasses":[],"corporatePassDiscounts":[],"coursesMustEnrol":[{"id":2}]}
+        * def discountToUpdate = {"id":"#(id)","name":"testDiscountCoursesMustEnrol","discountType":"Percent","discountPercent":0.1,"rounding":"No Rounding","availableFor":'Online and office',"limitPreviousEnrolment":false,"predictedStudentsPercentage":0.1,"hideOnWeb":false,"addByDefault":false,"minEnrolments":0,"minValue":0,"discountConcessionTypes":[],"discountMemberships":[],"discountCourseClasses":[],"corporatePassDiscounts":[],"coursesMustEnrol":[{"id":2}]}
 
         Given path ishPath + '/' + id
         And request discountToUpdate

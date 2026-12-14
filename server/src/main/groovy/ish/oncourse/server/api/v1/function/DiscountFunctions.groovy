@@ -80,7 +80,7 @@ class DiscountFunctions {
     }
 
     static void updateDiscountCourses(ObjectContext context, DbDiscount dbDiscount, List<DiscountCourseDTO> courses) {
-        List<Long> relationsToSave = (courses*.id ?: []) as List<Long>
+        List<Long> relationsToSave = (courses*.id?.findAll() ?: []) as List<Long>
         dbDiscount.discountCourses.findAll {
             !relationsToSave.contains(it.course.id)
         }.each { DiscountCourse it ->

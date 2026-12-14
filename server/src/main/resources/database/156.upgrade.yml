@@ -56,6 +56,8 @@ databaseChangeLog:
             referencedColumnNames: id
             referencedTableName: Course
 
+  # 156-2..156-4 are separate changesets, each with its own precondition, so a run that stops halfway can be resumed
+  # (MariaDB commits DDL immediately). The copy skips pairs already in Discount_Course for the same reason.
   - changeSet:
       id: 156-2
       author: yury
@@ -65,10 +67,30 @@ databaseChangeLog:
             tableName: Discount
             columnName: courseIdMustEnrol
       changes:
-        - sql: "INSERT INTO Discount_Course (discountId, courseId, createdOn, modifiedOn) SELECT id, courseIdMustEnrol, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM Discount WHERE courseIdMustEnrol IS NOT NULL"
+        - sql: "INSERT INTO Discount_Course (discountId, courseId, createdOn, modifiedOn) SELECT d.id, d.courseIdMustEnrol, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM Discount d WHERE d.courseIdMustEnrol IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Discount_Course dc WHERE dc.discountId = d.id AND dc.courseId = d.courseIdMustEnrol)"
+
+  - changeSet:
+      id: 156-3
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - foreignKeyConstraintExists:
+            foreignKeyTableName: Discount
+            foreignKeyName: Discount_Course_FK
+      changes:
         - dropForeignKeyConstraint:
             baseTableName: Discount
             constraintName: Discount_Course_FK
+
+  - changeSet:
+      id: 156-4
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: Discount
+            columnName: courseIdMustEnrol
+      changes:
         - dropColumn:
             tableName: Discount
             columnName: courseIdMustEnrol
