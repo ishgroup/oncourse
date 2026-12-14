@@ -9,7 +9,7 @@ import FetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/F
 import * as EpicUtils from '../../../../../common/epics/EpicUtils';
 import EntityService from '../../../../../common/services/EntityService';
 import { CATALOG_ITEM_COLUMNS, mapListToCatalogItem } from '../../../../../common/utils/Catalog';
-import history from '../../../../../constants/History';
+import { navigate } from '../../../../../constants/Navigation';
 import { CatalogItemType } from '../../../../../model/common/Catalog';
 import { GET_IMPORT_TEMPLATES_LIST, getImportTemplatesListFulfilled } from '../actions';
 
@@ -24,10 +24,10 @@ const request: EpicUtils.Request<any, { selectFirst: boolean; keyCodeToSelect: s
 
     if (p) {
       if (p.selectFirst) {
-        history.push(`/automation/import-templates`);
+        navigate(`/automation/import-templates`);
       }
       if (p.keyCodeToSelect) {
-        history.push(`/automation/import-template/${importTemplates.find(t => t.keyCode === p.keyCodeToSelect).id}`);
+        navigate(`/automation/import-template/${importTemplates.find(t => t.keyCode === p.keyCodeToSelect).id}`);
       }
     }
 

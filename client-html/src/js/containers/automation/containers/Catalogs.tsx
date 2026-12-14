@@ -8,7 +8,7 @@
 
 import $t from '@t';
 import React, { useMemo } from 'react';
-import { RouteComponentProps } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import { showConfirm } from '../../../common/actions';
 import CatalogWithSearch from '../../../common/components/layout/catalog/CatalogWithSearch';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks';
@@ -97,17 +97,18 @@ const useInstallToggle = (entity: AutomationEntity) => {
   };
 };
 
-export const EmailTemplatesCatalog = ({ history }: RouteComponentProps) => {
+export const EmailTemplatesCatalog = () => {
+  const navigate = useNavigate();
   const emailTemplates = useAppSelector(state => state.automation.emailTemplate.emailTemplates);
 
   const toggleInstall = useInstallToggle("EmailTemplate");
 
   const onOpen = id => {
-    history.push(`/automation/email-template/${id}`);
+    navigate(`/automation/email-template/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/email-template/new");
+    navigate("/automation/email-template/new");
   };
 
   return (
@@ -128,17 +129,18 @@ export const EmailTemplatesCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const ExportTemplatesCatalog = ({ history }: RouteComponentProps) => {
+export const ExportTemplatesCatalog = () => {
+  const navigate = useNavigate();
   const exportTemplates = useAppSelector(state => state.automation.exportTemplate.exportTemplates);
 
   const toggleInstall = useInstallToggle("ExportTemplate");
 
   const onOpen = id => {
-    history.push(`/automation/export-template/${id}`);
+    navigate(`/automation/export-template/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/export-template/new");
+    navigate("/automation/export-template/new");
   };
 
   return (
@@ -160,17 +162,18 @@ export const ExportTemplatesCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const ImportTemplatesCatalog = ({ history }: RouteComponentProps) => {
+export const ImportTemplatesCatalog = () => {
+  const navigate = useNavigate();
   const importTemplates = useAppSelector(state => state.automation.importTemplate.importTemplates);
 
   const toggleInstall = useInstallToggle("Import");
 
   const onOpen = id => {
-    history.push(`/automation/import-template/${id}`);
+    navigate(`/automation/import-template/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/import-template/new");
+    navigate("/automation/import-template/new");
   };
 
   return (
@@ -192,17 +195,18 @@ export const ImportTemplatesCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const PDFReportsCatalog = ({ history }: RouteComponentProps) => {
+export const PDFReportsCatalog = () => {
+  const navigate = useNavigate();
   const pdfReports = useAppSelector(state => state.automation.pdfReport.pdfReports);
 
   const toggleInstall = useInstallToggle("Report");
 
   const onOpen = id => {
-    history.push(`/automation/pdf-report/${id}`);
+    navigate(`/automation/pdf-report/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/pdf-report/new");
+    navigate("/automation/pdf-report/new");
   };
 
   return (
@@ -225,15 +229,16 @@ export const PDFReportsCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const PDFBackgroundsCatalog = ({ history }: RouteComponentProps) => {
+export const PDFBackgroundsCatalog = () => {
+  const navigate = useNavigate();
   const pdfBackgrounds = useAppSelector(state => state.automation.pdfBackground.pdfBackgrounds);
 
   const onOpen = id => {
-    history.push(`/automation/pdf-background/${id}`);
+    navigate(`/automation/pdf-background/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/pdf-background/new");
+    navigate("/automation/pdf-background/new");
   };
 
   return (
@@ -248,7 +253,8 @@ export const PDFBackgroundsCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const IntegrationsCatalog = ({ history }: RouteComponentProps) => {
+export const IntegrationsCatalog = () => {
+  const navigate = useNavigate();
   const integrations = useAppSelector(state => state.automation.integration.integrations);
 
   const items = useMemo<CatalogItemType[]>(() => integrations?.map(i => ({
@@ -264,11 +270,11 @@ export const IntegrationsCatalog = ({ history }: RouteComponentProps) => {
 
   const onOpen = id => {
     const type = integrations.find(i => i.id === id)?.type;
-    history.push(`/automation/integration/${type}/${id}`);
+    navigate(`/automation/integration/${type}/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/integrations/list");
+    navigate("/automation/integrations/list");
   };
 
   return (
@@ -283,17 +289,18 @@ export const IntegrationsCatalog = ({ history }: RouteComponentProps) => {
   );
 };
 
-export const ScriptsCatalog = ({ history }: RouteComponentProps) => {
+export const ScriptsCatalog = () => {
+  const navigate = useNavigate();
   const scripts = useAppSelector(state => state.automation.script.scripts);
 
   const toggleInstall = useInstallToggle("Script");
 
   const onOpen = id => {
-    history.push(`/automation/script/${id}`);
+    navigate(`/automation/script/${id}`);
   };
 
   const onClickNew = () => {
-    history.push("/automation/script/new");
+    navigate("/automation/script/new");
   };
 
   return (

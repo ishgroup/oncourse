@@ -56,14 +56,14 @@ class AccountTransactionService {
             try {
                 if (hasNoInitialTransactions(settings.details[0].tableName, settings.details[0].foreignRecordId)) {
                     settings.details.each { CreateAccountTransactions.valueOf(ctx, it).create() }
-                    ctx.commitChanges()   // always commit inside lock, regardless of ownContext
+                    DeadlockRetry.commit(ctx)   // always commit inside lock, regardless of ownContext
                 }
             } finally {
                 lock.unlock()
             }
         } else {
             settings.details.each { CreateAccountTransactions.valueOf(ctx, it).create() }
-            if (ownContext) ctx.commitChanges()
+            if (ownContext) DeadlockRetry.commit(ctx)
         }
     }
 

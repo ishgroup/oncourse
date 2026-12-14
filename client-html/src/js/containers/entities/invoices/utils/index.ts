@@ -3,7 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { Discount, Invoice, InvoicePaymentPlan } from '@api/model';
+import { CourseClass, Discount, Invoice, InvoicePaymentPlan } from '@api/model';
 import { min } from 'date-fns';
 import { Decimal } from 'decimal.js-light';
 import { decimalMinus, decimalMul, decimalPlus } from 'ish-ui';
@@ -213,3 +213,8 @@ export const getInvoiceLineDiscountRecalculation = (
   // don't depend on price field being focused, line with price keeps it unless user has typed in total
   return hasPrice && lastEditedField !== 'total' ? 'byPrice' : 'byLastEditedField';
 };
+
+// class codes in natural order (e.g. 2 before 10, A-2 before A-10), case ignored
+export const sortCourseClassesByCode = (courseClasses: CourseClass[]): CourseClass[] => [...courseClasses].sort((a, b) => (
+  (a.code || '').localeCompare(b.code || '', undefined, { numeric: true, sensitivity: 'base' })
+));

@@ -20,6 +20,7 @@ import Typography from '@mui/material/Typography';
 import $t from '@t';
 import { FilePreview, InfoPill, NumberArgFunction, ShowConfirmCaller, usePrevious } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { change, FieldArray, Form, initialize, InjectedFormProps } from 'redux-form';
 import { IAction } from '../../../../../common/actions/IshAction';
@@ -52,7 +53,6 @@ interface Props extends InjectedFormProps<Report> {
   onDelete: NumberArgFunction;
   pdfBackgrounds: CommonListItem[];
   openConfirm: ShowConfirmCaller;
-  history: any;
   syncErrors: any;
   nextLocation: string;
   emailTemplates?: CatalogItemType[];
@@ -94,12 +94,13 @@ const PdfReportsForm = React.memo<Props>(
     pdfBackgrounds,
     openConfirm,
     initialValues,
-    history,
     nextLocation,
     emailTemplates,
      pdfReports,
     syncErrors
   }) => {
+    const navigate = useNavigate();
+
     const [disableRouteConfirm, setDisableRouteConfirm] = useState<boolean>(false);
     const [modalOpened, setModalOpened] = useState<boolean>(false);
     const [chosenFileName, setChosenFileName] = useState(null);
@@ -215,7 +216,7 @@ const PdfReportsForm = React.memo<Props>(
 
     useEffect(() => {
       if (!dirty && nextLocation) {
-        history.push(nextLocation);
+        navigate(nextLocation);
       }
     }, [nextLocation, dirty]);
 

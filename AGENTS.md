@@ -37,6 +37,17 @@ npx eslint src/js/path/to/file.tsx        # lint
 - `client-html/build/generated-sources/` (swagger-js, aql-parser, aql-model) is **generated** — never edit it. If imports from `@api/model` or `@aql/*` fail to resolve, run `./gradlew client-html:queryGrammar`.
 - Server tests assume the `Australia/Sydney` timezone and an AU locale.
 
+## Command output
+
+Keep shell output **compact**: print the lines that answer the question (exit status, counts, failures) and send the rest to a log file you `grep` or `tail` afterwards. Every printed line stays in the context window, and a long log buries the one line that matters.
+
+- **Gradle**: `./gradlew -q --console=plain <task> > "$TMPDIR/gradle.log" 2>&1; echo "exit $?"`, then `tail -n 40` or `grep -n -E 'FAILED|error:|What went wrong' -A 5` the log. Read test counts and failures from the JUnit XML in `<module>/build/test-results/<task>/` (e.g. `grep -l -E '<failure|<error' server/build/test-results/test/*.xml`), then only the failing `<testcase>` blocks.
+- **jest**: `npx jest --silent <files> 2>&1 | tail -n 60`.
+- **tsc / eslint**: pipe through `head -n 40`; `eslint --format unix` gives one line per problem.
+- **git**: `git --no-pager log --oneline -n 20`; `git diff --stat` first, then diff the files you need one at a time.
+- **gh**: pick fields with `--json <fields> --jq <filter>`; for a failed CI job, `gh run view <run-id> --log-failed | tail -n 80`.
+- **Files and logs**: `grep -n` for the part you need, then read that line range (`sed -n '120,180p' <file>`); for server logs, `tail -n 100` or grep the request or thread.
+
 ## Changing the API
 
 1. Edit the YAML under `server-api/src/main/resources/` (`server-api.yaml`, `path/`, `def/entity/`, `def/enum/`, …).

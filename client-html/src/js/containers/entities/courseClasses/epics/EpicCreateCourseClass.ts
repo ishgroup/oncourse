@@ -11,7 +11,7 @@ import FetchErrorHandler from '../../../../common/api/fetch-errors-handlers/Fetc
 import { getRecords } from '../../../../common/components/list-view/actions';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../../common/components/list-view/constants';
 import { Create, Request } from '../../../../common/epics/EpicUtils';
-import history from '../../../../constants/History';
+import { navigate } from '../../../../constants/Navigation';
 import { QueuedAction } from '../../../../model/common/ActionsQueue';
 import { processCustomFields } from '../../customFieldTypes/utils';
 import { CREATE_COURSE_CLASS } from '../actions';
@@ -32,7 +32,7 @@ const request: Request<{ actions: QueuedAction[], createdClassId: number }, { co
 
     const { pathname, search } = window.location;
 
-    history.push({
+    navigate({
       pathname: pathname.replace("new", String(createdClassId)),
       search
     });

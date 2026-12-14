@@ -10,7 +10,6 @@ import { SystemPreference } from '@api/model';
 import { ShowConfirmCaller } from 'ish-ui';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps, withRouter } from 'react-router';
 import { Dispatch } from 'redux';
 import { initialize, SubmissionError } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -49,7 +48,6 @@ interface Props {
   data: any;
   form: (roleName?: string) => any;
   formName: string;
-  history: any;
   onInit?: (category) => void;
   onSubmit?: (category: Categories, fields) => void;
   accounts?: any;
@@ -82,7 +80,7 @@ const FieldsModel = {
   security
 };
 
-class FormContainer extends React.Component<Props & RouteComponentProps, any> {
+class FormContainer extends React.Component<Props, any> {
   private resolveValidation;
 
   private rejectValidation;
@@ -240,4 +238,4 @@ const mapDispatchToProps = (dispatch: Dispatch<IAction>) => ({
   openConfirm: props => dispatch(showConfirm(props))
 });
 
-export default connect(mapStateToProps, mapDispatchToProps)(withStyles(withRouter(FormContainer), styles));
+export default connect(mapStateToProps, mapDispatchToProps)(withStyles(FormContainer, styles));

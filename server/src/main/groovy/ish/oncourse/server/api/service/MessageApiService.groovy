@@ -442,6 +442,7 @@ class MessageApiService extends EntityApiService<MessageDTO, Message, MessageDao
                     plainBindings.put(entityVarName, entity)
                     plainBindings.put(templateService.TO, recipient)
                     plainBindings.put(templateService.AUTHOR, user)
+                    htmlBindings.put(templateService.HIDE_UNSUBSCRIBE_LINK, true)
                     templateService.addSubject(template, plainBindings, htmlBindings)
                     return templateService.renderHtml(template, htmlBindings)
                 case MessageTypeDTO.SMS:
