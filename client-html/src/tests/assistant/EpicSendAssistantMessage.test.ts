@@ -12,7 +12,7 @@ import { lastValueFrom, of, Subject } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 import { GET_USER_PREFERENCES } from '../../js/common/actions';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
-import history from '../../js/constants/History';
+import { getLocation, navigate } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { AssistantApiMock, MOCK_CONVERSATION_ID } from '../../dev/mock/api/assistant/AssistantApiMock';
@@ -97,8 +97,8 @@ describe("Send a message to the onCourse Assistant epic", () => {
   });
 
   it("sends the page the user is on, so that this student means the one on the page", async () => {
-    const before = history.location.pathname;
-    history.push("/contact/12");
+    const before = getLocation().pathname;
+    navigate("/contact/12");
     try {
       await DefaultEpic({
         action: sendAssistantMessage("Show me this student's enrolments"),
@@ -112,7 +112,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
         ]
       });
     } finally {
-      history.push(before);
+      navigate(before);
     }
 
     expect(JSON.parse(mockedAPI.api.history.post.at(-1).data)).toEqual(expect.objectContaining({ page: "/contact/12" }));

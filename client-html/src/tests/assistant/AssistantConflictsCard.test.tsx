@@ -4,7 +4,7 @@
  */
 
 import {
-  act, fireEvent, render, screen, waitFor, within
+  fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
 import * as React from 'react';
 import {
@@ -13,7 +13,7 @@ import {
   mockDecemberConflicts
 } from '../../dev/mock/api/assistant/AssistantApiMock';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
-import history from '../../js/constants/History';
+import { getLocation } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import AssistantConflictsCard from '../../js/containers/assistant/components/AssistantConflictsCard';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
@@ -50,9 +50,8 @@ describe("Conflicts card of the onCourse Assistant", () => {
     TestStore.dispatch({ type: GET_IS_LOGGED_FULFILLED, payload: false });
     sessionStorage.clear();
     mockedAPI.api.resetHistory();
-    act(() => {
-      history.push("/class");
-    });
+    // the router of the test starts on the location of the window
+    window.history.pushState({}, "", "/class");
   });
 
   afterEach(() => {
@@ -89,7 +88,7 @@ describe("Conflicts card of the onCourse Assistant", () => {
     fireEvent.click(within(card).getAllByRole("link", { name: "Open class BSBWHS-01" })[0]);
 
     // the router navigated, without a reload
-    expect(history.location.pathname).toBe("/class/2");
+    expect(getLocation().pathname).toBe("/class/2");
     expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
     expect(within(panel).getByText(MOCK_CONFLICTS_REPLY)).toBeInTheDocument();
     expect(TestStore.getState().assistant.open).toBe(true);

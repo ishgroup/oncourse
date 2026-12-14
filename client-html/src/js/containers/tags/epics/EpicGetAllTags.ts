@@ -9,7 +9,7 @@
 import { Epic } from "redux-observable";
 import * as EpicUtils from "../../../common/epics/EpicUtils";
 import EntityService from "../../../common/services/EntityService";
-import history from "../../../constants/History";
+import { navigate } from "../../../constants/Navigation";
 import { CatalogItemType } from "../../../model/common/Catalog";
 import { checkSpecialTypesAsync } from "../../preferences/utils";
 import { GET_ALL_TAGS_FULFILLED, GET_ALL_TAGS_REQUEST } from "../actions";
@@ -41,11 +41,11 @@ const request: EpicUtils.Request = {
     if (nameToSelect) {
       const tag = allTags.find(t => t.title === nameToSelect);
       if (tag) {
-        history.push(`/tags/tagGroup/${tag.id}`);
+        navigate(`/tags/tagGroup/${tag.id}`);
       } else {
         const checklist = allChecklists.find(t => t.title === nameToSelect);
         if (checklist) {
-          history.push(`/tags/checklist/${checklist.id}`);
+          navigate(`/tags/checklist/${checklist.id}`);
         }
       }
     }

@@ -5,7 +5,7 @@
 
 import { AssistantCard, SearchError } from '@api/model';
 import { buildListUrlSearch } from '../../../common/components/list-view/utils/listSearchUtils';
-import history from '../../../constants/History';
+import { navigate } from '../../../constants/Navigation';
 
 /**
  * @return true if the card is a filter card with a list route inside the app and a search
@@ -31,7 +31,7 @@ export const filteredListRoute = (route: string, search: string): string => `${r
  * nothing is saved, neither a filter nor the list's settings.
  */
 export const openFilteredList = (route: string, search: string) => {
-  history.push(filteredListRoute(route, search));
+  navigate(filteredListRoute(route, search));
 };
 
 /**

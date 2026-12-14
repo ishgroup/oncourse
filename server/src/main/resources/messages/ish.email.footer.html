@@ -1,9 +1,37 @@
+<%
+    def unsubscribeLink = null
+    try {
+        // hideUnsubscribeLink: the email also goes to people other than the 'to' contact (cc, bcc or plain addresses),
+        // or it is a preview shown to staff, who must not unsubscribe the real contact by clicking it
+        if (!bindings.get("hideUnsubscribeLink")) {
+            unsubscribeLink = bindings.get("to")?.getUnsubscribeLink()
+        }
+    } catch (Exception ignored) {
+        // no recipient contact (e.g. email to a plain address): send the email without the button
+    }
+    // the Unsubscribe button is a table-based styled link: email clients (Gmail, Outlook) strip <button> and <form>
+    // it is safe on every email, including invoices: unsubscribing only sets allowEmail = false, which is checked
+    // only by the 'marketing message' option of the Send message dialog and by Mailchimp, never by template or script sends
+%>
 <center>
     <table class="w320" width="100%" cellspacing="0" cellpadding="0">
         <tbody>
         <tr>
             <td class="footer-inner">
-
+                <% if (unsubscribeLink) { %>
+                <p style="font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;font-size: 12px;color: #464646;color: #464646 !important;line-height: 150%;margin: 0;padding-top: 10px;padding-bottom: 6px;text-align: center;">
+                    Don't want to receive marketing emails?
+                </p>
+                <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin: 0 auto 10px auto;">
+                    <tbody>
+                    <tr>
+                        <td align="center" bgcolor="#0084b4" style="border-radius: 4px;background-color: #0084b4;">
+                            <a href="${unsubscribeLink}" target="_blank" style="display: inline-block;padding: 8px 20px;font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;font-size: 13px;font-weight: bold;line-height: 150%;color: #ffffff;color: #ffffff !important;text-decoration: none;border-radius: 4px;border: 1px solid #0084b4;">Unsubscribe from marketing emails</a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+                <% } %>
             </td>
         </tr>
         </tbody>

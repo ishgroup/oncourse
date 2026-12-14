@@ -7,10 +7,10 @@ import { Collapse, Grid, Typography } from '@mui/material';
 import clsx from 'clsx';
 import { Switch } from 'ish-ui';
 import * as React from 'react';
-import { RouteComponentProps, withRouter } from 'react-router-dom';
 import { change, Field } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import FormField from '../../../../../common/components/form/formFields/FormField';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import SliderStepperField from './SliderStepperField';
 
 const styles = (theme, p, classes) =>
@@ -122,9 +122,7 @@ interface Props {
   values;
 }
 
-class UserRolePreference extends React.PureComponent<Props & RouteComponentProps<any>, any> {
-  private unlisten: any;
-
+class UserRolePreference extends React.PureComponent<Props & WithRouterProps, any> {
   constructor(props) {
     super(props);
 
@@ -176,13 +174,12 @@ class UserRolePreference extends React.PureComponent<Props & RouteComponentProps
 
   componentDidMount() {
     this.checkValues(this.props.values);
-    this.unlisten = this.props.history.listen(() => {
-      this.onHistoryChange();
-    });
   }
 
-  componentWillUnmount() {
-    this.unlisten();
+  componentDidUpdate(prevProps) {
+    if (prevProps.location !== this.props.location) {
+      this.onHistoryChange();
+    }
   }
 
   render() {

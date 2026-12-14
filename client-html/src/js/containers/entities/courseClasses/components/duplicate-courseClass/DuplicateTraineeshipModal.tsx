@@ -19,6 +19,7 @@ import { BooleanArgFunction, NoArgFunction, NumberArgFunction } from 'ish-ui';
 import { debounce } from 'es-toolkit/compat';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import {
   change,
@@ -32,7 +33,6 @@ import {
 import { withStyles } from 'tss-react/mui';
 import FormField from '../../../../../common/components/form/formFields/FormField';
 import EntityService from '../../../../../common/services/EntityService';
-import history from '../../../../../constants/History';
 import { TimetableMonth, TimetableSession } from '../../../../../model/timetable';
 import { State } from '../../../../../reducers/state';
 import { getAllMonthsWithSessions } from '../../../../timetable/utils';
@@ -124,6 +124,8 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
     getTaxes,
     currencySymbol
   } = props;
+
+  const navigate = useNavigate();
 
   const [months, setMonths] = useState<TimetableMonth[]>([]);
   const [taxId, setTaxId] = useState<number>(null);
@@ -218,7 +220,7 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
       duplicateCourseClass(values, ids => {
         onClose();
         closeMenu();
-        history.push(`/checkout?courseClassId=${ids[0]}`);
+        navigate(`/checkout?courseClassId=${ids[0]}`);
       });
     },
     [selection]

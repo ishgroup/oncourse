@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../../constants/Config';
-import history from '../../../constants/History';
+import { getLocation, subscribeToRouter } from '../../../constants/Navigation';
 import { clearAssistantPrefill, getAssistantConversation, setAssistantOpen } from '../actions';
 import { samePath, stopWaitingForLink } from '../utils/links';
 import { MorphSource, morphSourceOf } from '../utils/motion';
@@ -82,11 +82,12 @@ const AssistantLauncher = () => {
       return undefined;
     }
     const left = (pathname: string) => !samePath(pathname, prefilledPath);
-    if (left(history.location.pathname)) {
+    if (left(getLocation().pathname)) {
       dispatch(clearAssistantPrefill());
       return undefined;
     }
-    return history.listen(location => {
+    // the router's own location, at once: a link sets the prefill as its screen is shown
+    return subscribeToRouter(({ location }) => {
       if (left(location.pathname)) {
         dispatch(clearAssistantPrefill());
       }
