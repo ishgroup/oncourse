@@ -109,6 +109,8 @@ assistant:
   #   au.anthropic.claude-sonnet-5-5: {input: 2.20, output: 11.00, cacheRead: 0.11, cacheWrite: 2.75}
 ```
 
+The help docs the assistant searches ship in the server jar, built by the GitHub workflows (see [assistant-help-docs-index.md](assistant-help-docs-index.md#in-the-github-workflows)). A server log line `no help-docs index for release ...` means the build had none: copy one into `assistant.helpDocsIndexDir`.
+
 Restart the instance, send one message and check the server log for `onCourse Assistant model ...: stop end_turn`. A `Bedrock call failed: ...` line means the ARN, IAM or region is wrong. The usage row and the Preferences totals should appear at once.
 
 ### 2.4 Cost Explorer

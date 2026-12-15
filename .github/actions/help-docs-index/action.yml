@@ -1,0 +1,84 @@
+# onCourse Assistant: builds the help-docs index of a release and puts it where the server jar takes it from,
+# see docs/assistant-help-docs-index.md. Run it after `./gradlew clean` and before the build, which must not clean again.
+name: Help-docs index
+description: Builds the onCourse Assistant help-docs index of a release for the server jar
+
+inputs:
+  release:
+    description: Release the index is for, the project version (e.g. 124.2.2 or 99-SNAPSHOT)
+    required: true
+  role-arn:
+    description: AWS role with bedrock:InvokeModel on Titan Text Embeddings v2. Empty builds a keyword-only index
+    required: false
+    default: ''
+  aws-region:
+    description: AWS region of the embedding model, ap-southeast-2 or ap-southeast-4
+    required: false
+    default: ap-southeast-2
+  cache:
+    description: Reuse an index built for the same release and embedder earlier the same UTC day
+    required: false
+    default: 'true'
+
+outputs:
+  embedder:
+    description: bedrock, or none for a keyword-only index
+    value: ${{ steps.mode.outputs.embedder }}
+
+runs:
+  using: composite
+  steps:
+    - name: Choose the embedder
+      id: mode
+      shell: bash
+      env:
+        ROLE_ARN: ${{ inputs.role-arn }}
+      run: |
+        if [[ -n "$ROLE_ARN" ]]; then
+          echo "embedder=bedrock" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning title=Help-docs index::No AWS role given: building a keyword-only index, search quality is lower"
+          echo "embedder=none" >> "$GITHUB_OUTPUT"
+        fi
+        echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+        echo "dir=$RUNNER_TEMP/help-docs" >> "$GITHUB_OUTPUT"
+
+    - name: Configure AWS credentials
+      if: ${{ inputs.role-arn != '' }}
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+
+    # The docs aren't versioned, so a cached index is kept for a day at most. Outside build/, so clean keeps it.
+    - name: Restore the index
+      id: cache
+      if: ${{ inputs.cache == 'true' }}
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.mode.outputs.dir }}
+        key: help-docs-${{ inputs.release }}-${{ steps.mode.outputs.embedder }}-${{ steps.mode.outputs.day }}
+
+    - name: Build the index
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+        OUT: ${{ steps.mode.outputs.dir }}
+        EMBEDDER: ${{ steps.mode.outputs.embedder }}
+        REGION: ${{ inputs.aws-region }}
+      run: |
+        chmod +x gradlew
+        ./gradlew --console=plain server:helpDocsIndex -PhelpDocsRelease="$RELEASE" -PhelpDocsOut="$OUT" \
+            -PhelpDocsEmbedder="$EMBEDDER" -PawsRegion="$REGION"
+
+    - name: Add the index to the server resources
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+        OUT: ${{ steps.mode.outputs.dir }}
+      run: |
+        target=server/build/generated-resources/help-docs/ish/oncourse/server/assistant/helpdocs
+        mkdir -p "$target"
+        cp "$OUT/help-docs-$RELEASE.json.gz" "$target/"
+        ls -lh "$target"

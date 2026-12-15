@@ -208,9 +208,11 @@ model. The index records its source, model, dimensions and creation time.
 
 ## Adding a release
 
-1. When the release is cut, run `server:helpDocsIndex -PhelpDocsRelease=<major.minor>` with AWS credentials, before
-   `server:build` in the same checkout, so the jar ships the index. `clean` deletes the index, so it must run after
-   any `clean`: in the same invocation after it (`./gradlew clean server:helpDocsIndex server:build ...`) or later.
+The GitHub build workflows build the index (see [In the GitHub workflows](#in-the-github-workflows)). By hand:
+
+1. Run `server:helpDocsIndex -PhelpDocsRelease=<release>` with AWS credentials, before `server:build` in the same
+   checkout, so the jar ships the index. `clean` deletes the index, so it must run after any `clean`: in the same
+   invocation after it (`./gradlew clean server:helpDocsIndex server:build ...`) or later.
 2. Check the log line "Wrote N passages of release ...". N is about 1,800 for the current docs.
 3. To fix a release that shipped without an index, or with outdated docs:
    - build the index with `-PhelpDocsOut=<dir>`;
@@ -218,5 +220,43 @@ model. The index records its source, model, dimensions and creation time.
 
    The server picks it up within 10 minutes, or at the next restart.
 
-The release workflow (`.github/workflows/release.yml`) doesn't run the ingestion yet: it has no AWS role. Until it
-does, add the index through `assistant.helpDocsIndexDir`, or run the release build where the credentials are.
+## In the GitHub workflows
+
+The composite action `.github/actions/help-docs-index` builds the index of a release into `$RUNNER_TEMP/help-docs`
+and copies it into `server/build/generated-resources/help-docs`, where the jar takes it from. A workflow runs
+`./gradlew clean`, then the action, then its build without `clean`, then checks that the jar has
+`help-docs-<release>.json.gz`.
+
+| Workflow | Release | Cache | Without an index |
+|---|---|---|---|
+| `release.yml` | the release version | off | the release fails |
+| `publish-snapshot.yml` | `99-SNAPSHOT` | on | builds, with a warning |
+| `build-snapshot.yml` | `99-SNAPSHOT` | on | builds, with a warning |
+| `build-docker-and-push-ecr.yml`, 99-SNAPSHOT job | `99-SNAPSHOT` | on | builds, with a warning |
+
+The ECR image of a release takes the tgz `release.yml` built, so it has the release's index.
+
+- **AWS.** The action signs in with OIDC as the role in the repository variable `AWS_ROLE_ARN`
+  (`GitHubActions-ECR-Push-Role`), which the workflows also use to push to ECR. The role's inline policy
+  `help-docs-titan-embed` lets it embed passages and nothing more:
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Sid": "HelpDocsTitanEmbed",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.titan-embed-text-v2:0"
+    }]
+  }
+  ```
+
+  The role isn't defined in code: the policy is added to it by hand, in the IAM console. A job that builds the index needs
+  `permissions: id-token: write`.
+- **Cache.** The docs aren't versioned, so a snapshot's index is cached for the rest of the UTC day
+  (`help-docs-<release>-<embedder>-<date>`): the next snapshot build that day skips the 5 to 10 minutes. A release
+  always builds a fresh index.
+- **Fallbacks.** Without a role (`AWS_ROLE_ARN` empty, e.g. in a fork) the action builds a keyword-only index
+  (`-PhelpDocsEmbedder=none`) and warns. If the docs can't be read, the snapshot workflows build without an index and
+  warn: add it later through `assistant.helpDocsIndexDir`.
