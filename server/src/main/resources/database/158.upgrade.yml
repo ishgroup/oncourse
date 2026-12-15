@@ -2,7 +2,7 @@ databaseChangeLog:
   # SST-276: where an audited change came from (source), the request that caused it, its change set
   # and the before/after values as compact JSON {"property": value}. All columns are nullable, existing rows keep them empty.
   - changeSet:
-      id: 156-1
+      id: 158-1
       author: yury
       preConditions:
         - onFail: MARK_RAN
