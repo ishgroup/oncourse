@@ -87,4 +87,22 @@ class DiscountCourseMustEnrolTest {
         Contact contact = studentWith([enrolment(4L, true), enrolment(1L, false)])
         Assertions.assertFalse(discountRequiring([1L, 2L]).enrolledAndCompletedOnRequiredCourse(contact))
     }
+
+    /**
+     * The replication plugin built before CS-669 calls Discount.getCourseIdMustEnrol()Ljava/lang/Long; statically.
+     * Without it every outbound replication run stops on a queued Discount with NoSuchMethodError.
+     */
+    @Test
+    void testLegacyCourseIdMustEnrolSignature() {
+        def method = Discount.getMethod("getCourseIdMustEnrol")
+        Assertions.assertEquals(Long, method.returnType)
+    }
+
+    @Test
+    void testLegacyCourseIdMustEnrolValue() {
+        Assertions.assertNull(discountRequiring([]).getCourseIdMustEnrol())
+        Assertions.assertEquals(7L, discountRequiring([7L]).getCourseIdMustEnrol())
+        Assertions.assertEquals(2L, discountRequiring([5L, 2L, 9L]).getCourseIdMustEnrol())
+        Assertions.assertEquals(3L, discountRequiring([null, 3L]).getCourseIdMustEnrol())
+    }
 }
