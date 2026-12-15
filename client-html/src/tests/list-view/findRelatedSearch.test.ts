@@ -11,10 +11,14 @@ describe('getFindRelatedSearch', () => {
   });
 
   it('uses custom expression as is, without appending ids again', () => {
-    const customExpression = ids => `abstractInvoiceLines.abstractInvoice.id in (${ids}) or enrolments.abstractInvoiceLines.abstractInvoice.id in (${ids})`;
+    const customExpression = ids => `invoices.id in (${ids}) or quotes.id in (${ids})`;
 
     expect(getFindRelatedSearch({ customExpression }, ['5', '7']))
-      .toBe('abstractInvoiceLines.abstractInvoice.id in (5, 7) or enrolments.abstractInvoiceLines.abstractInvoice.id in (5, 7)');
+      .toBe('invoices.id in (5, 7) or quotes.id in (5, 7)');
+  });
+
+  it('finds classes of selected invoices and quotes through the abstractInvoices attribute', () => {
+    expect(getFindRelatedSearch({ expression: 'abstractInvoices.id' }, ['5', '7'])).toBe('abstractInvoices.id in (5, 7)');
   });
 
   it('returns empty search when item has no expression', () => {
