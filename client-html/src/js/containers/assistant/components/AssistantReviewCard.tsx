@@ -6,6 +6,7 @@
 import { AssistantCard } from '@api/model';
 import $t from '@t';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import WarningRoundedIcon from '@mui/icons-material/WarningRounded';
 import Button from '@mui/material/Button';
 import clsx from 'clsx';
@@ -18,6 +19,7 @@ import {
   assistantColors,
   assistantInlineIconStyle,
   assistantLabelStyle,
+  assistantNoteStyle,
   assistantProposalStyle,
   assistantSuccessStyle,
   assistantTitleStyle,
@@ -115,6 +117,9 @@ const useStyles = makeAppStyles()(theme => ({
   // the change is saved
   done: assistantSuccessStyle(theme),
   statusIcon: assistantInlineIconStyle,
+  // the reassurance that nothing changes before Confirm, after a lock
+  confirmNote: assistantNoteStyle(theme),
+  noteIcon: assistantInlineIconStyle,
   error: {
     fontSize: "0.8125rem",
     color: theme.palette.error.main
@@ -272,6 +277,12 @@ const AssistantReviewCard = ({
             {$t("assistant_review_undo")}
           </Button>
         </div>
+      )}
+      {waiting && card.canConfirm && (
+        <span className={classes.confirmNote}>
+          <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
+          {$t("assistant_review_nothing_changes")}
+        </span>
       )}
       {waiting && (
         <div className={classes.actions}>

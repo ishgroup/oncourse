@@ -263,7 +263,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   userBubble: {
     alignSelf: "flex-end",
-    color: theme.palette.getContrastText(assistantColors(theme).accent),
+    color: assistantColors(theme).accentContrast,
     backgroundColor: assistantColors(theme).accent,
     fontWeight: 500
   },

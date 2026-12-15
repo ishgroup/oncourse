@@ -8,9 +8,9 @@ import { alpha, darken, Theme } from '@mui/material/styles';
 // the primary colour of the default onCourse theme, which the SST-260 mock is drawn in
 const ONCOURSE_ORANGE = "#f7941d";
 
-// the colours of the SST-260 mock, used as they are in the default light theme
+// the colours of the SST-260 mock, used as they are in the default light theme; its solid orange is the theme's
+// primary colour, which keeps white text on it
 const MOCK_COLORS = {
-  accent: "#f59e0b",
   accentText: "#d97706",
   link: "#b45309",
   bubble: "#f7f8fa",
@@ -32,6 +32,9 @@ export const assistantColors = (theme: Theme) => {
   const { palette } = theme;
   const primary = palette.primary.main;
   const neutral = {
+    accent: primary,
+    // the text on the accent
+    accentContrast: palette.primary.contrastText,
     neutralBorder: alpha(palette.text.primary, 0.18),
     divider: palette.divider
   };
@@ -39,7 +42,6 @@ export const assistantColors = (theme: Theme) => {
     return { ...MOCK_COLORS, ...neutral };
   }
   return {
-    accent: primary,
     accentText: primary,
     link: primary,
     bubble: alpha(palette.text.primary, 0.04),
@@ -200,7 +202,7 @@ const buttonBase = {
  */
 export const assistantButtonStyles = (theme: Theme) => {
   const colors = assistantColors(theme);
-  const contrast = theme.palette.getContrastText(colors.accent);
+  const contrast = colors.accentContrast;
   return {
     primaryButton: {
       ...buttonBase,
