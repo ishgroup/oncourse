@@ -69,13 +69,19 @@ trait UnavailableRuleTrait {
                     return false
                 }
 
-                Date currentRepeateIntervalStart = holidayStart
-                Date currentRepeateIntervalEnd = holidayEnd
                 TimeDuration intervalDuration = holidayEnd - holidayStart
+                int repeat = 0
+                long maxInterval = maxIntervalMillis(getRecurrenceFrequency())
+                if (maxInterval > 0 && sessionStart != null && sessionStart.time > holidayEnd.time) {
+                    repeat = (int) ((sessionStart.time - holidayEnd.time) / maxInterval)
+                }
+                Date currentRepeateIntervalStart = addRepeatInterval(holidayStart, getRecurrenceFrequency(), repeat)
+                Date currentRepeateIntervalEnd = currentRepeateIntervalStart + intervalDuration
                 boolean clash = false
                 while (currentRepeateIntervalStart <= until && !clash) {
                     clash = isOverlap(sessionStart, sessionEnd, currentRepeateIntervalStart, currentRepeateIntervalEnd)
-                    currentRepeateIntervalStart = addRepeatInterval(currentRepeateIntervalStart, getRecurrenceFrequency(), 1)
+                    repeat++
+                    currentRepeateIntervalStart = addRepeatInterval(holidayStart, getRecurrenceFrequency(), repeat)
                     currentRepeateIntervalEnd = currentRepeateIntervalStart + intervalDuration
                 }
 
@@ -103,6 +109,24 @@ trait UnavailableRuleTrait {
                 case NONE_CHOICE:
                     return initialDate
             }
+        }
+    }
+
+    private long maxIntervalMillis(SessionRepetitionType repeatType) {
+        long hour = 3_600_000L
+        switch (repeatType) {
+            case HOUR_CHOICE:
+                return hour
+            case DAY_CHOICE:
+                return 25 * hour
+            case WEEK_CHOICE:
+                return (7 * 24 + 1) * hour
+            case MONTH_CHOICE:
+                return (31 * 24 + 1) * hour
+            case YEAR_CHOICE:
+                return (366 * 24 + 1) * hour
+            default:
+                return 0
         }
     }
 
