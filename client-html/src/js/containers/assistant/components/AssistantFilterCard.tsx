@@ -5,6 +5,7 @@
 
 import { AssistantCard } from '@api/model';
 import $t from '@t';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import Button from '@mui/material/Button';
 import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
@@ -20,35 +21,26 @@ import { cancelAssistantFilterCheck, checkAssistantFilter } from '../actions';
 import { describeSearchError, isFilterCard, openFilteredList } from '../utils/filters';
 import { stopWaitingForLink } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
+import {
+  assistantButtonStyles,
+  assistantCardStyle,
+  assistantInlineIconStyle,
+  assistantLabelStyle,
+  assistantNoteStyle,
+  assistantTitleStyle
+} from '../utils/styles';
 
 // the look follows the steps card: an outlined card with a label, the list's name and the explanation, then the search
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
   card: {
     ...assistantAppearStyle("bottom left"),
     alignSelf: "flex-start",
-    display: "flex",
-    flexDirection: "column",
-    gap: theme.spacing(0.75),
-    width: "88%",
-    padding: theme.spacing(1.25, 2),
-    borderRadius: 12,
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+    ...assistantCardStyle(theme),
+    width: "88%"
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
-  title: {
-    margin: 0,
-    fontSize: "0.9rem",
-    fontWeight: 600,
-    lineHeight: 1.4,
-    overflowWrap: "anywhere"
-  },
+  label: assistantLabelStyle(theme),
+  title: assistantTitleStyle,
   explanation: {
     margin: 0,
     fontSize: "0.875rem",
@@ -95,12 +87,9 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.5)
   },
-  action: {
-    height: 30,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600
-  }
+  // the reassurance that nothing is saved, after a lock
+  saveNote: assistantNoteStyle(theme),
+  noteIcon: assistantInlineIconStyle
 }));
 
 interface Props {
@@ -223,7 +212,7 @@ const AssistantFilterCard = ({
           disableElevation
           disabled={checking || !search.trim()}
           onClick={onApply}
-          className={classes.action}
+          className={classes.primaryButton}
         >
           {$t("assistant_filter_apply")}
         </Button>
@@ -234,13 +223,16 @@ const AssistantFilterCard = ({
             color="primary"
             disabled={disabled || checking || !search.trim() || errors.length > 0}
             onClick={onSaveClick}
-            className={classes.action}
+            className={classes.secondaryButton}
           >
             {$t("assistant_filter_save")}
           </Button>
         )}
       </div>
-      <span className={classes.note}>{$t("assistant_filter_applies_without_saving")}</span>
+      <span className={classes.saveNote}>
+        <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
+        {$t("assistant_filter_applies_without_saving")}
+      </span>
     </section>
   );
 };

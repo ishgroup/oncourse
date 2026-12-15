@@ -11,6 +11,7 @@ import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { assistantAppearStyle } from '../utils/motion';
+import { assistantChipStyle, assistantLabelStyle } from '../utils/styles';
 
 // the look follows the SST-266 mock: outlined chips under the question, e.g. "Jane Smith · b. 1992 · Parramatta"
 const useStyles = makeAppStyles()(theme => ({
@@ -22,25 +23,16 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(0.75),
     maxWidth: "88%"
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
+  label: assistantLabelStyle(theme),
   choices: {
     display: "flex",
     flexWrap: "wrap",
     gap: theme.spacing(1)
   },
   choice: {
+    ...assistantChipStyle(theme),
     height: "auto",
     minHeight: 32,
-    borderRadius: 16,
-    fontSize: "0.8125rem",
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    borderColor: alpha(theme.palette.primary.main, 0.35),
     "& .MuiChip-label": {
       whiteSpace: "normal",
       overflowWrap: "anywhere"

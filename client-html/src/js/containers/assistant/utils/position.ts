@@ -5,7 +5,13 @@
 
 import { LSGetItem } from '../../../common/utils/storage';
 import { APP_BAR_HEIGHT } from '../../../constants/Config';
-import { ASSISTANT_BUTTON_SIZE, ASSISTANT_EDGE_MARGIN, ASSISTANT_POSITION_STORAGE_KEY } from '../constants';
+import {
+  ASSISTANT_BUTTON_SIZE,
+  ASSISTANT_EDGE_MARGIN,
+  ASSISTANT_PANEL_MIN_HEIGHT,
+  ASSISTANT_PANEL_MIN_WIDTH,
+  ASSISTANT_POSITION_STORAGE_KEY
+} from '../constants';
 import { Box } from './motion';
 
 /**
@@ -19,13 +25,25 @@ export interface AssistantPosition {
 
 export type AssistantDraggable = "button" | "panel";
 
-type StoredPositions = Partial<Record<AssistantDraggable, AssistantPosition>>;
+/**
+ * The size the user resized the panel to
+ */
+export interface AssistantSize {
+  width: number;
+  height: number;
+}
+
+// the panel's size is kept apart from its position, so a drag, which stores the position, keeps it
+type StoredPositions = Partial<Record<AssistantDraggable, AssistantPosition>> & { panelSize?: AssistantSize };
 
 // above the bottom app bar of lists, so it doesn't cover its buttons
 export const DEFAULT_ASSISTANT_POSITION: AssistantPosition = { right: 24, bottom: APP_BAR_HEIGHT + 16 };
 
 const isPosition = (value: any): value is AssistantPosition =>
   Boolean(value) && Number.isFinite(value.right) && Number.isFinite(value.bottom);
+
+const isSize = (value: any): value is AssistantSize =>
+  Boolean(value) && Number.isFinite(value.width) && Number.isFinite(value.height) && value.width > 0 && value.height > 0;
 
 const readPositions = (): StoredPositions => {
   try {
@@ -58,6 +76,32 @@ export const storePosition = (item: AssistantDraggable, position: AssistantPosit
   }
 };
 
+/**
+ * @return the size the user resized the panel to, null while it has its own size
+ */
+export const getStoredPanelSize = (): AssistantSize => {
+  // newer than what local storage still holds, also when the size was cleared
+  const size = "panelSize" in notStored ? notStored.panelSize : readPositions().panelSize;
+  return isSize(size) ? { width: size.width, height: size.height } : null;
+};
+
+/**
+ * Stores the size the user resized the panel to, or null to give the panel its own size again
+ */
+export const storePanelSize = (size: AssistantSize) => {
+  try {
+    const stored = readPositions();
+    delete stored.panelSize;
+    if (size) {
+      stored.panelSize = { width: size.width, height: size.height };
+    }
+    localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify(stored));
+    delete notStored.panelSize;
+  } catch {
+    notStored.panelSize = size;
+  }
+};
+
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, Math.max(min, max)));
 
 /**
@@ -83,5 +127,67 @@ export const restingButtonBox = (): Box => {
     top: window.innerHeight - bottom - ASSISTANT_BUTTON_SIZE,
     width: ASSISTANT_BUTTON_SIZE,
     height: ASSISTANT_BUTTON_SIZE
+  };
+};
+
+/**
+ * @return the size within the panel's minimum and the window: the window wins when it is smaller than the minimum
+ */
+export const clampPanelSize = (size: AssistantSize): AssistantSize => {
+  const maxWidth = Math.max(window.innerWidth - 2 * ASSISTANT_EDGE_MARGIN, 0);
+  const maxHeight = Math.max(window.innerHeight - 2 * ASSISTANT_EDGE_MARGIN, 0);
+  return {
+    width: Math.min(Math.max(size.width, ASSISTANT_PANEL_MIN_WIDTH), maxWidth),
+    height: Math.min(Math.max(size.height, ASSISTANT_PANEL_MIN_HEIGHT), maxHeight)
+  };
+};
+
+/**
+ * The panel's place and size in the window
+ */
+export type AssistantPanelBox = AssistantPosition & AssistantSize;
+
+/**
+ * The edges of the panel a resize handle moves
+ */
+export interface AssistantResizeEdges {
+  left?: boolean;
+  right?: boolean;
+  top?: boolean;
+  bottom?: boolean;
+}
+
+/**
+ * @param from the panel's box when the resize started
+ * @param edges the edges the handle moves; the others stay where they are
+ * @param dx how far the pointer moved right since the resize started
+ * @param dy how far the pointer moved down
+ * @return the panel's box with the edges moved by the pointer, no smaller than the panel's minimum and inside the
+ * window; the window wins when it is smaller than the minimum
+ */
+export const resizePanelBox = (from: AssistantPanelBox, edges: AssistantResizeEdges, dx: number, dy: number): AssistantPanelBox => {
+  const windowWidth = window.innerWidth;
+  const windowHeight = window.innerHeight;
+  let right = windowWidth - from.right;
+  let bottom = windowHeight - from.bottom;
+  let left = right - from.width;
+  let top = bottom - from.height;
+  if (edges.left) {
+    left = Math.max(ASSISTANT_EDGE_MARGIN, Math.min(left + dx, right - ASSISTANT_PANEL_MIN_WIDTH));
+  }
+  if (edges.right) {
+    right = Math.min(windowWidth - ASSISTANT_EDGE_MARGIN, Math.max(right + dx, left + ASSISTANT_PANEL_MIN_WIDTH));
+  }
+  if (edges.top) {
+    top = Math.max(ASSISTANT_EDGE_MARGIN, Math.min(top + dy, bottom - ASSISTANT_PANEL_MIN_HEIGHT));
+  }
+  if (edges.bottom) {
+    bottom = Math.min(windowHeight - ASSISTANT_EDGE_MARGIN, Math.max(bottom + dy, top + ASSISTANT_PANEL_MIN_HEIGHT));
+  }
+  return {
+    right: windowWidth - right,
+    bottom: windowHeight - bottom,
+    width: right - left,
+    height: bottom - top
   };
 };

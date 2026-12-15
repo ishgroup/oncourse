@@ -80,7 +80,7 @@ describe("Ask onCourse AI", () => {
   it("opens the panel with a greeting and suggestions", () => {
     const panel = openPanel();
 
-    expect(within(panel).getByText(/Hi Ann, I can create courses, schedule classes/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Hi Ann 👋 I can create courses, schedule classes/)).toBeInTheDocument();
     ["Create a new course", "Schedule classes", "Check conflicts", "Under-enrolled classes"].forEach(name => {
       expect(within(panel).getByRole("button", { name })).toBeInTheDocument();
     });
@@ -308,7 +308,7 @@ describe("Ask onCourse AI", () => {
       expect(mockedAPI.api.history.delete.map(request => request.url)).toEqual([CONVERSATION_URL]);
       expect(within(panel).queryByRole("group", { name: "Restart chat?" })).not.toBeInTheDocument();
       // the greeting and the suggestions show again
-      expect(within(panel).getByText(/Hi Ann, I can create courses/)).toBeInTheDocument();
+      expect(within(panel).getByText(/Hi Ann 👋 I can create courses/)).toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: "Create a new course" })).toBeInTheDocument();
       expect(within(panel).getByRole("button", { name: "Restart chat" })).toBeDisabled();
 
