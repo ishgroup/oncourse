@@ -111,6 +111,7 @@ public class EntityFactory {
             TaggingRelationsVoucherProduct.class,
             EnrolmentAbstractInvoiceLines.class,
             CourseClassAbstractInvoiceLines.class,
+            CourseClassAbstractInvoices.class,
             TaxAbstractInvoiceLines.class,
             AccountAbstractInvoiceLines.class,
             TaggingRelationsWaitingList.class,

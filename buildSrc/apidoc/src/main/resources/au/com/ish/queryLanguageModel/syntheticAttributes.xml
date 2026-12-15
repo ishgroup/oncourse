@@ -85,6 +85,7 @@ in ish.oncourse.aql.model.EntityFactory in server module.
         <attribute name="isMinEnrolments" ref="Boolean"/>
         <attribute name="sessionsCount" ref="Number"/>
         <attribute name="isDistantLearningCourse" ref="Boolean"/>
+        <attribute name="abstractInvoices" ref="AbstractInvoice"/>
     </entity>
     <entity name="Course">
         <attribute name="allRelatedCourses" ref="Course"/>
