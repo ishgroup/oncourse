@@ -3,43 +3,45 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard } from '@api/model';
+import { AssistantCard, AssistantChangeStatus, AssistantSideEffectType } from '@api/model';
 import $t from '@t';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import EventRoundedIcon from '@mui/icons-material/EventRounded';
+import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
+import MeetingRoomRoundedIcon from '@mui/icons-material/MeetingRoomRounded';
+import WarningRoundedIcon from '@mui/icons-material/WarningRounded';
 import Button from '@mui/material/Button';
-import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { AssistantReviewState } from '../model';
 import { assistantAppearStyle } from '../utils/motion';
+import {
+  assistantButtonStyles,
+  assistantColors,
+  assistantInlineIconStyle,
+  assistantLabelStyle,
+  assistantNoteStyle,
+  assistantProposalStyle,
+  assistantSuccessStyle,
+  assistantTitleStyle,
+  assistantWarningStyle
+} from '../utils/styles';
 
+// the look follows the SST-260 mock's PROPOSED CHANGE card: cream, rows with thin lines between them, the old value
+// struck through and the new one bold, and what to know first in a yellow callout
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
   card: {
     ...assistantAppearStyle("bottom left"),
+    ...assistantProposalStyle(theme),
     alignSelf: "flex-start",
-    display: "flex",
-    flexDirection: "column",
-    gap: theme.spacing(0.75),
-    maxWidth: "88%",
-    padding: theme.spacing(1.25, 2),
-    borderRadius: 12,
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+    maxWidth: "88%"
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
-  title: {
-    margin: 0,
-    fontSize: "0.9rem",
-    fontWeight: 600,
-    lineHeight: 1.4,
-    overflowWrap: "anywhere"
-  },
+  label: assistantLabelStyle(theme),
+  title: assistantTitleStyle,
   changes: {
     maxHeight: 240,
     overflowY: "auto"
@@ -50,14 +52,20 @@ const useStyles = makeAppStyles()(theme => ({
     fontSize: "0.8125rem",
     lineHeight: 1.4,
     "& th, & td": {
-      padding: theme.spacing(0.25, 0.75, 0.25, 0),
+      padding: theme.spacing(0.5, 0.75, 0.5, 0),
       textAlign: "left",
       verticalAlign: "top",
-      overflowWrap: "anywhere"
+      overflowWrap: "anywhere",
+      borderBottom: `1px solid ${assistantColors(theme).proposalDivider}`
+    },
+    "& th, & tbody td:first-of-type, & tbody td:nth-of-type(2)": {
+      color: theme.palette.text.secondary
     },
     "& th": {
-      fontWeight: 600,
-      color: theme.palette.text.secondary
+      fontWeight: 600
+    },
+    "& tbody tr:last-child td": {
+      borderBottom: "none"
     }
   },
   before: {
@@ -65,13 +73,62 @@ const useStyles = makeAppStyles()(theme => ({
     textDecoration: "line-through"
   },
   after: {
-    fontWeight: 600
+    fontWeight: 700,
+    color: theme.palette.text.primary
+  },
+  // what the clash check found for a new room or tutor, after the new value: "✓ free" in green, "⚠ clash" in red
+  rowStatus: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: theme.spacing(0.25),
+    marginLeft: theme.spacing(0.75),
+    fontWeight: 600,
+    whiteSpace: "nowrap"
+  },
+  rowStatusOk: assistantSuccessStyle(theme),
+  rowStatusClash: {
+    color: theme.palette.error.main
+  },
+  rowStatusIcon: {
+    fontSize: "1.1em"
+  },
+  // a side effect with an icon in place of its bullet: 📅 a date move, 🏫 the bookings kept, 🌐 a website listing,
+  // ✉ a message to students
+  sideEffectWithIcon: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: theme.spacing(0.75),
+    listStyle: "none",
+    marginLeft: theme.spacing(-2.5)
+  },
+  sideEffectIcon: {
+    ...assistantInlineIconStyle,
+    color: theme.palette.text.secondary
   },
   heading: {
+    ...assistantLabelStyle(theme),
+    margin: theme.spacing(0.5, 0, 0)
+  },
+  // what to know first: the yellow callout after a ⚠
+  warningsCallout: assistantWarningStyle(theme),
+  calloutIcon: {
+    ...assistantInlineIconStyle,
+    color: theme.palette.text.primary
+  },
+  calloutBody: {
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(0.25),
+    minWidth: 0
+  },
+  calloutHeading: {
     margin: 0,
-    fontSize: "0.75rem",
-    fontWeight: 600,
-    color: theme.palette.text.secondary
+    fontSize: "0.8125rem",
+    fontWeight: 700
+  },
+  calloutList: {
+    margin: 0,
+    paddingLeft: theme.spacing(2.25)
   },
   list: {
     margin: 0,
@@ -80,16 +137,22 @@ const useStyles = makeAppStyles()(theme => ({
     lineHeight: 1.5,
     overflowWrap: "anywhere"
   },
-  warnings: {
-    color: theme.palette.warning.dark
-  },
   problems: {
     color: theme.palette.error.main
   },
   status: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: theme.spacing(0.5),
     fontSize: "0.8125rem",
     fontWeight: 600
   },
+  // the change is saved
+  done: assistantSuccessStyle(theme),
+  statusIcon: assistantInlineIconStyle,
+  // the reassurance that nothing changes before Confirm, after a lock
+  confirmNote: assistantNoteStyle(theme),
+  noteIcon: assistantInlineIconStyle,
   error: {
     fontSize: "0.8125rem",
     color: theme.palette.error.main
@@ -99,12 +162,6 @@ const useStyles = makeAppStyles()(theme => ({
     flexWrap: "wrap",
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.5)
-  },
-  action: {
-    height: 30,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600
   }
 }));
 
@@ -117,6 +174,22 @@ const STATUS_TEXT = {
   expired: "assistant_change_expired",
   undoing: "assistant_change_undoing",
   undone: "assistant_change_undone"
+};
+
+// what the clash check found for a new room or tutor; a row without a status shows its value alone
+const CHANGE_STATUS = {
+  free: { text: "assistant_review_status_free", ok: true },
+  available: { text: "assistant_review_status_available", ok: true },
+  clash: { text: "assistant_review_status_clash", ok: false },
+  busy: { text: "assistant_review_status_busy", ok: false }
+} as const satisfies Record<AssistantChangeStatus, { text: string; ok: boolean }>;
+
+// the icon of a side effect by its kind; other, or a kind a newer server sends, keeps the bullet
+const SIDE_EFFECT_ICONS: Partial<Record<AssistantSideEffectType, typeof EventRoundedIcon>> = {
+  "date_move": EventRoundedIcon,
+  "booking_kept": MeetingRoomRoundedIcon,
+  website: LanguageRoundedIcon,
+  message: MailOutlineRoundedIcon
 };
 
 const List = ({ items, className }: { items: string[]; className?: string }) => (
@@ -159,6 +232,8 @@ const AssistantReviewCard = ({
   const notAffected = card.notAffected || [];
   const warnings = card.warnings || [];
   const sideEffects = card.sideEffects || [];
+  // the kinds count only when there is one for each side effect, from a server that sends them
+  const sideEffectTypes = card.sideEffectTypes?.length === sideEffects.length ? card.sideEffectTypes : [];
   const problems = card.problems || [];
   const notUndoable = card.notUndoable || [];
   const waiting = !card.status || card.status === "proposed";
@@ -184,14 +259,26 @@ const AssistantReviewCard = ({
               </tr>
             </thead>
             <tbody>
-              {changes.map((change, index) => (
-                <tr key={`${change.entity}-${change.entityId}-${index}`}>
-                  <td>{change.record}</td>
-                  <td>{change.field}</td>
-                  <td className={classes.before}>{change.before}</td>
-                  <td className={classes.after}>{change.after}</td>
-                </tr>
-              ))}
+              {changes.map((change, index) => {
+                const status = CHANGE_STATUS[change.status];
+                const StatusIcon = status?.ok ? CheckRoundedIcon : WarningRoundedIcon;
+                return (
+                  <tr key={`${change.entity}-${change.entityId}-${index}`}>
+                    <td>{change.record}</td>
+                    <td>{change.field}</td>
+                    <td className={classes.before}>{change.before}</td>
+                    <td className={classes.after}>
+                      {change.after}
+                      {status && (
+                        <span className={clsx(classes.rowStatus, status.ok ? classes.rowStatusOk : classes.rowStatusClash)}>
+                          <StatusIcon aria-hidden="true" className={classes.rowStatusIcon} />
+                          {$t(status.text)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -203,10 +290,13 @@ const AssistantReviewCard = ({
         </>
       )}
       {warnings.length > 0 && (
-        <>
-          <h4 className={classes.heading}>{$t("assistant_review_warnings")}</h4>
-          <List items={warnings} className={clsx(classes.list, classes.warnings)} />
-        </>
+        <div className={classes.warningsCallout}>
+          <WarningRoundedIcon aria-hidden="true" className={classes.calloutIcon} />
+          <div className={classes.calloutBody}>
+            <h4 className={classes.calloutHeading}>{$t("assistant_review_warnings")}</h4>
+            <List items={warnings} className={classes.calloutList} />
+          </div>
+        </div>
       )}
       {(waiting || undoable) && notUndoable.length > 0 && (
         <>
@@ -217,10 +307,18 @@ const AssistantReviewCard = ({
       {waiting && sideEffects.length > 0 && (
         <>
           <h4 id={`${card.changeSetId}-side-effects`} className={classes.heading}>{$t("assistant_review_side_effects")}</h4>
-          <ul aria-labelledby={`${card.changeSetId}-side-effects`} className={clsx(classes.list, classes.warnings)}>
-            {sideEffects.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
+          <ul aria-labelledby={`${card.changeSetId}-side-effects`} className={classes.list}>
+            {sideEffects.map((item, index) => {
+              const Icon = SIDE_EFFECT_ICONS[sideEffectTypes[index]];
+              return Icon ? (
+                <li key={index} className={classes.sideEffectWithIcon} data-side-effect-type={sideEffectTypes[index]}>
+                  <Icon aria-hidden="true" className={classes.sideEffectIcon} />
+                  <span>{item}</span>
+                </li>
+              ) : (
+                <li key={index}>{item}</li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -231,22 +329,31 @@ const AssistantReviewCard = ({
         </>
       )}
       {STATUS_TEXT[card.status] && (
-        <span role="status" className={classes.status}>{$t(STATUS_TEXT[card.status])}</span>
+        <span role="status" className={clsx(classes.status, card.status === "applied" && classes.done)}>
+          {card.status === "applied" && <CheckRoundedIcon aria-hidden="true" className={classes.statusIcon} />}
+          {$t(STATUS_TEXT[card.status])}
+        </span>
       )}
       {review?.error && <span role="alert" className={classes.error}>{review.error}</span>}
       {applying && (
         <div className={classes.actions}>
-          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onCheckAgain} className={classes.action}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onCheckAgain} className={classes.secondaryButton}>
             {$t("assistant_review_check_again")}
           </Button>
         </div>
       )}
       {undoable && (
         <div className={classes.actions}>
-          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onUndo} className={classes.action}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onUndo} className={classes.secondaryButton}>
             {$t("assistant_review_undo")}
           </Button>
         </div>
+      )}
+      {waiting && card.canConfirm && (
+        <span className={classes.confirmNote}>
+          <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
+          {$t("assistant_review_nothing_changes")}
+        </span>
       )}
       {waiting && (
         <div className={classes.actions}>
@@ -256,19 +363,27 @@ const AssistantReviewCard = ({
               variant="contained"
               color="primary"
               disabled={busy}
+              disableElevation
               onClick={onConfirm}
-              className={classes.action}
+              className={classes.primaryButton}
             >
               {$t("assistant_review_confirm")}
             </Button>
           )}
-          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onEdit} className={classes.action}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onEdit} className={classes.secondaryButton}>
             {$t("assistant_review_edit")}
           </Button>
-          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onShowMeHow} className={classes.action}>
+          <Button size="small" variant="outlined" color="primary" disabled={busy} onClick={onShowMeHow} className={classes.secondaryButton}>
             {$t("assistant_show_me_how")}
           </Button>
-          <Button size="small" variant="text" color="primary" disabled={busy} onClick={onCancel} className={classes.action}>
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            disabled={busy}
+            onClick={onCancel}
+            className={classes.tertiaryButton}
+          >
             {$t("assistant_review_cancel")}
           </Button>
         </div>

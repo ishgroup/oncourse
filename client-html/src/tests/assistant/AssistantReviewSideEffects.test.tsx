@@ -26,7 +26,7 @@ const handlers = () => ({
 
 const renderCard = (sideEffects: string[], extra = {}) => render(
   <TestEntry>
-    <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), sideEffects, ...extra }} {...handlers()} />
+    <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), sideEffects, sideEffectTypes: undefined, ...extra }} {...handlers()} />
   </TestEntry>
 );
 
@@ -39,6 +39,8 @@ describe("Side effects on the review card of the onCourse Assistant", () => {
     const list = within(card).getByRole("list", { name: HEADING });
     expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual([NOTIFICATION, WEBSITE]);
     expect(list).toHaveTextContent("up to 11 enrolled students");
+    // a server that sends no kinds: bullets, no icons
+    expect(list.querySelector("svg")).toBeNull();
 
     // listed above Confirm, so the user reads them first
     const confirm = within(card).getByRole("button", { name: "Confirm" });
@@ -75,6 +77,32 @@ describe("Side effects on the review card of the onCourse Assistant", () => {
     renderCard([WEBSITE], { status: "applied" });
 
     expect(screen.queryByRole("heading", { name: HEADING })).not.toBeInTheDocument();
+  });
+
+  it("shows an icon with each side effect of a kind it knows, and keeps the text as the server wrote it", () => {
+    const sync = "Automation \"Sync class to LMS\" runs when the class is saved.";
+    const move = "Class moves from Sat 19 Dec to Sun 20 Dec, 9:00am - 4:30pm";
+    const kept = "Room 3 and M. Nguyen stay booked";
+    renderCard([move, kept, WEBSITE, NOTIFICATION, sync], {
+      sideEffectTypes: ["date_move", "booking_kept", "website", "message", "other"]
+    });
+
+    const items = within(screen.getByRole("list", { name: HEADING })).getAllByRole("listitem");
+    expect(items.map(item => item.textContent)).toEqual([move, kept, WEBSITE, NOTIFICATION, sync]);
+    expect(within(items[0]).getByTestId("EventRoundedIcon")).toBeInTheDocument();
+    expect(within(items[1]).getByTestId("MeetingRoomRoundedIcon")).toBeInTheDocument();
+    expect(within(items[2]).getByTestId("LanguageRoundedIcon")).toBeInTheDocument();
+    expect(within(items[3]).getByTestId("MailOutlineRoundedIcon")).toBeInTheDocument();
+    // other has no icon: a bullet, as before
+    expect(items[4].querySelector("svg")).toBeNull();
+  });
+
+  it("shows no icons for side effects without kinds, or with kinds that don't match them", () => {
+    renderCard([NOTIFICATION, WEBSITE], { sideEffectTypes: ["message"] });
+
+    const list = screen.getByRole("list", { name: HEADING });
+    expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual([NOTIFICATION, WEBSITE]);
+    expect(list.querySelector("svg")).toBeNull();
   });
 
   it("keeps the side effects separate from the warnings", () => {

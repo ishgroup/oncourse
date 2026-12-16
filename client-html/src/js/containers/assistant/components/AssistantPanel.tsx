@@ -12,6 +12,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import { alpha, useTheme } from '@mui/material/styles';
+import SvgIcon, { SvgIconProps } from '@mui/material/SvgIcon';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -30,7 +31,9 @@ import {
   undoAssistantChangeSet
 } from '../actions';
 import {
+  ASSISTANT_EDGE_MARGIN,
   ASSISTANT_MAX_TEXT,
+  ASSISTANT_PANEL_HEIGHT,
   ASSISTANT_PANEL_ID,
   ASSISTANT_PANEL_TITLE_ID,
   ASSISTANT_PANEL_WIDTH,
@@ -50,7 +53,13 @@ import {
   MorphSource,
   morphKeyframes
 } from '../utils/motion';
+import {
+  assistantButtonStyles,
+  assistantChipStyle,
+  assistantColors
+} from '../utils/styles';
 import { useDraggable } from '../utils/useDraggable';
+import { ASSISTANT_RESIZE_CURSORS, ASSISTANT_RESIZE_HANDLES, AssistantResizeHandle, useResizable } from '../utils/useResizable';
 import AssistantChoicesCard from './AssistantChoicesCard';
 import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantDraftCard from './AssistantDraftCard';
@@ -90,26 +99,69 @@ const requestOf = (messages: AssistantChatMessage[], reply: AssistantChatMessage
   return "";
 };
 
+// an arrow into the bottom right corner, as in the mock's header; turned around, an arrow out of it
+const DockIcon = (props: SvgIconProps) => (
+  <SvgIcon {...props}>
+    <path
+      d="M6 6l9.5 9.5M15.5 9v6.5H9M19 4v15H4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+// how far into the panel its edges can be grabbed to resize it, and its corners
+const RESIZE_EDGE = 6;
+const RESIZE_CORNER = 14;
+
+const resizeHandleStyle = (handle: AssistantResizeHandle) => {
+  const corner = handle.includes("-");
+  const vertical = handle.startsWith("top") || handle.startsWith("bottom");
+  const horizontal = handle.endsWith("left") || handle.endsWith("right");
+  return {
+    position: "absolute" as const,
+    zIndex: corner ? 2 : 1,
+    cursor: ASSISTANT_RESIZE_CURSORS[handle],
+    touchAction: "none",
+    ...(handle.startsWith("top") && { top: 0 }),
+    ...(handle.startsWith("bottom") && { bottom: 0 }),
+    ...(handle.endsWith("left") && { left: 0 }),
+    ...(handle.endsWith("right") && { right: 0 }),
+    width: corner ? RESIZE_CORNER : horizontal ? RESIZE_EDGE : "auto",
+    height: corner ? RESIZE_CORNER : vertical ? RESIZE_EDGE : "auto",
+    ...(!corner && vertical && { left: RESIZE_CORNER, right: RESIZE_CORNER }),
+    ...(!corner && horizontal && { top: RESIZE_CORNER, bottom: RESIZE_CORNER })
+  };
+};
+
 // the greeting and the suggestions come in one after another as the panel opens
 const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
 const SUGGESTION_DELAY_MS = GREETING_DELAY_MS + 80;
 const SUGGESTION_STAGGER_MS = 50;
 
-// the look follows the SST-260 mocks: a white card, grey assistant bubbles, orange user bubbles, outlined chips
+// the look follows the SST-260 mocks: a white card, grey assistant bubbles, orange user bubbles, outlined chips; the
+// colours and the cards' and buttons' styles are shared in utils/styles
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
   panel: {
     position: "fixed",
     right: theme.spacing(3),
     bottom: APP_BAR_HEIGHT + 16,
+    // the size the user resized it to comes inline, see useResizable
     width: ASSISTANT_PANEL_WIDTH,
-    maxWidth: "calc(100vw - 32px)",
-    height: `min(640px, calc(100vh - ${APP_BAR_HEIGHT + 48}px))`,
+    maxWidth: `calc(100vw - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
+    height: `min(${ASSISTANT_PANEL_HEIGHT}px, calc(100vh - ${APP_BAR_HEIGHT + 48}px))`,
+    maxHeight: `calc(100vh - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
     display: "flex",
     flexDirection: "column",
     overflow: "hidden",
     // above page content and app bars, below drawers and dialogs; full screen edit views host it (see AssistantHost)
     zIndex: theme.zIndex.appBar + 1,
     borderRadius: 12,
+    backgroundColor: theme.palette.background.paper,
     border: `1px solid ${alpha(theme.palette.text.primary, 0.06)}`,
     boxShadow: `0 12px 32px ${alpha(theme.palette.common.black, 0.12)}, 0 2px 6px ${alpha(theme.palette.common.black, 0.06)}`,
     [theme.breakpoints.down("sm")]: {
@@ -121,21 +173,34 @@ const useStyles = makeAppStyles()(theme => ({
       height: `calc(100vh - ${APP_BAR_HEIGHT + 16}px)`
     }
   },
+  resizeHandle: {
+    // over the panel's content, invisible
+    background: "transparent"
+  },
   header: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: theme.spacing(1),
     minHeight: 56,
     padding: theme.spacing(1, 1.5, 1, 2.5),
     borderBottom: `1px solid ${theme.palette.divider}`
   },
+  // above the resize handles in the panel's corners, so a click anywhere on a button reaches it
   headerButtons: {
+    position: "relative",
+    zIndex: 3,
     display: "flex",
     alignItems: "center",
-    gap: theme.spacing(0.5)
+    flexShrink: 0,
+    gap: theme.spacing(0.25)
   },
   headerButton: {
     color: theme.palette.text.secondary
+  },
+  // turned around: an arrow out of the corner
+  enlargeIcon: {
+    transform: "rotate(180deg)"
   },
   // the Guidance only switch, highlighted while it is on
   guidanceOnly: {
@@ -157,13 +222,18 @@ const useStyles = makeAppStyles()(theme => ({
     pointerEvents: "none"
   },
   appear: assistantAppearStyle(),
+  // shortened when the panel is narrow, so the buttons keep their place
   title: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
     fontSize: "1.0625rem",
     fontWeight: 600,
     color: theme.palette.text.primary
   },
   sparkle: {
-    color: theme.palette.primary.main,
+    color: assistantColors(theme).accent,
     marginRight: theme.spacing(1)
   },
   body: {
@@ -191,13 +261,13 @@ const useStyles = makeAppStyles()(theme => ({
   assistantBubble: {
     alignSelf: "flex-start",
     color: theme.palette.text.primary,
-    backgroundColor: alpha(theme.palette.text.primary, 0.03),
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.07)}`
+    backgroundColor: assistantColors(theme).bubble,
+    border: `1px solid ${assistantColors(theme).bubbleBorder}`
   },
   userBubble: {
     alignSelf: "flex-end",
-    color: theme.palette.primary.contrastText,
-    backgroundColor: theme.palette.primary.main,
+    color: assistantColors(theme).accentContrast,
+    backgroundColor: assistantColors(theme).accent,
     fontWeight: 500
   },
   // links under a reply
@@ -218,21 +288,14 @@ const useStyles = makeAppStyles()(theme => ({
     flexWrap: "wrap",
     gap: theme.spacing(1)
   },
-  suggestion: {
-    height: 32,
-    borderRadius: 16,
-    fontSize: "0.8125rem",
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    borderColor: alpha(theme.palette.text.primary, 0.18)
-  },
+  suggestion: assistantChipStyle(theme),
   // asks before the conversation is cleared, in the panel under its header
   confirm: {
     margin: theme.spacing(1.5, 2.5, 0),
     padding: theme.spacing(1.5, 2),
     borderRadius: 12,
-    backgroundColor: alpha(theme.palette.text.primary, 0.03),
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.07)}`
+    backgroundColor: assistantColors(theme).bubble,
+    border: `1px solid ${assistantColors(theme).bubbleBorder}`
   },
   confirmTitle: {
     fontSize: "0.9rem",
@@ -250,12 +313,6 @@ const useStyles = makeAppStyles()(theme => ({
     justifyContent: "flex-end",
     gap: theme.spacing(1),
     marginTop: theme.spacing(1.5)
-  },
-  confirmButton: {
-    height: 32,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600
   },
   // a line between the earlier messages and a new conversation the server started
   newConversation: {
@@ -295,9 +352,6 @@ const useStyles = makeAppStyles()(theme => ({
   send: {
     height: 40,
     minWidth: 64,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600,
     flexShrink: 0
   }
 }));
@@ -343,7 +397,12 @@ const AssistantPanel = ({
   // on narrow screens the panel takes the whole width and stays at the bottom
   const fullWidth = useMediaQuery(theme.breakpoints.down("sm"));
   const draggable = !fullWidth && !collapsing;
-  const { position, dragging, handlers } = useDraggable("panel", panelRef, !draggable);
+  const {
+    position, dragging, handlers, moveTo
+  } = useDraggable("panel", panelRef, !draggable);
+  const {
+    size, large, toggleLarge, handlers: resizeHandlers
+  } = useResizable(panelRef, position, moveTo, !draggable);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -488,9 +547,23 @@ const AssistantPanel = ({
       aria-labelledby={ASSISTANT_PANEL_TITLE_ID}
       elevation={8}
       className={clsx(classes.panel, collapsing && classes.collapsing)}
-      style={fullWidth ? undefined : { right: position.right, bottom: position.bottom }}
+      style={fullWidth ? undefined : {
+        right: position.right,
+        bottom: position.bottom,
+        ...(size && { width: size.width, height: size.height })
+      }}
       onKeyDown={onPanelKeyDown}
     >
+      {draggable && ASSISTANT_RESIZE_HANDLES.map(handle => (
+        <div
+          key={handle}
+          aria-hidden="true"
+          data-resize-handle={handle}
+          className={classes.resizeHandle}
+          style={resizeHandleStyle(handle)}
+          {...resizeHandlers(handle)}
+        />
+      ))}
       <div className={clsx(classes.header, draggable && classes.draggableHeader, dragging && classes.dragging)} {...handlers}>
         <Typography id={ASSISTANT_PANEL_TITLE_ID} component="h2" className={classes.title}>
           <span aria-hidden="true" className={classes.sparkle}>✦</span>
@@ -508,6 +581,18 @@ const AssistantPanel = ({
             title={$t("assistant_guidance_only_hint")}
             className={classes.guidanceOnly}
           />
+          {/* the panel takes the whole width of a narrow window, which has no other size */}
+          {!fullWidth && (
+            <IconButton
+              size="small"
+              onClick={toggleLarge}
+              aria-label={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              title={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              className={classes.headerButton}
+            >
+              <DockIcon fontSize="small" className={large ? undefined : classes.enlargeIcon} />
+            </IconButton>
+          )}
           <IconButton
             ref={restartButtonRef}
             size="small"
@@ -539,7 +624,14 @@ const AssistantPanel = ({
             {$t("assistant_restart_clears_history")}
           </Typography>
           <div className={classes.confirmButtons}>
-            <Button ref={cancelRestartRef} size="small" onClick={cancelRestart} className={classes.confirmButton}>
+            <Button
+              ref={cancelRestartRef}
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={cancelRestart}
+              className={classes.tertiaryButton}
+            >
               {$t("cancel")}
             </Button>
             <Button
@@ -548,7 +640,7 @@ const AssistantPanel = ({
               color="primary"
               disableElevation
               onClick={restart}
-              className={classes.confirmButton}
+              className={classes.primaryButton}
             >
               {$t("restart_chat")}
             </Button>
@@ -715,7 +807,7 @@ const AssistantPanel = ({
           variant="contained"
           color="primary"
           disableElevation
-          className={classes.send}
+          className={clsx(classes.primaryButton, classes.send)}
           onClick={() => send(text)}
           disabled={busy || !text.trim()}
         >

@@ -18,6 +18,10 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.core.RequestOptions;
 import com.anthropic.core.Timeout;
 import com.anthropic.core.http.StreamResponse;
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.errors.CredentialResolutionException;
+import com.anthropic.errors.NoCredentialsException;
 import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
@@ -42,6 +46,8 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.regions.Region;
 
 import java.time.Duration;
@@ -80,7 +86,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             message = accumulator.message();
         } catch (RuntimeException e) {
             // AnthropicException, timeouts, missing AWS credentials and the like
-            throw new AssistantModelException("Bedrock call failed: " + e.getClass().getSimpleName(), e);
+            throw new AssistantModelException(describeFailure(e), e);
         }
 
         ModelReply reply = toReply(message, config.getModelId());
@@ -185,6 +191,42 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             }
         }
         return builder.build();
+    }
+
+    static final int FAILURE_DETAIL_MAX_LENGTH = 500;
+
+    /**
+     * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, for failures that can't
+     * quote the conversation, the error message. Bedrock errors keep their message for 401, 403, 404, 408, 429 and
+     * 5xx (e.g. the IAM action and resource of an AccessDenied); AWS SDK service errors log their status only;
+     * timeouts, connection and credential failures keep their message. Everything else may quote the prompt or
+     * the reply, which may contain student data, so it logs its type only: other statuses (validation errors among
+     * them), malformed replies and failures while building the request.
+     */
+    static String describeFailure(RuntimeException e) {
+        StringBuilder description = new StringBuilder("Bedrock call failed: ").append(e.getClass().getSimpleName());
+        String detail = null;
+        if (e instanceof AnthropicServiceException) {
+            AnthropicServiceException serviceFailure = (AnthropicServiceException) e;
+            int status = serviceFailure.statusCode();
+            description.append(" (HTTP ").append(status).append(')');
+            // authentication, permission, not found, timeout, throttling and server errors; any other status, validation
+            // errors (400, 413, 422) among them, may describe the request, so it is logged without its message
+            if (status == 401 || status == 403 || status == 404 || status == 408 || status == 429 || status >= 500) {
+                detail = serviceFailure.apiMessage().orElse(e.getMessage());
+            }
+        } else if (e instanceof SdkServiceException) {
+            // e.g. an STS or SSO call while resolving credentials: its status only, the message isn't onCourse's to vouch for
+            description.append(" (HTTP ").append(((SdkServiceException) e).statusCode()).append(')');
+        } else if (e instanceof AnthropicIoException || e instanceof NoCredentialsException
+                || e instanceof CredentialResolutionException || e instanceof SdkClientException) {
+            // timeouts, connection failures, AWS credential failures (the AWS SDK only signs, it never sees the prompt)
+            detail = e.getMessage();
+        }
+        if (StringUtils.isNotBlank(detail)) {
+            description.append(": ").append(StringUtils.abbreviate(StringUtils.normalizeSpace(detail), FAILURE_DETAIL_MAX_LENGTH));
+        }
+        return description.toString();
     }
 
     private static Tool toTool(ModelTool tool) {

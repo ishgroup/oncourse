@@ -166,6 +166,10 @@ class AssistantSideEffectsTest extends TestWithDatabase {
                 // ATT1-124 isn't shown on the website
                 'The website lists 1 of these classes: it will show the new fee.',
         ], changeSet.sideEffects)
+        // the kind of each, for the card's icons: the automation that sends messages, the others, the listing
+        Assertions.assertEquals([AssistantChangeSet.SideEffectType.MESSAGE, AssistantChangeSet.SideEffectType.OTHER,
+                                 AssistantChangeSet.SideEffectType.OTHER, AssistantChangeSet.SideEffectType.WEBSITE],
+                changeSet.sideEffectTypes)
         Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
         // Undo saves the classes again: the card says the automations run again
         Assertions.assertTrue(changeSet.notUndoable.contains(ProposeClassFeeTool.NOT_UNDONE_AUTOMATIONS), changeSet.notUndoable.toString())

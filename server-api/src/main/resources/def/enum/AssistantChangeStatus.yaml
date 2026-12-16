@@ -1,0 +1,11 @@
+type: string
+description: >
+  What onCourse's clash check found for the new value of a row of a review card of the onCourse Assistant, for a
+  change to the room or tutor of a class or session. free: the room is free at that time. available: the tutor is
+  available at that time. clash: the room is booked by another session at that time. busy: the tutor is rostered on
+  another session at that time. Absent when onCourse didn't check, e.g. for a fee change.
+enum:
+  - free
+  - available
+  - clash
+  - busy
