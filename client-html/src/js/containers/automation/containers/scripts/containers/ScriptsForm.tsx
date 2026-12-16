@@ -34,6 +34,7 @@ import {
   usePrevious
 } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { arrayInsert, change, FieldArray, Form, initialize } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import BoltIcon from '../../../../../../images/icon-bolt.svg';
@@ -189,7 +190,6 @@ interface Props {
   dispatch: any;
   ScheduleTypeItems: any;
   hasUpdateAccess: boolean;
-  history: any;
   nextLocation: string;
   classes?: any;
   dirty?: boolean;
@@ -251,13 +251,14 @@ const ScriptsForm = React.memo<Props>(props => {
     isNew,
     formsState,
     emailTemplates,
-    history,
     nextLocation,
     timeZone,
     syncErrors,
     checklists,
     scripts
   } = props;
+
+  const navigate = useNavigate();
 
   const [disableRouteConfirm, setDisableRouteConfirm] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ScriptViewMode>("Cards");
@@ -337,7 +338,7 @@ const ScriptsForm = React.memo<Props>(props => {
 
   useEffect(() => {
     if (!dirty && nextLocation) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }, [nextLocation, dirty]);
 

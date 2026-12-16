@@ -16,7 +16,7 @@ import {
   mockDraftMessage
 } from '../../dev/mock/api/assistant/AssistantApiMock';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
-import history from '../../js/constants/History';
+import { getLocation } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import AssistantDraftCard from '../../js/containers/assistant/components/AssistantDraftCard';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
@@ -137,7 +137,7 @@ describe("Refusals and message drafts of the onCourse Assistant", () => {
     // the draft isn't shown as a link
     expect(within(panel).queryByRole("group", { name: "Links from the onCourse Assistant" })).not.toBeInTheDocument();
 
-    const location = history.location;
+    const location = getLocation();
     const dispatched = dispatch.mock.calls.length;
     await act(async () => {
       fireEvent.click(within(draft).getByRole("button", { name: "Copy" }));
@@ -149,7 +149,7 @@ describe("Refusals and message drafts of the onCourse Assistant", () => {
     expect(dispatch.mock.calls.length).toBe(dispatched);
     expect(mockedAPI.api.history.post.map(request => request.url)).toEqual([MESSAGE_URL]);
     expect(mockedAPI.api.history.put).toHaveLength(0);
-    expect(history.location).toBe(location);
+    expect(getLocation()).toBe(location);
   });
 
   it("copies a draft without a subject as its text, and says when it can't copy", async () => {

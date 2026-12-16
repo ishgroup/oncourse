@@ -35,7 +35,6 @@ interface Props extends InjectedFormProps {
   onSubmit: (val: any) => void;
   disableRouteConfirm: boolean;
   showConfirm?: ShowConfirmCaller;
-  history?: any;
   tutorRoles?: any;
   fetch?: any;
 }

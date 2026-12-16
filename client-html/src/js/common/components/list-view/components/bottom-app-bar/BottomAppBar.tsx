@@ -21,6 +21,7 @@ import ExecuteScriptModal from '../../../../../containers/automation/containers/
 import { FindRelatedItem } from '../../../../../model/common/ListView';
 import instantFetchErrorHandler from '../../../../api/fetch-errors-handlers/InstantFetchErrorHandler';
 import EntityService from '../../../../services/EntityService';
+import { getFindRelatedSearch } from '../../utils/listSearchUtils';
 import FindRelatedMenu from './components/FindRelatedMenu';
 import ScriptsMenu from './components/ScriptsMenu';
 import SearchInput from './components/SearchInput';
@@ -221,22 +222,12 @@ const BottomAppBar = (
 
   const handleRelatedLinkClick = (item: FindRelatedItem) => {
     if (item.list) {
-      let searchParam = "";
-
-      if (item.expression) {
-        searchParam = item.expression;
-      }
-
-      if (item.customExpression) {
-        searchParam = item.customExpression(selection.join(", "));
-      }
-
-      if (selection.length) {
-        searchParam += ` in (${selection.join(", ")})`;
-      } else {
-        findRelatedByFilter(item.customExpression || searchParam, item.list);
+      if (!selection.length) {
+        findRelatedByFilter(item.customExpression || item.expression || "", item.list);
         return;
       }
+
+      const searchParam = getFindRelatedSearch(item, selection);
 
       openInternalLink(searchParam ? `/${item.list}?search=${searchParam}` : `/${item.list}`);
     } else {

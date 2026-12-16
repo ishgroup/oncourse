@@ -24,9 +24,22 @@ class MailDeliveryParam {
     private GetSubject getSubject
     private GetContent getContent
     private Date sentDate = new Date()
+    private Map<String, String> headers = new LinkedHashMap<>()
 
     private MailDeliveryParam() {
 
+    }
+
+    /**
+     * Extra headers for the email, e.g. List-Unsubscribe
+     */
+    MailDeliveryParam addHeader(String name, String value) {
+        headers.put(name, value)
+        this
+    }
+
+    Map<String, String> getHeaders() {
+        return headers
     }
 
     static MailDeliveryParam valueOf(GetFrom getFrom, GetEnvelopeFrom getEnvelopeFrom, GetAddresses getAddressesTO, GetSubject getSubject, GetContent getContent) {

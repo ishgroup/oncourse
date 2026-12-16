@@ -21,7 +21,7 @@ import {
 } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps, withRouter } from 'react-router';
+import { useLocation } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { arrayInsert, arrayRemove, change, initialize } from 'redux-form';
 import { showMessage } from '../../../../common/actions';
@@ -33,6 +33,7 @@ import MinifiedEntitiesList from '../../../../common/components/form/minifiedEnt
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import { validateSingleMandatoryField } from '../../../../common/utils/validation';
 import { ACCOUNT_DEFAULT_INVOICELINE_ID } from '../../../../constants/Config';
+import { getLocation, navigate } from '../../../../constants/Navigation';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { AccountTypes } from '../../../../model/entities/Account';
 import { InvoiceLineWithTotal, InvoiceWithTotalLine } from '../../../../model/entities/Invoice';
@@ -60,7 +61,6 @@ interface Props extends EditViewProps {
   setSelectedContact: AnyArgFunction;
   selectedContact: any;
   tags?: Tag[];
-  history?: any;
 }
 
 const sortAccounts = (a: Account, b: Account) => (a.description[0].toLowerCase() > b.description[0].toLowerCase() ? 1 : -1);
@@ -80,7 +80,7 @@ const validateMinDate = (value, allValues) => validateMinMaxDate(
   "Invoice due date should be after invoice date or have the same date"
 );
 
-const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = props => {
+const InvoiceEditView: React.FunctionComponent<Props> = props => {
   const {
     isNew,
     values,
@@ -96,8 +96,9 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
     defaultInvoiceLineAccount,
     tags,
     selectedContact,
-    history,
   } = props;
+
+  const location = useLocation();
 
   const prevId = usePrevious(values.id);
 
@@ -270,7 +271,7 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
   // a new invoice opened with ?contactId=, e.g. by a link of the onCourse Assistant, is to that contact: chosen as if
   // the user picked them, with their billing address and invoice terms
   useEffect(() => {
-    const { pathname, search } = history.location;
+    const { pathname, search } = location;
     const params = new URLSearchParams(search);
     const contactId = Number(params.get("contactId"));
     if (!isNew || !contactId) {
@@ -279,14 +280,14 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
     // this new invoice, still shown on its route
     let shown = true;
     prefillInvoiceContact(contactId, {
-      isCurrent: () => shown && history.location.pathname === pathname && history.location.search === search,
+      isCurrent: () => shown && getLocation().pathname === pathname && getLocation().search === search,
       apply: contact => {
         dispatch(change(form, "contactId", contactId));
         onContactChange(contact);
       },
       done: () => {
         params.delete("contactId");
-        history.replace({ pathname, search: params.toString() });
+        navigate({ pathname, search: params.toString() }, { replace: true });
       },
       notFound: () => dispatch(showMessage({ message: $t("invoice_contact_not_found") })),
       failed: e => instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"))
@@ -297,7 +298,7 @@ const InvoiceEditView: React.FunctionComponent<Props & RouteComponentProps> = pr
   }, [isNew]);
 
   useEffect(() => {
-    if (values.type === "Quote" && history.location.state?.type === "Invoice") dispatch(change(form, "type", "Invoice"));
+    if (values.type === "Quote" && (location.state as any)?.type === "Invoice") dispatch(change(form, "type", "Invoice"));
   }, [values.type]);
 
   return (
@@ -549,6 +550,6 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   setSelectedContact: (selectedContact: any) => dispatch(setSelectedContact(selectedContact))
 });
 
-const Connected = connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(InvoiceEditView));
+const Connected = connect<any, any, any>(mapStateToProps, mapDispatchToProps)(InvoiceEditView);
 
 export default pops => (pops.values ? <Connected {...pops} /> : null);

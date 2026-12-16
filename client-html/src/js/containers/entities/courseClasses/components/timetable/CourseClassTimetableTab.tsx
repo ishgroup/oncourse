@@ -23,6 +23,7 @@ import {
 } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { arrayRemove, change, initialize } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import { addActionToQueue, removeActionsFromQueue } from '../../../../../common/actions';
@@ -30,7 +31,6 @@ import instantFetchErrorHandler from '../../../../../common/api/fetch-errors-han
 import FormField from '../../../../../common/components/form/formFields/FormField';
 import ExpandableContainer from '../../../../../common/components/layout/expandable/ExpandableContainer';
 import uniqid from '../../../../../common/utils/uniqid';
-import history from '../../../../../constants/History';
 import { EditViewProps } from '../../../../../model/common/ListView';
 import { ClassCostExtended, CourseClassExtended, SessionRepeatTypes } from '../../../../../model/entities/CourseClass';
 import { TimetableMonth, TimetableSession } from '../../../../../model/timetable';
@@ -168,6 +168,8 @@ const CourseClassTimetableTab = ({
   asyncValidate,
   syncErrors
 }: Props) => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [expandedSession, setExpandedSession] = useState(null);
   const [copyDialogAnchor, setCopyDialogAnchor] = useState(null);
   const [openCopyDialog, setOpenCopyDialog] = React.useState({ open: false, session: { id: -1 } });
@@ -400,10 +402,10 @@ const CourseClassTimetableTab = ({
 
         const search = new URLSearchParams(window.location.search);
         search.append("expandTab", tabIndex.toString());
-        history.replace({
-          pathname: history.location.pathname,
+        navigate({
+          pathname: location.pathname,
           search: decodeURIComponent(search.toString())
-        });
+        }, { replace: true });
 
         toogleFullScreenEditView(true);
       }

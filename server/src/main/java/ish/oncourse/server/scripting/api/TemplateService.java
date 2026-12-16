@@ -41,6 +41,8 @@ public class TemplateService {
 	public static final String RECORD = "record";
 	public static final String TO = "to";
 	public static final String AUTHOR = "author";
+	// true when the email also goes to people other than the 'to' contact, so the footer must not show that contact's unsubscribe link
+	public static final String HIDE_UNSUBSCRIBE_LINK = "hideUnsubscribeLink";
 	public static final String TEMPLATE_BINDING = "Template";
 	public static final String COLLEGE_PREFERENCE_SERVICE = "Preference";
 	public static final String PREFERENCES_BINDING = "Preferences";

@@ -11,6 +11,7 @@ import $t from '@t';
 import { BooleanArgFunction, NoArgFunction } from 'ish-ui';
 import React, { useCallback, useEffect } from 'react';
 import { connect } from 'react-redux';
+import { useParams, useResolvedPath } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { initialize } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -59,8 +60,6 @@ interface DocumentProps {
   getTags?: () => void;
   classes?: any;
   updateSelection?: (selection: string[]) => void;
-  history?: any;
-  match?: any;
   searchExistingDocument?: (inputDocument: File) => void;
   editingDocument?: Document;
   editRecord?: any;
@@ -154,9 +153,11 @@ const Documents: React.FC<DocumentProps> = props => {
     setListFullScreenEditView,
     searchExistingDocument,
     clearEditingDocument,
-    match: { params, url },
     editingDocument,
   } = props;
+
+  const params = useParams();
+  const url = useResolvedPath(".").pathname;
 
   const [openFileModal, setOpenFileModal] = React.useState<boolean>(false);
 
@@ -223,7 +224,7 @@ const Documents: React.FC<DocumentProps> = props => {
   };
 
   const closeHandler = () => {
-    updateHistory(url.replace("/new", ""), window.location.search);
+    updateHistory(window.location.search, url.replace("/new", ""));
     closeAddDialog();
   };
 

@@ -7,7 +7,7 @@ import { ScheduleType, Script } from "@api/model";
 import { mapSelectItems } from "ish-ui";
 import React, { useEffect, useState } from "react";
 import { connect } from "react-redux";
-import { withRouter } from "react-router";
+import { useNavigate, useParams } from "react-router-dom";
 import { Dispatch } from "redux";
 import { getFormInitialValues, getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { showConfirm } from "../../../../common/actions";
@@ -25,24 +25,23 @@ const ScriptsBase = React.memo<any>(props => {
   const {
     getScriptItem,
     dispatch,
-    history,
     scripts,
     emailTemplates,
     pdfReports,
     pdfBackgrounds,
     timeZone,
     syncErrors,
-    match: {
-      params: { id }
-    },
     ...rest
   } = props;
+
+  const { id } = useParams();
+  const navigate = useNavigate();
 
   const [isNew, setIsNew] = useState(false);
 
   useEffect(() => {
     if (!id && scripts.length) {
-      history.push(`/automation/script/${scripts[0].id}`);
+      navigate(`/automation/script/${scripts[0].id}`);
       return;
     }
 
@@ -67,7 +66,6 @@ const ScriptsBase = React.memo<any>(props => {
       emailTemplates={emailTemplates}
       pdfReports={pdfReports}
       pdfBackgrounds={pdfBackgrounds}
-      history={history}
       timeZone={timeZone}
       syncErrors={syncErrors}
       scripts={scripts}
@@ -100,4 +98,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
 export default reduxForm({
   form: SCRIPT_EDIT_VIEW_FORM_NAME,
   onSubmitFail
-})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(ScriptsBase)));
+})(connect<any, any, any>(mapStateToProps, mapDispatchToProps)(ScriptsBase));

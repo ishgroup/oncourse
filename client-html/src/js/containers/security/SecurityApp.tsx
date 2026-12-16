@@ -14,8 +14,6 @@ import securityRoutes from "./routes";
 const SecurityApp = React.memo<any>(
   ({
      onInit,
-     history,
-     match,
      updateColumnsWidth,
      securityLeftColumnWidth
   }) => (
@@ -25,8 +23,6 @@ const SecurityApp = React.memo<any>(
       onInit={onInit}
       SideBar={SideBar}
       routes={securityRoutes}
-      history={history}
-      match={match}
     />
     )
 );

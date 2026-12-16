@@ -9,7 +9,7 @@ import { mockedAPI } from '../TestEntry';
 import { lastValueFrom, of } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 import { AssistantApiMock } from '../../dev/mock/api/assistant/AssistantApiMock';
-import history from '../../js/constants/History';
+import { navigate } from '../../js/constants/Navigation';
 import {
   CHECK_ASSISTANT_FILTER_FULFILLED,
   checkAssistantFilter
@@ -17,20 +17,26 @@ import {
 import { EpicCheckAssistantFilter } from '../../js/containers/assistant/epics/EpicCheckAssistantFilter';
 import { AssistantInitialState } from '../../js/containers/assistant/reducers';
 
+// the route a filter opens is checked, not shown
+jest.mock('../../js/constants/Navigation', () => ({
+  ...jest.requireActual('../../js/constants/Navigation'),
+  navigate: jest.fn()
+}));
+
 const COUNT_URL = "/v1/list/count";
 
 const SEARCH = "seatedCapacity > 20";
 
 describe("Check an edited filter search of the onCourse Assistant epic", () => {
-  let push: jest.SpyInstance;
+  let push: jest.Mock;
 
   beforeEach(() => {
     mockedAPI.api.resetHistory();
-    push = jest.spyOn(history, "push").mockImplementation(() => undefined);
+    push = (navigate as jest.Mock).mockImplementation(() => undefined);
   });
 
   afterEach(() => {
-    push.mockRestore();
+    push.mockReset();
     AssistantApiMock.apply(mockedAPI);
   });
 

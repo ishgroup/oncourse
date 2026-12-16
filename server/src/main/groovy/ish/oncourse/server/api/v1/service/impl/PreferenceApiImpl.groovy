@@ -52,6 +52,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 import ish.math.context.MoneyContext
+import java.util.function.Supplier
 
 import javax.ws.rs.ClientErrorException
 import javax.ws.rs.core.Response
@@ -110,18 +111,21 @@ class PreferenceApiImpl implements PreferenceApi {
     @Override
     void update(List<SystemPreferenceDTO> preferences) {
         try {
-            cayenneService.serverRuntime.performInTransaction {
-                preferences.each {
-                    try {
-                        controller.getValueForKey(it.uniqueKey)
-                        controller.setValueForKey(it.uniqueKey, toValue(it.uniqueKey, it.valueString))
-                    } catch (IllegalArgumentException e) {
-                        controller.rollbackChanges()
-                        logger.catching(e)
-                        throw new ClientErrorException(Response.status(Response.Status.BAD_REQUEST).entity(new ValidationErrorDTO(it.uniqueKey, 'valueString', e.message)).build())
+            // the onCourse Assistant hears of a change of its settings only after the transaction committed
+            controller.postingAssistantEventAfter({
+                cayenneService.serverRuntime.performInTransaction {
+                    preferences.each {
+                        try {
+                            controller.getValueForKey(it.uniqueKey)
+                            controller.setValueForKey(it.uniqueKey, toValue(it.uniqueKey, it.valueString))
+                        } catch (IllegalArgumentException e) {
+                            controller.rollbackChanges()
+                            logger.catching(e)
+                            throw new ClientErrorException(Response.status(Response.Status.BAD_REQUEST).entity(new ValidationErrorDTO(it.uniqueKey, 'valueString', e.message)).build())
+                        }
                     }
                 }
-            }
+            } as Supplier)
         } catch (CayenneRuntimeException e) {
             // the transaction is rolled back and the validation error comes wrapped, maybe more than once: return it as is
             ClientErrorException validationError = ExceptionUtils.throwableOfType(e, ClientErrorException)

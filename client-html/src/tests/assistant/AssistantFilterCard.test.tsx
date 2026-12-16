@@ -9,12 +9,18 @@ import {
 } from '@testing-library/react';
 import * as React from 'react';
 import { AssistantApiMock } from '../../dev/mock/api/assistant/AssistantApiMock';
-import history from '../../js/constants/History';
+import { navigate } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import AssistantFilterCard from '../../js/containers/assistant/components/AssistantFilterCard';
 import { filteredListRoute } from '../../js/containers/assistant/utils/filters';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { mockedAPI, TestEntry } from '../TestEntry';
+
+// the route a filter opens is checked, not shown
+jest.mock('../../js/constants/Navigation', () => ({
+  ...jest.requireActual('../../js/constants/Navigation'),
+  navigate: jest.fn()
+}));
 
 const COUNT_URL = "/v1/list/count";
 
@@ -53,17 +59,17 @@ const changingRequests = () => [
 ];
 
 describe("Filter card of the onCourse Assistant", () => {
-  let push: jest.SpyInstance;
+  let push: jest.Mock;
 
   beforeEach(() => {
     // the filter checks live in the shared test store, start each test without them
     TestStore.dispatch({ type: GET_IS_LOGGED_FULFILLED, payload: false });
     mockedAPI.api.resetHistory();
-    push = jest.spyOn(history, "push").mockImplementation(() => undefined);
+    push = (navigate as jest.Mock).mockImplementation(() => undefined);
   });
 
   afterEach(() => {
-    push.mockRestore();
+    push.mockReset();
     AssistantApiMock.apply(mockedAPI);
   });
 

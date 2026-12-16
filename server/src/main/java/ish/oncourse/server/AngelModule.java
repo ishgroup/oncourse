@@ -32,6 +32,7 @@ import ish.oncourse.server.integration.PluginsPrefsService;
 import ish.oncourse.server.jetty.AngelJettyModule;
 import ish.oncourse.server.license.LicenseService;
 import ish.oncourse.server.lifecycle.*;
+import ish.oncourse.server.messaging.UnsubscribeService;
 import ish.oncourse.server.modules.AngelHttpsConnectorFactory;
 import ish.oncourse.server.modules.AngelJobFactory;
 import ish.oncourse.server.preference.UserPreferenceService;
@@ -42,6 +43,7 @@ import ish.oncourse.server.security.api.IPermissionService;
 import ish.oncourse.server.services.AuditService;
 import ish.oncourse.server.services.ISystemUserService;
 import ish.oncourse.server.servlet.HealthCheckServlet;
+import ish.oncourse.server.servlet.UnsubscribeServlet;
 import ish.util.Maps;
 import org.apache.cayenne.commitlog.CommitLogListener;
 import org.apache.cayenne.commitlog.CommitLogModule;
@@ -84,6 +86,11 @@ public class AngelModule extends ConfigModule {
 
     // the simple insecure servlet
     private static final TypeLiteral<MappedServlet<HealthCheckServlet>> HEALTHCHECK_SERVLET =
+            new TypeLiteral<>() {
+            };
+
+    // one-touch unsubscribe link from emails, outside authentication (the link is signed)
+    private static final TypeLiteral<MappedServlet<UnsubscribeServlet>> UNSUBSCRIBE_SERVLET =
             new TypeLiteral<>() {
             };
 
@@ -167,6 +174,7 @@ public class AngelModule extends ConfigModule {
                 .addMappedFilter(ACTIVE_COLLEGE_FILTER)
                 .addMappedFilter(API_FILTER)
                 .addMappedServlet(HEALTHCHECK_SERVLET)
+                .addMappedServlet(UNSUBSCRIBE_SERVLET)
                 .addServlet(new ResourceServlet(),"resources", ROOT_URL_PATTERN);
 
         binder.bind(ISessionManager.class).to(SessionManager.class).in(Scopes.SINGLETON);
@@ -219,6 +227,12 @@ public class AngelModule extends ConfigModule {
     @Provides
     MappedServlet<HealthCheckServlet> createHealthCheckServlet() {
         return new MappedServlet<>(new HealthCheckServlet(), Collections.singleton(HealthCheckServlet.PATH), HealthCheckServlet.class.getSimpleName());
+    }
+
+    @Singleton
+    @Provides
+    MappedServlet<UnsubscribeServlet> createUnsubscribeServlet(UnsubscribeService unsubscribeService) {
+        return new MappedServlet<>(new UnsubscribeServlet(unsubscribeService), Collections.singleton(UnsubscribeService.PATH), UnsubscribeServlet.class.getSimpleName());
     }
 
     @Singleton

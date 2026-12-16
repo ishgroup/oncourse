@@ -3,8 +3,8 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { Location, parsePath } from 'history';
-import history from '../../../constants/History';
+import { Location, NavigationType, parsePath } from 'react-router-dom';
+import { getLocation, subscribeToRouter } from '../../../constants/Navigation';
 
 const decodedPath = (pathname: string): string => {
   let decoded = pathname || "/";
@@ -77,8 +77,14 @@ export const onceLinkShown = (route: string, callback: () => void) => {
       stopWaiting = null;
     }
   };
-  unlisten = history.listen((location, action) => {
-    if (action === "REPLACE") {
+  // the router tells of any change of its state: only a location shown counts
+  let shownLocation = getLocation();
+  unlisten = subscribeToRouter(({ location, historyAction }) => {
+    if (location === shownLocation) {
+      return;
+    }
+    shownLocation = location;
+    if (historyAction === NavigationType.Replace) {
       return;
     }
     stop();

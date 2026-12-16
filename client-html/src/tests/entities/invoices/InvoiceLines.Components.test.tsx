@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { getFormValues, reduxForm } from 'redux-form';
+import { arrayRemove, getFormValues, reduxForm } from 'redux-form';
 import EntityService from '../../../js/common/services/EntityService';
 import TestStore from '../../../js/constants/Store';
 import { InvoiceLines } from '../../../js/containers/entities/invoices/components/InvoiceLines';
@@ -59,6 +59,30 @@ const LineFields = connect((state, props: any) => ({ values: getFormValues(props
 
 const LineForm = reduxForm<any, any>({})((props: any) => <LineFields form={props.form} />);
 
+// all lines of the form, keyed by index like lines of a new invoice
+const AllLinesFields = connect((state, props: any) => ({ values: getFormValues(props.form)(state) as any }))(({ values, dispatch, form: lineForm, isNew }: any) => (
+  <>
+    {values?.invoiceLines?.map((row, index) => (
+      <InvoiceLine
+        key={index}
+        row={row}
+        rows={values.invoiceLines}
+        item={`invoiceLines[${index}]`}
+        isNew={isNew}
+        type="Invoice"
+        currency={{ shortCurrencySymbol: '$' }}
+        twoColumn
+        form={lineForm}
+        taxes={taxes}
+        accountTypes={accountTypes}
+        dispatch={dispatch}
+      />
+    ))}
+  </>
+));
+
+const AllLinesForm = reduxForm<any, any>({})((props: any) => <AllLinesFields form={props.form} isNew={props.isNew ?? true} />);
+
 const line = (values = {}) => ({
   title: 'Course fee',
   quantity: 1,
@@ -76,7 +100,7 @@ const renderLine = (values = {}) => {
   form = `INVOICE_LINES_TEST_FORM_${++formIndex}`;
 
   return render(
-    <TestEntry state={{ invoices: { selectedLineCourseClasses: [], selectedLineCourse: null, selectedLineEnrolments: null, selectedContact: null } }}>
+    <TestEntry state={{ invoices: { selectedContact: null } }}>
       <LineForm form={form} initialValues={{ invoiceLines: [line(values)] }} />
     </TestEntry>
   );
@@ -168,6 +192,112 @@ describe('InvoiceLines', () => {
     await typeIn('priceEachExTax', '200');
 
     await expectSavedLine({ taxId: 1, priceEachExTax: 200, taxEach: 20, total: 220 });
+  });
+
+  it('keeps class code of every line when another line is removed', async () => {
+    const classesOfCourse = {
+      1: { rows: [{ id: '11', values: ['A-1'] }] },
+      2: { rows: [{ id: '21', values: ['B-1'] }] }
+    };
+
+    getPlainRecords.mockImplementation((entity: string, columns: string, search: string) => {
+      const courseId = entity === 'CourseClass' && search.match(/^course\.id is (\d+)$/)?.[1];
+      return Promise.resolve(courseId ? classesOfCourse[courseId] : { rows: [] });
+    });
+
+    form = `INVOICE_LINES_TEST_FORM_${++formIndex}`;
+
+    render(
+      <TestEntry state={{ invoices: { selectedContact: null } }}>
+        <AllLinesForm
+          form={form}
+          initialValues={{
+            invoiceLines: [
+              // new line without course, added on top
+              line(),
+              line({ courseId: 1, courseName: 'Course A', courseClassId: 11 }),
+              line({ courseId: 2, courseName: 'Course B', courseClassId: 21 })
+            ]
+          }}
+        />
+      </TestEntry>
+    );
+
+    const classCodeOf = (index: number) => (document.querySelector(`input[name="invoiceLines[${index}].courseClassId"]`) as HTMLInputElement)?.value;
+
+    await waitFor(() => {
+      expect(classCodeOf(1)).toBe('A-1');
+      expect(classCodeOf(2)).toBe('B-1');
+    });
+
+    act(() => {
+      TestStore.dispatch(arrayRemove(form, 'invoiceLines', 0));
+    });
+
+    await waitFor(() => {
+      expect(classCodeOf(0)).toBe('A-1');
+      expect(classCodeOf(1)).toBe('B-1');
+    });
+  });
+
+  it('clears enrolment of the line when its class is changed', async () => {
+    getPlainRecords.mockImplementation((entity: string) => Promise.resolve(
+      entity === 'CourseClass'
+        ? { rows: [{ id: '11', values: ['A-1'] }, { id: '12', values: ['A-2'] }] }
+        : { rows: [] }
+    ));
+
+    renderLine({
+      courseId: 1,
+      courseName: 'Course A',
+      courseClassId: 11,
+      classCode: 'A-1',
+      enrolmentId: 31,
+      enrolledStudent: 'Smith, John (Active)'
+    });
+
+    await waitFor(() => expect(field('courseClassId').value).toBe('A-1'));
+
+    await chooseOption('courseClassId', 'A-2');
+
+    await expectSavedLine({ courseClassId: 12, classCode: 'A-2', enrolmentId: null, enrolledStudent: null });
+  });
+
+  it('shows class code and student of a saved invoice line without loading classes and enrolments', async () => {
+    form = `INVOICE_LINES_TEST_FORM_${++formIndex}`;
+
+    render(
+      <TestEntry state={{ invoices: { selectedContact: null } }}>
+        <AllLinesForm
+          form={form}
+          isNew={false}
+          initialValues={{
+            invoiceLines: [
+              line({
+                id: 5,
+                courseId: 1,
+                courseName: 'Course A',
+                courseClassId: 11,
+                classCode: 'A-1',
+                enrolmentId: 31,
+                enrolledStudent: 'Smith, John (Active)'
+              })
+            ]
+          }}
+        />
+      </TestEntry>
+    );
+
+    const input = (name: string) => (document.querySelector(`input[name="invoiceLines[0].${name}"]`) as HTMLInputElement)?.value;
+
+    await waitFor(() => {
+      expect(input('courseClassId')).toBe('A-1');
+      expect(input('enrolmentId')).toBe('Smith, John (Active)');
+    });
+
+    const entities = getPlainRecords.mock.calls.map(([entity]) => entity);
+    expect(entities).not.toContain('CourseClass');
+    expect(entities).not.toContain('Enrolment');
   });
 
   it('sets discount amount to 0 when discount is removed from a line that is not recalculated', async () => {

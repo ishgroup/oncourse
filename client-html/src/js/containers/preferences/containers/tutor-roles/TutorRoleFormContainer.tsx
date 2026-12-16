@@ -7,7 +7,7 @@ import { DefinedTutorRole } from '@api/model';
 import { usePrevious } from 'ish-ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { getFormValues, initialize, isDirty } from 'redux-form';
 import { showConfirm } from '../../../../common/actions';
@@ -28,18 +28,17 @@ const TutorRoleFormContainer = React.memo<any>(props => {
   const {
     dispatch,
     getTutorRole,
-    match: {
-      params: { id }
-    },
     onCreate,
     onUpdate,
     onDelete,
     tutorRoles,
     nextLocation,
-    history,
     isDirty,
     ...rest
   } = props;
+
+  const { id } = useParams();
+  const navigate = useNavigate();
 
   const [disableRouteConfirm, setDisableRouteConfirm] = useState<boolean>(false);
   const prevId = usePrevious(id);
@@ -55,7 +54,7 @@ const TutorRoleFormContainer = React.memo<any>(props => {
     }
 
     if (nextLocation && !isDirty) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }, [id, prevId, nextLocation, isDirty]);
 
@@ -106,4 +105,4 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   showConfirm: props => dispatch(showConfirm(props))
 });
 
-export default connect(mapStateToProps, mapDispatchToProps)(withRouter(TutorRoleFormContainer));
+export default connect(mapStateToProps, mapDispatchToProps)(TutorRoleFormContainer);

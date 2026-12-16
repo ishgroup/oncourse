@@ -34,6 +34,7 @@ import org.apache.logging.log4j.Logger;
 import org.quartz.JobKey;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 import static ish.oncourse.DefaultAccount.defaultAccountPreferences;
 import static ish.oncourse.server.services.ISchedulerService.BACKGROUND_JOBS_GROUP_ID;
@@ -62,6 +63,10 @@ public class PreferenceController extends CommonPreferenceController {
 			CUSTOM_LOGO_WHITE, CUSTOM_LOGO_WHITE_SMALL,
 			CUSTOM_LOGO_COLOUR, CUSTOM_LOGO_COLOUR_SMALL
 	);
+
+	// set while postingAssistantEventAfter runs a save: the assistant's settings event waits for it to return
+	private final ThreadLocal<Boolean> assistantEventDeferred = new ThreadLocal<>();
+	private final ThreadLocal<Boolean> assistantEventPending = new ThreadLocal<>();
 
 	@Inject
 	public PreferenceController(ICayenneService cayenneService, ISystemUserService systemUserService,
@@ -172,6 +177,43 @@ public class PreferenceController extends CommonPreferenceController {
 	 */
 	@Override
 	protected void assistantAvailabilityChanged() {
+		if (Boolean.TRUE.equals(assistantEventDeferred.get())) {
+			assistantEventPending.set(true);
+			return;
+		}
+		postAssistantSettingsChanged();
+	}
+
+	/**
+	 * Runs a save of preferences and lets the onCourse Assistant know its settings changed only once the save
+	 * returned, so after its transaction committed: a save that fails and is rolled back, e.g. on a later invalid
+	 * preference, drops no conversations.
+	 *
+	 * @param save the save, which commits its transaction before it returns
+	 * @return what the save returns
+	 */
+	public <T> T postingAssistantEventAfter(Supplier<T> save) {
+		if (Boolean.TRUE.equals(assistantEventDeferred.get())) {
+			return save.get();
+		}
+		assistantEventDeferred.set(true);
+		assistantEventPending.set(false);
+		boolean saved = false;
+		try {
+			T result = save.get();
+			saved = true;
+			return result;
+		} finally {
+			boolean post = saved && Boolean.TRUE.equals(assistantEventPending.get());
+			assistantEventDeferred.remove();
+			assistantEventPending.remove();
+			if (post) {
+				postAssistantSettingsChanged();
+			}
+		}
+	}
+
+	private void postAssistantSettingsChanged() {
 		eventService.postEvent(SystemEvent.valueOf(SystemEventType.ASSISTANT_SETTINGS_CHANGED,
 				new AssistantAvailability(getAssistantEnabled(), getAssistantAdminOnly())));
 	}

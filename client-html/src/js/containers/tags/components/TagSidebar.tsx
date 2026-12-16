@@ -4,14 +4,10 @@
  */
 
 import $t from '@t';
-import { History } from 'history';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import SideBarHeader from '../../../common/components/layout/side-bar-list/SideBarHeader';
-
-interface Props {
-  history: History;
-}
 
 const useStyles = makeAppStyles()(theme => ({
   root: {
@@ -21,27 +17,27 @@ const useStyles = makeAppStyles()(theme => ({
   }
 }));
 
-const getSelected = (history: History) => {
+const getSelected = (pathname: string) => {
   switch (true) {
-    case history.location.pathname.startsWith("/tags/tagGroup"):
+    case pathname.startsWith("/tags/tagGroup"):
       return 1;
-    case history.location.pathname.startsWith("/tags/checklist"):
+    case pathname.startsWith("/tags/checklist"):
       return 2;
     default:
       return 0;
   }
 };
 
-const TagSidebar = ({
-   history
- }: Props) => {
+const TagSidebar = () => {
   const { classes } = useStyles();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const selectHandler = route => () => {
-    history.push(route);
+    navigate(route);
   };
 
-  const selected = getSelected(history);
+  const selected = getSelected(location.pathname);
 
   return (
     <div className={classes.root}>

@@ -34,7 +34,6 @@ interface Props {
   clearState?: NoArgFunction;
   changeStep?: (step: number) => void;
   checkoutStep?: number;
-  match?: any;
 }
 
 const Checkout = React.memo<Props>(props => {

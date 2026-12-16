@@ -40,7 +40,6 @@ const getAuditsUrl = (id: number) => `audit?search=~"ImportTemplate" and entityI
 interface Props extends InjectedFormProps {
   isNew: boolean;
   values: any;
-  history: any;
   syncErrors: any;
   dispatch: Dispatch<IAction>
   onCreate: (template: ImportModel) => void;

@@ -23,6 +23,7 @@ import { format } from 'date-fns';
 import { appendTimezone, III_DD_MMM_YYYY_HH_MM, NoArgFunction, normalizeNumberToZero, StyledCheckbox } from 'ish-ui';
 import React, { useCallback, useEffect, useState } from 'react';
 import { connect } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { FormErrors, getFormInitialValues, getFormValues, initialize } from 'redux-form';
 import { addActionToQueue, checkPermissions, getUserPreferences } from '../../../common/actions';
@@ -48,7 +49,6 @@ import {
   DEFAULT_MINIMUM_PLACES_KEY,
   PLAIN_LIST_MAX_PAGE_SIZE
 } from '../../../constants/Config';
-import history from '../../../constants/History';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { CourseClassExtended } from '../../../model/entities/CourseClass';
 import { TimetableSession } from '../../../model/timetable';
@@ -69,6 +69,7 @@ import { postCourseClassSessions } from './components/timetable/actions';
 import CourseClassTimetableService from './components/timetable/services/CourseClassTimetableService';
 import { postCourseClassTutor, putCourseClassTutor } from './components/tutors/actions';
 import { validateTutorCreate, validateTutorUpdate } from './components/tutors/utils';
+import { COURSE_CLASS_TUTOR_ROLES_COLUMNS } from './constants';
 
 const manualLink = getManualLink("classes");
 
@@ -487,6 +488,8 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
     dispatch
   } = props;
 
+  const navigate = useNavigate();
+
   const [populatedInitial, setPopulatedInitial] = useState<CourseClassExtended>({ ...Initial });
   const [changedFields, setChangedFields] = useState([]);
 
@@ -562,10 +565,10 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
 
             searchParam.delete("courseId");
 
-            history.replace({
+            navigate({
               pathname,
               search: decodeURIComponent(searchParam.toString())
-            });
+            }, { replace: true });
           }
         });
       }
@@ -774,7 +777,7 @@ const mapDispatchToProps = (dispatch: Dispatch<IAction>) => ({
       getTutorRoles(
         null,
         null,
-        "name,description,active,currentPayrate.oncostRate,currentPayrate.rate,currentPayrate.type"
+        COURSE_CLASS_TUTOR_ROLES_COLUMNS
       )
     );
     dispatch(checkPermissions({ path: "/a/v1/list/option/payroll?entity=CourseClass", method: "PUT" }));

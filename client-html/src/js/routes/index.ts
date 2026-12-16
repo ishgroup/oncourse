@@ -202,7 +202,7 @@ export const routes: MainRoute[] = [
   },
   {
     title: "Tags",
-    path: "/tags/:id?",
+    path: "/tags",
     url: "/tags",
     noMenuLink: true,
     main: TagsApp,
