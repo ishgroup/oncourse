@@ -149,6 +149,15 @@ class AssistantApiImpl implements AssistantApi {
         return AssistantChangeSetStatusDTO.valueOf(status.name())
     }
 
+    // the review card is display only: a value the API doesn't know yet mustn't fail the whole card
+    private static AssistantChangeStatusDTO toDTO(AssistantChangeSet.ChangeStatus status) {
+        return status == null ? null : AssistantChangeStatusDTO.values().find { it.name() == status.name() }
+    }
+
+    private static AssistantSideEffectTypeDTO toDTO(AssistantChangeSet.SideEffectType type) {
+        return AssistantSideEffectTypeDTO.values().find { it.name() == type?.name() } ?: AssistantSideEffectTypeDTO.OTHER
+    }
+
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
         return cards.collect { AssistantCard card ->
             if (card.reviewCard) {
@@ -158,13 +167,11 @@ class AssistantApiImpl implements AssistantApi {
                         changes: changeSet.changes.collect { AssistantChangeSet.Change change ->
                             new AssistantChangeDTO(entity: change.entity, entityId: change.entityId, record: change.record,
                                     field: change.field, before: change.before, after: change.after,
-                                    status: change.status == null ? null : AssistantChangeStatusDTO.valueOf(change.status.name()))
+                                    status: toDTO(change.status))
                         },
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
                         sideEffects: new ArrayList<String>(changeSet.sideEffects),
-                        sideEffectTypes: changeSet.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it ->
-                            AssistantSideEffectTypeDTO.valueOf(it.name())
-                        },
+                        sideEffectTypes: changeSet.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it -> toDTO(it) },
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
                         notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])
