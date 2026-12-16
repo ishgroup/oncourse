@@ -197,10 +197,11 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
 
     /**
      * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, for failures that can't
-     * quote the conversation, the error message, e.g. the IAM action and resource of an AccessDenied or the reason
-     * the AWS credentials couldn't be loaded. Other messages may quote the prompt or the reply, which may contain
-     * student data, so they are left out: validation errors (400, 413, 422 and other statuses), malformed replies and failures while
-     * building the request.
+     * quote the conversation, the error message. Bedrock errors keep their message for 401, 403, 404, 408, 429 and
+     * 5xx (e.g. the IAM action and resource of an AccessDenied); AWS SDK service errors log their status only;
+     * timeouts, connection and credential failures keep their message. Everything else may quote the prompt or
+     * the reply, which may contain student data, so it logs its type only: other statuses (validation errors among
+     * them), malformed replies and failures while building the request.
      */
     static String describeFailure(RuntimeException e) {
         StringBuilder description = new StringBuilder("Bedrock call failed: ").append(e.getClass().getSimpleName());

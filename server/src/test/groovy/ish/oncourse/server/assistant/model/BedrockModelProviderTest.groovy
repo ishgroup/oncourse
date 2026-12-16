@@ -13,8 +13,9 @@ import com.anthropic.core.http.Headers
 import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.BadRequestException
 import com.anthropic.errors.ConflictException
-import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.PermissionDeniedException
+import com.anthropic.errors.RateLimitException
+import com.anthropic.errors.UnexpectedStatusCodeException
 import groovy.transform.CompileStatic
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -122,5 +123,19 @@ class BedrockModelProviderTest {
         SdkServiceException e = SdkServiceException.builder().message('Lost message').statusCode(400).build()
 
         Assertions.assertEquals('Bedrock call failed: SdkServiceException (HTTP 400)', BedrockModelProvider.describeFailure(e))
+    }
+
+    @Test
+    void statusBoundariesDecideTheMessage() {
+        Closure<String> describe = { int status ->
+            BedrockModelProvider.describeFailure(UnexpectedStatusCodeException.builder().statusCode(status)
+                    .headers(Headers.builder().build()).body(JsonValue.from([message: 'detail'])).build())
+        }
+        [401, 403, 404, 408, 429, 500, 503].each { int status ->
+            Assertions.assertTrue(describe(status).contains('detail'), describe(status))
+        }
+        [402, 409, 422, 499].each { int status ->
+            Assertions.assertFalse(describe(status).contains('detail'), describe(status))
+        }
     }
 }
