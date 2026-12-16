@@ -57,6 +57,7 @@ import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.Audit
+import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.license.LicenseService
@@ -429,6 +430,104 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals(1, ObjectSelect.query(Script).where(Script.NAME.eq(NAME)).selectCount(cayenneService.newContext))
     }
 
+    /**
+     * A report block sets the file every later message attaches: a plain email after it goes only to an onCourse
+     * user's address, never outside the college, and the card says the PDF is attached.
+     */
+    @Test
+    void reportIsNeverEmailedToAnOutsideAddress() {
+        createReport()
+        Map<String, Object> outside = input()
+        outside.put('blocks', reportEmailedTo('someone@elsewhere.example'))
+        ModelToolResult result = propose(SAM_ID, outside, false, [])
+        Assertions.assertTrue(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), result.content)
+        // an inactive user's address is outside too
+        ObjectContext context = cayenneService.newContext
+        SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
+        vera.isActive = false
+        context.commitChanges()
+        Map<String, Object> inactive = input()
+        inactive.put('blocks', reportEmailedTo('vera@example.edu'))
+        Assertions.assertTrue(propose(SAM_ID, inactive, false, []).error)
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+
+        // the address of an active user, in any case: proposed, and the card says the PDF goes to them
+        Map<String, Object> user = input()
+        user.put('blocks', reportEmailedTo('Sam@Example.edu'))
+        AssistantChangeSet changeSet = proposed(SAM_ID, user)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals('Email to Sam@Example.edu: Weekly enrolments, with the PDF report attached', changeSet.changes.find { it.field == 'Block 3: Message' }.after)
+        Assertions.assertTrue(changeSet.warnings.contains('Block 3 emails the PDF report of the records to Sam@Example.edu as an attachment.'), changeSet.warnings.toString())
+
+        // a change set changed to send it outside is never saved
+        Map<String, Object> target = new LinkedHashMap<String, Object>(changeSet.changes[0].target)
+        target.put('blocks', reportEmailedTo('someone@elsewhere.example'))
+        target.put('body', AutomationBlocks.render(AutomationBlocks.read(target.blocks)))
+        AssistantChangeSet tampered = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(SAM_ID, SESSION, REQUEST), ProposeAutomationTool.NAME, 'Save the automation', [
+                new AssistantChangeSet.Change('Script', null, 'Automation', 'Name', null, NAME, target,
+                        Collections.<String, Map<String, Object>>emptyMap())],
+                [], [], [], System.currentTimeMillis())
+        store.addChangeSet(tampered)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        String message = (refused.response.entity as ValidationErrorDTO).errorMessage
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), message)
+        Assertions.assertNull(automation(NAME))
+
+        service.confirm(changeSet.id)
+        Assertions.assertNotNull(automation(NAME))
+    }
+
+    @Test
+    void templateMessageAfterAReportWarnsThatEveryRecipientGetsThePdf() {
+        createReport()
+        Map<String, Object> templated = input()
+        templated.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                                 [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                                 [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+
+        AssistantChangeSet changeSet = proposed(SAM_ID, templated)
+
+        Assertions.assertTrue(changeSet.warnings.any { String it -> it.startsWith('Block 3 attaches the PDF report to every email it sends') }, changeSet.warnings.toString())
+        Assertions.assertEquals('Email template ish.email.enrolmentConfirmation to the records, with the PDF report attached',
+                changeSet.changes.find { it.field == 'Block 3: Message' }.after)
+    }
+
+    /**
+     * On a schedule, or On demand without an entity, the records are empty unless a query block finds them first.
+     */
+    @Test
+    void blocksWithNoRecordsToWorkOnAreWarnedOf() {
+        createReport()
+        Map<String, Object> scheduled = input()
+        scheduled.put('blocks', [[type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                                 [type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                                 [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, scheduled)
+        Assertions.assertEquals(['Block 1 has no query block before it, so it has no records when the automation runs on its schedule: add a query block before it.'],
+                changeSet.warnings.findAll { String it -> it.contains('no query block') }, changeSet.warnings.toString())
+
+        Map<String, Object> onDemand = input()
+        onDemand.put('name', 'On demand confirmations')
+        onDemand.put('trigger', [type: 'On demand', entity: '', schedule: ''])
+        onDemand.put('blocks', [[type: 'message', template: 'ish.email.enrolmentConfirmation']])
+        changeSet = proposed(SAM_ID, onDemand)
+        Assertions.assertTrue(changeSet.warnings.contains('Block 1 has no query block before it, so it has no records when the automation runs on demand without an entity: add a query block before it.'), changeSet.warnings.toString())
+
+        // the triggering records: no warning
+        [[type: 'On create', entity: 'Enrolment', schedule: ''], [type: 'On demand', entity: 'Enrolment', schedule: ''],
+         [type: 'Enrolment successful', entity: '', schedule: '']].eachWithIndex { Map<String, String> trigger, int index ->
+            Map<String, Object> triggered = input()
+            triggered.put('name', "Triggered confirmations ${index}".toString())
+            triggered.put('trigger', trigger)
+            triggered.put('blocks', [[type: 'message', template: 'ish.email.enrolmentConfirmation']])
+            AssistantChangeSet triggeredChangeSet = proposed(SAM_ID, triggered)
+            Assertions.assertFalse(triggeredChangeSet.warnings.any { String it -> it.contains('no query block') }, triggeredChangeSet.warnings.toString())
+        }
+    }
+
     @Test
     void nothingIsProposedOrConfirmedWhileDataChangesAreOff() {
         AssistantChangeSet changeSet = proposed(SAM_ID, input())
@@ -524,6 +623,23 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 trigger    : [type: 'Schedule', entity: '', schedule: 'Weekly (Monday about 7am)'],
                 blocks     : [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
                               [type: 'message', template: 'ish.email.enrolmentConfirmation']]] as Map<String, Object>
+    }
+
+    private static List<Object> reportEmailedTo(String to) {
+        return [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                [type: 'message', to: to, subject: 'Weekly enrolments', content: 'The enrolments of the week are attached.']] as List<Object>
+    }
+
+    private void createReport() {
+        ObjectContext context = cayenneService.newContext
+        Report report = context.newObject(Report)
+        report.name = 'Enrolment report'
+        report.keyCode = 'ish.onCourse.enrolmentReport'
+        report.entity = 'Enrolment'
+        report.body = '<jasperReport/>'
+        report.automationStatus = AutomationStatus.ENABLED
+        context.commitChanges()
     }
 
     private ModelToolResult propose(Long userId, Map<String, Object> input, boolean guidanceOnly, List<AssistantCard> cards) {

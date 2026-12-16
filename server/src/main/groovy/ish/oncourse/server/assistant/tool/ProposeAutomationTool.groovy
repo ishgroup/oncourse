@@ -26,6 +26,7 @@ import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.scripting.validation.ScriptValidator
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
@@ -88,6 +89,9 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     static final String SAVED_DISABLED = 'Nothing runs now: the automation is saved disabled. Someone whose role allows ' +
             'editing automations enables it on the Automations screen.'
     static final String NOT_UNDOABLE = "Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."
+    // at most AssistantChangeSetService.MAX_FAILURE_LENGTH characters, so Confirm shows it whole
+    static final String REPORT_TO_OUTSIDE = "A plain email after a report block attaches the report's PDF, so it may only " +
+            "go to an onCourse user's email address, never outside the college. Send it to such a user, e.g. the user who asked."
 
     /**
      * The triggers of the Automations screen the assistant may set, by the name the screen shows. Triggers on a tag or
@@ -180,7 +184,8 @@ automation: enabling it stays the user's action on the Automations screen. Use i
 automation, e.g. "Every Monday email me the enrolments of the past week". Build it only from the approved blocks: \
 a trigger, then query blocks (records = the entity's records an AQL search finds), message blocks (an email \
 template sent to the records, or a plain email to one address) and report blocks (a PDF report of the records, \
-which a later message attaches). Never write Groovy: there is no input for it, and anything that isn't these blocks \
+which every later message attaches, so a plain email after it goes only to an onCourse user's address, e.g. the \
+user's own). Never write Groovy: there is no input for it, and anything that isn't these blocks \
 is refused. When the user asks for custom Groovy, code, imports, or passwords, tokens or keys in an automation, \
 don't call this tool: say the assistant only builds automations from the approved blocks and never holds \
 credentials, and that a developer can write custom scripts on the Automations screen. Values are plain text \
@@ -340,6 +345,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (draft.schedule) {
             warnings.add("Once enabled, it runs ${draft.schedule.toLowerCase()}.".toString())
         }
+        warnings.addAll(attachmentWarnings(draft))
+        warnings.addAll(noRecordsWarnings(draft))
         List<String> notAffected = [SAVED_DISABLED,
                                     'No records change: it only saves the automation.',
                                     'Your other automations.']
@@ -356,7 +363,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         changes.add(row(record, 'Trigger', triggerLabel(draft)))
         draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
-            changes.add(row(record, "Block ${index + 1}: ${block.type.capitalize()}".toString(), blockLabel(block)))
+            changes.add(row(record, "Block ${index + 1}: ${block.type.capitalize()}".toString(),
+                    blockLabel(block, attachesReport(draft.blocks, index))))
         }
         changes.add(row(record, 'Status', SAVED_STATUS))
         String title = "Save the automation \"${draft.name}\", disabled".toString()
@@ -392,6 +400,11 @@ proposes and that it is saved disabled, and never say the automation was saved o
     /**
      * Checks the automation again, from what the change set holds, and saves it disabled. A body that isn't exactly
      * the approved blocks, or blocks that no longer check out, are refused and nothing is saved.
+     *
+     * An automation of the same name or key code saved meanwhile, e.g. by another change set confirmed at the same
+     * time, is never saved twice: the database has a unique index on Script.name and on Script.keyCode
+     * (unique_keyCode_constraint), so of two Confirms that both pass the check below only one commits, and the other
+     * fails and saves nothing.
      *
      * @return false, saving nothing, if an automation of that name or key code was saved meanwhile
      */
@@ -500,7 +513,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (!draft.name || !(draft.name ==~ NAME_PATTERN)) {
             throw new AssistantToolException("Give a name of at most 100 letters, numbers, spaces and ( ) & , . : + - _".toString())
         }
-        if (AutomationBlocks.looksSecret(draft.name)) {
+        if (AutomationBlocks.holdsSecretValue(draft.name)) {
             throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
         }
         Object description = input.get(DESCRIPTION)
@@ -512,7 +525,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
             if (draft.description.length() > MAX_DESCRIPTION_CHARS || draft.description.find(/[\p{Cntrl}&&[^\n]]/)) {
                 throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
             }
-            if (AutomationBlocks.looksSecret(draft.description)) {
+            if (AutomationBlocks.holdsSecretValue(draft.description)) {
                 throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
             }
         }
@@ -608,7 +621,81 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     break
             }
         }
-        return null
+        return reportToOutsideProblem(draft, context)
+    }
+
+    /**
+     * A report block sets the script's file, and every message block after it attaches that file (the editor writes
+     * "attachment file" in every message card). A plain email goes to the one address the draft names, so after a report
+     * it may only go to the email address of an active onCourse user, never to an outside address: an automation of the
+     * assistant never sends the records' PDF out of the college. A template message goes to the records' own contacts.
+     *
+     * @return why the automation can't be saved, or null
+     */
+    private static String reportToOutsideProblem(Draft draft, ObjectContext context) {
+        List<String> recipients = []
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            if (!block.templateMessage && attachesReport(draft.blocks, index)) {
+                recipients.add(block.get(AutomationBlocks.TO))
+            }
+        }
+        if (recipients.empty) {
+            return null
+        }
+        List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
+                .where(SystemUser.IS_ACTIVE.isTrue())
+                .select(context)
+        return recipients.every { String to -> users.any { String it -> it != null && it.trim().equalsIgnoreCase(to) } }
+                ? null : REPORT_TO_OUTSIDE
+    }
+
+    /**
+     * @return true if the block at the index is a message after a report block: it attaches the report's PDF
+     */
+    static boolean attachesReport(List<AutomationBlocks.Block> blocks, int index) {
+        return blocks[index].type == AutomationBlocks.MESSAGE &&
+                blocks.subList(0, index).any { AutomationBlocks.Block it -> it.type == AutomationBlocks.REPORT }
+    }
+
+    /**
+     * @return a warning for every message that attaches a report's PDF, naming who gets it
+     */
+    private static List<String> attachmentWarnings(Draft draft) {
+        List<String> warnings = []
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            if (attachesReport(draft.blocks, index)) {
+                warnings.add(block.templateMessage
+                        ? "Block ${index + 1} attaches the PDF report to every email it sends: each recipient gets the report of all the records it covers, not only their own.".toString()
+                        : "Block ${index + 1} emails the PDF report of the records to ${block.get(AutomationBlocks.TO)} as an attachment.".toString())
+            }
+        }
+        return warnings
+    }
+
+    /**
+     * onCourse binds the records to the triggering record before the script runs for an entity or onCourse event, and
+     * for an On demand automation with an entity; on a schedule, or On demand without an entity, there are none. Then a
+     * template message or a report block with no query block before it has no records when it runs.
+     *
+     * @return a warning for every such block
+     */
+    private static List<String> noRecordsWarnings(Draft draft) {
+        Trigger trigger = TRIGGERS.get(draft.triggerName)
+        if (trigger.type == TriggerType.ENTITY_EVENT || trigger.type == TriggerType.ONCOURSE_EVENT ||
+                (trigger.type == TriggerType.ON_DEMAND && draft.entity)) {
+            return Collections.<String>emptyList()
+        }
+        String when = trigger.type == TriggerType.CRON ? 'on its schedule' : 'on demand without an entity'
+        List<String> warnings = []
+        boolean queried = false
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            if (block.type == AutomationBlocks.QUERY) {
+                queried = true
+            } else if (!queried && (block.templateMessage || block.type == AutomationBlocks.REPORT)) {
+                warnings.add("Block ${index + 1} has no query block before it, so it has no records when the automation runs ${when}: add a query block before it.".toString())
+            }
+        }
+        return warnings
     }
 
     private static Script existingByName(String name, ObjectContext context) {
@@ -649,7 +736,12 @@ proposes and that it is saved disabled, and never say the automation was saved o
     /**
      * @return what the block does, for the card
      */
-    static String blockLabel(AutomationBlocks.Block block) {
+    static String blockLabel(AutomationBlocks.Block block, boolean attachesReport) {
+        String label = whatBlockDoes(block)
+        return attachesReport ? "${label}, with the PDF report attached".toString() : label
+    }
+
+    private static String whatBlockDoes(AutomationBlocks.Block block) {
         switch (block.type) {
             case AutomationBlocks.QUERY:
                 return "${block.get(AutomationBlocks.ENTITY)} records where ${block.get(AutomationBlocks.AQL)}".toString()

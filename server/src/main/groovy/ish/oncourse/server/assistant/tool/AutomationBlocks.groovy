@@ -98,7 +98,10 @@ final class AutomationBlocks {
 
     /**
      * Words and values of credentials: an automation never holds a secret, it uses a message template or an
-     * integration instead.
+     * integration instead. The words are checked only in a message's content, where a secret would be written out,
+     * e.g. "the password is ..."; a subject such as "Password reset" or a name is fine. The values are checked in every
+     * free-text field: the name, description, subject and content. AQL, key codes, addresses and file names are checked
+     * by their own patterns instead.
      */
     private static final Pattern SECRET_WORDS = ~/(?i)\b(passwords?|passwd|passphrase|secrets?|tokens?|api[ _-]?keys?|access[ _-]?keys?|private[ _-]?keys?|bearer|credentials?|client[ _-]?secret)\b/
     // an AWS access key id, a PEM block, or a long run of letters and digits such as an API key
@@ -284,14 +287,14 @@ final class AutomationBlocks {
         if (value.contains('\n')) {
             return "${field} must be one line.".toString()
         }
-        return plain(field, value, CODE_CHARS)
+        return plain(field, value, CODE_CHARS) ?: (holdsSecretValue(value) ? SECRET_REFUSED : null)
     }
 
     private static String contentValue(String value) {
         if (value.length() > MAX_CONTENT_CHARS) {
             return "content is too long, at most ${MAX_CONTENT_CHARS} characters.".toString()
         }
-        return plain(CONTENT, value, CODE_CHARS)
+        return plain(CONTENT, value, CODE_CHARS) ?: (looksSecret(value) ? SECRET_REFUSED : null)
     }
 
     private static String aqlValue(String value) {
@@ -312,17 +315,26 @@ final class AutomationBlocks {
         if (IMPORT.matcher(value).find()) {
             return "${field} has the word import followed by whitespace, which the Automations screen would read as a Groovy import. Reword it.".toString()
         }
-        if (looksSecret(value)) {
-            return SECRET_REFUSED
-        }
         return null
     }
 
     /**
+     * For a message's content, where a secret would be written out.
+     *
      * @return true if the text names or holds a credential, e.g. "password", "API key" or a long random-looking value
      */
     static boolean looksSecret(String value) {
-        return value != null && (SECRET_WORDS.matcher(value).find() || SECRET_VALUES.matcher(value).find())
+        return value != null && (SECRET_WORDS.matcher(value).find() || holdsSecretValue(value))
+    }
+
+    /**
+     * For every free-text field: the name, description, subject and content.
+     *
+     * @return true if the text holds what looks like a credential's value, e.g. an AWS access key id, a PEM block or a
+     * long random-looking value, whatever the words around it
+     */
+    static boolean holdsSecretValue(String value) {
+        return value != null && SECRET_VALUES.matcher(value).find()
     }
 
     /**
