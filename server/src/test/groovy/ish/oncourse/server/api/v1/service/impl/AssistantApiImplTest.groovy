@@ -13,6 +13,8 @@ import ish.oncourse.server.api.v1.model.AssistantCardDTO
 import ish.oncourse.server.api.v1.model.AssistantCardTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantSideEffectTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
@@ -219,6 +221,45 @@ class AssistantApiImplTest {
         // e.g. the conversation loaded again after Confirm: the card no longer offers it
         changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.APPLIED)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, api.sendMessage(request(null)).cards[0].status)
+    }
+
+    @Test
+    void reviewCardWithoutKindsOrClashCheckHasNoSideEffectTypesNorRowStatus() {
+        AssistantCardDTO review = api(new AssistantConversationService.Reply('c1', 'I proposed the new fee.', 7L,
+                [AssistantCard.forReview(changeSet())]), false).sendMessage(request(null)).cards[0]
+
+        Assertions.assertNull(review.changes[0].status)
+        Assertions.assertEquals([], review.sideEffectTypes)
+    }
+
+    @Test
+    void sideEffectTypesAndRowStatusGoToTheClientNextToTheirText() {
+        String notice = 'Automation "Fee change notice" runs when the class is saved and sends messages: it may notify up to 11 enrolled students.'
+        String website = 'The website lists this class: it will show the new fee.'
+        AssistantChangeSet changeSet = AssistantChangeSet.withSideEffects('change-set-2',
+                new AssistantRequest(1L, 's1', 'Move the First Aid class to Room 3'), 'propose_class_fee', 'Move HLTAID011-04',
+                [new AssistantChangeSet.Change('CourseClass', 1L, 'HLTAID011-04 Provide First Aid', 'Room', 'Room 1',
+                        'Room 3', [:], [:], AssistantChangeSet.ChangeStatus.FREE),
+                 new AssistantChangeSet.Change('CourseClass', 1L, 'HLTAID011-04 Provide First Aid', 'Tutor', 'J. Lee',
+                         'M. Nguyen', [:], [:], AssistantChangeSet.ChangeStatus.AVAILABLE),
+                 new AssistantChangeSet.Change('CourseClass', 1L, 'HLTAID011-04 Provide First Aid', 'Fee (inc tax)',
+                         '220.00', '250.00', [:], [:])],
+                [], [],
+                [new AssistantChangeSet.SideEffect(notice, AssistantChangeSet.SideEffectType.MESSAGE),
+                 new AssistantChangeSet.SideEffect(website, AssistantChangeSet.SideEffectType.WEBSITE),
+                 new AssistantChangeSet.SideEffect('Automation "Sync class to LMS" runs when the class is saved.', null)],
+                [], [], 0L)
+
+        AssistantCardDTO review = api(new AssistantConversationService.Reply('c1', 'I proposed the move.', 7L,
+                [AssistantCard.forReview(changeSet)]), false).sendMessage(request(null)).cards[0]
+
+        Assertions.assertEquals([AssistantChangeStatusDTO.FREE, AssistantChangeStatusDTO.AVAILABLE, null],
+                review.changes*.status)
+        // the text stays as the tool wrote it, the kinds come next to it in the same order; no kind is other
+        Assertions.assertEquals([notice, website, 'Automation "Sync class to LMS" runs when the class is saved.'],
+                review.sideEffects)
+        Assertions.assertEquals([AssistantSideEffectTypeDTO.MESSAGE, AssistantSideEffectTypeDTO.WEBSITE,
+                                 AssistantSideEffectTypeDTO.OTHER], review.sideEffectTypes)
     }
 
     @Test

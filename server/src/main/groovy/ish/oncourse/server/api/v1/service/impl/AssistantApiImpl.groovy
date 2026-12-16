@@ -21,6 +21,7 @@ import ish.oncourse.server.api.v1.model.AssistantChangeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
@@ -32,6 +33,7 @@ import ish.oncourse.server.api.v1.model.AssistantFeedbackRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.api.v1.model.AssistantSideEffectTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantUsageDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantChangeSetService
@@ -155,10 +157,14 @@ class AssistantApiImpl implements AssistantApi {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.REVIEW, title: card.title, changeSetId: changeSet.id,
                         changes: changeSet.changes.collect { AssistantChangeSet.Change change ->
                             new AssistantChangeDTO(entity: change.entity, entityId: change.entityId, record: change.record,
-                                    field: change.field, before: change.before, after: change.after)
+                                    field: change.field, before: change.before, after: change.after,
+                                    status: change.status == null ? null : AssistantChangeStatusDTO.valueOf(change.status.name()))
                         },
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
                         sideEffects: new ArrayList<String>(changeSet.sideEffects),
+                        sideEffectTypes: changeSet.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it ->
+                            AssistantSideEffectTypeDTO.valueOf(it.name())
+                        },
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
                         notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])

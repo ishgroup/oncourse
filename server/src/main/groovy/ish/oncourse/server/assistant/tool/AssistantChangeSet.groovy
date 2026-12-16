@@ -63,6 +63,84 @@ final class AssistantChangeSet {
     }
 
     /**
+     * What onCourse's clash check found for the new value of a change to the room or tutor of a class or session
+     */
+    enum ChangeStatus {
+        /**
+         * The room is free at that time
+         */
+        FREE,
+        /**
+         * The tutor is available at that time
+         */
+        AVAILABLE,
+        /**
+         * The room is booked by another session at that time
+         */
+        CLASH,
+        /**
+         * The tutor is rostered on another session at that time
+         */
+        BUSY
+    }
+
+    /**
+     * Kind of a side effect, for the icon the card shows with it
+     */
+    enum SideEffectType {
+        /**
+         * The class or its sessions move to another date
+         */
+        DATE_MOVE,
+        /**
+         * The room and tutor bookings stay as they are
+         */
+        BOOKING_KEPT,
+        /**
+         * A website listing will show the change
+         */
+        WEBSITE,
+        /**
+         * Students may be messaged, e.g. by an automation
+         */
+        MESSAGE,
+        /**
+         * Anything else, e.g. an automation that sends no messages
+         */
+        OTHER
+    }
+
+    /**
+     * A side effect with its kind: the text is what the card and the AI model get, the kind only picks the card's icon
+     */
+    static final class SideEffect {
+
+        final String text
+
+        final SideEffectType type
+
+        SideEffect(String text, SideEffectType type) {
+            this.text = text
+            this.type = type
+        }
+
+        @Override
+        boolean equals(Object other) {
+            return other instanceof SideEffect && text == ((SideEffect) other).text && type == ((SideEffect) other).type
+        }
+
+        @Override
+        int hashCode() {
+            return Objects.hash(text, type)
+        }
+
+        @Override
+        String toString() {
+            return "SideEffect{${type}: ${text}}"
+        }
+    }
+
+    /**
      * One record of the card, with its value before and after the change.
      */
     static final class Change {
@@ -99,8 +177,23 @@ final class AssistantChangeSet {
          */
         final Map<String, Map<String, Object>> proposedRecords
 
+        /**
+         * What onCourse's clash check found for the new room or tutor, shown with the new value; null when it didn't
+         * check, e.g. for a fee change. Never guessed
+         */
+        final ChangeStatus status
+
         Change(String entity, Long entityId, String record, String field, String before, String after,
                Map<String, Object> target, Map<String, Map<String, Object>> proposedRecords) {
+            this(entity, entityId, record, field, before, after, target, proposedRecords, null)
+        }
+
+        /**
+         * @param status what onCourse's clash check found for the new room or tutor, or null if it didn't check
+         */
+        Change(String entity, Long entityId, String record, String field, String before, String after,
+               Map<String, Object> target, Map<String, Map<String, Object>> proposedRecords, ChangeStatus status) {
+            this.status = status
             this.entity = entity
             this.entityId = entityId
             this.record = record
@@ -166,6 +259,12 @@ final class AssistantChangeSet {
     final List<String> sideEffects
 
     /**
+     * The kind of each side effect, in the order of {@link #sideEffects} and as many; empty when the tool that built
+     * them didn't give their kinds. Only for the card's icons: the AI model gets the side effects' text alone
+     */
+    final List<SideEffectType> sideEffectTypes
+
+    /**
      * Why the change can't be confirmed, e.g. the user's role doesn't allow it or a record isn't valid with it.
      * Confirm is offered only without any
      */
@@ -226,6 +325,14 @@ final class AssistantChangeSet {
     AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
                        List<String> notAffected, List<String> warnings, List<String> sideEffects, List<String> problems,
                        List<String> notUndoable, long created) {
+        this(id, request, toolName, title, changes, notAffected, warnings, sideEffects,
+                Collections.<SideEffectType>emptyList(), problems, notUndoable, created)
+    }
+
+    private AssistantChangeSet(String id, AssistantRequest request, String toolName, String title, List<Change> changes,
+                               List<String> notAffected, List<String> warnings, List<String> sideEffects,
+                               List<SideEffectType> sideEffectTypes, List<String> problems, List<String> notUndoable,
+                               long created) {
         this.id = id
         this.userId = request.userId
         this.sessionId = request.sessionId
@@ -237,10 +344,25 @@ final class AssistantChangeSet {
         this.notAffected = Collections.unmodifiableList(new ArrayList<String>(notAffected))
         this.warnings = Collections.unmodifiableList(new ArrayList<String>(warnings))
         this.sideEffects = Collections.unmodifiableList(new ArrayList<String>(sideEffects))
+        this.sideEffectTypes = Collections.unmodifiableList(new ArrayList<SideEffectType>(sideEffectTypes))
         this.problems = Collections.unmodifiableList(new ArrayList<String>(problems))
         this.notUndoable = Collections.unmodifiableList(new ArrayList<String>(notUndoable))
         this.created = created
         this.lastUsed = created
+    }
+
+    /**
+     * A change set whose side effects come with their kinds, for the card's icons.
+     *
+     * @param sideEffects what else happens when the change is confirmed, which can't be undone, each with its kind
+     */
+    static AssistantChangeSet withSideEffects(String id, AssistantRequest request, String toolName, String title,
+                                              List<Change> changes, List<String> notAffected, List<String> warnings,
+                                              List<SideEffect> sideEffects, List<String> problems,
+                                              List<String> notUndoable, long created) {
+        return new AssistantChangeSet(id, request, toolName, title, changes, notAffected, warnings,
+                sideEffects.collect { SideEffect it -> it.text },
+                sideEffects.collect { SideEffect it -> it.type ?: SideEffectType.OTHER }, problems, notUndoable, created)
     }
 
     /**
