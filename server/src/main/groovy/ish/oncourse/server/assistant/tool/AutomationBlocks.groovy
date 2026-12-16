@@ -329,7 +329,7 @@ final class AutomationBlocks {
      * @return true if the text names or holds a credential, e.g. "password", "API key" or a long random-looking value
      */
     static boolean looksSecret(String value) {
-        return value != null && (SECRET_WORDS.matcher(value).find() || holdsSecretValue(value))
+        return value != null && (SECRET_WORDS.matcher(value).find() || holdsSecret(value))
     }
 
     /**

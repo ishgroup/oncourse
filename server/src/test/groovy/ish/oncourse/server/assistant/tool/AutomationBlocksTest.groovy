@@ -214,6 +214,7 @@ class AutomationBlocksTest {
                 [type: 'message', to: 'a@example.edu', subject: 'Temp password: Abc123!', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Token=abc', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Your passcode is 4821', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Login', content: 'Your passcode is 4821'],
                 // a credential's value in the AQL search
                 [type: 'query', entity: 'Contact', query: 'notes contains "AKIAABCDEFGHIJKLMNOP"'],
                 [type: 'query', entity: 'Contact', query: 'notes contains "sk3a9f0c2b7e4d1a8b6c5d4e3f2a1b0c9d8e7f6"'],
