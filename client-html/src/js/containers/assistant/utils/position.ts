@@ -8,6 +8,7 @@ import { APP_BAR_HEIGHT } from '../../../constants/Config';
 import {
   ASSISTANT_BUTTON_SIZE,
   ASSISTANT_EDGE_MARGIN,
+  ASSISTANT_PANEL_LARGE_SIZE,
   ASSISTANT_PANEL_MIN_HEIGHT,
   ASSISTANT_PANEL_MIN_WIDTH,
   ASSISTANT_POSITION_STORAGE_KEY
@@ -146,6 +147,39 @@ export const clampPanelSize = (size: AssistantSize): AssistantSize => {
  * The panel's place and size in the window
  */
 export type AssistantPanelBox = AssistantPosition & AssistantSize;
+
+/**
+ * @return the box with its size kept within the panel's minimum and the window, then its position keeping it inside
+ * the window
+ */
+export const clampPanelBox = (box: AssistantPanelBox): AssistantPanelBox => {
+  const size = clampPanelSize(box);
+  return { ...clampPosition(box, size.width, size.height), ...size };
+};
+
+// how much smaller than the Larger size the panel may be and still count as large
+const LARGE_SIZE_TOLERANCE = 8;
+
+/**
+ * @return the size of the Larger size button: the Larger size, kept inside the window, without making a side smaller
+ * than it is
+ */
+export const enlargedPanelSize = (size: AssistantSize): AssistantSize => clampPanelSize({
+  width: Math.max(size?.width || 0, ASSISTANT_PANEL_LARGE_SIZE.width),
+  height: Math.max(size?.height || 0, ASSISTANT_PANEL_LARGE_SIZE.height)
+});
+
+/**
+ * @return true if the panel is about as large as the Larger size, or as the window lets it be, so the size button gives
+ * it back its own size; null, the panel's own size, is never large
+ */
+export const isLargePanelSize = (size: AssistantSize): boolean => {
+  if (!size) {
+    return false;
+  }
+  const large = clampPanelSize(ASSISTANT_PANEL_LARGE_SIZE);
+  return size.width >= large.width - LARGE_SIZE_TOLERANCE && size.height >= large.height - LARGE_SIZE_TOLERANCE;
+};
 
 /**
  * The edges of the panel a resize handle moves

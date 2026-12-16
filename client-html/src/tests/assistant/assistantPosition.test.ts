@@ -6,16 +6,20 @@
 import {
   ASSISTANT_BUTTON_SIZE,
   ASSISTANT_EDGE_MARGIN,
+  ASSISTANT_PANEL_LARGE_SIZE,
   ASSISTANT_PANEL_MIN_HEIGHT,
   ASSISTANT_PANEL_MIN_WIDTH,
   ASSISTANT_POSITION_STORAGE_KEY
 } from '../../js/containers/assistant/constants';
 import {
+  clampPanelBox,
   clampPanelSize,
   clampPosition,
   DEFAULT_ASSISTANT_POSITION,
+  enlargedPanelSize,
   getStoredPanelSize,
   getStoredPosition,
+  isLargePanelSize,
   resizePanelBox,
   restingButtonBox,
   storePanelSize,
@@ -202,6 +206,53 @@ describe("assistant button and panel position", () => {
         width: 300 - 2 * ASSISTANT_EDGE_MARGIN,
         height: 350 - 2 * ASSISTANT_EDGE_MARGIN
       });
+    });
+  });
+
+  describe("the panel's box and the Larger size", () => {
+    const { innerWidth, innerHeight } = window;
+
+    afterEach(() => {
+      setWindowSize(innerWidth, innerHeight);
+    });
+
+    it("keeps the box inside the window, its size first", () => {
+      // jsdom's window is 1024 x 768: the Larger size fits 640 x 752, at the bottom edge
+      expect(clampPanelBox({
+        right: 50, bottom: 300, ...ASSISTANT_PANEL_LARGE_SIZE
+      })).toEqual({
+        right: 50, bottom: ASSISTANT_EDGE_MARGIN, width: 640, height: 768 - 2 * ASSISTANT_EDGE_MARGIN
+      });
+      expect(clampPanelBox({
+        right: 900, bottom: 20, width: 500, height: 500
+      })).toEqual({
+        right: 1024 - 500 - ASSISTANT_EDGE_MARGIN, bottom: 20, width: 500, height: 500
+      });
+      expect(clampPanelBox({
+        right: 24, bottom: 80, width: 420, height: 600
+      })).toEqual({
+        right: 24, bottom: 80, width: 420, height: 600
+      });
+    });
+
+    it("enlarges to the Larger size inside the window, without making a side smaller", () => {
+      expect(enlargedPanelSize(null)).toEqual({ width: 640, height: 752 });
+      expect(enlargedPanelSize({ width: 430, height: 640 })).toEqual({ width: 640, height: 752 });
+      expect(enlargedPanelSize({ width: 800, height: 500 })).toEqual({ width: 800, height: 752 });
+      expect(enlargedPanelSize({ width: 5000, height: 300 })).toEqual({ width: 1024 - 2 * ASSISTANT_EDGE_MARGIN, height: 752 });
+    });
+
+    it("is large only at about the Larger size, or as large as the window lets it be", () => {
+      expect(isLargePanelSize(null)).toBe(false);
+      expect(isLargePanelSize({ width: 430, height: 640 })).toBe(false);
+      expect(isLargePanelSize({ width: 600, height: 752 })).toBe(false);
+      expect(isLargePanelSize({ width: 640, height: 752 })).toBe(true);
+      expect(isLargePanelSize({ width: 635, height: 745 })).toBe(true);
+      expect(isLargePanelSize({ width: 900, height: 760 })).toBe(true);
+
+      setWindowSize(500, 450);
+      expect(isLargePanelSize({ width: 484, height: 434 })).toBe(true);
+      expect(isLargePanelSize({ width: 420, height: 434 })).toBe(false);
     });
   });
 

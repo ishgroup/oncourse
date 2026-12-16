@@ -186,7 +186,10 @@ const useStyles = makeAppStyles()(theme => ({
     padding: theme.spacing(1, 1.5, 1, 2.5),
     borderBottom: `1px solid ${theme.palette.divider}`
   },
+  // above the resize handles in the panel's corners, so a click anywhere on a button reaches it
   headerButtons: {
+    position: "relative",
+    zIndex: 3,
     display: "flex",
     alignItems: "center",
     flexShrink: 0,

@@ -4,14 +4,16 @@
  */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ASSISTANT_PANEL_HEIGHT, ASSISTANT_PANEL_LARGE_SIZE, ASSISTANT_PANEL_WIDTH } from '../constants';
 import {
   AssistantPanelBox,
   AssistantPosition,
   AssistantResizeEdges,
   AssistantSize,
+  clampPanelBox,
   clampPanelSize,
+  enlargedPanelSize,
   getStoredPanelSize,
+  isLargePanelSize,
   resizePanelBox,
   storePanelSize
 } from './position';
@@ -100,19 +102,29 @@ export const useResizable = (
 
   const current = size ? clampPanelSize(size) : null;
 
-  const endResize = () => {
+  const boxAt = (started: Resize, e: React.PointerEvent<HTMLElement>): AssistantPanelBox =>
+    resizePanelBox(started.from, edgesOf(started.handle), e.clientX - started.x, e.clientY - started.y);
+
+  // a resize ends where the pointer was released, or where it last moved to when the resize was cut short, e.g. when
+  // the panel starts collapsing; the box is kept inside the window as it is now
+  const endResize = (e: React.PointerEvent<HTMLElement> = null) => {
     const started = resize.current;
     if (!started) {
       return;
     }
     resize.current = null;
     setResizing(null);
-    const { last, from } = started;
-    if (last !== from) {
-      storePanelSize({ width: last.width, height: last.height });
-      if (last.right !== from.right || last.bottom !== from.bottom) {
-        moveTo({ right: last.right, bottom: last.bottom }, true);
-      }
+    const { from } = started;
+    const last = e ? boxAt(started, e) : started.last;
+    if (last.width === from.width && last.height === from.height && last.right === from.right && last.bottom === from.bottom) {
+      return;
+    }
+    const box = clampPanelBox(last);
+    setSize({ width: box.width, height: box.height });
+    storePanelSize({ width: box.width, height: box.height });
+    // compared with where the resize started: the position given now already follows the right and bottom edges moved
+    if (box.right !== from.right || box.bottom !== from.bottom) {
+      moveTo({ right: box.right, bottom: box.bottom }, true);
     }
   };
 
@@ -150,16 +162,17 @@ export const useResizable = (
       if (!started || started.pointerId !== e.pointerId) {
         return;
       }
-      const box = resizePanelBox(started.from, edgesOf(started.handle), e.clientX - started.x, e.clientY - started.y);
-      started.last = box;
-      setSize({ width: box.width, height: box.height });
-      if (box.right !== started.from.right || box.bottom !== started.from.bottom) {
+      const box = boxAt(started, e);
+      // the right and bottom edges are the position, also when they come back to where they were
+      if (box.right !== started.last.right || box.bottom !== started.last.bottom) {
         moveTo({ right: box.right, bottom: box.bottom });
       }
+      started.last = box;
+      setSize({ width: box.width, height: box.height });
     },
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
       if (resize.current?.pointerId === e.pointerId) {
-        endResize();
+        endResize(e);
       }
     },
     onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
@@ -174,13 +187,23 @@ export const useResizable = (
     }
   });
 
-  // larger than the panel's own size, which the size button then gives back
-  const large = Boolean(current) && (current.width > ASSISTANT_PANEL_WIDTH || current.height > ASSISTANT_PANEL_HEIGHT);
+  // about the Larger size, or as large as the window lets it be: the size button then gives back the panel's own size
+  const large = isLargePanelSize(current);
 
   const toggleLarge = () => {
-    const next = large ? null : clampPanelSize(ASSISTANT_PANEL_LARGE_SIZE);
-    setSize(next);
-    storePanelSize(next);
+    if (large) {
+      // smaller at the same right and bottom edges, it stays inside the window
+      setSize(null);
+      storePanelSize(null);
+      return;
+    }
+    const box = clampPanelBox({ ...position, ...enlargedPanelSize(current) });
+    setSize({ width: box.width, height: box.height });
+    storePanelSize({ width: box.width, height: box.height });
+    // grown towards the top left, as far as the window lets it, then moved to stay inside it
+    if (box.right !== position.right || box.bottom !== position.bottom) {
+      moveTo({ right: box.right, bottom: box.bottom }, true);
+    }
   };
 
   return {
