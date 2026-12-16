@@ -402,9 +402,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
      * the approved blocks, or blocks that no longer check out, are refused and nothing is saved.
      *
      * An automation of the same name or key code saved meanwhile, e.g. by another change set confirmed at the same
-     * time, is never saved twice: the database has a unique index on Script.name and on Script.keyCode
-     * (unique_keyCode_constraint), so of two Confirms that both pass the check below only one commits, and the other
-     * fails and saves nothing.
+     * time, is never saved twice: the database schema has a unique index on Script.name (index name, in
+     * 01.initial.schema.yml) and on Script.keyCode (unique_keyCode_constraint, in 143.upgrade.yml), so of two Confirms
+     * that both pass the check below only one commits, and the other fails and saves nothing. The test database is
+     * built from the Cayenne model without these indexes, so no test covers this.
      *
      * @return false, saving nothing, if an automation of that name or key code was saved meanwhile
      */
