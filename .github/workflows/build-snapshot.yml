@@ -2,6 +2,11 @@ name: Build and download SNAPSHOT
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  # the help-docs index signs in to AWS with OIDC
+  id-token: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -18,8 +23,26 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Clean
+        run: ./gradlew clean
+
+      # A snapshot still builds without the index, e.g. while the docs site is down: the check below warns.
+      - name: Help-docs index
+        continue-on-error: true
+        uses: ./.github/actions/help-docs-index
+        with:
+          release: 99-SNAPSHOT
+          role-arn: ${{ vars.AWS_ROLE_ARN }}
+
+      # no clean here: it would delete the help-docs index
       - name: Build artifacts
-        run: ./gradlew clean server:build types:build -x types:test -x server:test -x client-html:test
+        run: ./gradlew server:build types:build -x types:test -x server:test -x client-html:test
+
+      - name: Check the help-docs index is in the jar
+        run: |
+          if ! unzip -l server/build/libs/onCourseServer.jar | grep -q "help-docs-99-SNAPSHOT.json.gz"; then
+            echo "::warning title=Help-docs index::the snapshot has no help-docs index, the assistant can't search the help docs"
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
