@@ -1,0 +1,67 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ *  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.model
+
+import com.anthropic.core.JsonValue
+import com.anthropic.core.http.Headers
+import com.anthropic.errors.AnthropicInvalidDataException
+import com.anthropic.errors.BadRequestException
+import com.anthropic.errors.PermissionDeniedException
+import groovy.transform.CompileStatic
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+
+@CompileStatic
+class BedrockModelProviderTest {
+
+    private static JsonValue errorBody(String message) {
+        JsonValue.from([type: 'error', error: [type: 'invalid_request_error', message: message]])
+    }
+
+    @Test
+    void accessDeniedIsDescribedWithItsMessage() {
+        String denied = 'User: arn:aws:iam::123456789012:user/college.test is not authorized to perform: ' +
+                'bedrock:InvokeModel on resource: arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.titan-embed-text-v2:0'
+        PermissionDeniedException e = PermissionDeniedException.builder()
+                .headers(Headers.builder().build())
+                .body(errorBody(denied))
+                .build()
+
+        String description = BedrockModelProvider.describeFailure(e)
+
+        Assertions.assertTrue(description.startsWith('Bedrock call failed: PermissionDeniedException (HTTP 403): '), description)
+        Assertions.assertTrue(description.contains('bedrock:InvokeModel on resource'), description)
+    }
+
+    @Test
+    void validationErrorIsDescribedWithoutItsMessage() {
+        BadRequestException e = BadRequestException.builder()
+                .headers(Headers.builder().build())
+                .body(errorBody('messages.0.content: Lost message'))
+                .build()
+
+        Assertions.assertEquals('Bedrock call failed: BadRequestException (HTTP 400)', BedrockModelProvider.describeFailure(e))
+    }
+
+    @Test
+    void malformedReplyIsDescribedWithoutItsMessage() {
+        Assertions.assertEquals('Bedrock call failed: AnthropicInvalidDataException',
+                BedrockModelProvider.describeFailure(new AnthropicInvalidDataException('reply text: Lost message')))
+    }
+
+    @Test
+    void otherFailuresAreDescribedWithTheirShortenedMessage() {
+        String description = BedrockModelProvider.describeFailure(
+                new IllegalStateException('Unable to load credentials\n from any of the providers ' + 'x' * 1000))
+
+        Assertions.assertTrue(description.startsWith(
+                'Bedrock call failed: IllegalStateException: Unable to load credentials from any of the providers'), description)
+        Assertions.assertTrue(description.length() < 400, description)
+    }
+}

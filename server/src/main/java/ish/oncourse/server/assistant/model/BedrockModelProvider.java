@@ -18,6 +18,9 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.core.RequestOptions;
 import com.anthropic.core.Timeout;
 import com.anthropic.core.http.StreamResponse;
+import com.anthropic.errors.AnthropicInvalidDataException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.errors.SseException;
 import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
@@ -80,7 +83,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             message = accumulator.message();
         } catch (RuntimeException e) {
             // AnthropicException, timeouts, missing AWS credentials and the like
-            throw new AssistantModelException("Bedrock call failed: " + e.getClass().getSimpleName(), e);
+            throw new AssistantModelException(describeFailure(e), e);
         }
 
         ModelReply reply = toReply(message, config.getModelId());
@@ -185,6 +188,35 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             }
         }
         return builder.build();
+    }
+
+    static final int FAILURE_DETAIL_MAX_LENGTH = 300;
+
+    /**
+     * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, where it can't quote the
+     * conversation, the error message, e.g. the IAM action and resource of an AccessDenied. Validation errors
+     * (400, 413, 422) and malformed replies may quote the prompt or the reply, which may contain student data, so
+     * their messages are left out.
+     */
+    static String describeFailure(RuntimeException e) {
+        StringBuilder description = new StringBuilder("Bedrock call failed: ").append(e.getClass().getSimpleName());
+        String detail;
+        if (e instanceof AnthropicServiceException) {
+            AnthropicServiceException serviceFailure = (AnthropicServiceException) e;
+            int status = serviceFailure.statusCode();
+            description.append(" (HTTP ").append(status).append(')');
+            detail = status == 400 || status == 413 || status == 422 ? null
+                    : serviceFailure.apiMessage().orElse(e.getMessage());
+        } else if (e instanceof AnthropicInvalidDataException || e instanceof SseException) {
+            detail = null;
+        } else {
+            // missing AWS credentials, timeouts, connection failures and the like
+            detail = e.getMessage();
+        }
+        if (StringUtils.isNotBlank(detail)) {
+            description.append(": ").append(StringUtils.abbreviate(StringUtils.normalizeSpace(detail), FAILURE_DETAIL_MAX_LENGTH));
+        }
+        return description.toString();
     }
 
     private static Tool toTool(ModelTool tool) {

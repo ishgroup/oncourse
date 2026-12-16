@@ -4,6 +4,10 @@ Description: >-
   and the scoped invoke policy for the college's IAM group (runbook 2.2).
   One stack per college, named oncourse-assistant-<college>.
 
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
 Parameters:
   College:
     Type: String
@@ -21,6 +25,10 @@ Parameters:
     Type: String
     Default: anthropic.claude-sonnet-5-5
     Description: Foundation model id the source profile routes to; change it together with SourceProfileId
+  EmbeddingModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+    Description: Bedrock embedding model of the help-docs search; match assistant.embeddingModelId in onCourse.yml
 
 Resources:
   AssistantProfile:
@@ -46,7 +54,9 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Metadata:
       com.aws.cloudformation.Context:
-        why: Lets the college's onCourse instance invoke only its own profile and the models it routes to.
+        why: Lets the college's onCourse instance invoke only its own profile and the models it routes to, plus the help-docs embedding model.
+        must:
+          - The embedding model is allowed only in ap-southeast-2 (data residency).
     Properties:
       ManagedPolicyName: !Sub 'oncourse-assistant-${College}-invoke'
       Description: !Sub 'Invoke Bedrock through the oncourse-assistant-${College} inference profile'
@@ -75,6 +85,12 @@ Resources:
             Condition:
               ArnEquals:
                 bedrock:InferenceProfileArn: !GetAtt AssistantProfile.InferenceProfileArn
+          # Query embeddings of the help-docs search (assistant.embeddingModelId); without them the search
+          # falls back to keywords. Titan has no inference profile, so it is called directly, in ap-southeast-2 only.
+          - Sid: HelpDocsQueryEmbeddings
+            Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource: !Sub 'arn:aws:bedrock:ap-southeast-2::foundation-model/${EmbeddingModelId}'
 
 Outputs:
   InferenceProfileArn:
