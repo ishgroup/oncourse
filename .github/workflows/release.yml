@@ -59,13 +59,14 @@ jobs:
     - name: Clean
       run: ./gradlew clean -PreleaseVersion=${{steps.format.outputs.value}}
 
-    # A release ships no partial index: the release fails if the index can't be built.
+    # A release ships no partial or keyword-only index: the release fails if the index can't be built with embeddings.
     - name: Help-docs index
       uses: ./.github/actions/help-docs-index
       with:
         release: ${{ steps.format.outputs.value }}
         role-arn: ${{ vars.AWS_ROLE_ARN }}
         cache: 'false'
+        require-embeddings: 'true'
 
     # no clean here: it would delete the help-docs index
     - name: Build artifacts

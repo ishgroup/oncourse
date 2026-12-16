@@ -12,9 +12,13 @@ inputs:
     required: false
     default: ''
   aws-region:
-    description: AWS region of the embedding model, ap-southeast-2 or ap-southeast-4
+    description: AWS region of the embedding model; the role's policy allows ap-southeast-2
     required: false
     default: ap-southeast-2
+  require-embeddings:
+    description: Fail instead of building a keyword-only index when no role is given (releases)
+    required: false
+    default: 'false'
   cache:
     description: Reuse an index built for the same release and embedder earlier the same UTC day
     required: false
@@ -33,9 +37,13 @@ runs:
       shell: bash
       env:
         ROLE_ARN: ${{ inputs.role-arn }}
+        REQUIRE_EMBEDDINGS: ${{ inputs.require-embeddings }}
       run: |
         if [[ -n "$ROLE_ARN" ]]; then
           echo "embedder=bedrock" >> "$GITHUB_OUTPUT"
+        elif [[ "$REQUIRE_EMBEDDINGS" == "true" ]]; then
+          echo "::error title=Help-docs index::No AWS role given, and this build needs an index with embeddings"
+          exit 1
         else
           echo "::warning title=Help-docs index::No AWS role given: building a keyword-only index, search quality is lower"
           echo "embedder=none" >> "$GITHUB_OUTPUT"
@@ -50,14 +58,15 @@ runs:
         role-to-assume: ${{ inputs.role-arn }}
         aws-region: ${{ inputs.aws-region }}
 
-    # The docs aren't versioned, so a cached index is kept for a day at most. Outside build/, so clean keeps it.
+    # The docs aren't versioned, so a cached index is kept for a day at most, and a change to the ingestion code
+    # builds a new one. Outside build/, so clean keeps it.
     - name: Restore the index
       id: cache
       if: ${{ inputs.cache == 'true' }}
       uses: actions/cache@v4
       with:
         path: ${{ steps.mode.outputs.dir }}
-        key: help-docs-${{ inputs.release }}-${{ steps.mode.outputs.embedder }}-${{ steps.mode.outputs.day }}
+        key: help-docs-${{ inputs.release }}-${{ steps.mode.outputs.embedder }}-${{ steps.mode.outputs.day }}-${{ hashFiles('server/src/main/groovy/ish/oncourse/server/assistant/helpdocs/**') }}
 
     - name: Build the index
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}
