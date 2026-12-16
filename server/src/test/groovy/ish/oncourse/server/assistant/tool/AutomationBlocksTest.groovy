@@ -210,6 +210,13 @@ class AutomationBlocksTest {
                 // a credential's value in the subject, whatever the words around it
                 [type: 'message', to: 'a@example.edu', subject: 'Key AKIAABCDEFGHIJKLMNOP', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Ref sk3a9f0c2b7e4d1a8b6c5d4e3f2a1b0c9d8e7f6', content: 'x'],
+                // a credential's word with a value after it, in the subject
+                [type: 'message', to: 'a@example.edu', subject: 'Temp password: Abc123!', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Token=abc', content: 'x'],
+                [type: 'message', to: 'a@example.edu', subject: 'Your passcode is 4821', content: 'x'],
+                // a credential's value in the AQL search
+                [type: 'query', entity: 'Contact', query: 'notes contains "AKIAABCDEFGHIJKLMNOP"'],
+                [type: 'query', entity: 'Contact', query: 'notes contains "sk3a9f0c2b7e4d1a8b6c5d4e3f2a1b0c9d8e7f6"'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             AssistantToolException e = Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
             Assertions.assertTrue(e.message.contains(AutomationBlocks.SECRET_REFUSED), e.message)
@@ -232,9 +239,12 @@ class AutomationBlocksTest {
                 [type: 'report', keycode: 'ish.onCourse.passwordReset2026ReportForAllStudentsByCourse', fileName: 'Password reset'],
                 [type: 'message', template: longKeyCode],
                 [type: 'message', to: 'a@example.edu', subject: 'Password reset', content: 'Your login was reset: sign in on the portal.'],
+                // the words alone, or "is" starting another word, outside the content
+                [type: 'query', entity: 'Contact', query: 'password is "x" and token is "abc"'],
+                [type: 'message', to: 'a@example.edu', subject: 'Password issues and Token issuer', content: 'See the portal.'],
         ])
 
-        Assertions.assertEquals(4, blocks.size())
+        Assertions.assertEquals(6, blocks.size())
         Assertions.assertEquals(blocks, AutomationBlocks.parse(AutomationBlocks.render(blocks)))
     }
 

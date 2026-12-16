@@ -481,18 +481,34 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
     }
 
     @Test
-    void templateMessageAfterAReportWarnsThatEveryRecipientGetsThePdf() {
+    void templateMessageAfterAReportIsNeverProposedOrSaved() {
         createReport()
-        Map<String, Object> templated = input()
-        templated.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
-                                 [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
-                                 [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+        List<Object> templated = [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                                  [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                                  [type: 'message', template: 'ish.email.enrolmentConfirmation']] as List<Object>
+        Map<String, Object> afterReport = input()
+        afterReport.put('blocks', templated)
+        ModelToolResult result = propose(SAM_ID, afterReport, false, [])
+        Assertions.assertTrue(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.REPORT_TO_TEMPLATE), result.content)
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
 
-        AssistantChangeSet changeSet = proposed(SAM_ID, templated)
-
-        Assertions.assertTrue(changeSet.warnings.any { String it -> it.startsWith('Block 3 attaches the PDF report to every email it sends') }, changeSet.warnings.toString())
-        Assertions.assertEquals('Email template ish.email.enrolmentConfirmation to the records, with the PDF report attached',
-                changeSet.changes.find { it.field == 'Block 3: Message' }.after)
+        // a change set changed to send it to the records is never saved
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        Map<String, Object> target = new LinkedHashMap<String, Object>(changeSet.changes[0].target)
+        target.put('blocks', templated)
+        target.put('body', AutomationBlocks.render(AutomationBlocks.read(templated)))
+        AssistantChangeSet tampered = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(SAM_ID, SESSION, REQUEST), ProposeAutomationTool.NAME, 'Save the automation', [
+                new AssistantChangeSet.Change('Script', null, 'Automation', 'Name', null, NAME, target,
+                        Collections.<String, Map<String, Object>>emptyMap())],
+                [], [], [], System.currentTimeMillis())
+        store.addChangeSet(tampered)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        String message = (refused.response.entity as ValidationErrorDTO).errorMessage
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_TEMPLATE), message)
+        Assertions.assertNull(automation(NAME))
     }
 
     /**
@@ -504,7 +520,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Map<String, Object> scheduled = input()
         scheduled.put('blocks', [[type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
                                  [type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
-                                 [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+                                 [type: 'message', to: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Attached.']])
         AssistantChangeSet changeSet = proposed(SAM_ID, scheduled)
         Assertions.assertEquals(['Block 1 has no query block before it, so it has no records when the automation runs on its schedule: add a query block before it.'],
                 changeSet.warnings.findAll { String it -> it.contains('no query block') }, changeSet.warnings.toString())

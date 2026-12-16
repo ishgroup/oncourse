@@ -98,14 +98,19 @@ final class AutomationBlocks {
 
     /**
      * Words and values of credentials: an automation never holds a secret, it uses a message template or an
-     * integration instead. The words are checked only in a message's content, where a secret would be written out,
-     * e.g. "the password is ..."; a subject such as "Password reset" or a name is fine. The values are checked in every
-     * free-text field: the name, description, subject and content. AQL, key codes, addresses and file names are checked
-     * by their own patterns instead.
+     * integration instead. The words alone are checked only in a message's content, where a secret would be written
+     * out; a subject such as "Password reset" or a name is fine. In the subject, the name and the description a word is
+     * refused only when a value follows it, e.g. "Temp password: Abc123" (see SECRET_ASSIGNMENT). The values are checked
+     * in every free-text field and in the AQL search. Key codes, addresses and file names are checked by their own
+     * patterns instead.
      */
     private static final Pattern SECRET_WORDS = ~/(?i)\b(passwords?|passwd|passphrase|secrets?|tokens?|api[ _-]?keys?|access[ _-]?keys?|private[ _-]?keys?|bearer|credentials?|client[ _-]?secret)\b/
     // an AWS access key id, a PEM block, or a long run of letters and digits such as an API key
     private static final Pattern SECRET_VALUES = ~/(AKIA[0-9A-Z]{16}|-----BEGIN|\b(?=[A-Za-z0-9+_=]*[0-9])(?=[A-Za-z0-9+_=]*[A-Za-z])[A-Za-z0-9+_=]{32,}\b)/
+
+    // a credential's word, then ":", "=" or the word "is", then a value, e.g. "password: Abc123" or "API key is x1";
+    // never "Password reset", "Password issues" or "Token issuer"
+    private static final Pattern SECRET_ASSIGNMENT = ~/(?i)\b(passwords?|passwd|passcodes?|passphrase|secrets?|tokens?|api[ _-]?keys?|access[ _-]?keys?|private[ _-]?keys?|client[ _-]?secret)(?:\s*[:=]\s*|\s+is\s+)\S/
 
     static final String SECRET_REFUSED = "An automation never holds passwords, tokens, keys or other credentials. " +
             'Leave them out: a message template or an integration holds them.'
@@ -287,7 +292,7 @@ final class AutomationBlocks {
         if (value.contains('\n')) {
             return "${field} must be one line.".toString()
         }
-        return plain(field, value, CODE_CHARS) ?: (holdsSecretValue(value) ? SECRET_REFUSED : null)
+        return plain(field, value, CODE_CHARS) ?: (holdsSecret(value) ? SECRET_REFUSED : null)
     }
 
     private static String contentValue(String value) {
@@ -304,7 +309,7 @@ final class AutomationBlocks {
         if (value.contains('\n')) {
             return 'the AQL search must be one line.'
         }
-        return plain('the AQL search', value, AQL_CODE_CHARS)
+        return plain('the AQL search', value, AQL_CODE_CHARS) ?: (holdsSecretValue(value) ? SECRET_REFUSED : null)
     }
 
     private static String plain(String field, String value, Pattern codeChars) {
@@ -328,7 +333,16 @@ final class AutomationBlocks {
     }
 
     /**
-     * For every free-text field: the name, description, subject and content.
+     * For the subject, the name and the description: a credential's value, or a credential's word with a value after it.
+     *
+     * @return true if the text holds what looks like a credential, e.g. "Temp password: Abc123", but not "Password reset"
+     */
+    static boolean holdsSecret(String value) {
+        return value != null && (SECRET_ASSIGNMENT.matcher(value).find() || holdsSecretValue(value))
+    }
+
+    /**
+     * For every free-text field (the name, description, subject and content) and the AQL search.
      *
      * @return true if the text holds what looks like a credential's value, e.g. an AWS access key id, a PEM block or a
      * long random-looking value, whatever the words around it

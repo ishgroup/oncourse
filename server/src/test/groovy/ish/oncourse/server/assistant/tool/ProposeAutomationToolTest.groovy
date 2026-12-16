@@ -30,6 +30,26 @@ class ProposeAutomationToolTest {
                 blocks     : [[type: 'query', entity: 'Contact', query: 'email is "x"']]] as Map<String, Object>
     }
 
+    /**
+     * A template message after a report block would send the PDF of all the records to every record's contacts.
+     */
+    @Test
+    void templateMessageAfterAReportIsRefused() {
+        AutomationBlocks.Block query = new AutomationBlocks.Block(AutomationBlocks.QUERY, [entity: 'Enrolment', query: 'status is SUCCESS'])
+        AutomationBlocks.Block report = new AutomationBlocks.Block(AutomationBlocks.REPORT, [keycode: 'ish.onCourse.enrolmentReport'])
+        AutomationBlocks.Block template = new AutomationBlocks.Block(AutomationBlocks.MESSAGE, [template: 'ish.email.enrolmentConfirmation'])
+        AutomationBlocks.Block email = new AutomationBlocks.Block(AutomationBlocks.MESSAGE, [to: 'a@example.edu', subject: 'S', content: 'C'])
+
+        Assertions.assertEquals(ProposeAutomationTool.REPORT_TO_TEMPLATE, ProposeAutomationTool.reportToTemplateProblem([query, report, template]))
+        Assertions.assertEquals(ProposeAutomationTool.REPORT_TO_TEMPLATE, ProposeAutomationTool.reportToTemplateProblem([query, report, email, template]))
+        // before the report, or only plain emails after it (checked against the users at the proposal): fine
+        Assertions.assertNull(ProposeAutomationTool.reportToTemplateProblem([query, template, report]))
+        Assertions.assertNull(ProposeAutomationTool.reportToTemplateProblem([query, report, email]))
+        // shown whole at Confirm
+        Assertions.assertTrue(ProposeAutomationTool.REPORT_TO_TEMPLATE.length() <= 200)
+        Assertions.assertTrue(ProposeAutomationTool.REPORT_TO_OUTSIDE.length() <= 200)
+    }
+
     @Test
     void nameAndDescriptionMayNameCredentials() {
         ProposeAutomationTool.Draft draft = ProposeAutomationTool.draft(input('Password reset reminders',
@@ -41,6 +61,10 @@ class ProposeAutomationToolTest {
     @Test
     void nameAndDescriptionNeverHoldACredentialsValue() {
         [input('Sync AKIAABCDEFGHIJKLMNOP', ''),
+         // a word with a value after it; the name can't hold "!"
+         input('Temp password: Abc123', ''),
+         input('Sync', 'Temp password: Abc123!'),
+         input('Sync', 'The API key is x9f2'),
          input('Sync', 'Uses the key sk3a9f0c2b7e4d1a8b6c5d4e3f2a1b0c9d8e7f6 to sign in.'),
          input('Sync', '-----BEGIN PRIVATE KEY-----')].each { Map<String, Object> value ->
             AssistantToolException e = Assertions.assertThrows(AssistantToolException, { ProposeAutomationTool.draft(value) } as Executable)

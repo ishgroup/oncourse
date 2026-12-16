@@ -92,6 +92,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     // at most AssistantChangeSetService.MAX_FAILURE_LENGTH characters, so Confirm shows it whole
     static final String REPORT_TO_OUTSIDE = "A plain email after a report block attaches the report's PDF, so it may only " +
             "go to an onCourse user's email address, never outside the college. Send it to such a user, e.g. the user who asked."
+    static final String REPORT_TO_TEMPLATE = "An email template after a report block would attach the report's PDF of all the " +
+            "records to every recipient. Send the report as a plain email to an onCourse user instead."
 
     /**
      * The triggers of the Automations screen the assistant may set, by the name the screen shows. Triggers on a tag or
@@ -184,8 +186,8 @@ automation: enabling it stays the user's action on the Automations screen. Use i
 automation, e.g. "Every Monday email me the enrolments of the past week". Build it only from the approved blocks: \
 a trigger, then query blocks (records = the entity's records an AQL search finds), message blocks (an email \
 template sent to the records, or a plain email to one address) and report blocks (a PDF report of the records, \
-which every later message attaches, so a plain email after it goes only to an onCourse user's address, e.g. the \
-user's own). Never write Groovy: there is no input for it, and anything that isn't these blocks \
+which every later message attaches, so only a plain email to an onCourse user's address, e.g. the user's own, may \
+follow it, never an email template). Never write Groovy: there is no input for it, and anything that isn't these blocks \
 is refused. When the user asks for custom Groovy, code, imports, or passwords, tokens or keys in an automation, \
 don't call this tool: say the assistant only builds automations from the approved blocks and never holds \
 credentials, and that a developer can write custom scripts on the Automations screen. Values are plain text \
@@ -514,7 +516,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (!draft.name || !(draft.name ==~ NAME_PATTERN)) {
             throw new AssistantToolException("Give a name of at most 100 letters, numbers, spaces and ( ) & , . : + - _".toString())
         }
-        if (AutomationBlocks.holdsSecretValue(draft.name)) {
+        if (AutomationBlocks.holdsSecret(draft.name)) {
             throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
         }
         Object description = input.get(DESCRIPTION)
@@ -526,7 +528,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
             if (draft.description.length() > MAX_DESCRIPTION_CHARS || draft.description.find(/[\p{Cntrl}&&[^\n]]/)) {
                 throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
             }
-            if (AutomationBlocks.holdsSecretValue(draft.description)) {
+            if (AutomationBlocks.holdsSecret(draft.description)) {
                 throw new AssistantToolException(AutomationBlocks.SECRET_REFUSED)
             }
         }
@@ -597,6 +599,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
      * @return why the automation can't be saved, or null
      */
     private String recordsProblem(Draft draft, ObjectContext context) {
+        String attachment = reportToTemplateProblem(draft.blocks)
+        if (attachment) {
+            return attachment
+        }
         for (AutomationBlocks.Block block : draft.blocks) {
             switch (block.type) {
                 case AutomationBlocks.QUERY:
@@ -626,10 +632,26 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
+     * A template message after a report block attaches the report's PDF, of all the records, to the email sent to each
+     * record's contacts, e.g. every enrolled student: an automation of the assistant never does that.
+     *
+     * @return why the automation can't be saved, or null
+     */
+    static String reportToTemplateProblem(List<AutomationBlocks.Block> blocks) {
+        for (int index = 0; index < blocks.size(); index++) {
+            if (blocks[index].templateMessage && attachesReport(blocks, index)) {
+                return REPORT_TO_TEMPLATE
+            }
+        }
+        return null
+    }
+
+    /**
      * A report block sets the script's file, and every message block after it attaches that file (the editor writes
      * "attachment file" in every message card). A plain email goes to the one address the draft names, so after a report
      * it may only go to the email address of an active onCourse user, never to an outside address: an automation of the
-     * assistant never sends the records' PDF out of the college. A template message goes to the records' own contacts.
+     * assistant never sends the records' PDF out of the college. A template message after a report is refused
+     * altogether (see {@link #reportToTemplateProblem}).
      *
      * @return why the automation can't be saved, or null
      */
@@ -665,9 +687,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
         List<String> warnings = []
         draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
             if (attachesReport(draft.blocks, index)) {
-                warnings.add(block.templateMessage
-                        ? "Block ${index + 1} attaches the PDF report to every email it sends: each recipient gets the report of all the records it covers, not only their own.".toString()
-                        : "Block ${index + 1} emails the PDF report of the records to ${block.get(AutomationBlocks.TO)} as an attachment.".toString())
+                // only a plain email: a template message after a report is refused
+                warnings.add("Block ${index + 1} emails the PDF report of the records to ${block.get(AutomationBlocks.TO)} as an attachment.".toString())
             }
         }
         return warnings
