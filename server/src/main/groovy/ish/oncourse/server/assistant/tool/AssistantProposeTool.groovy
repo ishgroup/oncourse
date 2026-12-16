@@ -18,7 +18,9 @@ import org.apache.cayenne.ObjectContext
  * A tool of kind {@link AssistantToolKind#PROPOSE}: it proposes a change of records on a review card and changes
  * nothing itself. Its {@link AssistantTool#getApiPath API operation} is the one that views the records, which the
  * executor checks before the proposal; the user's permission to make the change decides whether the card offers
- * Confirm. Only the user confirms it, through the REST API, never the AI model.
+ * Confirm. A tool for a change only some users may even ask for checks the operation that makes it instead, e.g.
+ * {@link ProposeAutomationTool} the creation of an automation, so others are refused before any proposal. Only the user
+ * confirms it, through the REST API, never the AI model.
  */
 @CompileStatic
 interface AssistantProposeTool extends AssistantTool {

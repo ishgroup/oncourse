@@ -1,0 +1,74 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.tool
+
+import groovy.transform.CompileStatic
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.function.Executable
+
+/**
+ * The automation the assistant asks for, checked without the database: the name and description are free text that
+ * may name a credential, e.g. "Password reset", but never hold one's value.
+ */
+@CompileStatic
+class ProposeAutomationToolTest {
+
+    private static Map<String, Object> input(String name, String description) {
+        return [name       : name,
+                description: description,
+                trigger    : [type: 'On demand', entity: '', schedule: ''],
+                blocks     : [[type: 'query', entity: 'Contact', query: 'email is "x"']]] as Map<String, Object>
+    }
+
+    /**
+     * A template message after a report block would send the PDF of all the records to every record's contacts.
+     */
+    @Test
+    void templateMessageAfterAReportIsRefused() {
+        AutomationBlocks.Block query = new AutomationBlocks.Block(AutomationBlocks.QUERY, [entity: 'Enrolment', query: 'status is SUCCESS'])
+        AutomationBlocks.Block report = new AutomationBlocks.Block(AutomationBlocks.REPORT, [keycode: 'ish.onCourse.enrolmentReport'])
+        AutomationBlocks.Block template = new AutomationBlocks.Block(AutomationBlocks.MESSAGE, [template: 'ish.email.enrolmentConfirmation'])
+        AutomationBlocks.Block email = new AutomationBlocks.Block(AutomationBlocks.MESSAGE, [to: 'a@example.edu', subject: 'S', content: 'C'])
+
+        Assertions.assertEquals(ProposeAutomationTool.REPORT_TO_TEMPLATE, ProposeAutomationTool.reportToTemplateProblem([query, report, template]))
+        Assertions.assertEquals(ProposeAutomationTool.REPORT_TO_TEMPLATE, ProposeAutomationTool.reportToTemplateProblem([query, report, email, template]))
+        // before the report, or only plain emails after it (checked against the users at the proposal): fine
+        Assertions.assertNull(ProposeAutomationTool.reportToTemplateProblem([query, template, report]))
+        Assertions.assertNull(ProposeAutomationTool.reportToTemplateProblem([query, report, email]))
+        // shown whole at Confirm
+        Assertions.assertTrue(ProposeAutomationTool.REPORT_TO_TEMPLATE.length() <= 200)
+        Assertions.assertTrue(ProposeAutomationTool.REPORT_TO_OUTSIDE.length() <= 200)
+    }
+
+    @Test
+    void nameAndDescriptionMayNameCredentials() {
+        ProposeAutomationTool.Draft draft = ProposeAutomationTool.draft(input('Password reset reminders',
+                'Emails a password reset reminder to the contacts without a login, with the API key page link.'))
+
+        Assertions.assertEquals('Password reset reminders', draft.name)
+    }
+
+    @Test
+    void nameAndDescriptionNeverHoldACredentialsValue() {
+        [input('Sync AKIAABCDEFGHIJKLMNOP', ''),
+         // a word with a value after it; the name can't hold "!"
+         input('Temp password: Abc123', ''),
+         input('Sync', 'Temp password: Abc123!'),
+         input('Sync', 'The API key is x9f2'),
+         input('Sync', 'Uses the key sk3a9f0c2b7e4d1a8b6c5d4e3f2a1b0c9d8e7f6 to sign in.'),
+         input('Sync', '-----BEGIN PRIVATE KEY-----')].each { Map<String, Object> value ->
+            AssistantToolException e = Assertions.assertThrows(AssistantToolException, { ProposeAutomationTool.draft(value) } as Executable)
+            Assertions.assertEquals(AutomationBlocks.SECRET_REFUSED, e.message)
+        }
+    }
+}

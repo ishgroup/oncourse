@@ -56,7 +56,8 @@ import java.nio.charset.StandardCharsets
  * ({@link AssistantRefusalTool}) gets the access right and roles of the operation it refuses for its card.
  * <p>
  * A propose tool ({@link AssistantProposeTool}) is offered only while the server allows data changes and Guidance
- * only is off. After the same checks as other tools, on the operation that views the records, it builds a change set
+ * only is off. After the same checks as other tools, on its API operation (the one that views the records, or for a
+ * new automation the one that creates it), it builds a change set
  * for the user's message and changes nothing: the change set is kept with the user's conversations and shown on a
  * review card. Only the user confirms it, through the REST API, never the model.
  */

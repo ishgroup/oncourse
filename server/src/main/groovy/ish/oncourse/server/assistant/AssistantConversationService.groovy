@@ -145,8 +145,8 @@ how, and never offer to do it or prefill it for them. A message draft they ask f
     static final String PROPOSE_PROMPT = '''
 
 Proposing changes: you still never change records yourself, but you can propose some changes for the user to confirm. \
-When asked for a change one of your propose tools makes, such as propose_class_fee for class fees or propose_saved_filter to save a list search as a filter, propose it with \
-that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
+When asked for a change one of your propose tools makes, such as propose_class_fee for class fees, propose_saved_filter to save a list search as a filter or \
+propose_automation for a new automation built from approved blocks and saved disabled, propose it with that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
 Say in one sentence what the card proposes and mention its warnings. Never say the change was made, and never offer to \
 confirm it for the user.'''
 
