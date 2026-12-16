@@ -93,7 +93,9 @@ The instance's credentials (an instance role, or the access key from `onCourse.y
 }
 ```
 
-To stop an instance from bypassing its profile, keep the application profile as the only direct target and move the `au.` profile and the foundation models into a second statement with the condition `"Condition": {"ArnEquals": {"bedrock:InferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>"}}`. The template in section 2.1 does this. The IAM policy simulator confirms the logic, but a real call has not yet confirmed which profile ARN Bedrock puts in that key. So after section 2.3, check that the instance's first answer works. If it fails with AccessDenied, fall back to the policy above.
+To stop an instance from bypassing its profile, keep the application profile as the only direct target and move the `au.` profile and the foundation models into a second statement with the condition `"Condition": {"ArnEquals": {"bedrock:InferenceProfileArn": "arn:aws:bedrock:ap-southeast-2:<account>:application-inference-profile/<profile id>"}}`. The template in section 2.1 does this. Real calls through a pilot instance's application profile confirm it: in December 2026, with this condition in place, CloudWatch shows its `AWS/Bedrock` `Invocations` with no `InvocationClientErrors` (dimension `ModelId` = the profile id), so Bedrock puts the application profile's ARN in that key, and the fallback policy above isn't needed.
+
+The help-docs search also embeds each question with `amazon.titan-embed-text-v2:0` (`assistant.embeddingModelId`). Titan has no inference profile, so add `bedrock:InvokeModel` on `arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.titan-embed-text-v2:0`. Without it the search falls back to keywords. The template's `HelpDocsQueryEmbeddings` statement does this.
 
 ### 2.3 Instance configuration
 
