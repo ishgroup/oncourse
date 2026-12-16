@@ -26,7 +26,7 @@ const handlers = () => ({
 
 const renderCard = (sideEffects: string[], extra = {}) => render(
   <TestEntry>
-    <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), sideEffects, ...extra }} {...handlers()} />
+    <AssistantReviewCard card={{ ...mockFeeReview("ATT1-123", "250.00", "cs-1"), sideEffects, sideEffectTypes: undefined, ...extra }} {...handlers()} />
   </TestEntry>
 );
 
@@ -39,6 +39,8 @@ describe("Side effects on the review card of the onCourse Assistant", () => {
     const list = within(card).getByRole("list", { name: HEADING });
     expect(within(list).getAllByRole("listitem").map(item => item.textContent)).toEqual([NOTIFICATION, WEBSITE]);
     expect(list).toHaveTextContent("up to 11 enrolled students");
+    // a server that sends no kinds: bullets, no icons
+    expect(list.querySelector("svg")).toBeNull();
 
     // listed above Confirm, so the user reads them first
     const confirm = within(card).getByRole("button", { name: "Confirm" });

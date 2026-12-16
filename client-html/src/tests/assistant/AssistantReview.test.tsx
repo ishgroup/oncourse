@@ -18,6 +18,7 @@ import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import TestStore from '../../js/constants/Store';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
 import AssistantReviewCard from '../../js/containers/assistant/components/AssistantReviewCard';
+import { assistantColors } from '../../js/containers/assistant/utils/styles';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { mockedAPI, TestEntry } from '../TestEntry';
 
@@ -28,8 +29,8 @@ const UNDO_URL = "/v1/assistant/changeSet/undo";
 const STATUS_URL = "/v1/assistant/changeSet/mock-change-set-1";
 const REQUEST = "Change the fee of ATT1-123 to 250";
 const TITLE = "Change the fee of ATT1-123 Basic computer skills to 250.00";
-// TestEntry renders in the dark theme, whose success colour the assistant uses for good news
-const GREEN = darkTheme.palette.success.main;
+// TestEntry renders in the dark theme: the assistant's colour for good news in it
+const GREEN = assistantColors(darkTheme).success;
 
 const availableState = {
   userPreferences: { [ASSISTANT_AVAILABLE_KEY]: "true" },
