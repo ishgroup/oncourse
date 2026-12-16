@@ -14,7 +14,7 @@ import { isDirty, reset } from 'redux-form';
 import { showConfirm } from '../../../common/actions';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
-import history from '../../../constants/History';
+import { getLocation, isNavigationBlocked, navigate } from '../../../constants/Navigation';
 import { State } from '../../../reducers/state';
 import { assistantLinkOpened } from '../actions';
 import { onceLinkShown, stopWaitingForLink } from '../utils/links';
@@ -94,11 +94,11 @@ export const useOpenAssistantLink = () => {
     const open = () => {
       // the route first, so that the screen shown afresh reads it; nothing opens while the user stays on the screen
       onceLinkShown(card.route, () => dispatch(assistantLinkOpened(card)));
-      const before = history.location;
-      history.push(card.route);
-      // a screen with unsaved changes refused to be left without asking the user, as RouteChangeConfirm does for the
-      // same path with another query: the link doesn't open, also not later
-      if (history.location === before && !store.getState().nextLocation) {
+      const before = getLocation();
+      // a route without loaders is shown at once, or held by RouteChangeConfirm while it asks the user
+      navigate(card.route);
+      // a screen with unsaved changes refused to be left without asking the user: the link doesn't open, also not later
+      if (getLocation() === before && !isNavigationBlocked() && !store.getState().nextLocation) {
         stopWaitingForLink();
       }
     };

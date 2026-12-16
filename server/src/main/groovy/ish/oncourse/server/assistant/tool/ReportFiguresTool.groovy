@@ -483,8 +483,8 @@ figures up yourself across metrics or periods the tool didn't return.'''
 
     /**
      * The totals of an invoice line from its columns, the same as its getFinalPriceToPayIncTax() and
-     * getFinalPriceToPayExTax() of {@link ish.common.payable.InvoicePayableLineWrapper}, with the same rounding. Every
-     * invoice line has a tax, which the database requires.
+     * getFinalPriceToPayExTax() of {@link ish.common.payable.InvoicePayableLineWrapper}, with the same rounding. A
+     * missing discount or tax, e.g. on an imported line, counts as none.
      *
      * @return the total including GST and the total excluding GST
      */
@@ -492,7 +492,7 @@ figures up yourself across metrics or periods the tool didn't return.'''
         // getDiscountedPriceEachIncTax(), rounded, times the quantity
         Money incGst = priceEachExTax == null || quantity == null
                 ? Money.ZERO
-                : Money.of(priceEachExTax.subtract(discountEachExTax).add(Money.of(taxEach)).toBigDecimal()).multiply(quantity)
+                : Money.of(priceEachExTax.subtract(discountEachExTax ?: Money.ZERO).add(Money.of(taxEach ?: BigDecimal.ZERO)).toBigDecimal()).multiply(quantity)
         // getPriceTotalExTax() - getDiscountTotalExTax()
         Money priceTotal = quantity == null || priceEachExTax == null ? Money.ZERO : Money.of(quantity).multiply(priceEachExTax)
         Money discountTotal = quantity == null || discountEachExTax == null ? Money.ZERO : Money.of(quantity).multiply(discountEachExTax)

@@ -6,7 +6,7 @@
 import { Epic } from "redux-observable";
 
 import * as EpicUtils from "../../../../../common/epics/EpicUtils";
-import history from "../../../../../constants/History";
+import { navigate } from "../../../../../constants/Navigation";
 import { GET_INTEGRATIONS_REQUEST, getIntegrationsFulfilled } from "../../../actions";
 import IntegrationService from "../services";
 import { parseIntegrations } from "../utils";
@@ -20,7 +20,7 @@ const request: EpicUtils.Request = {
 
     if (nameToSelect) {
       const item = integrations.find(i => i.name.trim() === nameToSelect.trim());
-      history.push(`/automation/integration/${item.type}/${item.id}`);
+      navigate(`/automation/integration/${item.type}/${item.id}`);
     }
 
     return [

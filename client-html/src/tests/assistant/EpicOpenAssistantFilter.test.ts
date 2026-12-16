@@ -6,7 +6,7 @@
 import { lastValueFrom, of, Subject } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 import { StateObservable } from 'redux-observable';
-import history from '../../js/constants/History';
+import { navigate } from '../../js/constants/Navigation';
 import {
   cancelAssistantFilterCheck,
   checkAssistantFilter,
@@ -17,6 +17,12 @@ import { EpicOpenAssistantFilter } from '../../js/containers/assistant/epics/Epi
 import { AssistantState } from '../../js/containers/assistant/model';
 import { AssistantInitialState, assistantReducer } from '../../js/containers/assistant/reducers';
 import { filteredListRoute } from '../../js/containers/assistant/utils/filters';
+
+// the route a filter opens is checked, not shown
+jest.mock('../../js/constants/Navigation', () => ({
+  ...jest.requireActual('../../js/constants/Navigation'),
+  navigate: jest.fn()
+}));
 
 const SEARCH = "seatedCapacity > 20";
 
@@ -33,14 +39,14 @@ const openOnResult = (before: any[], result: any) => {
 };
 
 describe("Open the list with a checked filter search of the onCourse Assistant epic", () => {
-  let push: jest.SpyInstance;
+  let push: jest.Mock;
 
   beforeEach(() => {
-    push = jest.spyOn(history, "push").mockImplementation(() => undefined);
+    push = (navigate as jest.Mock).mockImplementation(() => undefined);
   });
 
   afterEach(() => {
-    push.mockRestore();
+    push.mockReset();
   });
 
   it("opens the list with the card's current valid search", async () => {

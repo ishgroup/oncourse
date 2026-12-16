@@ -1,5 +1,5 @@
 import { useContext, useEffect } from 'react';
-import { useLocation, useRouteMatch } from 'react-router';
+import { useLocation, useResolvedPath } from 'react-router-dom';
 import { updateHistory } from '../../../../../common/utils/common';
 import { useAppSelector } from '../../../../../common/utils/hooks';
 import { TimetableContext } from '../../../Timetable';
@@ -17,7 +17,7 @@ export default function UrlSync(
   );
 
   const location = useLocation();
-  const { url } = useRouteMatch();
+  const url = useResolvedPath(".").pathname;
 
   const params = new URLSearchParams(location.search);
 

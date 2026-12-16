@@ -22,7 +22,7 @@ import { QRCodeCanvas as QRCode } from 'qrcode.react';
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { connect } from 'react-redux';
-import { RouteComponentProps } from 'react-router';
+import { useLocation, useMatch, useParams } from 'react-router-dom';
 import { Action, Dispatch } from 'redux';
 import {
   change,
@@ -273,10 +273,12 @@ export function LoginPageBase(
     email,
     eulaUrl,
     ssoTypes,
-    resetLoginForm,
-    match,
-    location
-  }: Props & DecoratedFormProps & RouteComponentProps<{ token: string }>) {
+    resetLoginForm
+  }: Props & DecoratedFormProps) {
+
+  const location = useLocation();
+  const routeParams = useParams<{ token: string }>();
+  const inviteMatch = useMatch("/invite/:token/*");
 
   const savedTFAState = useRef(null);
   const token = useRef('');
@@ -315,12 +317,12 @@ export function LoginPageBase(
       dispatch(touch(FORM_NAME, "user"));
     }
     
-    const isInvite = match?.path === "/invite/:token";
+    const isInvite = Boolean(inviteMatch);
 
     setSsInviteForm(isInvite);
 
     if (isInvite) {
-      token.current = match.params.token;
+      token.current = routeParams.token;
       if (token.current) dispatch(getEmailByToken(token.current));
     }
     

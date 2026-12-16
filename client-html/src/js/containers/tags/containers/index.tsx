@@ -12,6 +12,7 @@ import { Divider, Grid, Typography } from '@mui/material';
 import $t from '@t';
 import { AddButton, ColorPicker } from 'ish-ui';
 import React, { useEffect } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { arrayInsert, arrayPush, Field, Form, initialize } from 'redux-form';
 import AppBarActions from '../../../common/components/appBar/AppBarActions';
 import RouteChangeConfirm from '../../../common/components/dialog/RouteChangeConfirm';
@@ -303,7 +304,10 @@ class ChecklistsFormRenderer extends TagsFormBase {
   }
 }
 
-export const ChecklistsForm = ({ match: { params: { id } }, history }) => {
+export const ChecklistsForm = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useAppDispatch();
 
   useEffect(() => {
@@ -313,7 +317,7 @@ export const ChecklistsForm = ({ match: { params: { id } }, history }) => {
         type: "Checklist"
       }));
 
-      const params = new URLSearchParams(history.location.search);
+      const params = new URLSearchParams(location.search);
 
       const entity = params.get("entity");
 
@@ -328,29 +332,30 @@ export const ChecklistsForm = ({ match: { params: { id } }, history }) => {
           system: false
         } as TagRequirement));
 
-        history.replace({
-          pathname: history.location.pathname,
+        navigate({
+          pathname: location.pathname,
           search: decodeURIComponent(params.toString())
-        });
+        }, { replace: true });
       }
     } else {
-      dispatch(getTagRequest(TAGS_FORM_NAME, id));
+      dispatch(getTagRequest(TAGS_FORM_NAME, id as any));
     }
   }, [id]);
 
-  return <TagsFormWrapper history={history} Root={ChecklistsFormRenderer} />;
+  return <TagsFormWrapper Root={ChecklistsFormRenderer} />;
 };
 
-export const TagsForm = ({ match: { params: { id } }, history }) => {
+export const TagsForm = () => {
+  const { id } = useParams();
   const dispatch = useAppDispatch();
 
   useEffect(() => {
     if (id === "new") {
       dispatch(initialize(TAGS_FORM_NAME, EmptyTag));
     } else {
-      dispatch(getTagRequest(TAGS_FORM_NAME, id));
+      dispatch(getTagRequest(TAGS_FORM_NAME, id as any));
     }
   }, [id]);
 
-  return <TagsFormWrapper history={history} Root={TagsFormRenderer} />;
+  return <TagsFormWrapper Root={TagsFormRenderer} />;
 };

@@ -12,7 +12,6 @@ import { format as formatDate } from 'date-fns';
 import { III_DD_MMM_YYYY_HH_MM_SPECIAL, SelectItemDefault, ShowConfirmCaller } from 'ish-ui';
 import React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import { Dispatch } from 'redux';
 import { change, Form, getFormSyncErrors, getFormValues, initialize, reduxForm } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
@@ -23,6 +22,7 @@ import Uneditable from '../../../../../common/components/form/formFields/Unedita
 import AppBarContainer from '../../../../../common/components/layout/AppBarContainer';
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { State } from '../../../../../reducers/state';
 import { disableUser2FA, resetUserPassword, updateUser } from '../../../actions';
 
@@ -84,7 +84,7 @@ interface Props {
   openConfirm?: ShowConfirmCaller;
 }
 
-interface FormProps extends Props {
+interface FormProps extends Props, WithRouterProps {
   values: User;
   classes: any;
   dispatch: any;
@@ -100,7 +100,6 @@ interface FormProps extends Props {
   submitSucceeded: boolean;
   fetch: any;
   asyncErrors: any;
-  history: any;
   nextLocation: string;
   syncErrors: any;
 }
@@ -143,11 +142,11 @@ class UsersFormBase extends React.PureComponent<FormProps, any> {
 
   componentDidUpdate() {
     const {
-     dirty, nextLocation, history
+     dirty, nextLocation, navigate
     } = this.props;
 
     if (nextLocation && !dirty) {
-      history.push(nextLocation);
+      navigate(nextLocation);
     }
   }
 

@@ -1,5 +1,3 @@
-import { Course, CourseClass } from "@api/model";
-
 export interface ContraInvoice {
   id: number;
   includeInPayment: boolean;
@@ -19,9 +17,6 @@ export interface ContraInvoiceFormData {
 }
 
 export interface InvoicesState {
-  selectedLineCourse: Course;
-  selectedLineCourseClasses: CourseClass[];
-  selectedLineEnrolments: string[];
   selectedInvoiceAmountOwing: number;
   selectedContact: any;
   contraInvoices: ContraInvoice[];

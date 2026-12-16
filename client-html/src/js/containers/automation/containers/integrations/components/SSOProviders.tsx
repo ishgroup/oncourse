@@ -10,7 +10,7 @@ import { Typography } from '@mui/material';
 import Button from '@mui/material/Button'
 import $t from '@t';
 import React, { useCallback, useEffect, useState } from 'react';
-import { useHistory } from 'react-router';
+import { useNavigate } from 'react-router-dom';
 import okta from '../../../../../../images/okta.svg';
 import instantFetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import { useAppDispatch } from '../../../../../common/utils/hooks';
@@ -21,7 +21,7 @@ import LoginService from '../../../../login/services/LoginService';
 export const OktaButton = () => {
   const [loading, setLoading] = useState(false);
   const dispatch = useAppDispatch();
-  const history = useHistory();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -31,7 +31,7 @@ export const OktaButton = () => {
     if (code) {
       dispatch(postSsoAuthenticationRequest("okta", code, isKickOut && JSON.parse(isKickOut)));
       params.delete('code');
-      history.push({
+      navigate({
         pathname: location.pathname,
         search: ''
       });

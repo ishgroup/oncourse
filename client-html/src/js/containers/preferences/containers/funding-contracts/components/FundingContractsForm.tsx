@@ -10,7 +10,6 @@ import { idsToString, ShowConfirmCaller } from 'ish-ui';
 import { isEqual } from 'es-toolkit/compat';
 import * as React from 'react';
 import { connect } from 'react-redux';
-import { withRouter } from 'react-router';
 import {
   arrayInsert,
   arrayRemove,
@@ -26,6 +25,7 @@ import AppBarContainer from '../../../../../common/components/layout/AppBarConta
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { onSubmitFail } from '../../../../../common/utils/highlightFormErrors';
 import getTimestamps from '../../../../../common/utils/timestamps/getTimestamps';
+import { withRouter, WithRouterProps } from '../../../../../common/utils/withRouter';
 import { ApiMethods } from '../../../../../model/common/apiHandlers';
 import { Fetch } from '../../../../../model/common/Fetch';
 import { State } from '../../../../../reducers/state';
@@ -35,7 +35,7 @@ const manualUrl = getManualLink("setting-your-general-preferences#funding-contra
 
 export const FUNDING_CONTRACTS_FORM: string = "FundingContractsForm";
 
-interface Props {
+interface Props extends WithRouterProps {
   values: any;
   fundingContracts: FundingSource[];
   onSave: (items: FundingSource[], method?: ApiMethods) => void;
@@ -49,7 +49,6 @@ interface Props {
   timestamps: Date[];
   openConfirm?: ShowConfirmCaller;
   fetch?: Fetch;
-  history?: any;
   nextLocation?: string;
 }
 
@@ -128,11 +127,11 @@ class FundingContractsForm extends React.Component<Props, any> {
     })
       .then(() => {
         const {
-          nextLocation, history, dispatch
+          nextLocation, navigate, dispatch
         } = this.props;
         dispatch(initialize(FUNDING_CONTRACTS_FORM, { fundingContracts: this.props.fundingContracts }));
 
-        nextLocation && history.push(nextLocation);
+        nextLocation && navigate(nextLocation);
 
       })
       .catch(error => {

@@ -3,7 +3,10 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { samePath, showsRoute } from '../../js/containers/assistant/utils/links';
+import { navigate } from '../../js/constants/Navigation';
+import {
+  LINK_WAIT_MS, onceLinkShown, samePath, showsRoute, stopWaitingForLink
+} from '../../js/containers/assistant/utils/links';
 
 const location = (path: string) => {
   const [pathname, search = ""] = path.split("?");
@@ -39,5 +42,99 @@ describe("Routes of the onCourse Assistant's links", () => {
     expect(samePath("/", "/")).toBe(true);
     expect(samePath("/class/1", "/class/12")).toBe(false);
     expect(samePath("/class/%E0%A4%A", "/class/%E0%A4%A")).toBe(true);
+  });
+});
+
+describe("Waiting for a link of the onCourse Assistant to open", () => {
+  const ROUTE = "/paymentOut/new?invoiceId=304";
+
+  let opened: jest.Mock;
+
+  beforeEach(() => {
+    // no app router is rendered: the navigation of epics and utils uses a memory router
+    navigate("/class");
+    opened = jest.fn();
+  });
+
+  afterEach(() => {
+    stopWaitingForLink();
+  });
+
+  it("calls back once the route is shown", () => {
+    onceLinkShown(ROUTE, opened);
+    expect(opened).not.toHaveBeenCalled();
+
+    navigate(ROUTE);
+
+    expect(opened).toHaveBeenCalledTimes(1);
+    // and only once
+    navigate("/class");
+    navigate(ROUTE);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls back when the route is shown written another way", () => {
+    onceLinkShown(ROUTE, opened);
+
+    // a trailing slash, an encoded value and a hash
+    navigate("/paymentOut/new/?invoiceId=%33%30%34#top");
+
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps waiting while the app replaces the location", () => {
+    onceLinkShown(ROUTE, opened);
+
+    // e.g. a screen dropping a query parameter it has read
+    navigate("/class?tab=1", { replace: true });
+    navigate(ROUTE);
+
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops waiting when the user goes elsewhere first", () => {
+    onceLinkShown(ROUTE, opened);
+
+    navigate("/contact");
+    navigate(ROUTE);
+
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting when the user goes back", () => {
+    navigate("/contact");
+    onceLinkShown(ROUTE, opened);
+
+    navigate(-1);
+    navigate(ROUTE);
+
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting when told to, or when the user follows another link", () => {
+    onceLinkShown(ROUTE, opened);
+    stopWaitingForLink();
+    navigate(ROUTE);
+    expect(opened).not.toHaveBeenCalled();
+
+    navigate("/class");
+    const other = jest.fn();
+    onceLinkShown(ROUTE, opened);
+    onceLinkShown("/contact/1", other);
+    navigate(ROUTE);
+    expect(opened).not.toHaveBeenCalled();
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting after a while", () => {
+    jest.useFakeTimers();
+    try {
+      onceLinkShown(ROUTE, opened);
+      jest.advanceTimersByTime(LINK_WAIT_MS);
+      navigate(ROUTE);
+      expect(opened).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

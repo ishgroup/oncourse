@@ -9,7 +9,7 @@ import { Epic } from 'redux-observable';
 import { FETCH_SUCCESS } from '../../../../../common/actions';
 import FetchErrorHandler from '../../../../../common/api/fetch-errors-handlers/FetchErrorHandler';
 import * as EpicUtils from '../../../../../common/epics/EpicUtils';
-import history from '../../../../../constants/History';
+import { navigate } from '../../../../../constants/Navigation';
 import { DELETE_TUTOR_ROLE_FULFILLED, DELETE_TUTOR_ROLE_REQUEST, GET_TUTOR_ROLES_REQUEST } from '../../../actions';
 import PreferencesService from '../../../services/PreferencesService';
 
@@ -21,9 +21,9 @@ const request: EpicUtils.Request<any,  { id: number; tutorRoles: DefinedTutorRol
     remove(tutorRoles, tr => Number(tr.id) === p.id);
 
     if (tutorRoles.length === 1) {
-      history.push("/preferences");
+      navigate("/preferences");
     } else {
-      history.push(`/preferences/tutorRoles/${tutorRoles[0].id}`);
+      navigate(`/preferences/tutorRoles/${tutorRoles[0].id}`);
     }
 
     return [

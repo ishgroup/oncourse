@@ -1,45 +1,50 @@
 import React from "react";
 import { connect } from "react-redux";
 import { Dispatch } from "redux";
-import history from "../../../../constants/History";
+import { withRouter } from "../../../../common/utils/withRouter";
 import * as SecuritySettingsModel from "../../../../model/preferences/security/SecuritySettings";
 import { State } from "../../../../reducers/state";
+import { CLEAR_USER_PASSWORD } from "../../actions";
 import { getAdministrationSites } from "../../../entities/sites/actions";
 import UsersForm from "./components/UsersForm";
 
 class Users extends React.Component<any, any> {
-  private unlisten;
-
   componentDidMount() {
     this.props.onInit();
+  }
 
-    this.unlisten = this.props.history.listen(() => {
+  componentDidUpdate(prevProps) {
+    if (prevProps.location !== this.props.location) {
       this.onHistoryChange();
-    });
+    }
+  }
+
+  componentWillUnmount() {
+    this.onHistoryChange();
   }
 
   shouldComponentUpdate({
-    match: {
-      params: { id }
-    },
+    params: { id },
+    location,
     users,
     submitSucceeded,
     formEmail,
   }) {
-    const currentName = this.props.match.params.id;
+    const currentName = this.props.params.id;
 
     if (currentName === "new" && submitSucceeded) {
       const newUser = users.find(item => item.email === formEmail);
 
       if (newUser && newUser.id) {
         setTimeout(() => {
-          history.push("/security/users/" + newUser.id);
+          this.props.navigate("/security/users/" + newUser.id);
         });
       }
     }
 
     return (
       !this.props.users || !this.props.sites || currentName !== id || currentName === "new" || Boolean(submitSucceeded)
+      || this.props.location !== location
     );
   }
 
@@ -59,15 +64,9 @@ class Users extends React.Component<any, any> {
     return matches.length > 0 ? "User email must be unique" : undefined;
   };
 
-  componentWillUnmount() {
-    this.unlisten();
-  }
-
   render() {
     const {
-      match: {
-        params: { id }
-      },
+      params: { id },
       users,
       userRoles,
       sites,
@@ -111,13 +110,15 @@ const mapStateToProps = (state: State) => ({
     && state.preferences.security
     && state.preferences.security[SecuritySettingsModel.SecurityPasswordComplexity.uniqueKey],
   submitSucceeded: state.form.UsersForm && state.form.UsersForm.submitSucceeded,
-  formEmail: state.form.UsersForm && state.form.UsersForm.values && state.form.UsersForm.values.email
+  formEmail: state.form.UsersForm && state.form.UsersForm.values && state.form.UsersForm.values.email,
+  newPassword: state.security.newPassword
 });
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   onInit: () => {
     dispatch(getAdministrationSites());
-  }
+  },
+  clearPassword: () => dispatch({ type: CLEAR_USER_PASSWORD })
 });
 
-export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(Users);
+export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withRouter(Users));

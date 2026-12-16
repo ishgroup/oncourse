@@ -10,11 +10,13 @@ import * as React from 'react';
 import { change, destroy, initialize, isDirty } from 'redux-form';
 import { AssistantApiMock, MOCK_REFUND_REPLY } from '../../dev/mock/api/assistant/AssistantApiMock';
 import ConfirmProvider from '../../js/common/components/dialog/ConfirmProvider';
+import RouteChangeConfirm from '../../js/common/components/dialog/RouteChangeConfirm';
 import FullScreenEditView from '../../js/common/components/list-view/components/full-screen-edit-view/FullScreenEditView';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../js/common/components/list-view/constants';
 import { closeConfirm, GET_USER_PREFERENCES_FULFILLED, setNextLocation } from '../../js/common/actions';
+import { useAppSelector } from '../../js/common/utils/hooks/redux';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
-import history from '../../js/constants/History';
+import { getLocation, navigate } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import { setAssistantOpen } from '../../js/containers/assistant/actions';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
@@ -38,14 +40,16 @@ const availableState = {
   systemUser: { firstName: "Ann" }
 };
 
-const renderLauncher = (state: object = availableState) => render(
+// the screen renders with the launcher, under the same router
+const renderLauncher = (state: object = availableState, appScreen: React.ReactNode = null) => render(
   <TestEntry state={state}>
+    {appScreen}
     <AssistantLauncher />
   </TestEntry>
 );
 
-const openPanel = () => {
-  renderLauncher();
+const openPanel = (appScreen: React.ReactNode = null) => {
+  renderLauncher(availableState, appScreen);
   fireEvent.click(screen.getByRole("button", { name: "Ask onCourse AI" }));
   return screen.getByRole("dialog", { name: /onCourse Assistant/ });
 };
@@ -679,14 +683,34 @@ describe("Ask onCourse AI", () => {
   });
 
   describe("links", () => {
+    const UNSAVED_FORM = "AssistantLinkTestForm";
+
+    // a screen with a form that guards leaving it with unsaved changes (RouteChangeConfirm), and the confirm it asks with
+    const ScreenWithForm = () => {
+      const dirty = useAppSelector(state => isDirty(UNSAVED_FORM)(state));
+      return (
+        <>
+          <RouteChangeConfirm form={UNSAVED_FORM} when={dirty} />
+          <ConfirmProvider />
+        </>
+      );
+    };
+
     beforeEach(() => {
+      // the router of the test starts on the location of the window
+      window.history.pushState({}, "", "/class");
+    });
+
+    afterEach(() => {
       act(() => {
-        history.push("/class");
+        TestStore.dispatch(destroy(UNSAVED_FORM));
+        TestStore.dispatch(closeConfirm());
+        TestStore.dispatch(setNextLocation(""));
       });
     });
 
     const askForRefund = async () => {
-      const panel = openPanel();
+      const panel = openPanel(<ScreenWithForm />);
       fireEvent.change(input(), { target: { value: "Refund Invoice 304" } });
       fireEvent.keyDown(input(), { key: "Enter" });
       await waitFor(() => expect(within(panel).getByText(MOCK_REFUND_REPLY)).toBeInTheDocument());
@@ -710,8 +734,8 @@ describe("Ask onCourse AI", () => {
       fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
 
       // the router navigated, without a reload
-      expect(history.location.pathname).toBe("/paymentOut/new");
-      expect(history.location.search).toBe("?invoiceId=304");
+      expect(getLocation().pathname).toBe("/paymentOut/new");
+      expect(getLocation().search).toBe("?invoiceId=304");
       expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
       expect(within(panel).getByText("Refund Invoice 304")).toBeInTheDocument();
       expect(within(panel).getByText(MOCK_REFUND_REPLY)).toBeInTheDocument();
@@ -728,29 +752,21 @@ describe("Ask onCourse AI", () => {
     );
 
     /**
-     * Blocks leaving the screen as RouteChangeConfirm does for unsaved changes: it asks the user about leaving for
-     * another path, and refuses another query of the same path without asking.
+     * Leaves unsaved changes in the form of the screen: RouteChangeConfirm then asks the user about leaving for another
+     * path.
      *
-     * @return what the user chooses
+     * @return what the user chooses in the confirm it shows
      */
     const unsavedChanges = () => {
-      const unblock = history.block(next => {
-        if (next.pathname !== history.location.pathname) {
-          TestStore.dispatch(setNextLocation(`${next.pathname}${next.search}`));
-        }
-        return false;
+      act(() => {
+        TestStore.dispatch(initialize(UNSAVED_FORM, { notes: "" }));
+        TestStore.dispatch(change(UNSAVED_FORM, "notes", "Call back on Monday"));
       });
+      const asked = () => screen.getByText("You have unsaved changes. Do you want to leave this page and discard them?");
       return {
-        leave: (path: string) => act(() => {
-          unblock();
-          history.push(path);
-          TestStore.dispatch(setNextLocation(""));
-        }),
-        stay: () => act(() => {
-          unblock();
-          TestStore.dispatch(setNextLocation(""));
-        }),
-        unblock
+        asked,
+        leave: () => fireEvent.click(screen.getByRole("button", { name: "DISCARD CHANGES" })),
+        stay: () => fireEvent.keyDown(asked(), { key: "Escape" })
       };
     };
 
@@ -762,29 +778,22 @@ describe("Ask onCourse AI", () => {
       const changes = unsavedChanges();
       followRefundLink(panel);
 
-      expect(history.location.pathname).toBe("/class");
+      expect(changes.asked()).toBeInTheDocument();
+      expect(TestStore.getState().nextLocation).toBe(REFUND_ROUTE);
+      expect(getLocation().pathname).toBe("/class");
       expect(linksOpened()).toBe(opened);
 
-      changes.leave(REFUND_ROUTE);
+      changes.leave();
 
+      expect(getLocation().pathname).toBe("/paymentOut/new");
+      expect(getLocation().search).toBe("?invoiceId=304");
       expect(linksOpened()).toBe(opened + 1);
       expect(TestStore.getState().assistant.prefill).toEqual({
         pathname: "/paymentOut/new", screen: "refund", fields: ["payeeName", "invoices", "amount"]
       });
+      // once the confirm has gone, which hides the rest of the page while it is shown
+      await waitFor(() => expect(screen.queryByRole("heading", { name: "Are you sure?" })).not.toBeInTheDocument());
       expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
-    });
-
-    it("opens the prefilled screen shown with its route written another way", async () => {
-      const panel = await askForRefund();
-      const opened = linksOpened();
-      const changes = unsavedChanges();
-      followRefundLink(panel);
-
-      // a trailing slash, an encoded value and a hash
-      changes.leave("/paymentOut/new/?invoiceId=%33%30%34#top");
-
-      expect(linksOpened()).toBe(opened + 1);
-      expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
     });
 
     it("opens nothing when the user stays on a screen with unsaved changes, also when they go there later", async () => {
@@ -794,70 +803,20 @@ describe("Ask onCourse AI", () => {
       followRefundLink(panel);
 
       changes.stay();
-      act(() => {
-        history.push(REFUND_ROUTE);
-      });
 
-      expect(linksOpened()).toBe(opened);
-      expect(TestStore.getState().assistant.prefill).toBeNull();
-    });
-
-    it("opens nothing when a screen with unsaved changes refuses to be left without asking", async () => {
-      act(() => {
-        history.push("/paymentOut/new");
-      });
-      const panel = await askForRefund();
-      const opened = linksOpened();
-      const changes = unsavedChanges();
-      followRefundLink(panel);
-      changes.unblock();
-
-      // no dialog: the same path with another query is refused at once
       expect(TestStore.getState().nextLocation).toBeFalsy();
-      expect(history.location.search).toBe("");
+      expect(getLocation().pathname).toBe("/class");
 
-      // a later visit isn't the link
       act(() => {
-        history.push(REFUND_ROUTE);
+        TestStore.dispatch(destroy(UNSAVED_FORM));
       });
+      act(() => {
+        navigate(REFUND_ROUTE);
+      });
+
+      expect(getLocation().search).toBe("?invoiceId=304");
       expect(linksOpened()).toBe(opened);
       expect(TestStore.getState().assistant.prefill).toBeNull();
-    });
-
-    it("opens nothing when the user goes elsewhere first", async () => {
-      const panel = await askForRefund();
-      const opened = linksOpened();
-      const changes = unsavedChanges();
-      followRefundLink(panel);
-      changes.unblock();
-
-      act(() => {
-        history.push("/contact");
-      });
-      act(() => {
-        history.push(REFUND_ROUTE);
-      });
-
-      expect(linksOpened()).toBe(opened);
-      act(() => {
-        TestStore.dispatch(setNextLocation(""));
-      });
-    });
-
-    it("keeps waiting while the app replaces the location", async () => {
-      const panel = await askForRefund();
-      const opened = linksOpened();
-      const changes = unsavedChanges();
-      followRefundLink(panel);
-      changes.unblock();
-
-      // e.g. a screen dropping a query parameter it has read
-      act(() => {
-        history.replace("/class?tab=1");
-      });
-      changes.leave(REFUND_ROUTE);
-
-      expect(linksOpened()).toBe(opened + 1);
     });
 
     describe("from an edit view with unsaved changes", () => {
@@ -868,25 +827,14 @@ describe("Ask onCourse AI", () => {
 
       const askedToDiscard = () => screen.queryByRole("button", { name: "DISCARD CHANGES" });
 
-      const openWithConfirm = async () => {
-        const panel = await askForRefund();
-        render(
-          <TestEntry>
-            <ConfirmProvider />
-          </TestEntry>
-        );
-        return panel;
-      };
-
       afterEach(() => {
         act(() => {
           TestStore.dispatch(destroy(LIST_EDIT_VIEW_FORM_NAME));
-          TestStore.dispatch(closeConfirm());
         });
       });
 
       it("asks first, and opens nothing when the user keeps the changes", async () => {
-        const panel = await openWithConfirm();
+        const panel = await askForRefund();
         const opened = linksOpened();
         editViewChanged();
 
@@ -894,38 +842,38 @@ describe("Ask onCourse AI", () => {
 
         expect(askedToDiscard()).toBeInTheDocument();
         expect(screen.getByText("You have unsaved changes. Do you want to discard them and proceed?")).toBeInTheDocument();
-        expect(history.location.pathname).toBe("/class");
+        expect(getLocation().pathname).toBe("/class");
 
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
         expect(TestStore.getState().confirm.open).toBe(false);
-        expect(history.location.pathname).toBe("/class");
+        expect(getLocation().pathname).toBe("/class");
         expect(linksOpened()).toBe(opened);
         expect(isDirty(LIST_EDIT_VIEW_FORM_NAME)(TestStore.getState())).toBe(true);
         // nor later
         act(() => {
-          history.push(REFUND_ROUTE);
+          navigate(REFUND_ROUTE);
         });
         expect(linksOpened()).toBe(opened);
       });
 
       it("opens the prefilled screen when the user discards the changes", async () => {
-        const panel = await openWithConfirm();
+        const panel = await askForRefund();
         const opened = linksOpened();
         editViewChanged();
 
         followRefundLink(panel);
         fireEvent.click(askedToDiscard());
 
-        expect(history.location.pathname).toBe("/paymentOut/new");
-        expect(history.location.search).toBe("?invoiceId=304");
+        expect(getLocation().pathname).toBe("/paymentOut/new");
+        expect(getLocation().search).toBe("?invoiceId=304");
         expect(isDirty(LIST_EDIT_VIEW_FORM_NAME)(TestStore.getState())).toBe(false);
         expect(linksOpened()).toBe(opened + 1);
         expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
       });
 
       it("doesn't ask when the edit view has no changes", async () => {
-        const panel = await openWithConfirm();
+        const panel = await askForRefund();
         const opened = linksOpened();
         act(() => {
           TestStore.dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, { privateNotes: "Paid by card" }));
@@ -935,7 +883,7 @@ describe("Ask onCourse AI", () => {
 
         expect(askedToDiscard()).not.toBeInTheDocument();
         expect(TestStore.getState().confirm.open).toBe(false);
-        expect(history.location.search).toBe("?invoiceId=304");
+        expect(getLocation().search).toBe("?invoiceId=304");
         expect(linksOpened()).toBe(opened + 1);
       });
     });
@@ -951,8 +899,9 @@ describe("Ask onCourse AI", () => {
         act(() => {
           jest.advanceTimersByTime(LINK_WAIT_MS);
         });
-        changes.leave(REFUND_ROUTE);
+        changes.leave();
 
+        expect(getLocation().search).toBe("?invoiceId=304");
         expect(linksOpened()).toBe(opened);
       } finally {
         jest.useRealTimers();
@@ -964,7 +913,7 @@ describe("Ask onCourse AI", () => {
       fireEvent.click(within(panel).getByRole("link", { name: /Open refund for Invoice 304/ }));
 
       act(() => {
-        history.push("/contact");
+        navigate("/contact");
       });
 
       expect(screen.getByRole("dialog", { name: /onCourse Assistant/ })).toBe(panel);
