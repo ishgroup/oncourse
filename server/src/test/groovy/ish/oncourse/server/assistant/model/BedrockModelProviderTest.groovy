@@ -16,6 +16,7 @@ import com.anthropic.errors.PermissionDeniedException
 import groovy.transform.CompileStatic
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import software.amazon.awssdk.core.exception.SdkClientException
 
 @CompileStatic
 class BedrockModelProviderTest {
@@ -56,12 +57,37 @@ class BedrockModelProviderTest {
     }
 
     @Test
-    void otherFailuresAreDescribedWithTheirShortenedMessage() {
-        String description = BedrockModelProvider.describeFailure(
-                new IllegalStateException('Unable to load credentials\n from any of the providers ' + 'x' * 1000))
+    void bedrockAccessDeniedBodyIsDescribedWithItsMessage() {
+        // Bedrock answers with a bare {"message": ...}, not the Anthropic API's error object
+        String denied = 'User: arn:aws:iam::123456789012:user/college.test is not authorized to perform: ' +
+                'bedrock:InvokeModel on resource: arn:aws:bedrock:ap-southeast-2::foundation-model/amazon.titan-embed-text-v2:0 ' +
+                'because no identity-based policy allows the bedrock:InvokeModel action'
+        PermissionDeniedException e = PermissionDeniedException.builder()
+                .headers(Headers.builder().build())
+                .body(JsonValue.from([message: denied]))
+                .build()
+
+        String description = BedrockModelProvider.describeFailure(e)
+
+        Assertions.assertTrue(description.startsWith('Bedrock call failed: PermissionDeniedException (HTTP 403): '), description)
+        Assertions.assertTrue(description.contains('bedrock:InvokeModel on resource'), description)
+        Assertions.assertTrue(description.contains('because no identity-based policy'), description)
+    }
+
+    @Test
+    void unknownFailureIsDescribedWithoutItsMessage() {
+        // e.g. building the request failed on one of the messages
+        Assertions.assertEquals('Bedrock call failed: IllegalArgumentException',
+                BedrockModelProvider.describeFailure(new IllegalArgumentException('messages.0: Lost message')))
+    }
+
+    @Test
+    void credentialFailureIsDescribedWithItsShortenedMessage() {
+        String description = BedrockModelProvider.describeFailure(SdkClientException.create(
+                'Unable to load credentials\n from any of the providers ' + 'x' * 1000))
 
         Assertions.assertTrue(description.startsWith(
-                'Bedrock call failed: IllegalStateException: Unable to load credentials from any of the providers'), description)
-        Assertions.assertTrue(description.length() < 400, description)
+                'Bedrock call failed: SdkClientException: Unable to load credentials from any of the providers'), description)
+        Assertions.assertTrue(description.length() < 600, description)
     }
 }

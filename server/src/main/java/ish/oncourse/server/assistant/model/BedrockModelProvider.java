@@ -18,9 +18,10 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.core.RequestOptions;
 import com.anthropic.core.Timeout;
 import com.anthropic.core.http.StreamResponse;
-import com.anthropic.errors.AnthropicInvalidDataException;
+import com.anthropic.errors.AnthropicIoException;
 import com.anthropic.errors.AnthropicServiceException;
-import com.anthropic.errors.SseException;
+import com.anthropic.errors.CredentialResolutionException;
+import com.anthropic.errors.NoCredentialsException;
 import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
@@ -45,6 +46,7 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.regions.Region;
 
 import java.time.Duration;
@@ -190,27 +192,28 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
         return builder.build();
     }
 
-    static final int FAILURE_DETAIL_MAX_LENGTH = 300;
+    static final int FAILURE_DETAIL_MAX_LENGTH = 500;
 
     /**
-     * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, where it can't quote the
-     * conversation, the error message, e.g. the IAM action and resource of an AccessDenied. Validation errors
-     * (400, 413, 422) and malformed replies may quote the prompt or the reply, which may contain student data, so
-     * their messages are left out.
+     * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, for failures that can't
+     * quote the conversation, the error message, e.g. the IAM action and resource of an AccessDenied or the reason
+     * the AWS credentials couldn't be loaded. Other messages may quote the prompt or the reply, which may contain
+     * student data, so they are left out: validation errors (400, 413, 422), malformed replies and failures while
+     * building the request.
      */
     static String describeFailure(RuntimeException e) {
         StringBuilder description = new StringBuilder("Bedrock call failed: ").append(e.getClass().getSimpleName());
-        String detail;
+        String detail = null;
         if (e instanceof AnthropicServiceException) {
             AnthropicServiceException serviceFailure = (AnthropicServiceException) e;
             int status = serviceFailure.statusCode();
             description.append(" (HTTP ").append(status).append(')');
-            detail = status == 400 || status == 413 || status == 422 ? null
-                    : serviceFailure.apiMessage().orElse(e.getMessage());
-        } else if (e instanceof AnthropicInvalidDataException || e instanceof SseException) {
-            detail = null;
-        } else {
-            // missing AWS credentials, timeouts, connection failures and the like
+            if (status != 400 && status != 413 && status != 422) {
+                detail = serviceFailure.apiMessage().orElse(e.getMessage());
+            }
+        } else if (e instanceof AnthropicIoException || e instanceof NoCredentialsException
+                || e instanceof CredentialResolutionException || e instanceof SdkClientException) {
+            // timeouts, connection failures, missing AWS credentials
             detail = e.getMessage();
         }
         if (StringUtils.isNotBlank(detail)) {
