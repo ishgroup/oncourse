@@ -46,7 +46,7 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.regions.Region;
 
 import java.time.Duration;
@@ -198,7 +198,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
      * Describes a failed Bedrock call for the log: the exception type, the HTTP status and, for failures that can't
      * quote the conversation, the error message, e.g. the IAM action and resource of an AccessDenied or the reason
      * the AWS credentials couldn't be loaded. Other messages may quote the prompt or the reply, which may contain
-     * student data, so they are left out: validation errors (400, 413, 422), malformed replies and failures while
+     * student data, so they are left out: validation errors (400, 413, 422 and other statuses), malformed replies and failures while
      * building the request.
      */
     static String describeFailure(RuntimeException e) {
@@ -208,12 +208,13 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             AnthropicServiceException serviceFailure = (AnthropicServiceException) e;
             int status = serviceFailure.statusCode();
             description.append(" (HTTP ").append(status).append(')');
-            if (status != 400 && status != 413 && status != 422) {
+            // authentication, permission, not found, timeout, throttling and server errors, never validation errors
+            if (status == 401 || status == 403 || status == 404 || status == 408 || status == 429 || status >= 500) {
                 detail = serviceFailure.apiMessage().orElse(e.getMessage());
             }
         } else if (e instanceof AnthropicIoException || e instanceof NoCredentialsException
-                || e instanceof CredentialResolutionException || e instanceof SdkClientException) {
-            // timeouts, connection failures, missing AWS credentials
+                || e instanceof CredentialResolutionException || e instanceof SdkException) {
+            // timeouts, connection failures, AWS credential failures (the AWS SDK only signs, it never sees the prompt)
             detail = e.getMessage();
         }
         if (StringUtils.isNotBlank(detail)) {
