@@ -12,11 +12,14 @@ import com.anthropic.core.JsonValue
 import com.anthropic.core.http.Headers
 import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.BadRequestException
+import com.anthropic.errors.ConflictException
+import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.PermissionDeniedException
 import groovy.transform.CompileStatic
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import software.amazon.awssdk.core.exception.SdkClientException
+import software.amazon.awssdk.core.exception.SdkServiceException
 
 @CompileStatic
 class BedrockModelProviderTest {
@@ -89,5 +92,35 @@ class BedrockModelProviderTest {
         Assertions.assertTrue(description.startsWith(
                 'Bedrock call failed: SdkClientException: Unable to load credentials from any of the providers'), description)
         Assertions.assertTrue(description.length() < 600, description)
+    }
+
+    @Test
+    void throttlingIsDescribedWithItsMessage() {
+        RateLimitException e = RateLimitException.builder()
+                .headers(Headers.builder().build())
+                .body(JsonValue.from([message: 'Too many requests, please wait before trying again.']))
+                .build()
+
+        String description = BedrockModelProvider.describeFailure(e)
+
+        Assertions.assertTrue(description.startsWith('Bedrock call failed: RateLimitException (HTTP 429): '), description)
+        Assertions.assertTrue(description.contains('Too many requests, please wait before trying again.'), description)
+    }
+
+    @Test
+    void otherStatusIsDescribedWithoutItsMessage() {
+        ConflictException e = ConflictException.builder()
+                .headers(Headers.builder().build())
+                .body(JsonValue.from([message: 'messages.0: Lost message']))
+                .build()
+
+        Assertions.assertEquals('Bedrock call failed: ConflictException (HTTP 409)', BedrockModelProvider.describeFailure(e))
+    }
+
+    @Test
+    void awsServiceFailureIsDescribedWithoutItsMessage() {
+        SdkServiceException e = SdkServiceException.builder().message('Lost message').statusCode(400).build()
+
+        Assertions.assertEquals('Bedrock call failed: SdkServiceException (HTTP 400)', BedrockModelProvider.describeFailure(e))
     }
 }

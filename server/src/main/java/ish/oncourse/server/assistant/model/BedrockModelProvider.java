@@ -46,7 +46,8 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.ProfileCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.regions.Region;
 
 import java.time.Duration;
@@ -208,12 +209,16 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
             AnthropicServiceException serviceFailure = (AnthropicServiceException) e;
             int status = serviceFailure.statusCode();
             description.append(" (HTTP ").append(status).append(')');
-            // authentication, permission, not found, timeout, throttling and server errors, never validation errors
+            // authentication, permission, not found, timeout, throttling and server errors; any other status, validation
+            // errors (400, 413, 422) among them, may describe the request, so it is logged without its message
             if (status == 401 || status == 403 || status == 404 || status == 408 || status == 429 || status >= 500) {
                 detail = serviceFailure.apiMessage().orElse(e.getMessage());
             }
+        } else if (e instanceof SdkServiceException) {
+            // e.g. an STS or SSO call while resolving credentials: its status only, the message isn't onCourse's to vouch for
+            description.append(" (HTTP ").append(((SdkServiceException) e).statusCode()).append(')');
         } else if (e instanceof AnthropicIoException || e instanceof NoCredentialsException
-                || e instanceof CredentialResolutionException || e instanceof SdkException) {
+                || e instanceof CredentialResolutionException || e instanceof SdkClientException) {
             // timeouts, connection failures, AWS credential failures (the AWS SDK only signs, it never sees the prompt)
             detail = e.getMessage();
         }
