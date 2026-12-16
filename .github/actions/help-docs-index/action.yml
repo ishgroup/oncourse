@@ -59,14 +59,14 @@ runs:
         aws-region: ${{ inputs.aws-region }}
 
     # The docs aren't versioned, so a cached index is kept for a day at most, and a change to the ingestion code
-    # builds a new one. Outside build/, so clean keeps it.
+    # or to the helpDocsIndex task builds a new one. Outside build/, so clean keeps it.
     - name: Restore the index
       id: cache
       if: ${{ inputs.cache == 'true' }}
       uses: actions/cache@v4
       with:
         path: ${{ steps.mode.outputs.dir }}
-        key: help-docs-${{ inputs.release }}-${{ steps.mode.outputs.embedder }}-${{ steps.mode.outputs.day }}-${{ hashFiles('server/src/main/groovy/ish/oncourse/server/assistant/helpdocs/**') }}
+        key: help-docs-${{ inputs.release }}-${{ steps.mode.outputs.embedder }}-${{ steps.mode.outputs.day }}-${{ hashFiles('server/src/main/groovy/ish/oncourse/server/assistant/helpdocs/**', 'server/build.gradle') }}
 
     - name: Build the index
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}

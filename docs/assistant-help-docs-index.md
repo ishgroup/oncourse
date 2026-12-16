@@ -255,7 +255,7 @@ The ECR image of a release takes the tgz `release.yml` built, so it has the rele
   The role isn't defined in code: the policy is added to it by hand, in the IAM console. A job that builds the index needs
   `permissions: id-token: write`.
 - **Cache.** The docs aren't versioned, so a snapshot's index is cached for the rest of the UTC day
-  (`help-docs-<release>-<embedder>-<date>-<hash of the ingestion code>`): the next snapshot build that day skips the 5 to 10 minutes. A release
+  (`help-docs-<release>-<embedder>-<date>-<hash of the ingestion code and server/build.gradle>`): the next snapshot build that day skips the 5 to 10 minutes. A release
   always builds a fresh index.
 - **Fallbacks.** Without a role (`AWS_ROLE_ARN` empty, e.g. in a fork) a snapshot build gets a keyword-only index
   (`-PhelpDocsEmbedder=none`) and a warning; a release fails (`require-embeddings`). If the docs can't be read, the snapshot workflows build without an index and
