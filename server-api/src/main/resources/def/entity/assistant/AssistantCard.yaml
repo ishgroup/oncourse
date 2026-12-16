@@ -182,6 +182,13 @@ properties:
       automation only while it is enabled. Empty for none.
     items:
       type: string
+  sideEffectTypes:
+    type: array
+    description: >
+      For a review card, the kind of each side effect, in the order of sideEffects and as many, e.g. website for a
+      website listing. Empty when the server doesn't send them; a client then shows the side effects without icons.
+    items:
+      $ref: '../../enum/AssistantSideEffectType.yaml'
   problems:
     type: array
     description: >

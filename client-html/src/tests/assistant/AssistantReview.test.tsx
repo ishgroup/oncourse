@@ -6,6 +6,7 @@
 import {
   fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
+import { darkTheme } from 'ish-ui';
 import * as React from 'react';
 import {
   AssistantApiMock,
@@ -17,6 +18,7 @@ import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import TestStore from '../../js/constants/Store';
 import AssistantLauncher from '../../js/containers/assistant/components/AssistantLauncher';
 import AssistantReviewCard from '../../js/containers/assistant/components/AssistantReviewCard';
+import { assistantColors } from '../../js/containers/assistant/utils/styles';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { mockedAPI, TestEntry } from '../TestEntry';
 
@@ -27,6 +29,8 @@ const UNDO_URL = "/v1/assistant/changeSet/undo";
 const STATUS_URL = "/v1/assistant/changeSet/mock-change-set-1";
 const REQUEST = "Change the fee of ATT1-123 to 250";
 const TITLE = "Change the fee of ATT1-123 Basic computer skills to 250.00";
+// TestEntry renders in the dark theme: the assistant's colour for good news in it
+const GREEN = assistantColors(darkTheme).success;
 
 const availableState = {
   userPreferences: { [ASSISTANT_AVAILABLE_KEY]: "true" },
@@ -404,5 +408,48 @@ describe("Review card of the onCourse Assistant", () => {
     const card = screen.getByRole("region", { name: TITLE });
     expect(within(card).getByRole("status")).toHaveTextContent("This proposal is out of date and can no longer be confirmed.");
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows what the clash check found for a new room or tutor after the new value, in green when it is free", () => {
+    const review = mockFeeReview("ATT1-123", "250.00", "cs-1");
+    render(
+      <TestEntry>
+        <AssistantReviewCard
+          card={{
+            ...review,
+            changes: [
+              ...review.changes,
+              {
+                entity: "CourseClass", entityId: 1, record: "HLTAID011-04", field: "Room", before: "Room 1", after: "Room 3", status: "free"
+              },
+              {
+                entity: "CourseClass", entityId: 1, record: "HLTAID011-04", field: "Tutor", before: "J. Lee", after: "M. Nguyen", status: "available"
+              },
+              {
+                entity: "CourseClass", entityId: 2, record: "HLTAID011-05", field: "Room", before: "Room 1", after: "Room 2", status: "clash"
+              }
+            ]
+          }}
+          {...handlers()}
+        />
+      </TestEntry>
+    );
+
+    const rows = within(screen.getByRole("table", { name: "Changes" })).getAllByRole("row").slice(1);
+    const after = (row: HTMLElement) => within(row).getAllByRole("cell")[3];
+    // the fee row has no clash check: its value alone, as before
+    expect(after(rows[0]).textContent).toBe("250.00");
+    expect(after(rows[1]).textContent).toBe("Room 3free");
+    expect(after(rows[2]).textContent).toBe("M. Nguyenavailable");
+    expect(after(rows[3]).textContent).toBe("Room 2clash");
+
+    const free = within(after(rows[1])).getByText("free");
+    expect(free).toHaveStyle({ color: GREEN });
+    expect(within(free).getByTestId("CheckRoundedIcon")).toBeInTheDocument();
+    expect(within(after(rows[2])).getByText("available")).toHaveStyle({ color: GREEN });
+    const clash = within(after(rows[3])).getByText("clash");
+    expect(clash).toHaveStyle({ color: darkTheme.palette.error.main });
+    expect(within(clash).getByTestId("WarningRoundedIcon")).toBeInTheDocument();
+    expect(within(after(rows[0])).queryByTestId("CheckRoundedIcon")).not.toBeInTheDocument();
   });
 });

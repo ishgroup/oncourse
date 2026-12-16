@@ -23,3 +23,5 @@ properties:
   after:
     type: string
     description: The value after the change.
+  status:
+    $ref: '../../enum/AssistantChangeStatus.yaml'

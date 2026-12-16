@@ -133,16 +133,28 @@ class AssistantSideEffects {
      * listed once
      */
     static List<String> automations(List<Script> scripts, String when, int students, boolean named) {
+        return automationEffects(scripts, when, students, named).collect { AssistantChangeSet.SideEffect it -> it.text }
+    }
+
+    /**
+     * What each automation does when it runs for the records, one line each as {@link #automations}, with its kind:
+     * message for an automation that sends messages, other for the rest.
+     */
+    static List<AssistantChangeSet.SideEffect> automationEffects(List<Script> scripts, String when, int students, boolean named) {
         return scripts.collect { Script script ->
             String automation = named ? "Automation \"${script.name}\"" : 'An automation'
             if (sendsMessages(script) && students > 0) {
-                return "${automation} runs ${when} and sends messages: it may notify up to ${students} enrolled ${students == 1 ? 'student' : 'students'}.".toString()
+                return message("${automation} runs ${when} and sends messages: it may notify up to ${students} enrolled ${students == 1 ? 'student' : 'students'}.".toString())
             }
             if (sendsMessages(script)) {
-                return "${automation} runs ${when} and sends messages.".toString()
+                return message("${automation} runs ${when} and sends messages.".toString())
             }
-            return "${automation} runs ${when}.".toString()
+            return new AssistantChangeSet.SideEffect("${automation} runs ${when}.".toString(), AssistantChangeSet.SideEffectType.OTHER)
         }.unique()
+    }
+
+    private static AssistantChangeSet.SideEffect message(String text) {
+        return new AssistantChangeSet.SideEffect(text, AssistantChangeSet.SideEffectType.MESSAGE)
     }
 
     private static List<Script> byName(List<Script> scripts) {
