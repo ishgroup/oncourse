@@ -5,7 +5,6 @@
 
 import { AssistantCard } from '@api/model';
 import $t from '@t';
-import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
@@ -19,6 +18,7 @@ import { State } from '../../../reducers/state';
 import { assistantLinkOpened } from '../actions';
 import { onceLinkShown, stopWaitingForLink } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
+import { assistantColors, assistantLabelStyle } from '../utils/styles';
 
 // the look follows the SST-268 mock: an outlined card with an IN-LINK label, the title with an arrow, and a note
 const useStyles = makeAppStyles()(theme => ({
@@ -34,24 +34,19 @@ const useStyles = makeAppStyles()(theme => ({
     textDecoration: "none",
     color: theme.palette.text.primary,
     backgroundColor: theme.palette.background.paper,
-    border: `1px solid ${alpha(theme.palette.primary.main, 0.35)}`,
+    border: `1px solid ${assistantColors(theme).proposalBorder}`,
     cursor: "pointer",
     transition: theme.transitions.create(["background-color", "border-color"]),
     "&:hover, &:focus-visible": {
-      backgroundColor: alpha(theme.palette.primary.main, 0.05),
-      borderColor: theme.palette.primary.main
+      backgroundColor: assistantColors(theme).proposal,
+      borderColor: assistantColors(theme).accent
     },
     "&:focus-visible": {
-      outline: `2px solid ${theme.palette.primary.main}`,
+      outline: `2px solid ${assistantColors(theme).accent}`,
       outlineOffset: 2
     }
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
+  label: assistantLabelStyle(theme),
   title: {
     fontSize: "0.9rem",
     fontWeight: 600,

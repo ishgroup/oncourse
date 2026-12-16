@@ -5,36 +5,36 @@
 
 import { AssistantCard } from '@api/model';
 import $t from '@t';
+import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import Button from '@mui/material/Button';
-import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React, { useEffect, useRef, useState } from 'react';
 import { assistantAppearStyle } from '../utils/motion';
+import {
+  assistantButtonStyles,
+  assistantCardStyle,
+  assistantColors,
+  assistantInlineIconStyle,
+  assistantLabelStyle,
+  assistantNoteStyle
+} from '../utils/styles';
 
 // how long "Copied" shows on the button
 const COPIED_MS = 2000;
 
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
   card: {
     ...assistantAppearStyle("bottom left"),
     alignSelf: "flex-start",
-    display: "flex",
-    flexDirection: "column",
-    gap: theme.spacing(0.75),
+    ...assistantCardStyle(theme),
     maxWidth: "88%",
-    padding: theme.spacing(1.25, 2),
-    borderRadius: 12,
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    border: `1px dashed ${alpha(theme.palette.text.primary, 0.24)}`
+    // a draft, not sent
+    borderStyle: "dashed",
+    borderColor: assistantColors(theme).neutralBorder
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
+  label: assistantLabelStyle(theme),
   meta: {
     fontSize: "0.8125rem",
     color: theme.palette.text.secondary,
@@ -64,12 +64,9 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.5)
   },
-  action: {
-    height: 30,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600
-  }
+  // the reassurance that nothing is sent, after a lock
+  sentNote: assistantNoteStyle(theme),
+  noteIcon: assistantInlineIconStyle
 }));
 
 /**
@@ -122,14 +119,17 @@ const AssistantDraftCard = ({ card, className }: Props) => {
       {card.recipients && <span className={classes.meta}>{$t("assistant_draft_to", [card.recipients])}</span>}
       {card.subject && <h3 className={classes.subject}>{card.subject}</h3>}
       <p className={classes.body}>{card.body}</p>
-      <span className={classes.note}>{$t("assistant_draft_not_sent")}</span>
+      <span className={classes.sentNote}>
+        <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
+        {$t("assistant_draft_not_sent")}
+      </span>
       <div className={classes.actions}>
         <Button
           size="small"
           variant="outlined"
           color="primary"
           onClick={copy}
-          className={classes.action}
+          className={classes.secondaryButton}
         >
           {copied ? $t("assistant_draft_copied") : $t("assistant_draft_copy")}
         </Button>

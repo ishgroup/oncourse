@@ -5,41 +5,29 @@
 
 import { AssistantCard, AssistantConflict, AssistantConflictSession, AssistantConflictType } from '@api/model';
 import $t from '@t';
-import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { assistantAppearStyle } from '../utils/motion';
+import {
+  assistantCardStyle,
+  assistantColors,
+  assistantLabelStyle,
+  assistantLinkStyle,
+  assistantTitleStyle
+} from '../utils/styles';
 import { isAppRoute, useOpenAssistantLink } from './AssistantLinkCard';
 
 const useStyles = makeAppStyles()(theme => ({
   card: {
     ...assistantAppearStyle("bottom left"),
     alignSelf: "flex-start",
-    display: "flex",
-    flexDirection: "column",
-    gap: theme.spacing(0.75),
-    maxWidth: "88%",
-    padding: theme.spacing(1.25, 2),
-    borderRadius: 12,
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+    ...assistantCardStyle(theme),
+    maxWidth: "88%"
   },
-  label: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    letterSpacing: "0.08em",
-    color: theme.palette.primary.main
-  },
-  title: {
-    margin: 0,
-    fontSize: "0.9rem",
-    fontWeight: 600,
-    lineHeight: 1.4,
-    overflowWrap: "anywhere"
-  },
+  label: assistantLabelStyle(theme),
+  title: assistantTitleStyle,
   summary: {
     fontSize: "0.8125rem",
     color: theme.palette.text.secondary
@@ -66,7 +54,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   row: {
     paddingLeft: theme.spacing(1),
-    borderLeft: `2px solid ${alpha(theme.palette.primary.main, 0.35)}`,
+    borderLeft: `2px solid ${assistantColors(theme).proposalBorder}`,
     overflowWrap: "anywhere"
   },
   date: {
@@ -83,14 +71,7 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(0.75),
     color: theme.palette.text.secondary
   },
-  open: {
-    color: theme.palette.primary.main,
-    fontWeight: 600,
-    "&:focus-visible": {
-      outline: `2px solid ${theme.palette.primary.main}`,
-      outlineOffset: 2
-    }
-  },
+  open: assistantLinkStyle(theme),
   note: {
     fontSize: "0.75rem",
     color: theme.palette.text.secondary
