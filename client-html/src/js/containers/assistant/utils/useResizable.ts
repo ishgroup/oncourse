@@ -191,6 +191,10 @@ export const useResizable = (
   const large = isLargePanelSize(current);
 
   const toggleLarge = () => {
+    // the panel takes the whole width, or collapses: it keeps the size and position the user gave it
+    if (disabled) {
+      return;
+    }
     if (large) {
       // smaller at the same right and bottom edges, it stays inside the window
       setSize(null);

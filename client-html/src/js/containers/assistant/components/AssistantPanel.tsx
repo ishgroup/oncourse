@@ -581,15 +581,18 @@ const AssistantPanel = ({
             title={$t("assistant_guidance_only_hint")}
             className={classes.guidanceOnly}
           />
-          <IconButton
-            size="small"
-            onClick={toggleLarge}
-            aria-label={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
-            title={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
-            className={classes.headerButton}
-          >
-            <DockIcon fontSize="small" className={large ? undefined : classes.enlargeIcon} />
-          </IconButton>
+          {/* the panel takes the whole width of a narrow window, which has no other size */}
+          {!fullWidth && (
+            <IconButton
+              size="small"
+              onClick={toggleLarge}
+              aria-label={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              title={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              className={classes.headerButton}
+            >
+              <DockIcon fontSize="small" className={large ? undefined : classes.enlargeIcon} />
+            </IconButton>
+          )}
           <IconButton
             ref={restartButtonRef}
             size="small"
