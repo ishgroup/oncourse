@@ -99,6 +99,8 @@ class AssistantConfigTest {
             AssistantModelException e = Assertions.assertThrows(AssistantModelException, { provider.reply(request()) } as Executable)
 
             Assertions.assertTrue(e.message.startsWith('Bedrock call failed: '), e.message)
+            // the reason the credentials couldn't be loaded is logged
+            Assertions.assertTrue(e.message.contains(profile), e.message)
             // it failed on the credentials, before a request was sent
             Throwable cause = e.cause
             while (cause.cause != null && !cause.message?.contains(profile)) {
