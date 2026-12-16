@@ -5,34 +5,23 @@
 
 import { AssistantCard } from '@api/model';
 import $t from '@t';
-import { alpha } from '@mui/material/styles';
 import clsx from 'clsx';
 import { format, isValid, parseISO } from 'date-fns';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { assistantAppearStyle } from '../utils/motion';
+import { assistantCardStyle, assistantColors, assistantLabelStyle } from '../utils/styles';
 
 // the look follows the SST-266 mock: the student's name as the heading, a compact table, and the source with the time
 const useStyles = makeAppStyles()(theme => ({
   card: {
     ...assistantAppearStyle("bottom left"),
     alignSelf: "stretch",
-    display: "flex",
-    flexDirection: "column",
-    gap: theme.spacing(0.75),
-    padding: theme.spacing(1.25, 2),
-    borderRadius: 12,
-    color: theme.palette.text.primary,
-    backgroundColor: theme.palette.background.paper,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.12)}`
+    ...assistantCardStyle(theme)
   },
   title: {
+    ...assistantLabelStyle(theme),
     margin: 0,
-    fontSize: "0.75rem",
-    fontWeight: 700,
-    letterSpacing: "0.06em",
-    textTransform: "uppercase",
-    color: theme.palette.primary.main,
     overflowWrap: "anywhere"
   },
   scroll: {
@@ -53,7 +42,7 @@ const useStyles = makeAppStyles()(theme => ({
     "& td": {
       verticalAlign: "top",
       padding: theme.spacing(0.5, 1, 0.5, 0),
-      borderBottom: `1px solid ${alpha(theme.palette.text.primary, 0.05)}`,
+      borderBottom: `1px solid ${assistantColors(theme).bubbleBorder}`,
       overflowWrap: "anywhere"
     },
     "& tr:last-child td": {
