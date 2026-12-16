@@ -239,6 +239,7 @@ export const mockFeeReview = (classCode: string, fee: string, changeSetId: strin
   ],
   warnings: [],
   sideEffects: ["The website lists this class: it will show the new fee."],
+  sideEffectTypes: ["website"],
   problems: [],
   canConfirm: true,
   status: "proposed",

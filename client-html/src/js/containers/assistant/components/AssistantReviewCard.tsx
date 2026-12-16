@@ -3,10 +3,14 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard } from '@api/model';
+import { AssistantCard, AssistantChangeStatus, AssistantSideEffectType } from '@api/model';
 import $t from '@t';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import EventRoundedIcon from '@mui/icons-material/EventRounded';
+import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
+import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
+import MeetingRoomRoundedIcon from '@mui/icons-material/MeetingRoomRounded';
 import WarningRoundedIcon from '@mui/icons-material/WarningRounded';
 import Button from '@mui/material/Button';
 import clsx from 'clsx';
@@ -71,6 +75,35 @@ const useStyles = makeAppStyles()(theme => ({
   after: {
     fontWeight: 700,
     color: theme.palette.text.primary
+  },
+  // what the clash check found for a new room or tutor, after the new value: "✓ free" in green, "⚠ clash" in red
+  rowStatus: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: theme.spacing(0.25),
+    marginLeft: theme.spacing(0.75),
+    fontWeight: 600,
+    whiteSpace: "nowrap"
+  },
+  rowStatusOk: assistantSuccessStyle(theme),
+  rowStatusClash: {
+    color: theme.palette.error.main
+  },
+  rowStatusIcon: {
+    fontSize: "1.1em"
+  },
+  // a side effect with an icon in place of its bullet: 📅 a date move, 🏫 the bookings kept, 🌐 a website listing,
+  // ✉ a message to students
+  sideEffectWithIcon: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: theme.spacing(0.75),
+    listStyle: "none",
+    marginLeft: theme.spacing(-2.5)
+  },
+  sideEffectIcon: {
+    ...assistantInlineIconStyle,
+    color: theme.palette.text.secondary
   },
   heading: {
     ...assistantLabelStyle(theme),
@@ -143,6 +176,22 @@ const STATUS_TEXT = {
   undone: "assistant_change_undone"
 };
 
+// what the clash check found for a new room or tutor; a row without a status shows its value alone
+const CHANGE_STATUS = {
+  free: { text: "assistant_review_status_free", ok: true },
+  available: { text: "assistant_review_status_available", ok: true },
+  clash: { text: "assistant_review_status_clash", ok: false },
+  busy: { text: "assistant_review_status_busy", ok: false }
+} as const satisfies Record<AssistantChangeStatus, { text: string; ok: boolean }>;
+
+// the icon of a side effect by its kind; other, or a kind a newer server sends, keeps the bullet
+const SIDE_EFFECT_ICONS: Partial<Record<AssistantSideEffectType, typeof EventRoundedIcon>> = {
+  "date_move": EventRoundedIcon,
+  "booking_kept": MeetingRoomRoundedIcon,
+  website: LanguageRoundedIcon,
+  message: MailOutlineRoundedIcon
+};
+
 const List = ({ items, className }: { items: string[]; className?: string }) => (
   <ul className={className}>
     {items.map((item, index) => (
@@ -183,6 +232,8 @@ const AssistantReviewCard = ({
   const notAffected = card.notAffected || [];
   const warnings = card.warnings || [];
   const sideEffects = card.sideEffects || [];
+  // the kinds count only when there is one for each side effect, from a server that sends them
+  const sideEffectTypes = card.sideEffectTypes?.length === sideEffects.length ? card.sideEffectTypes : [];
   const problems = card.problems || [];
   const notUndoable = card.notUndoable || [];
   const waiting = !card.status || card.status === "proposed";
@@ -208,14 +259,26 @@ const AssistantReviewCard = ({
               </tr>
             </thead>
             <tbody>
-              {changes.map((change, index) => (
-                <tr key={`${change.entity}-${change.entityId}-${index}`}>
-                  <td>{change.record}</td>
-                  <td>{change.field}</td>
-                  <td className={classes.before}>{change.before}</td>
-                  <td className={classes.after}>{change.after}</td>
-                </tr>
-              ))}
+              {changes.map((change, index) => {
+                const status = CHANGE_STATUS[change.status];
+                const StatusIcon = status?.ok ? CheckRoundedIcon : WarningRoundedIcon;
+                return (
+                  <tr key={`${change.entity}-${change.entityId}-${index}`}>
+                    <td>{change.record}</td>
+                    <td>{change.field}</td>
+                    <td className={classes.before}>{change.before}</td>
+                    <td className={classes.after}>
+                      {change.after}
+                      {status && (
+                        <span className={clsx(classes.rowStatus, status.ok ? classes.rowStatusOk : classes.rowStatusClash)}>
+                          <StatusIcon aria-hidden="true" className={classes.rowStatusIcon} />
+                          {$t(status.text)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -245,9 +308,17 @@ const AssistantReviewCard = ({
         <>
           <h4 id={`${card.changeSetId}-side-effects`} className={classes.heading}>{$t("assistant_review_side_effects")}</h4>
           <ul aria-labelledby={`${card.changeSetId}-side-effects`} className={classes.list}>
-            {sideEffects.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
+            {sideEffects.map((item, index) => {
+              const Icon = SIDE_EFFECT_ICONS[sideEffectTypes[index]];
+              return Icon ? (
+                <li key={index} className={classes.sideEffectWithIcon} data-side-effect-type={sideEffectTypes[index]}>
+                  <Icon aria-hidden="true" className={classes.sideEffectIcon} />
+                  <span>{item}</span>
+                </li>
+              ) : (
+                <li key={index}>{item}</li>
+              );
+            })}
           </ul>
         </>
       )}
