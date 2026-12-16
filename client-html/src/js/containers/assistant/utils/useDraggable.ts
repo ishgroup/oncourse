@@ -41,8 +41,9 @@ interface Drag {
  * @param elementRef the element, measured to keep it inside the window
  * @param disabled true to keep the element where it is, it also ends a drag in progress
  * @param fixedSize the size to keep inside the window instead of the element's measured one
- * @return the position, the pointer handlers for the part to drag by, whether it is being dragged, and wasDragged,
- * which tells once whether the last press moved the element, so its click isn't a click
+ * @return the position, the pointer handlers for the part to drag by, whether it is being dragged, wasDragged,
+ * which tells once whether the last press moved the element, so its click isn't a click, and moveTo, which moves the
+ * element without a drag, e.g. while its right or bottom edge is resized, and stores the position if asked to
  */
 export const useDraggable = (
   item: AssistantDraggable,
@@ -145,6 +146,13 @@ export const useDraggable = (
     }
   }, [disabled]);
 
+  const moveTo = (value: AssistantPosition, store = false) => {
+    setPosition(value);
+    if (store) {
+      storePosition(item, value);
+    }
+  };
+
   const wasDragged = () => {
     const was = dragged.current;
     dragged.current = false;
@@ -155,6 +163,7 @@ export const useDraggable = (
     position: current,
     dragging,
     wasDragged,
+    moveTo,
     handlers: disabled ? {} : {
       onPointerDown,
       onPointerMove,

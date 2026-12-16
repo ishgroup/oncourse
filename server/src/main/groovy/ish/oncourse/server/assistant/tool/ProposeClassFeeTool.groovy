@@ -314,7 +314,7 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         String title = changes.size() == 1
                 ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
                 : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
-        return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, changes,
+        return AssistantChangeSet.withSideEffects(UUID.randomUUID().toString(), request, NAME, title, changes,
                 notAffected(changed, unchanged), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes, named),
                 problems, notUndoable(changed, !automations.empty), clock.millis())
     }
@@ -337,26 +337,41 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
      * @param costAttributes the fields of their fees saving them writes
      * @param named true if the user may view automations: only then are they named
      */
-    private List<String> sideEffectsOf(ObjectContext context, List<CourseClass> classes, Set<String> classAttributes,
-                                       Set<String> costAttributes, boolean named) {
+    private List<AssistantChangeSet.SideEffect> sideEffectsOf(ObjectContext context, List<CourseClass> classes,
+                                                              Set<String> classAttributes, Set<String> costAttributes,
+                                                              boolean named) {
         int students = AssistantSideEffects.students(context, classes)
         String when = classes.size() == 1 ? 'when the class is saved' : 'when each class is saved'
-        List<String> effects = []
-        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes),
+        List<AssistantChangeSet.SideEffect> effects = []
+        effects.addAll(AssistantSideEffects.automationEffects(AssistantSideEffects.onUpdate(context, 'CourseClass', classAttributes),
                 when, students, named))
-        effects.addAll(AssistantSideEffects.automations(AssistantSideEffects.onUpdate(context, 'ClassCost', costAttributes),
+        effects.addAll(AssistantSideEffects.automationEffects(AssistantSideEffects.onUpdate(context, 'ClassCost', costAttributes),
                 classes.size() == 1 ? 'when the fee of the class is saved' : 'when the fee of each class is saved', students, named))
-        int listed = sideEffects.onWebsite(classes).size()
-        if (listed > 0) {
-            if (classes.size() == 1) {
-                effects.add('The website lists this class: it will show the new fee.')
-            } else if (listed == classes.size()) {
-                effects.add("The website lists these ${listed} classes: they will show the new fee.".toString())
-            } else {
-                effects.add("The website lists ${listed} of these classes: ${listed == 1 ? 'it' : 'they'} will show the new fee.".toString())
-            }
+        AssistantChangeSet.SideEffect website = websiteEffect(classes.size(), sideEffects.onWebsite(classes).size())
+        if (website != null) {
+            effects.add(website)
         }
         return effects
+    }
+
+    /**
+     * @param classes how many classes the fee changes of
+     * @param listed how many of them the website lists now
+     * @return the website listings that will show the new fee, or null when the website lists none of the classes
+     */
+    static AssistantChangeSet.SideEffect websiteEffect(int classes, int listed) {
+        if (listed <= 0) {
+            return null
+        }
+        String text
+        if (classes == 1) {
+            text = 'The website lists this class: it will show the new fee.'
+        } else if (listed == classes) {
+            text = "The website lists these ${listed} classes: they will show the new fee.".toString()
+        } else {
+            text = "The website lists ${listed} of these classes: ${listed == 1 ? 'it' : 'they'} will show the new fee.".toString()
+        }
+        return new AssistantChangeSet.SideEffect(text, AssistantChangeSet.SideEffectType.WEBSITE)
     }
 
     /**
@@ -447,9 +462,10 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
      * @param automations true if the card lists automations the change triggers: Undo triggers them again
      * @return what undoing the change can't reverse
      */
-    private static List<String> notUndoable(List<CourseClass> classes, boolean automations) {
+    private List<String> notUndoable(List<CourseClass> classes, boolean automations) {
         List<String> notUndoable = [NOT_UNDONE_ENROLMENTS]
-        if (classes.any { CourseClass it -> Boolean.TRUE == it.isShownOnWeb }) {
+        // the classes the side effects say the website lists
+        if (!sideEffects.onWebsite(classes).empty) {
             notUndoable.add(NOT_UNDONE_WEBSITE)
         }
         // Undo saves the same records again: the same automations run

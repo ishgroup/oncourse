@@ -13,14 +13,17 @@ import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import $t from '@t';
+import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React, { useState } from 'react';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import { sendAssistantFeedback } from '../actions';
 import { ASSISTANT_MAX_FEEDBACK_COMMENT } from '../constants';
 import { AssistantChatMessage } from '../model';
+import { assistantButtonStyles } from '../utils/styles';
 
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
   root: {
     alignSelf: "flex-start",
     display: "flex",
@@ -53,10 +56,7 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(1)
   },
   commentButton: {
-    height: 28,
-    borderRadius: 8,
-    textTransform: "none",
-    fontWeight: 600
+    height: 28
   }
 }));
 
@@ -151,7 +151,13 @@ const AssistantFeedback = ({ message }: Props) => {
             autoFocus
           />
           <div className={classes.commentButtons}>
-            <Button size="small" onClick={() => { setCommenting(false); setThanked(true); }} className={classes.commentButton}>
+            <Button
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={() => { setCommenting(false); setThanked(true); }}
+              className={clsx(classes.tertiaryButton, classes.commentButton)}
+            >
               {$t("skip")}
             </Button>
             <Button
@@ -162,7 +168,7 @@ const AssistantFeedback = ({ message }: Props) => {
               disabled={!comment.trim()}
               onClick={sendComment}
               aria-label={$t("assistant_feedback_send_comment")}
-              className={classes.commentButton}
+              className={clsx(classes.primaryButton, classes.commentButton)}
             >
               {$t("send")}
             </Button>

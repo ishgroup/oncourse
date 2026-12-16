@@ -21,6 +21,7 @@ import ish.oncourse.server.api.v1.model.AssistantChangeDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
+import ish.oncourse.server.api.v1.model.AssistantChangeStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
@@ -32,6 +33,7 @@ import ish.oncourse.server.api.v1.model.AssistantFeedbackRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRoleDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
+import ish.oncourse.server.api.v1.model.AssistantSideEffectTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantUsageDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantChangeSetService
@@ -147,6 +149,15 @@ class AssistantApiImpl implements AssistantApi {
         return AssistantChangeSetStatusDTO.valueOf(status.name())
     }
 
+    // the review card is display only: a value the API doesn't know yet mustn't fail the whole card
+    private static AssistantChangeStatusDTO toDTO(AssistantChangeSet.ChangeStatus status) {
+        return status == null ? null : AssistantChangeStatusDTO.values().find { it.name() == status.name() }
+    }
+
+    private static AssistantSideEffectTypeDTO toDTO(AssistantChangeSet.SideEffectType type) {
+        return AssistantSideEffectTypeDTO.values().find { it.name() == type?.name() } ?: AssistantSideEffectTypeDTO.OTHER
+    }
+
     private static List<AssistantCardDTO> toDTO(List<AssistantCard> cards) {
         return cards.collect { AssistantCard card ->
             if (card.reviewCard) {
@@ -155,10 +166,12 @@ class AssistantApiImpl implements AssistantApi {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.REVIEW, title: card.title, changeSetId: changeSet.id,
                         changes: changeSet.changes.collect { AssistantChangeSet.Change change ->
                             new AssistantChangeDTO(entity: change.entity, entityId: change.entityId, record: change.record,
-                                    field: change.field, before: change.before, after: change.after)
+                                    field: change.field, before: change.before, after: change.after,
+                                    status: toDTO(change.status))
                         },
                         notAffected: new ArrayList<String>(changeSet.notAffected), warnings: new ArrayList<String>(changeSet.warnings),
                         sideEffects: new ArrayList<String>(changeSet.sideEffects),
+                        sideEffectTypes: changeSet.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it -> toDTO(it) },
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
                         notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])
