@@ -14,8 +14,8 @@ on:
         default: false
       plugins_version:
         type: string
-        required: true
-        description: Plugins version (e.g., 1.100.1)
+        required: false
+        description: Plugins version (e.g., 1.100.1). Leave empty to use the latest release
         default: ''
 
 permissions:
@@ -154,7 +154,6 @@ jobs:
         run: |
           set -euo pipefail
           PLUGINS_VERSION="${{ inputs.plugins_version }}"
-          PLUGINS_TAG="v${PLUGINS_VERSION}"
           PLUGINS_REPO="ishgroup/oncourse-secret"
 
           if [ -z "${PAT:-}" ]; then
@@ -165,18 +164,38 @@ jobs:
           mkdir -p artifacts/unpack/plugins
           PLUGINS=(cloud-assess myob replication service-nsw tcsi xero)
 
-          echo "Fetching release $PLUGINS_TAG from $PLUGINS_REPO"
+          if [ -n "$PLUGINS_VERSION" ]; then
+            RELEASE_PATH="releases/tags/v${PLUGINS_VERSION}"
+            echo "Fetching release v$PLUGINS_VERSION from $PLUGINS_REPO"
+          else
+            # Latest published release (drafts and pre-releases are excluded by GitHub).
+            RELEASE_PATH="releases/latest"
+            echo "plugins_version is empty, fetching the latest release from $PLUGINS_REPO"
+          fi
+
           HTTP_CODE=$(curl -sS -L -o release.json -w '%{http_code}' \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $PAT" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${PLUGINS_REPO}/releases/tags/${PLUGINS_TAG}")
+            "https://api.github.com/repos/${PLUGINS_REPO}/${RELEASE_PATH}")
 
           if [ "$HTTP_CODE" != "200" ]; then
             echo "✗ GitHub API returned HTTP $HTTP_CODE:"
             cat release.json
             exit 1
           fi
+
+          if [ -z "$PLUGINS_VERSION" ]; then
+            TAG_NAME=$(jq -r '.tag_name' release.json)
+            PLUGINS_VERSION="${TAG_NAME#v}"
+            if [ -z "$PLUGINS_VERSION" ] || [ "$PLUGINS_VERSION" = "null" ]; then
+              echo "✗ Could not read tag_name from the latest release:"
+              cat release.json
+              exit 1
+            fi
+            echo "✓ Latest plugins release: $TAG_NAME"
+          fi
+          echo "PLUGINS_VERSION=$PLUGINS_VERSION" >> "$GITHUB_ENV"
 
           for plugin in "${PLUGINS[@]}"; do
             PLUGIN_FILE="${plugin}-${PLUGINS_VERSION}.jar"
@@ -240,5 +259,5 @@ jobs:
           echo "ECR Repository: ${{ env.ECR_REPOSITORY }}"
           echo "Version: $VERSION"
           echo "Registry: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}"
-          echo "Plugins Version: ${{ inputs.plugins_version }}"
+          echo "Plugins Version: $PLUGINS_VERSION"
           echo "Digest: ${{ steps.build.outputs.digest }}"
