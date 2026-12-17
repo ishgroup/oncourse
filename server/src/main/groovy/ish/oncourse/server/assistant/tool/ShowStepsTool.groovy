@@ -69,7 +69,8 @@ the help docs of their onCourse release.
 canDoForUser is true only if you could do it for the user yourself with one of your tools, e.g. prefill_screen has \
 the screen for it: the card then offers "Do it for me". It is false for anything you can only explain, e.g. opening \
 a screen, changing settings or preferences, or creating, changing or deleting a record no tool of yours prefills or \
-proposes.'''
+proposes. Judge it only by what your tools can do, also while Guidance only is on: the card itself doesn't offer \
+it then.'''
     }
 
     @Override

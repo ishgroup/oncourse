@@ -189,6 +189,8 @@ class ShowStepsToolTest {
         Assertions.assertEquals('canDoForUser must be true or false.', tool.invalidInput(notBoolean))
         // the model is told when to offer it
         Assertions.assertTrue(tool.description.contains('canDoForUser is true only if you could do it for the user yourself'))
+        // by what the tools can do, not by Guidance only, so the offer comes back when the user switches it off
+        Assertions.assertTrue(tool.description.contains('also while Guidance only is on'))
     }
 
     /**
