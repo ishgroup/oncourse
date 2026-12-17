@@ -47,6 +47,26 @@ export const mockCancelClassSteps = (): AssistantCard => ({
   helpTitle: "Cancelling a Class",
   helpRelease: "124.2",
   docsAvailable: true,
+  // the mock pretends it could do it, so the dev server shows "Do it for me"
+  canDoForUser: true,
+  prefilledFields: []
+});
+
+export const MOCK_OPEN_PREFERENCES_REPLY = "Here's how to open Preferences.";
+
+// steps the assistant can only explain: it can't open screens, so no "Do it for me"
+export const mockOpenPreferencesSteps = (): AssistantCard => ({
+  type: "steps",
+  title: "Open Preferences",
+  steps: [
+    "Type Preferences into the dashboard search bar.",
+    "Open the Preferences screen from the result."
+  ],
+  helpUrl: "https://ishoncourse.readme.io/docs/setting-your-general-preferences",
+  helpTitle: "Setting your General Preferences",
+  helpRelease: "124.2",
+  docsAvailable: true,
+  canDoForUser: false,
   prefilledFields: []
 });
 
@@ -309,6 +329,7 @@ export function AssistantApiMock() {
     conversationId = continued || MOCK_CONVERSATION_ID;
     const refund = /^refund invoice (\d+)$/i.exec(text?.trim() || "");
     const howTo = /^how do i cancel a class\??$/i.test(text?.trim() || "");
+    const openPreferences = /^how do i open preferences\??$/i.test(text?.trim() || "");
     const deleteClass = /^delete class \S+$/i.test(text?.trim() || "");
     const email = /^email the students of (\S+)$/i.exec(text?.trim() || "");
     const student = /^show me jane smith'?s enrolments\??$/i.test(text?.trim() || "");
@@ -324,6 +345,9 @@ export function AssistantApiMock() {
     } else if (howTo) {
       reply = MOCK_CANCEL_CLASS_REPLY;
       cards = [mockCancelClassSteps()];
+    } else if (openPreferences) {
+      reply = MOCK_OPEN_PREFERENCES_REPLY;
+      cards = [mockOpenPreferencesSteps()];
     } else if (deleteClass) {
       reply = MOCK_REFUSAL_REPLY;
       cards = [mockDeleteClassRefusal()];

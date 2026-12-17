@@ -57,6 +57,12 @@ properties:
     description: >
       For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
       against them. Absent for a link.
+  canDoForUser:
+    type: boolean
+    description: >
+      For a steps card: true when the onCourse Assistant can do the steps for the user with its own tools, e.g. by
+      prefilling the screen, so the client offers "Do it for me". False when it can only explain how, e.g. to open a
+      screen or change settings. Absent for other cards, and for steps cards of conversations kept before it existed.
   reason:
     type: string
     description: >

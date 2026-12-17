@@ -691,8 +691,10 @@ const AssistantPanel = ({
                   key={`steps-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
-                  // offers to act only under the latest reply, never with Guidance only on, and never for a refusal
-                  onDoItForMe={!guidanceOnly && card.type === "steps" && message === messages[messages.length - 1]
+                  // offers to act only when the assistant can do it, under the latest reply, never with Guidance only on,
+                  // and never for a refusal
+                  onDoItForMe={!guidanceOnly && card.type === "steps" && card.canDoForUser
+                  && message === messages[messages.length - 1]
                     ? () => doItForMe(card)
                     : undefined}
                   disabled={busy}

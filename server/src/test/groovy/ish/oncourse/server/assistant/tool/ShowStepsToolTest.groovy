@@ -74,8 +74,9 @@ class ShowStepsToolTest {
         Assertions.assertFalse(tool.returnsStudentData)
         Assertions.assertEquals(ToolDataAccess.NONE, tool.dataAccess(input('Cancel a class', CANCEL_STEPS, '')))
         // every property is required, the steps are a list of strings
-        Assertions.assertEquals([ShowStepsTool.TITLE, ShowStepsTool.STEPS, ShowStepsTool.HELP_URL],
+        Assertions.assertEquals([ShowStepsTool.TITLE, ShowStepsTool.STEPS, ShowStepsTool.HELP_URL, ShowStepsTool.CAN_DO_FOR_USER],
                 AssistantToolRegistry.definition(tool).required)
+        Assertions.assertEquals('boolean', (tool.inputProperties.get(ShowStepsTool.CAN_DO_FOR_USER) as Map<String, Object>).type)
         Map<String, Object> steps = tool.inputProperties.get(ShowStepsTool.STEPS) as Map<String, Object>
         Assertions.assertEquals('array', steps.type)
         Assertions.assertEquals([type: 'string'], steps.items)
@@ -155,6 +156,39 @@ class ShowStepsToolTest {
         Assertions.assertNull(built.card.helpTitle)
         Assertions.assertTrue(built.card.docsAvailable)
         Assertions.assertEquals('no help page', built.result.readMore)
+    }
+
+    /**
+     * The card offers "Do it for me" only when the model says one of its tools can do it, e.g. prefill the new class
+     * screen: not to open a screen or change settings, which it would then refuse.
+     */
+    @Test
+    void stepsCardOffersToDoItOnlyWhenTheModelCan() {
+        Map<String, Object> canDo = input('Add a class of HLTAID011', CANCEL_STEPS, '')
+        canDo.put(ShowStepsTool.CAN_DO_FOR_USER, true)
+        Map<String, Object> cannotDo = input('Open Preferences', CANCEL_STEPS, '')
+        cannotDo.put(ShowStepsTool.CAN_DO_FOR_USER, false)
+
+        Assertions.assertTrue((tool().run(canDo) as AssistantLink).card.canDoForUser)
+        Assertions.assertFalse((tool().run(cannotDo) as AssistantLink).card.canDoForUser)
+        // absent, e.g. for a refusal sharing these checks: never offered
+        Assertions.assertFalse((tool().run(input('Cancel a class', CANCEL_STEPS, '')) as AssistantLink).card.canDoForUser)
+        // without help docs for the release too
+        Assertions.assertTrue((new ShowStepsTool(new SearchHelpDocsToolTest.FixedIndexService('125.0.1', null))
+                .run(canDo) as AssistantLink).card.canDoForUser)
+        // a refusal built from steps that could be done still never offers it
+        AssistantCard steps = (tool().run(canDo) as AssistantLink).card
+        Assertions.assertNull(AssistantCard.forRefusal(steps, "I can't.", AssistantAccessRight.unknown()).canDoForUser)
+        // only steps cards carry it
+        Assertions.assertNull(AssistantCard.forDraft('Students', null, 'Hi').canDoForUser)
+
+        ShowStepsTool tool = tool()
+        Assertions.assertNull(tool.invalidInput(canDo))
+        Map<String, Object> notBoolean = input('Open Preferences', CANCEL_STEPS, '')
+        notBoolean.put(ShowStepsTool.CAN_DO_FOR_USER, 'yes')
+        Assertions.assertEquals('canDoForUser must be true or false.', tool.invalidInput(notBoolean))
+        // the model is told when to offer it
+        Assertions.assertTrue(tool.description.contains('canDoForUser is true only if you could do it for the user yourself'))
     }
 
     /**

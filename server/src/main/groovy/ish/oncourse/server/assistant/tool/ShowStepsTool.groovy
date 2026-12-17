@@ -32,6 +32,7 @@ class ShowStepsTool implements AssistantTool {
     static final String TITLE = 'title'
     static final String STEPS = 'steps'
     static final String HELP_URL = 'helpUrl'
+    static final String CAN_DO_FOR_USER = 'canDoForUser'
 
     static final int MAX_STEPS = 10
     static final int MAX_STEP_CHARS = 400
@@ -64,7 +65,11 @@ short sentence of plain text, without its number, markdown or URLs.
 helpUrl is the URL of the passage the steps come from, or "" if none matches. It shows as "Read more" with the page's \
 title. Don't repeat the steps or the URL in your reply: introduce them in one sentence and add any warning, e.g. who \
 gets notified. If the result says docsAvailable is false, also tell the user you couldn't check the steps against \
-the help docs of their onCourse release.'''
+the help docs of their onCourse release.
+canDoForUser is true only if you could do it for the user yourself with one of your tools, e.g. prefill_screen has \
+the screen for it: the card then offers "Do it for me". It is false for anything you can only explain, e.g. opening \
+a screen, changing settings or preferences, or creating, changing or deleting a record no tool of yours prefills or \
+proposes.'''
     }
 
     @Override
@@ -75,6 +80,7 @@ the help docs of their onCourse release.'''
                              description: "The steps in order, from 1 to ${MAX_STEPS}, each one short sentence".toString(),
                              items      : [type: 'string'] as Map<String, Object>] as Map<String, Object>,
                 (HELP_URL): [type: 'string', description: 'URL of the help page from search_help_docs, or "" if none matches'] as Map<String, Object>,
+                (CAN_DO_FOR_USER): [type: 'boolean', description: 'true only if one of your tools could do it for the user, so the card offers "Do it for me"'] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -145,6 +151,11 @@ the help docs of their onCourse release.'''
         if (url && (url as String).length() > MAX_URL_CHARS) {
             return NOT_A_HELP_PAGE
         }
+        // absent for a refusal, which shares these checks and never offers to do it
+        Object canDoForUser = input.get(CAN_DO_FOR_USER)
+        if (canDoForUser != null && !(canDoForUser instanceof Boolean)) {
+            return 'canDoForUser must be true or false.'
+        }
         return null
     }
 
@@ -162,11 +173,12 @@ the help docs of their onCourse release.'''
         String title = text(input.get(TITLE))
         List<String> steps = (input.get(STEPS) as List).collect { Object it -> withoutListMark(text(it)) }
         String helpUrl = text(input.get(HELP_URL))
+        boolean canDoForUser = Boolean.TRUE == input.get(CAN_DO_FOR_USER)
 
         HelpDocsIndex index = searchService.index()
         if (index == null) {
             String release = searchService.release
-            AssistantCard card = AssistantCard.forSteps(title, steps, null, null, release, false)
+            AssistantCard card = AssistantCard.forSteps(title, steps, null, null, release, false, canDoForUser)
             return new AssistantLink(card, [
                     shown        : "steps card with ${steps.size()} steps".toString(),
                     docsAvailable: false,
@@ -180,7 +192,7 @@ the help docs of their onCourse release.'''
                 throw new AssistantToolException(NOT_A_HELP_PAGE)
             }
         }
-        AssistantCard card = AssistantCard.forSteps(title, steps, page?.url, page?.title, index.release, true)
+        AssistantCard card = AssistantCard.forSteps(title, steps, page?.url, page?.title, index.release, true, canDoForUser)
         Map<String, Object> result = [
                 shown        : "steps card with ${steps.size()} steps".toString(),
                 docsAvailable: true,
