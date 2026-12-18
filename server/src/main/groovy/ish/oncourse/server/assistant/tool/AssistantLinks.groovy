@@ -28,6 +28,8 @@ import org.apache.cayenne.query.SelectById
 import org.apache.commons.lang3.StringUtils
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Matcher
+import java.util.regex.Pattern
 
 /**
  * The records the onCourse Assistant links to: their routes in the app, the REST API operation that views them, and
@@ -67,7 +69,21 @@ class AssistantLinks {
      */
     static final String REFERENCES = 'Invoice: the invoice number, e.g. 304; Course: the course code, e.g. HLTAID011; ' +
             'CourseClass: the class code, course code and class code joined by a dash, e.g. HLTAID011-3; ' +
+            'Course and CourseClass also: id: and the record id, e.g. id:12, as a page note gives it; ' +
             'Contact, Enrolment, Lead, Room and Site: the record id.'
+
+    /**
+     * A reference of a course or class by its id, e.g. id:12, as the note of the user's page gives it. A course code
+     * can't hold a colon, nor a class reference, so it is never taken for one
+     */
+    private static final Pattern ID_REFERENCE = ~/^id:(\d{1,18})$/
+
+    /**
+     * @return the reference of a course or class by its id, e.g. id:12
+     */
+    static String idReference(Long id) {
+        return "id:${id}".toString()
+    }
 
     /**
      * @return the entity as listed, matched ignoring case, or null if it isn't linked
@@ -92,6 +108,9 @@ class AssistantLinks {
         }
         if (reference.length() > MAX_REFERENCE_LENGTH) {
             return 'The reference is too long.'
+        }
+        if (idOf(entity, reference) != null) {
+            return null
         }
         switch (entity) {
             case 'Course':
@@ -125,7 +144,21 @@ class AssistantLinks {
      * The view operation to check before the record is looked up: with its id when the reference is one.
      */
     static LinkOperation viewBeforeLookup(String entity, String reference) {
-        return view(entity, byId(entity) && reference ==~ /\d{1,18}/ ? reference : ANY_ID)
+        if (byId(entity)) {
+            return view(entity, reference ==~ /\d{1,18}/ ? reference : ANY_ID)
+        }
+        return view(entity, idOf(entity, reference) ?: ANY_ID)
+    }
+
+    /**
+     * @return the id of a course or class reference by its id, e.g. 12 of id:12, or null if it isn't one
+     */
+    private static String idOf(String entity, String reference) {
+        if (reference == null || !(entity in ['Course', 'CourseClass'])) {
+            return null
+        }
+        Matcher matcher = ID_REFERENCE.matcher(reference)
+        return matcher.matches() ? matcher.group(1) : null
     }
 
     private static boolean byId(String entity) {
@@ -146,6 +179,10 @@ class AssistantLinks {
     }
 
     private static Persistent lookup(String entity, String reference, ObjectContext context) {
+        String id = idOf(entity, reference)
+        if (id != null) {
+            return SelectById.query(entity == 'Course' ? Course : CourseClass, Long.valueOf(id)).selectOne(context) as Persistent
+        }
         switch (entity) {
             case 'Invoice':
                 return ObjectSelect.query(Invoice).where(Invoice.INVOICE_NUMBER.eq(Long.valueOf(reference))).selectFirst(context)

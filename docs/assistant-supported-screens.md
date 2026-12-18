@@ -41,8 +41,8 @@ Checkout has no fields to mark one by one, so it shows a notice the user can dis
 | Entity | How the model refers to it | Route |
 |---|---|---|
 | Contact | record id | `/contact/<id>` |
-| Course | course code, e.g. `HLTAID011` | `/course/<id>` |
-| CourseClass | course code and class code, e.g. `HLTAID011-3` | `/class/<id>` |
+| Course | course code, e.g. `HLTAID011`, or `id:<id>` | `/course/<id>` |
+| CourseClass | course code and class code, e.g. `HLTAID011-3`, or `id:<id>` | `/class/<id>` |
 | Invoice | invoice number, e.g. `304` | `/invoice/<id>` |
 | Enrolment | record id | `/enrolment/<id>` |
 | Lead | record id | `/lead/<id>` |
@@ -50,6 +50,11 @@ Checkout has no fields to mark one by one, so it shows a notice the user can dis
 | Site | record id | `/site/<id>` |
 
 The permission needed is view, through `GET /v1/list/entity/<entity>/<id>`.
+
+`id:<id>` is the reference a page note gives the model: when the user's page is a contact, class or course record
+(`/contact/<id>`, `/class/<id>`, `/course/<id>`), the model gets the entity and id before the user's message, never
+the record's data, so that "this class" means the class on the page. A list without a record open, a new record, or a message that names another record of that entity
+(e.g. a choice "(contact 7)") gets no note.
 
 ## Prefilled screens (`prefill_screen`)
 

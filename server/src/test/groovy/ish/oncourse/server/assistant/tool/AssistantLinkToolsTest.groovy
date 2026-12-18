@@ -280,6 +280,29 @@ class AssistantLinkToolsTest extends TestWithDatabase {
         }
     }
 
+    /**
+     * A page note gives the model a class or course by its id, as id:1: the links and the new class screen take it.
+     */
+    @Test
+    void coursesAndClassesAreFoundByTheIdOfAPageNote() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+
+        Assertions.assertFalse(link('CourseClass', 'id:1', cards).error)
+        Assertions.assertFalse(link('Course', 'id:1', cards).error)
+        Assertions.assertEquals(['/class/1', '/course/1'], cards*.route)
+        Assertions.assertEquals(['Open class ATT1-123', 'Open ATT1 Basic computer skills'], cards*.title)
+
+        cards.clear()
+        ModelToolResult newClass = prefill('new_class', 'Course', 'id:1', cards)
+        Assertions.assertFalse(newClass.error, newClass.content)
+        Assertions.assertEquals(['/class/new?courseId=1'], cards*.route)
+
+        ModelToolResult unknown = link('CourseClass', 'id:999', cards)
+        Assertions.assertTrue(unknown.error)
+        Assertions.assertTrue(unknown.content.contains('There is no CourseClass record id:999'), unknown.content)
+    }
+
     @Test
     void noLinkToRecordsTheUserCantView() {
         loginAs(TINA_ID)

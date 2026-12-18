@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantLinks
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.ISystemUserService
@@ -98,6 +99,10 @@ To check the timetable for room, tutor and holiday conflicts over a date range, 
 December classes", use check_conflicts. Its card lists the conflicts with links to their classes: answer briefly with \
 the count and date range, the source and the asOf time, and say so when no conflicts were found.
 
+When the user's message starts with a note of the class or course page they are on, "this class" or "this course" \
+means that record, unless the message names another one: when a tool asks for its reference, give the one the note \
+gives.
+
 For a student's enrolments, payments and results, such as "Show me Jane Smith's enrolments", use look_up_student \
 rather than filter_list. When the user's message starts with a note of the contact page they are on, "this student" \
 means that contact, unless the message names another contact: give its id as contactId. When several students \
@@ -158,17 +163,28 @@ confirm it for the user.'''
             "don't offer to do it for me.]\n\n"
 
     /**
-     * Routes of the app whose record the assistant is told about, with the record's id as the first group: a contact's
-     * page, for "this student"
+     * Routes of the app whose record the assistant is told about, with the route of the record's list as the first
+     * group and the record's id as the second: the page of a contact, for "this student", of a class, for "this
+     * class", or of a course, for "this course". A list without a record open, e.g. /class, or a new record isn't one
      */
-    static final Pattern CONTACT_PAGE = ~/^(?:\/[^\/?#\s]+)*\/contact\/(\d{1,18})\/?(?:[?#].*)?$/
+    static final Pattern RECORD_PAGE = ~/^(?:\/[^\/?#\s]+)*\/(contact|class|course)\/(\d{1,18})\/?(?:[?#].*)?$/
+
+    /**
+     * Longest route noted: anything longer isn't one
+     */
+    static final int MAX_PAGE_LENGTH = 500
 
     /**
      * A message that names a contact itself, e.g. a choice of the students a name matches
      */
-    static final int MAX_PAGE_LENGTH = 500
-
     static final Pattern NAMES_CONTACT = ~/\(contact \d{1,18}\)/
+
+    /**
+     * A message that names a class or a course itself, by the words the assistant calls a record without a name, e.g.
+     * "(class 7)", or by the reference a page note gives, e.g. "id:7"
+     */
+    static final Pattern NAMES_CLASS = ~/\(class \d{1,18}\)|\bid:\d/
+    static final Pattern NAMES_COURSE = ~/\(course \d{1,18}\)|\bid:\d/
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
@@ -385,27 +401,43 @@ confirm it for the user.'''
     }
 
     /**
-     * Tells the model which record the user's page shows, so that "this student" means the student on the page. Only
-     * the entity and the id of the record go to the model, never its data: a tool reads it, checked by the user's
-     * permissions. Like the Guidance only note, it isn't kept in the conversation.
+     * Tells the model which record the user's page shows, so that "this student" or "this class" means the one on the
+     * page. Only the entity and the id of the record go to the model, never its data: a tool reads it, checked by the
+     * user's permissions. Like the Guidance only note, it isn't kept in the conversation.
      *
-     * @param page route of the screen the user is on, e.g. /contact/12
-     * @param text the user's message: one that names a contact itself, e.g. a choice "(contact 7)", gets no note, so
-     * the page's contact isn't taken for the one chosen
+     * @param page route of the screen the user is on, e.g. /contact/12, /class/12 or /course/12
+     * @param text the user's message: one that names a record of the page's entity itself, e.g. a choice "(contact 7)",
+     * gets no note, so the page's record isn't taken for the one chosen
      * @return the note to put before the user's message, or null if the page shows no record the assistant knows
      */
     static String pageNote(String page, String text) {
-        if (text != null && NAMES_CONTACT.matcher(text).find()) {
+        // a route is short: anything longer isn't one
+        Matcher record = page == null || page.length() > MAX_PAGE_LENGTH ? null : RECORD_PAGE.matcher(page.trim())
+        if (record == null || !record.matches()) {
             return null
         }
-        // a route is short: anything longer isn't one
-        Matcher contact = page == null || page.length() > MAX_PAGE_LENGTH ? null : CONTACT_PAGE.matcher(page.trim())
-        if (contact != null && contact.matches()) {
-            String id = contact.group(1)
-            return ("[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}, " +
-                    'unless my message names another contact.]\n\n').toString()
+        String id = record.group(2)
+        switch (record.group(1)) {
+            case 'contact':
+                return names(NAMES_CONTACT, text) ? null :
+                        ("[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}, " +
+                                'unless my message names another contact.]\n\n').toString()
+            case 'class':
+                // the tools take a class by its code, or by its id as this reference
+                return names(NAMES_CLASS, text) ? null :
+                        ("[I'm on the page of the class with id ${id}: \"this class\" means this class, unless my message " +
+                                "names another class. When a tool asks for its reference, give ${AssistantLinks.idReference(Long.valueOf(id))}.]\n\n").toString()
+            case 'course':
+                return names(NAMES_COURSE, text) ? null :
+                        ("[I'm on the page of the course with id ${id}: \"this course\" means this course, unless my message " +
+                                "names another course. When a tool asks for its reference, give ${AssistantLinks.idReference(Long.valueOf(id))}.]\n\n").toString()
+            default:
+                return null
         }
-        return null
+    }
+
+    private static boolean names(Pattern record, String text) {
+        return text != null && record.matcher(text).find()
     }
 
     /**

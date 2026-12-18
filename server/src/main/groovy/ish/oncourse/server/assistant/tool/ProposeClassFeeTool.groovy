@@ -131,7 +131,8 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
     Map<String, Object> getInputProperties() {
         return [
                 (CLASSES): [type       : 'array',
-                            description: 'Classes to change, each the course code and the class code joined by a dash, e.g. HLTAID011-3',
+                            description: 'Classes to change, each the course code and the class code joined by a dash, e.g. HLTAID011-3, ' +
+                                    'or id: and the class id a page note gives, e.g. id:12',
                             items      : [type: 'string'] as Map<String, Object>] as Map<String, Object>,
                 (FEE)    : [type: 'string', description: 'The new fee including tax, as the class shows it, e.g. "250.00"'] as Map<String, Object>,
         ] as Map<String, Object>
