@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   onCourse Assistant per-college Bedrock application inference profile (runbook 2.1)
   and the scoped invoke policy for the college's IAM group (runbook 2.2).
-  One stack per college, named oncourse-assistant-<college>.
+  One stack per college, named oncourse-assistant-<college>. Leave CollegeGroup empty for a profile
+  without an instance (e.g. College=eval for the evaluation harness): it then creates no policy.
 
 Metadata:
   AWSToolsMetrics:
@@ -16,7 +17,10 @@ Parameters:
     MaxLength: 40
   CollegeGroup:
     Type: String
-    Description: IAM group holding the instance's access key user, e.g. college.sttrinians-group
+    Default: ''
+    Description: >-
+      IAM group holding the instance's access key user, e.g. college.sttrinians-group;
+      empty for a profile without an instance, which then gets no invoke policy
   SourceProfileId:
     Type: String
     Default: au.anthropic.claude-sonnet-5-5
@@ -30,6 +34,8 @@ Parameters:
     Default: amazon.titan-embed-text-v2:0
     Description: Bedrock embedding model of the help-docs search; match assistant.embeddingModelId in onCourse.yml
 
+Conditions:
+  HasCollegeGroup: !Not [!Equals [!Ref CollegeGroup, '']]
 Resources:
   AssistantProfile:
     Type: AWS::Bedrock::ApplicationInferenceProfile
@@ -52,11 +58,13 @@ Resources:
 
   AssistantInvokePolicy:
     Type: AWS::IAM::ManagedPolicy
+    Condition: HasCollegeGroup
     Metadata:
       com.aws.cloudformation.Context:
         why: Lets the college's onCourse instance invoke only its own profile and the models it routes to, plus the help-docs embedding model.
         must:
           - The embedding model is allowed only in ap-southeast-2 (data residency).
+          - Only when CollegeGroup is set; a profile without an instance (College=eval) is called with the operator's own credentials.
     Properties:
       ManagedPolicyName: !Sub 'oncourse-assistant-${College}-invoke'
       Description: !Sub 'Invoke Bedrock through the oncourse-assistant-${College} inference profile'
@@ -97,4 +105,5 @@ Outputs:
     Description: Value for assistant.inferenceProfileArn in onCourse.yml (runbook 2.3)
     Value: !GetAtt AssistantProfile.InferenceProfileArn
   InvokePolicyArn:
+    Condition: HasCollegeGroup
     Value: !Ref AssistantInvokePolicy

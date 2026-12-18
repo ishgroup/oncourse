@@ -107,8 +107,17 @@ set; the report gives the estimate. Before the first run:
    `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the `au.anthropic.claude-sonnet-5-5` profile
    and its foundation models in ap-southeast-2 and ap-southeast-4, or on an application inference profile. If the help
    docs should be searched, also `bedrock:InvokeModel` on `amazon.titan-embed-text-v2:0`. To keep the evaluation's cost
-   apart from the colleges', make an application inference profile for it, e.g. `oncourse-assistant-eval`, tagged
-   `oncourse:college=eval`.
+   apart from the colleges', run it through its own application inference profile, tagged `oncourse:college=eval`. The
+   stack `oncourse-assistant-eval` in ap-southeast-2 holds it; pass its `InferenceProfileArn` output as
+   `-PassistantEvalInferenceProfileArn`. To create it elsewhere, use the college template without a group, so it makes
+   no invoke policy:
+
+   ```bash
+   aws cloudformation create-stack --region ap-southeast-2 --stack-name oncourse-assistant-eval \
+     --template-body file://docs/assistant-college-profile.cfn.yaml --capabilities CAPABILITY_NAMED_IAM \
+     --parameters ParameterKey=College,ParameterValue=eval \
+     --tags Key=oncourse:app,Value=assistant Key=oncourse:college,Value=eval
+   ```
 2. **Credentials**: the default AWS credentials chain (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
    `AWS_SESSION_TOKEN`, or `AWS_PROFILE`, or the default profile in `~/.aws`), or `-PawsProfile=<profile>`. The harness
    never takes keys as Gradle properties, so they don't end up in shell history or build scans.
