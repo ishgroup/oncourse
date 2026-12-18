@@ -8,6 +8,11 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      # the help-docs index signs in to AWS with OIDC
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,6 +36,18 @@ jobs:
           key: 11-node-${{ hashFiles('**/package-lock.json') }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: 11-
         
+      - name: Clean
+        run: ./gradlew clean
+
+      # A snapshot still builds without the index, e.g. while the docs site is down: the check below warns.
+      # Built before the old snapshot is deleted, to keep the time without a published snapshot short.
+      - name: Help-docs index
+        continue-on-error: true
+        uses: ./.github/actions/help-docs-index
+        with:
+          release: 99-SNAPSHOT
+          role-arn: ${{ vars.AWS_ROLE_ARN }}
+
       - name: Get SNAPSHOT version ids
         uses: castlabs/get-package-version-id-action@v2.0
         id: version
@@ -43,10 +60,17 @@ jobs:
         with:
           package-version-ids: "${{ steps.version.outputs.ids }}"
 
+      # no clean here: it would delete the help-docs index
       - name: Publish artifacts
-        run: ./gradlew clean server:publish server-api:publish types:publish -x test
+        run: ./gradlew server:publish server-api:publish types:publish -x test
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Check the help-docs index is in the jar
+        run: |
+          if ! unzip -l server/build/libs/onCourseServer.jar | grep -q "help-docs-99-SNAPSHOT.json.gz"; then
+            echo "::warning title=Help-docs index::the snapshot has no help-docs index, the assistant can't search the help docs"
+          fi
 
       - name: Release
         uses: ncipollo/release-action@v1

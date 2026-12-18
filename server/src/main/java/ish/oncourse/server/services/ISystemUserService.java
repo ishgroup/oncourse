@@ -23,4 +23,11 @@ public interface ISystemUserService {
     List<SystemUser> getSystemUsersByRole(String name);
 
     SystemUser getCurrentUser();
+
+    /**
+     * @return id of the current user's login session, or null when the request has none, for example with an API token
+     */
+    default String getCurrentSessionId() {
+        return null;
+    }
 }

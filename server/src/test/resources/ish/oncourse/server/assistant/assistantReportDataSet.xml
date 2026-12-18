@@ -1,0 +1,266 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Report figures of the onCourse Assistant; the tests take now as 2026-12-15 10:00 in the college's time zone.
+  Times are in the server's time zone (Australia/Sydney in tests).
+
+  Users: 1 admin (Admin toggle on), 2 Tina with the role Enrolment officer, 3 Carl with the role Class coordinator.
+  Roles and their access keys (keycode 4 Enrolment, 10 Class, 22 Invoice; mask 0 none, 1 view):
+    11 Enrolment officer: Enrolment view, Invoice none
+    15 Accounts: Invoice view, Enrolment none
+    16 Class coordinator: Class view, Enrolment none
+
+  Classes of course ATT1 (start, places):
+    1 ATT1-101 2026-11-10 09:00, 10 places
+    2 ATT1-102 2026-11-30 18:00, 20 places
+    3 ATT1-103 2026-11-20 09:00, 15 places, cancelled
+    4 ATT1-104 2026-12-01 00:00, 8 places
+    5 ATT1-105 2025-11-15 09:00, 10 places
+    6 ATT1-106 2026-12-20 09:00, 12 places
+    7 ATT1-107 2026-10-31 23:30, 5 places
+  Classes starting in November 2026: 1 and 2, 3 cancelled; in November 2025: 5; in October 2026: 7;
+  in December 2026: 4 and 6.
+
+  Enrolments (class, status, created; status 1 queued, 3 active, 4 failed, 8 cancelled, 9 credited):
+    1 class 1, active, 2026-11-01 00:00
+    2 class 1, queued, 2026-11-15 12:00
+    3 class 2, active, 2026-11-30 23:59
+    4 class 1, cancelled, 2026-11-16 10:00
+    5 class 2, failed, 2026-11-17 10:00
+    6 class 1, active, 2026-10-31 23:59
+    7 class 5, active, 2025-11-05 10:00
+    8 class 5, credited, 2025-11-06 10:00
+    9 class 4, active, 2026-12-03 10:00
+    10 class 6, active, 2026-12-14 09:00
+    11 class 5, active, 2025-12-05 10:00
+    12 class 5, active, 2025-12-20 10:00
+  Enrolments taken in November 2026: 1, 2, 3; in November 2025: 7; in December 2026 so far: 9, 10;
+  in December 2025: 11, 12, of which 11 by 15 December 10:00.
+  Places filled in November 2026 classes (1, 2): enrolments 1, 2, 3, 6 of 30 places; in November 2025 (5): 7, 11, 12
+  of 10 places.
+
+  Invoices (created, invoice date, lines as price ex GST - discount + GST, times quantity):
+    21 2026-11-05 10:00, 2026-11-05: 100.00 + 10.00 = 110.00 inc GST, 100.00 ex GST
+    22 2026-11-30 23:00, 2026-12-01: (200.00 - 20.00 + 18.00) x 2 = 396.00 inc GST, 360.00 ex GST
+    23 2026-11-20 10:00, 2026-11-20: credit note -50.00 - 5.00 = -55.00 inc GST, -50.00 ex GST
+    24 2026-11-10 10:00: a quote of 1100.00, not an invoice
+    25 2026-12-01 00:00, 2026-12-01: 30.00 + 3.00
+    26 2026-10-31 23:59, 2026-11-01: 40.00 + 4.00
+    27 2025-11-12 10:00, 2025-11-12: 500.00 + 50.00 = 550.00 inc GST, 500.00 ex GST
+    28 2024-03-10 10:00, 2024-03-10: lines whose totals round, e.g. 0.05 x 0.5 = 0.025
+  Invoiced in November 2026 (created): 21, 22, 23: 451.00 inc GST, 410.00 ex GST; in November 2025: 27.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="tina" firstName="Tina" surname="Officer" email="tina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="carl" firstName="Carl" surname="Coordinator" email="carl@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="11" name="Enrolment officer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="15" name="Accounts" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="16" name="Class coordinator" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="110" role_id="11" keycode="4" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="111" role_id="11" keycode="22" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="150" role_id="15" keycode="22" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="151" role_id="15" keycode="4" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="160" role_id="16" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="161" role_id="16" keycode="4" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="11" user_id="2"/>
+  <ACLRoleSystemUser role_id="16" user_id="3"/>
+
+  <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1"
+           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Tax id="3" isGSTTaxType="1" payableToSupplierAccountId="1" receivableFromStudentAccountId="1" taxCode="GST"
+       taxrate="0.1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Contact id="1" firstName="Jane" lastName="Smith" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1991-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="REPORT1" isStudent="1" isTutor="0" email="jane@example.com"/>
+  <Contact id="2" firstName="John" lastName="Brown" isMale="1" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1990-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="REPORT2" isStudent="1" isTutor="0" email="john@example.com"/>
+  <Contact id="3" firstName="Mia" lastName="Green" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1992-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="REPORT3" isStudent="1" isTutor="0" email="mia@example.com"/>
+  <Contact id="4" firstName="Leo" lastName="White" isMale="1" isCompany="0" createdOn="2026-11-01 12:00:00.0"
+           modifiedOn="2026-11-01 12:00:00.0" allowEmail="1" allowPost="0" allowSms="1" birthDate="1993-01-01 00:00:00"
+           deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0" street="Main" postcode="2000"
+           suburb="Sydney" state="NSW" uniqueCode="REPORT4" isStudent="1" isTutor="0" email="leo@example.com"/>
+
+  <Student id="1" contactId="1" studentNumber="1" disabilityType="1" englishProficiency="1" highestSchoolLevel="1"
+           indigenousStatus="1" isOverseasClient="0" isStillAtSchool="0" usiStatus="1" citizenship="9" employmentCategoryId="1" priorEducationCode="1"
+           feeHelpEligible="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Student id="2" contactId="2" studentNumber="2" disabilityType="1" englishProficiency="1" highestSchoolLevel="1"
+           indigenousStatus="1" isOverseasClient="0" isStillAtSchool="0" usiStatus="1" citizenship="9" employmentCategoryId="1" priorEducationCode="1"
+           feeHelpEligible="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Student id="3" contactId="3" studentNumber="3" disabilityType="1" englishProficiency="1" highestSchoolLevel="1"
+           indigenousStatus="1" isOverseasClient="0" isStillAtSchool="0" usiStatus="1" citizenship="9" employmentCategoryId="1" priorEducationCode="1"
+           feeHelpEligible="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Student id="4" contactId="4" studentNumber="4" disabilityType="1" englishProficiency="1" highestSchoolLevel="1"
+           indigenousStatus="1" isOverseasClient="0" isStillAtSchool="0" usiStatus="1" citizenship="9" employmentCategoryId="1" priorEducationCode="1"
+           feeHelpEligible="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Course id="1" code="ATT1" willowId="1" name="Basic computer skills" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <CourseClass id="1" code="101" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-11-10 09:00:00" endDateTime="2026-11-10 17:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+  <CourseClass id="2" code="102" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="20"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-11-30 18:00:00" endDateTime="2026-11-30 21:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+  <CourseClass id="3" code="103" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="15"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="1" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-11-20 09:00:00" endDateTime="2026-11-20 17:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+  <CourseClass id="4" code="104" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="8"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-12-01 00:00:00" endDateTime="2026-12-01 17:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+  <CourseClass id="5" code="105" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2025-11-15 09:00:00" endDateTime="2025-11-15 17:00:00"
+               createdOn="2025-10-01 12:00:00.0" modifiedOn="2025-10-01 12:00:00.0"/>
+  <CourseClass id="6" code="106" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="12"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-12-20 09:00:00" endDateTime="2026-12-20 17:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+  <CourseClass id="7" code="107" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="5"
+               isShownOnWeb="1" type="1" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-10-31 23:30:00" endDateTime="2026-11-01 01:00:00"
+               createdOn="2026-10-01 12:00:00.0" modifiedOn="2026-10-01 12:00:00.0"/>
+
+  <Enrolment id="1" courseClass_id="1" studentId="1" status="3" createdOn="2026-11-01 00:00:00" modifiedOn="2026-11-01 00:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="2" courseClass_id="1" studentId="2" status="1" createdOn="2026-11-15 12:00:00" modifiedOn="2026-11-15 12:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="3" courseClass_id="2" studentId="1" status="3" createdOn="2026-11-30 23:59:00" modifiedOn="2026-11-30 23:59:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="4" courseClass_id="1" studentId="3" status="8" createdOn="2026-11-16 10:00:00" modifiedOn="2026-11-16 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="5" courseClass_id="2" studentId="2" status="4" createdOn="2026-11-17 10:00:00" modifiedOn="2026-11-17 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="6" courseClass_id="1" studentId="4" status="3" createdOn="2026-10-31 23:59:00" modifiedOn="2026-10-31 23:59:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="7" courseClass_id="5" studentId="1" status="3" createdOn="2025-11-05 10:00:00" modifiedOn="2025-11-05 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="8" courseClass_id="5" studentId="2" status="9" createdOn="2025-11-06 10:00:00" modifiedOn="2025-11-06 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="9" courseClass_id="4" studentId="1" status="3" createdOn="2026-12-03 10:00:00" modifiedOn="2026-12-03 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="10" courseClass_id="6" studentId="1" status="3" createdOn="2026-12-14 09:00:00" modifiedOn="2026-12-14 09:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="11" courseClass_id="5" studentId="3" status="3" createdOn="2025-12-05 10:00:00" modifiedOn="2025-12-05 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+  <Enrolment id="12" courseClass_id="5" studentId="4" status="3" createdOn="2025-12-20 10:00:00" modifiedOn="2025-12-20 10:00:00"
+             eligibilityExemptionIndicator="0" source="O" studyReason="0" vetFeeIndicator="0" vetIsFullTime="0"
+             fundingSource="1" confirmationStatus="2" feeHelpAmount="0" attendanceType="9" isHybridCompleted="0"/>
+
+  <Invoice id="21" type="1" invoiceNumber="301" createdOn="2026-11-05 10:00:00" invoiceDate="2026-11-05 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="1" amoutOwing="110.00" source="O"
+           dateDue="2026-11-05 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-11-05 10:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="22" type="1" invoiceNumber="302" createdOn="2026-11-30 23:00:00" invoiceDate="2026-12-01 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="1" amoutOwing="396.00" source="O"
+           dateDue="2026-12-01 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-11-30 23:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="23" type="1" invoiceNumber="303" createdOn="2026-11-20 10:00:00" invoiceDate="2026-11-20 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="2" amoutOwing="-55.00" source="O"
+           dateDue="2026-11-20 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-11-20 10:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="24" type="2" invoiceNumber="304" createdOn="2026-11-10 10:00:00" invoiceDate="2026-11-10 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="2" amoutOwing="0.00" source="O"
+           dateDue="2026-11-10 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-11-10 10:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="25" type="1" invoiceNumber="305" createdOn="2026-12-01 00:00:00" invoiceDate="2026-12-01 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="3" amoutOwing="33.00" source="O"
+           dateDue="2026-12-01 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-12-01 00:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="26" type="1" invoiceNumber="306" createdOn="2026-10-31 23:59:00" invoiceDate="2026-11-01 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="3" amoutOwing="44.00" source="O"
+           dateDue="2026-11-01 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2026-10-31 23:59:00"
+           confirmationStatus="2"/>
+  <Invoice id="27" type="1" invoiceNumber="307" createdOn="2025-11-12 10:00:00" invoiceDate="2025-11-12 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="4" amoutOwing="550.00" source="O"
+           dateDue="2025-11-12 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2025-11-12 10:00:00"
+           confirmationStatus="2"/>
+  <Invoice id="28" type="1" invoiceNumber="308" createdOn="2024-03-10 10:00:00" invoiceDate="2024-03-10 00:00:00"
+           allowAutoPay="0" overdue="0.00" debtorsAccountId="1" contactId="4" amoutOwing="0.00" source="O"
+           dateDue="2024-03-10 00:00:00" billToAddress="Main" createdByUserId="1" modifiedOn="2024-03-10 10:00:00"
+           confirmationStatus="2"/>
+
+  <InvoiceLine id="21" invoiceId="21" priceEachExTax="100.00" discountEachExTax="0.00" taxEach="10.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2026-11-05 10:00:00" modifiedOn="2026-11-05 10:00:00"/>
+  <InvoiceLine id="22" invoiceId="22" priceEachExTax="200.00" discountEachExTax="20.00" taxEach="18.00" quantity="2"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2026-11-30 23:00:00" modifiedOn="2026-11-30 23:00:00"/>
+  <InvoiceLine id="23" invoiceId="23" priceEachExTax="-50.00" discountEachExTax="0.00" taxEach="-5.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Credit"
+               createdOn="2026-11-20 10:00:00" modifiedOn="2026-11-20 10:00:00"/>
+  <InvoiceLine id="24" invoiceId="24" priceEachExTax="1000.00" discountEachExTax="0.00" taxEach="100.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Quoted fee"
+               createdOn="2026-11-10 10:00:00" modifiedOn="2026-11-10 10:00:00"/>
+  <InvoiceLine id="25" invoiceId="25" priceEachExTax="30.00" discountEachExTax="0.00" taxEach="3.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2026-12-01 00:00:00" modifiedOn="2026-12-01 00:00:00"/>
+  <InvoiceLine id="26" invoiceId="26" priceEachExTax="40.00" discountEachExTax="0.00" taxEach="4.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2026-10-31 23:59:00" modifiedOn="2026-10-31 23:59:00"/>
+  <InvoiceLine id="27" invoiceId="27" priceEachExTax="500.00" discountEachExTax="0.00" taxEach="50.00" quantity="1"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2025-11-12 10:00:00" modifiedOn="2025-11-12 10:00:00"/>
+  <InvoiceLine id="28" invoiceId="28" priceEachExTax="33.33" discountEachExTax="3.33" taxEach="3.00" quantity="1.50"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
+  <InvoiceLine id="29" invoiceId="28" priceEachExTax="0.05" discountEachExTax="0.00" taxEach="0.01" quantity="0.50"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
+  <InvoiceLine id="30" invoiceId="28" priceEachExTax="19.99" discountEachExTax="0.99" taxEach="1.90" quantity="3.00"
+               accountId="1" prepaidFeesAccountId="1" prepaidFeesRemaining="0.00" taxId="3" title="Fee"
+               createdOn="2024-03-10 10:00:00" modifiedOn="2024-03-10 10:00:00"/>
+</dataset>

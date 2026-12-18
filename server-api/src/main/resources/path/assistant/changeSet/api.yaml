@@ -1,0 +1,41 @@
+get:
+  operationId: getChangeSet
+  summary: Where a change the onCourse Assistant proposed on a review card is
+  description: >
+    Returns the status of a change set the onCourse Assistant proposed to the current user, e.g. for "Check again" on
+    a card whose Confirm was still being applied by another request. While another request confirms or cancels it,
+    waits up to 30 seconds for its outcome. Never changes anything. Available only to users the assistant is
+    available to.
+  tags:
+    - Assistant
+  parameters:
+    - name: id
+      in: path
+      type: string
+      required: true
+      description: Id of the change set, from its review card.
+  responses:
+    '200':
+      description: >
+        The change set's status: proposed (waits for the user, e.g. after the other request failed before saving),
+        applying (still being applied after the wait), applied, cancelled, stale or expired. errorMessage says why it
+        can no longer be confirmed, when it can't.
+      schema:
+        $ref: './def/entity/assistant/AssistantChangeSetResult.yaml'
+    '403':
+      description: The onCourse Assistant is not available to the user.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '404':
+      description: >
+        There is no such change set of the user in this login session: it expired with the session or the
+        conversation was restarted.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission

@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Automations the onCourse Assistant proposes on review cards, from approved blocks, saved disabled.
+
+  Users: 1 admin (Admin toggle on), 2 Sam with the role Automation editor, 3 Vera with the role Automation viewer.
+  Roles and their access keys (keycode 93 Scripts: view always; mask 1 view, 2 create, 4 edit. Keycode 4 Enrolment;
+  keycode 87 EmailTemplate): 10 Automation editor: Scripts view, create and edit, Enrolment view, EmailTemplate view.
+  11 Automation viewer: Enrolment view, EmailTemplate view, and Scripts view only, as every role has.
+
+  Email template 1 ish.email.enrolmentConfirmation. Automation 1 "Existing automation", installed but disabled.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="sam" firstName="Sam" surname="Scripter" email="sam@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="vera" firstName="Vera" surname="Viewer" email="vera@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Automation editor" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="11" name="Automation viewer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="100" role_id="10" keycode="93" mask="7" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="4" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="102" role_id="10" keycode="87" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="110" role_id="11" keycode="4" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="111" role_id="11" keycode="87" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="10" user_id="2"/>
+  <ACLRoleSystemUser role_id="11" user_id="3"/>
+
+  <EmailTemplate id="1" type="1" keycode="ish.email.enrolmentConfirmation" name="Enrolment confirmation" enabled="1"
+                 entity="Enrolment" subject="Enrolment confirmation" bodyPlain="Thank you for enrolling."
+                 createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Script id="1" name="Existing automation" keyCode="custom.existing" script="&#10;records = query {&#10;    entity &quot;Enrolment&quot;&#10;    query &quot;status is SUCCESS&quot;&#10;  }&#10;&#10;"
+          enabled="1" triggerType="4" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

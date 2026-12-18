@@ -1,0 +1,222 @@
+type: object
+description: >
+  A card under a reply of the onCourse Assistant. onCourse builds it, never the AI model, and only for screens and
+  records the user may open.
+properties:
+  type:
+    $ref: '../../enum/AssistantCardType.yaml'
+  title:
+    type: string
+    required: true
+    description: >
+      What the link opens, e.g. "Open refund for Invoice 304"; for a table card, whose records it shows, e.g.
+      "Jane Smith · 1992"; for a choices card, what to choose, e.g. "Which student?".
+  route:
+    type: string
+    description: >
+      Route of the onCourse screen the link opens, with its prefill parameters, e.g. /paymentOut/new?invoiceId=12.
+      Always a path inside the app. Required for a link card, absent for a steps or conflicts card. For a filter
+      card, the route of the list the search applies to, without a query, e.g. /class.
+  screen:
+    type: string
+    description: The prefilled screen the link opens, e.g. refund or checkout. Absent for a link to a record.
+  entity:
+    type: string
+    description: >
+      Entity of the record the link opens or the screen is prefilled from, e.g. Invoice. For a filter card, the entity
+      the search applies to, e.g. CourseClass.
+  entityId:
+    type: integer
+    format: int64
+    description: Id of that record.
+  prefilledFields:
+    type: array
+    description: Names of the fields the screen prefills, so that it marks them. Empty for a link to a record.
+    items:
+      type: string
+  steps:
+    type: array
+    description: >
+      Steps of a steps card, in order, as plain text written by the AI model; the title of a steps card is too. Empty
+      for a link. A steps card has no route.
+    items:
+      type: string
+  helpUrl:
+    type: string
+    description: >
+      URL of the help page a steps card links to read more, a page of the onCourse help docs, never one the AI model
+      wrote. Absent when no page matches or no help docs are indexed for the release.
+  helpTitle:
+    type: string
+    description: Title of that help page, e.g. "Cancelling a Class".
+  helpRelease:
+    type: string
+    description: The onCourse release whose help docs a steps card was checked against, e.g. 124.2.
+  docsAvailable:
+    type: boolean
+    description: >
+      For a steps card: false when no help docs are indexed for the onCourse release, so the steps weren't checked
+      against them. Absent for a link.
+  canDoForUser:
+    type: boolean
+    description: >
+      For a steps card: true when the onCourse Assistant can do the steps for the user with its own tools, e.g. by
+      prefilling the screen, so the client offers "Do it for me". False when it can only explain how, e.g. to open a
+      screen or change settings. Absent for other cards, and for steps cards of conversations kept before it existed.
+  reason:
+    type: string
+    description: >
+      For a refusal card: why the assistant won't do it, one sentence of plain text written by the AI model. A refusal
+      card also has the steps and help link of a steps card.
+  accessRight:
+    type: string
+    description: >
+      For a refusal card: the access right that allows doing it, as Preferences > Security > User roles names it, e.g.
+      "Payment out: Create", read by onCourse. Absent when only users with the Admin toggle on can do it, or when it
+      couldn't be read (see accessRightStatus, set for refusal cards only).
+  accessRightStatus:
+    $ref: '../../enum/AssistantAccessRightStatus.yaml'
+  roles:
+    type: array
+    description: >
+      For a refusal card, the roles that have that access right; empty when none has it or they couldn't be read (see
+      accessRightStatus). Empty for other cards.
+    items:
+      type: string
+  recipients:
+    type: string
+    description: For a draft card, who the message is for, in words, e.g. "Students enrolled in HLTAID011-04".
+  subject:
+    type: string
+    description: For a draft card, the subject of the message. Absent for none, e.g. for an SMS.
+  body:
+    type: string
+    description: For a draft card, the text of the message, plain text written by the AI model. It is never sent.
+  search:
+    type: string
+    description: >
+      The AQL search of a filter card, e.g. startDateTime next month and enrolmentCount < 5. onCourse validated it
+      before showing the card. Absent for other cards.
+  count:
+    type: integer
+    format: int64
+    description: Number of records the search of a filter card matched when it was validated.
+  explanation:
+    type: string
+    description: >
+      What the search of a filter card finds, in plain language, as plain text written by the AI model; the title of
+      a filter card is the name of its list, e.g. Classes.
+  canSave:
+    type: boolean
+    description: >
+      For a filter card: true when the onCourse Assistant may propose saving its search as a filter of the list, on a
+      review card: the server allows data changes and the user's role may save filters of the list. Absent for other
+      cards.
+  conflictCount:
+    type: integer
+    description: >
+      For a conflicts card: how many clashes the date range has, which may be more than the clashes listed. 0 when
+      no conflicts were found. Absent for other cards.
+  fromDate:
+    type: string
+    format: date
+    description: For a conflicts card, the first day of the date range checked.
+  toDate:
+    type: string
+    format: date
+    description: For a conflicts card, the last day of the date range checked.
+  siteName:
+    type: string
+    description: For a conflicts card, the site whose rooms were checked; absent when every site was.
+  conflicts:
+    type: array
+    description: >
+      For a conflicts card, its clashes by date and time: room double-bookings, tutors rostered twice and sessions on
+      holidays the college entered. Empty for other cards.
+    items:
+      $ref: './AssistantConflict.yaml'
+  columns:
+    type: array
+    description: Column headings of a table card, e.g. Class, Date, Paid. Empty for other cards.
+    items:
+      type: string
+  rows:
+    type: array
+    description: >
+      Rows of a table card, each with a cell for every column, empty for no value. Empty for other cards.
+    items:
+      type: array
+      items:
+        type: string
+  source:
+    type: string
+    description: For a table card, the records it comes from, e.g. "Jane Smith contact record".
+  asOf:
+    type: string
+    description: For a table card, the time it is as of, as an ISO 8601 date and time with its offset.
+  choices:
+    type: array
+    description: >
+      Choices of a choices card, e.g. the students a name matches, with their birth year and suburb. Clicking one
+      sends its message as the user's next message. Empty for other cards.
+    items:
+      $ref: './AssistantCardChoice.yaml'
+  changeSetId:
+    type: string
+    description: For a review card, the id of the change set it proposes, to confirm or cancel it. Absent for other cards.
+  changes:
+    type: array
+    description: For a review card, the records it changes with their values before and after. Empty for other cards.
+    items:
+      $ref: './AssistantChange.yaml'
+  notAffected:
+    type: array
+    description: For a review card, what the change leaves as it is, e.g. the invoices of existing enrolments.
+    items:
+      type: string
+  warnings:
+    type: array
+    description: For a review card, what the user should know before confirming. They don't stop the change.
+    items:
+      type: string
+  sideEffects:
+    type: array
+    description: >
+      For a review card, what else happens when the change is confirmed, which can't be undone, e.g. "Automation
+      "Fee change notice" runs when the class is saved and sends messages: it may notify up to 11 enrolled students."
+      or a website listing that will show the change. onCourse lists only effects that will actually happen, e.g. an
+      automation only while it is enabled. Empty for none.
+    items:
+      type: string
+  sideEffectTypes:
+    type: array
+    description: >
+      For a review card, the kind of each side effect, in the order of sideEffects and as many, e.g. website for a
+      website listing. Empty when the server doesn't send them; a client then shows the side effects without icons.
+    items:
+      $ref: '../../enum/AssistantSideEffectType.yaml'
+  problems:
+    type: array
+    description: >
+      For a review card, why the change can't be confirmed, e.g. the user's role doesn't allow it. Empty when it can.
+    items:
+      type: string
+  canConfirm:
+    type: boolean
+    description: >
+      For a review card: true when the user may make every change of it, so the card offers Confirm. Absent for
+      other cards.
+  status:
+    $ref: '../../enum/AssistantChangeSetStatus.yaml'
+  canUndo:
+    type: boolean
+    description: >
+      For a review card: true when its change set is applied and the user may still undo it, so the card offers Undo.
+      Absent for other cards.
+  notUndoable:
+    type: array
+    description: >
+      For a review card, what undoing the change can't reverse, e.g. enrolments made at a new fee meanwhile; shown
+      before Confirm and with Undo. Empty for other cards.
+    items:
+      type: string

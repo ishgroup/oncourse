@@ -1,0 +1,24 @@
+type: object
+properties:
+  conversationId:
+    type: string
+    description: >
+      Id of the conversation. Send it with the next message to continue the conversation. Absent when the
+      conversation wasn't kept, for example because the assistant stopped being available to the user while it
+      was answering: the next message then starts a new conversation.
+  text:
+    type: string
+    required: true
+    description: The assistant's reply.
+  cards:
+    type: array
+    description: >
+      Cards under the reply, e.g. links to records and prefilled screens, in the order the assistant made them.
+      Empty when there are none.
+    items:
+      $ref: './AssistantCard.yaml'
+  replyId:
+    type: integer
+    format: int64
+    description: >
+      Id of the reply, to rate it with feedback. Absent when no usage of the AI model was recorded for it.

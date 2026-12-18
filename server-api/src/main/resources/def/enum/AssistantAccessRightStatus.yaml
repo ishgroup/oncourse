@@ -1,0 +1,11 @@
+type: string
+description: >
+  What a refusal card of the onCourse Assistant knows about who can do what it refused. known: the access right and
+  the roles that have it were read (roles may be empty when no role has it). roles_unknown: the access right was read
+  but its roles couldn't be. admin_only: no access right of a role allows it, only users with the Admin toggle on.
+  unknown: the access right couldn't be read.
+enum:
+  - known
+  - roles_unknown
+  - admin_only
+  - unknown

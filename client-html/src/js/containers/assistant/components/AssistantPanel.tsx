@@ -1,0 +1,823 @@
+/*
+ * Copyright ish group pty ltd. All rights reserved. https://www.ish.com.au
+ * No copying or use of this code is allowed without permission in writing from ish.
+ */
+
+import { AssistantCard } from '@api/model';
+import $t from '@t';
+import CloseIcon from '@mui/icons-material/Close';
+import RestartAltIcon from '@mui/icons-material/RestartAlt';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
+import Paper from '@mui/material/Paper';
+import { alpha, useTheme } from '@mui/material/styles';
+import SvgIcon, { SvgIconProps } from '@mui/material/SvgIcon';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import clsx from 'clsx';
+import { makeAppStyles } from 'ish-ui';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
+import { APP_BAR_HEIGHT } from '../../../constants/Config';
+import {
+  cancelAssistantChangeSet,
+  checkAssistantChangeSet,
+  confirmAssistantChangeSet,
+  restartAssistantConversation,
+  sendAssistantMessage,
+  setAssistantGuidanceOnly,
+  undoAssistantChangeSet
+} from '../actions';
+import {
+  ASSISTANT_EDGE_MARGIN,
+  ASSISTANT_MAX_TEXT,
+  ASSISTANT_PANEL_HEIGHT,
+  ASSISTANT_PANEL_ID,
+  ASSISTANT_PANEL_TITLE_ID,
+  ASSISTANT_PANEL_WIDTH,
+  ASSISTANT_SUGGESTIONS
+} from '../constants';
+import { AssistantChatMessage, AssistantRole } from '../model';
+import { isFilterCard } from '../utils/filters';
+import { assistantDoItForMe, assistantShowMeHow } from '../utils/guidance';
+import {
+  ASSISTANT_COLLAPSE_MS,
+  ASSISTANT_EASING_IN,
+  ASSISTANT_EASING_OUT,
+  ASSISTANT_EXPAND_MS,
+  assistantAppearStyle,
+  assistantWorkingStyle,
+  canAnimate,
+  MorphSource,
+  morphKeyframes
+} from '../utils/motion';
+import {
+  assistantButtonStyles,
+  assistantChipStyle,
+  assistantColors
+} from '../utils/styles';
+import { useDraggable } from '../utils/useDraggable';
+import { ASSISTANT_RESIZE_CURSORS, ASSISTANT_RESIZE_HANDLES, AssistantResizeHandle, useResizable } from '../utils/useResizable';
+import AssistantChoicesCard from './AssistantChoicesCard';
+import AssistantConflictsCard from './AssistantConflictsCard';
+import AssistantDraftCard from './AssistantDraftCard';
+import AssistantFeedback from './AssistantFeedback';
+import AssistantFilterCard from './AssistantFilterCard';
+import AssistantLinkCard from './AssistantLinkCard';
+import AssistantReviewCard from './AssistantReviewCard';
+import AssistantStepsCard from './AssistantStepsCard';
+import AssistantTableCard from './AssistantTableCard';
+
+// steps and refusals show their steps; a refusal never offers to do it
+const isStepsCard = (card: AssistantCard): boolean => card.type === "steps" || card.type === "refusal";
+
+const isDraftCard = (card: AssistantCard): boolean => card.type === "draft";
+
+const isTableCard = (card: AssistantCard): boolean => card.type === "table";
+
+const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
+
+const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
+
+const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
+
+// a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
+// filter, conflicts, a table, choices or a review, also not a filter card that can't be shown
+const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
+
+/**
+ * @return the user's message the reply answers, the one before it
+ */
+const requestOf = (messages: AssistantChatMessage[], reply: AssistantChatMessage): string => {
+  for (let i = messages.indexOf(reply) - 1; i >= 0; i--) {
+    if (messages[i].role === "user") {
+      return messages[i].text;
+    }
+  }
+  return "";
+};
+
+// an arrow into the bottom right corner, as in the mock's header; turned around, an arrow out of it
+const DockIcon = (props: SvgIconProps) => (
+  <SvgIcon {...props}>
+    <path
+      d="M6 6l9.5 9.5M15.5 9v6.5H9M19 4v15H4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </SvgIcon>
+);
+
+// how far into the panel its edges can be grabbed to resize it, and its corners
+const RESIZE_EDGE = 6;
+const RESIZE_CORNER = 14;
+
+const resizeHandleStyle = (handle: AssistantResizeHandle) => {
+  const corner = handle.includes("-");
+  const vertical = handle.startsWith("top") || handle.startsWith("bottom");
+  const horizontal = handle.endsWith("left") || handle.endsWith("right");
+  return {
+    position: "absolute" as const,
+    zIndex: corner ? 2 : 1,
+    cursor: ASSISTANT_RESIZE_CURSORS[handle],
+    touchAction: "none",
+    ...(handle.startsWith("top") && { top: 0 }),
+    ...(handle.startsWith("bottom") && { bottom: 0 }),
+    ...(handle.endsWith("left") && { left: 0 }),
+    ...(handle.endsWith("right") && { right: 0 }),
+    width: corner ? RESIZE_CORNER : horizontal ? RESIZE_EDGE : "auto",
+    height: corner ? RESIZE_CORNER : vertical ? RESIZE_EDGE : "auto",
+    ...(!corner && vertical && { left: RESIZE_CORNER, right: RESIZE_CORNER }),
+    ...(!corner && horizontal && { top: RESIZE_CORNER, bottom: RESIZE_CORNER })
+  };
+};
+
+// the greeting and the suggestions come in one after another as the panel opens
+const GREETING_DELAY_MS = ASSISTANT_EXPAND_MS / 2;
+const SUGGESTION_DELAY_MS = GREETING_DELAY_MS + 80;
+const SUGGESTION_STAGGER_MS = 50;
+
+// the look follows the SST-260 mocks: a white card, grey assistant bubbles, orange user bubbles, outlined chips; the
+// colours and the cards' and buttons' styles are shared in utils/styles
+const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
+  panel: {
+    position: "fixed",
+    right: theme.spacing(3),
+    bottom: APP_BAR_HEIGHT + 16,
+    // the size the user resized it to comes inline, see useResizable
+    width: ASSISTANT_PANEL_WIDTH,
+    maxWidth: `calc(100vw - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
+    height: `min(${ASSISTANT_PANEL_HEIGHT}px, calc(100vh - ${APP_BAR_HEIGHT + 48}px))`,
+    maxHeight: `calc(100vh - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+    // above page content and app bars, below drawers and dialogs; full screen edit views host it (see AssistantHost)
+    zIndex: theme.zIndex.appBar + 1,
+    borderRadius: 12,
+    backgroundColor: theme.palette.background.paper,
+    border: `1px solid ${alpha(theme.palette.text.primary, 0.06)}`,
+    boxShadow: `0 12px 32px ${alpha(theme.palette.common.black, 0.12)}, 0 2px 6px ${alpha(theme.palette.common.black, 0.06)}`,
+    [theme.breakpoints.down("sm")]: {
+      left: theme.spacing(1),
+      right: theme.spacing(1),
+      bottom: theme.spacing(1),
+      width: "auto",
+      maxWidth: "none",
+      height: `calc(100vh - ${APP_BAR_HEIGHT + 16}px)`
+    }
+  },
+  resizeHandle: {
+    // over the panel's content, invisible
+    background: "transparent"
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: theme.spacing(1),
+    minHeight: 56,
+    padding: theme.spacing(1, 1.5, 1, 2.5),
+    borderBottom: `1px solid ${theme.palette.divider}`
+  },
+  // above the resize handles in the panel's corners, so a click anywhere on a button reaches it
+  headerButtons: {
+    position: "relative",
+    zIndex: 3,
+    display: "flex",
+    alignItems: "center",
+    flexShrink: 0,
+    gap: theme.spacing(0.25)
+  },
+  headerButton: {
+    color: theme.palette.text.secondary
+  },
+  // turned around: an arrow out of the corner
+  enlargeIcon: {
+    transform: "rotate(180deg)"
+  },
+  // the Guidance only switch, highlighted while it is on
+  guidanceOnly: {
+    height: 26,
+    marginRight: theme.spacing(0.5),
+    fontSize: "0.75rem",
+    fontWeight: 600
+  },
+  // the panel is moved by its header, also with a finger
+  draggableHeader: {
+    cursor: "grab",
+    touchAction: "none",
+    userSelect: "none"
+  },
+  dragging: {
+    cursor: "grabbing"
+  },
+  collapsing: {
+    pointerEvents: "none"
+  },
+  appear: assistantAppearStyle(),
+  // shortened when the panel is narrow, so the buttons keep their place
+  title: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: "1.0625rem",
+    fontWeight: 600,
+    color: theme.palette.text.primary
+  },
+  sparkle: {
+    color: assistantColors(theme).accent,
+    marginRight: theme.spacing(1)
+  },
+  body: {
+    flex: 1,
+    overflowY: "auto",
+    padding: theme.spacing(2.5),
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(1.5)
+  },
+  log: {
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(1.5)
+  },
+  bubble: {
+    maxWidth: "88%",
+    padding: theme.spacing(1.25, 2),
+    borderRadius: 12,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    fontSize: "0.9rem",
+    lineHeight: 1.55
+  },
+  assistantBubble: {
+    alignSelf: "flex-start",
+    color: theme.palette.text.primary,
+    backgroundColor: assistantColors(theme).bubble,
+    border: `1px solid ${assistantColors(theme).bubbleBorder}`
+  },
+  userBubble: {
+    alignSelf: "flex-end",
+    color: assistantColors(theme).accentContrast,
+    backgroundColor: assistantColors(theme).accent,
+    fontWeight: 500
+  },
+  // links under a reply
+  cards: {
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(1)
+  },
+  // a card already there when the panel opened doesn't come in again
+  shown: {
+    animation: "none"
+  },
+  // a new message comes from its side of the conversation
+  assistantAppear: assistantAppearStyle("bottom left"),
+  userAppear: assistantAppearStyle("bottom right"),
+  suggestions: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: theme.spacing(1)
+  },
+  suggestion: assistantChipStyle(theme),
+  // asks before the conversation is cleared, in the panel under its header
+  confirm: {
+    margin: theme.spacing(1.5, 2.5, 0),
+    padding: theme.spacing(1.5, 2),
+    borderRadius: 12,
+    backgroundColor: assistantColors(theme).bubble,
+    border: `1px solid ${assistantColors(theme).bubbleBorder}`
+  },
+  confirmTitle: {
+    fontSize: "0.9rem",
+    fontWeight: 600,
+    color: theme.palette.text.primary
+  },
+  confirmText: {
+    marginTop: theme.spacing(0.5),
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.secondary
+  },
+  confirmButtons: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(1.5)
+  },
+  // a line between the earlier messages and a new conversation the server started
+  newConversation: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    color: theme.palette.text.secondary,
+    fontSize: "0.75rem",
+    textAlign: "center",
+    "&::before, &::after": {
+      content: '""',
+      flex: 1,
+      borderTop: `1px solid ${theme.palette.divider}`
+    }
+  },
+  status: {
+    display: "block",
+    fontStyle: "italic",
+    color: theme.palette.text.secondary,
+    fontSize: "0.875rem"
+  },
+  working: assistantWorkingStyle,
+  footer: {
+    display: "flex",
+    alignItems: "flex-end",
+    gap: theme.spacing(1.5),
+    padding: theme.spacing(2, 2.5),
+    borderTop: `1px solid ${theme.palette.divider}`
+  },
+  input: {
+    "& .MuiOutlinedInput-root": {
+      borderRadius: 8,
+      fontSize: "0.9rem",
+      backgroundColor: theme.palette.background.paper
+    }
+  },
+  send: {
+    height: 40,
+    minWidth: 64,
+    flexShrink: 0
+  }
+}));
+
+interface Props {
+  onClose: () => void;
+  // the panel shrinks back into the button, then onCollapsed is called
+  collapsing?: boolean;
+  // the button it grows out of when it opens, null to show it at once
+  expandFrom?: MorphSource;
+  // the button it shrinks into when it closes, null to hide it at once
+  collapseInto?: MorphSource;
+  onCollapsed?: () => void;
+}
+
+const AssistantPanel = ({
+  onClose, collapsing = false, expandFrom = null, collapseInto = null, onCollapsed = () => undefined
+}: Props) => {
+  const { classes } = useStyles();
+  const dispatch = useAppDispatch();
+  const theme = useTheme();
+
+  const messages = useAppSelector(state => state.assistant.messages);
+  const pending = useAppSelector(state => state.assistant.pending);
+  const error = useAppSelector(state => state.assistant.error);
+  const restarting = useAppSelector(state => state.assistant.restarting);
+  const firstName = useAppSelector(state => state.systemUser?.firstName);
+  const guidanceOnly = useAppSelector(state => state.assistant.guidanceOnly);
+  const reviews = useAppSelector(state => state.assistant.reviews);
+
+  const [text, setText] = useState("");
+  // the user is asked before the conversation is cleared
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const busy = pending || restarting;
+  const panelRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const restartButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelRestartRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // messages already there when the panel opened don't come in again
+  const shownMessages = useRef(new Set(messages.map(message => message.id)));
+
+  // on narrow screens the panel takes the whole width and stays at the bottom
+  const fullWidth = useMediaQuery(theme.breakpoints.down("sm"));
+  const draggable = !fullWidth && !collapsing;
+  const {
+    position, dragging, handlers, moveTo
+  } = useDraggable("panel", panelRef, !draggable);
+  const {
+    size, large, toggleLarge, handlers: resizeHandlers
+  } = useResizable(panelRef, position, moveTo, !draggable);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!expandFrom || !canAnimate(panel)) {
+      return;
+    }
+    panel.animate(morphKeyframes(expandFrom, panel), { duration: ASSISTANT_EXPAND_MS, easing: ASSISTANT_EASING_IN });
+    // the content fades in once the panel is big enough to show it
+    Array.from(panel.children).forEach(child => child.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: ASSISTANT_EXPAND_MS / 2,
+      delay: ASSISTANT_EXPAND_MS / 2,
+      fill: "backwards"
+    }));
+  }, []);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!collapsing) {
+      return undefined;
+    }
+    if (!collapseInto || !canAnimate(panel)) {
+      onCollapsed();
+      return undefined;
+    }
+    const shrink = panel.animate(morphKeyframes(collapseInto, panel).reverse(), {
+      duration: ASSISTANT_COLLAPSE_MS,
+      easing: ASSISTANT_EASING_OUT,
+      fill: "forwards"
+    });
+    const fadeOut = Array.from(panel.children).map(child => child.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: ASSISTANT_COLLAPSE_MS / 2,
+      fill: "forwards"
+    }));
+    shrink.onfinish = () => onCollapsed();
+    // opened again before it has collapsed
+    return () => [shrink, ...fadeOut].forEach(animation => animation.cancel());
+  }, [collapsing]);
+
+  useEffect(() => {
+    if (confirmingRestart) {
+      cancelRestartRef.current?.focus();
+    }
+  }, [confirmingRestart]);
+
+  // the question goes when there is nothing left to restart or the panel closes, so it doesn't come back later
+  useEffect(() => {
+    if (!messages.length || collapsing) {
+      setConfirmingRestart(false);
+    }
+  }, [messages.length, collapsing]);
+
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    }
+  }, [messages.length, pending, error]);
+
+  const send = (value: string) => {
+    const message = value.trim();
+    if (!message || busy) {
+      return;
+    }
+    dispatch(sendAssistantMessage(message));
+    setText("");
+    inputRef.current?.focus();
+  };
+
+  // a choice is sent as the user's next message, and what they are typing stays
+  const choose = (message: string) => {
+    if (!busy) {
+      dispatch(sendAssistantMessage(message));
+    }
+  };
+
+  const doItForMe = (card: AssistantCard) => {
+    if (busy) {
+      return;
+    }
+    dispatch(assistantDoItForMe(card.title || $t("assistant_steps")));
+    inputRef.current?.focus();
+  };
+
+  // Edit on a review card: the user's message comes back into the input, to change it and send it again
+  const editRequest = (reply: AssistantChatMessage) => {
+    setText(requestOf(messages, reply));
+    inputRef.current?.focus();
+  };
+
+  const showMeHow = (card: AssistantCard) => {
+    if (busy) {
+      return;
+    }
+    dispatch(assistantShowMeHow(card.title || $t("assistant_review")));
+    inputRef.current?.focus();
+  };
+
+  const onInputKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send(text);
+    }
+  };
+
+  const cancelRestart = () => {
+    setConfirmingRestart(false);
+    restartButtonRef.current?.focus();
+  };
+
+  const restart = () => {
+    setConfirmingRestart(false);
+    dispatch(restartAssistantConversation());
+    inputRef.current?.focus();
+  };
+
+  const onPanelKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      // Escape first dismisses the question, then closes the panel
+      if (confirmingRestart) {
+        cancelRestart();
+      } else {
+        onClose();
+      }
+    }
+  };
+
+  const bubbleClass = (role: AssistantRole) => clsx(classes.bubble, role === "user" ? classes.userBubble : classes.assistantBubble);
+
+  const appearClass = (role: AssistantRole) => (role === "user" ? classes.userAppear : classes.assistantAppear);
+
+  return (
+    <Paper
+      component="section"
+      ref={panelRef}
+      id={ASSISTANT_PANEL_ID}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={ASSISTANT_PANEL_TITLE_ID}
+      elevation={8}
+      className={clsx(classes.panel, collapsing && classes.collapsing)}
+      style={fullWidth ? undefined : {
+        right: position.right,
+        bottom: position.bottom,
+        ...(size && { width: size.width, height: size.height })
+      }}
+      onKeyDown={onPanelKeyDown}
+    >
+      {draggable && ASSISTANT_RESIZE_HANDLES.map(handle => (
+        <div
+          key={handle}
+          aria-hidden="true"
+          data-resize-handle={handle}
+          className={classes.resizeHandle}
+          style={resizeHandleStyle(handle)}
+          {...resizeHandlers(handle)}
+        />
+      ))}
+      <div className={clsx(classes.header, draggable && classes.draggableHeader, dragging && classes.dragging)} {...handlers}>
+        <Typography id={ASSISTANT_PANEL_TITLE_ID} component="h2" className={classes.title}>
+          <span aria-hidden="true" className={classes.sparkle}>✦</span>
+          {$t("oncourse_assistant")}
+        </Typography>
+        <div className={classes.headerButtons}>
+          <Chip
+            component="button"
+            size="small"
+            label={$t("assistant_guidance_only")}
+            variant={guidanceOnly ? "filled" : "outlined"}
+            color={guidanceOnly ? "primary" : "default"}
+            onClick={() => dispatch(setAssistantGuidanceOnly(!guidanceOnly))}
+            aria-pressed={guidanceOnly}
+            title={$t("assistant_guidance_only_hint")}
+            className={classes.guidanceOnly}
+          />
+          {/* the panel takes the whole width of a narrow window, which has no other size */}
+          {!fullWidth && (
+            <IconButton
+              size="small"
+              onClick={toggleLarge}
+              aria-label={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              title={large ? $t("assistant_compact_size") : $t("assistant_larger_size")}
+              className={classes.headerButton}
+            >
+              <DockIcon fontSize="small" className={large ? undefined : classes.enlargeIcon} />
+            </IconButton>
+          )}
+          <IconButton
+            ref={restartButtonRef}
+            size="small"
+            onClick={() => setConfirmingRestart(true)}
+            disabled={!messages.length || restarting}
+            aria-label={$t("restart_chat")}
+            aria-expanded={confirmingRestart}
+            className={classes.headerButton}
+          >
+            <RestartAltIcon fontSize="small" />
+          </IconButton>
+          <IconButton size="small" onClick={onClose} aria-label={$t("close")} className={classes.headerButton}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </div>
+      </div>
+
+      {confirmingRestart && messages.length > 0 && (
+        <div
+          role="group"
+          aria-labelledby="assistant-restart-title"
+          aria-describedby="assistant-restart-text"
+          className={clsx(classes.confirm, classes.appear)}
+        >
+          <Typography id="assistant-restart-title" component="h3" className={classes.confirmTitle}>
+            {$t("restart_chat_question")}
+          </Typography>
+          <Typography id="assistant-restart-text" className={classes.confirmText}>
+            {$t("assistant_restart_clears_history")}
+          </Typography>
+          <div className={classes.confirmButtons}>
+            <Button
+              ref={cancelRestartRef}
+              size="small"
+              variant="outlined"
+              color="inherit"
+              onClick={cancelRestart}
+              className={classes.tertiaryButton}
+            >
+              {$t("cancel")}
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              disableElevation
+              onClick={restart}
+              className={classes.primaryButton}
+            >
+              {$t("restart_chat")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className={classes.body} ref={bodyRef}>
+        <div className={clsx(bubbleClass("assistant"), classes.assistantAppear)} style={{ animationDelay: `${GREETING_DELAY_MS}ms` }}>
+          {firstName ? $t("assistant_greeting", [firstName]) : $t("assistant_greeting_no_name")}
+        </div>
+
+        {!messages.length && (
+          <div className={classes.suggestions}>
+            {ASSISTANT_SUGGESTIONS.map((key, index) => (
+              <Chip
+                key={key}
+                label={$t(key)}
+                variant="outlined"
+                clickable
+                disabled={busy}
+                onClick={() => send($t(key))}
+                className={clsx(classes.suggestion, classes.appear)}
+                style={{ animationDelay: `${SUGGESTION_DELAY_MS + index * SUGGESTION_STAGGER_MS}ms` }}
+              />
+            ))}
+          </div>
+        )}
+
+        <div className={classes.log} role="log" aria-live="polite" aria-relevant="additions" aria-label={$t("assistant_conversation")}>
+          {messages.map(message => (
+            <React.Fragment key={message.id}>
+              {message.startsNewConversation && (
+                <div
+                  role="separator"
+                  className={clsx(classes.newConversation, !shownMessages.current.has(message.id) && classes.appear)}
+                >
+                  {$t("assistant_new_conversation")}
+                </div>
+              )}
+              <div
+                className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
+              >
+                {message.text}
+              </div>
+              {message.cards?.filter(isStepsCard).map((card, index) => (
+                <AssistantStepsCard
+                  key={`steps-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // offers to act only when the assistant can do it, under the latest reply, never with Guidance only on,
+                  // and never for a refusal
+                  onDoItForMe={!guidanceOnly && card.type === "steps" && card.canDoForUser
+                  && message === messages[messages.length - 1]
+                    ? () => doItForMe(card)
+                    : undefined}
+                  disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isDraftCard).map((card, index) => (
+                <AssistantDraftCard
+                  key={`draft-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isFilterCard).map((card, index) => (
+                <AssistantFilterCard
+                  key={`filter-${index}`}
+                  card={card}
+                  cardKey={`${message.id}-filter-${index}`}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  disabled={busy}
+                  // saving is proposed on a review card, which Guidance only never shows
+                  onSave={guidanceOnly ? undefined : choose}
+                />
+              ))}
+              {message.cards?.filter(isConflictsCard).map((card, index) => (
+                <AssistantConflictsCard
+                  key={`conflicts-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isTableCard).map((card, index) => (
+                <AssistantTableCard
+                  key={`table-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isChoicesCard).map((card, index) => (
+                <AssistantChoicesCard
+                  key={`choices-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  // a choice answers the latest reply only
+                  onChoose={message === messages[messages.length - 1] ? choose : undefined}
+                  disabled={busy}
+                />
+              ))}
+              {message.cards?.filter(isReviewCard).map(card => (
+                <AssistantReviewCard
+                  key={`review-${card.changeSetId}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  review={reviews?.[card.changeSetId]}
+                  disabled={busy}
+                  // confirmed only here, by the user: the assistant can't
+                  onConfirm={() => dispatch(confirmAssistantChangeSet(card.changeSetId))}
+                  onCheckAgain={() => dispatch(checkAssistantChangeSet(card.changeSetId))}
+                  onEdit={() => editRequest(message)}
+                  onShowMeHow={() => showMeHow(card)}
+                  onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
+                  // undone only here, by the user: the assistant can't
+                  onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
+                />
+              ))}
+              {message.cards?.some(isLinkCard) && (
+                <div role="group" aria-label={$t("assistant_links")} className={classes.cards}>
+                  {message.cards.filter(isLinkCard).map((card, index) => (
+                    <AssistantLinkCard
+                      key={`${card.route}-${index}`}
+                      card={card}
+                      className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                    />
+                  ))}
+                </div>
+              )}
+              {message.role === "assistant" && Boolean(message.replyId) && <AssistantFeedback message={message} />}
+            </React.Fragment>
+          ))}
+        </div>
+
+        <div role="status">
+          {pending && (
+            <span className={clsx(classes.status, classes.appear)}>
+              <span className={classes.working}>{$t("assistant_thinking")}</span>
+            </span>
+          )}
+        </div>
+
+        {error && (
+          <Typography key={error} role="alert" color="error" variant="body2" className={classes.appear}>
+            {error}
+          </Typography>
+        )}
+      </div>
+
+      <div className={classes.footer}>
+        <TextField
+          value={text}
+          onChange={e => setText(e.target.value)}
+          onKeyDown={onInputKeyDown}
+          inputRef={inputRef}
+          placeholder={$t("describe_a_course_class_or_schedule")}
+          slotProps={{ htmlInput: { "aria-label": $t("message_to_assistant"), maxLength: ASSISTANT_MAX_TEXT } }}
+          variant="outlined"
+          size="small"
+          className={classes.input}
+          multiline
+          maxRows={4}
+          fullWidth
+        />
+        <Button
+          variant="contained"
+          color="primary"
+          disableElevation
+          className={clsx(classes.primaryButton, classes.send)}
+          onClick={() => send(text)}
+          disabled={busy || !text.trim()}
+        >
+          {$t("send")}
+        </Button>
+      </div>
+    </Paper>
+  );
+};
+
+export default AssistantPanel;

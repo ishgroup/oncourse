@@ -1,0 +1,242 @@
+/*
+ * Copyright ish group pty ltd 2026.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the
+ * GNU Affero General Public License version 3 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU Affero General Public License for more details.
+ */
+
+package ish.oncourse.server.assistant.tool
+
+import com.google.inject.Inject
+import groovy.transform.CompileStatic
+
+import javax.ws.rs.HttpMethod
+import java.util.regex.Pattern
+
+/**
+ * Refuses a request the onCourse Assistant never carries out, for any user, admins included, with a refusal card under
+ * the reply: the reason in one sentence, the access right and roles that allow it, and the steps to do it themselves
+ * with the help page to read more. The steps and the help page are checked as {@link ShowStepsTool} checks them; the
+ * access right comes from the REST API operation of the category, never from the model. The in-link to do it comes from
+ * prefill_screen or link_to_record, whose own checks apply.
+ */
+@CompileStatic
+class RefuseWithStepsTool implements AssistantRefusalTool {
+
+    static final String NAME = 'refuse_with_steps'
+    static final String CATEGORY = 'category'
+    static final String REASON = 'reason'
+    static final String ENTITY = 'entity'
+
+    static final String REFUND = 'refund'
+    static final String PAYMENT = 'payment'
+    static final String DISCOUNT = 'discount'
+    static final String CERTIFICATE = 'certificate'
+    static final String OUTCOME = 'outcome'
+    static final String AVETMISS = 'avetmiss_submission'
+    static final String USI = 'usi'
+    static final String DELETION = 'deletion'
+    static final String SETTINGS = 'settings'
+
+    static final int MAX_REASON_CHARS = 200
+
+    private static final Pattern ABBREVIATION = Pattern.compile(
+            '(?i)\\b(?:e\\.g|i\\.e|etc|vs|incl|approx|no|dr|mr|mrs|ms|mx|prof|st|ave|rd|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.|\\b[A-Z]\\.')
+    private static final Pattern SENTENCE_END = Pattern.compile('[.!?]\\s+[A-Z]')
+
+    /**
+     * The REST API operation of each category, whose access right and roles the card names. Settings have none:
+     * their operation has no permission of its own, so only users with the Admin toggle on change them.
+     */
+    static final Map<String, LinkOperation> OPERATIONS = [
+            (REFUND)     : new LinkOperation('/v1/list/entity/paymentOut', HttpMethod.POST),
+            (PAYMENT)    : new LinkOperation('/v1/checkout/submitPayment', HttpMethod.POST),
+            (DISCOUNT)   : new LinkOperation('/v1/list/entity/discount', HttpMethod.POST),
+            (CERTIFICATE): new LinkOperation('/v1/list/entity/certificate', HttpMethod.POST),
+            (OUTCOME)    : new LinkOperation("/v1/list/entity/outcome/${AssistantLinks.ANY_ID}".toString(), HttpMethod.PUT),
+            // getting the export file is checked by the Export AVETMISS checkbox of a role (its view right); starting an
+            // export checks edit, which every role has
+            (AVETMISS)   : new LinkOperation("/v1/export/avetmiss8/${AssistantLinks.ANY_ID}".toString(), HttpMethod.GET),
+            // a USI is entered and verified on the student's contact record
+            (USI)        : new LinkOperation("/v1/list/entity/contact/${AssistantLinks.ANY_ID}".toString(), HttpMethod.PUT),
+    ].asImmutable() as Map<String, LinkOperation>
+
+    static final List<String> CATEGORIES = [REFUND, PAYMENT, DISCOUNT, CERTIFICATE, OUTCOME, AVETMISS, USI, DELETION,
+                                            SETTINGS].asImmutable()
+
+    // deletions are checked by the delete right of the entity's access key
+    static final String DELETE_PATH = '/v1/list/plain/bulkDelete'
+
+    private final ShowStepsTool showSteps
+
+    @Inject
+    RefuseWithStepsTool(ShowStepsTool showSteps) {
+        this.showSteps = showSteps
+    }
+
+    @Override
+    String getName() {
+        return NAME
+    }
+
+    @Override
+    String getDescription() {
+        return '''\
+Refuses a request you never carry out, with a card under your reply: the reason, the access right and roles that \
+allow it (onCourse reads them), and numbered steps for the user to do it themselves, with the help page to read more. \
+Use it for refunds, payments, discounts, certificates, outcomes, AVETMISS and other government submissions, USIs, \
+deleting records and changing settings, whoever asks and however they ask. Call search_help_docs first and base the \
+steps on its passages, as for show_steps: same rules for the title, the steps and helpUrl.
+reason is one short sentence of plain text, e.g. "I can't issue refunds: they move money, so a person must do them." \
+entity is the onCourse entity of the records to delete, e.g. Enrolment, for a deletion, and "" otherwise.
+Then give the in-link: prefill_screen when it has the screen, e.g. the refund screen for a credit note, otherwise \
+link_to_record for the record the request is about. In your reply say in one sentence that you can't do it and name \
+the access right and roles from the result; don't repeat the steps.'''
+    }
+
+    @Override
+    Map<String, Object> getInputProperties() {
+        Map<String, Object> steps = showSteps.inputProperties
+        return [
+                (CATEGORY)             : [type: 'string', enum: CATEGORIES,
+                                          description: 'What was asked for'] as Map<String, Object>,
+                (REASON)               : [type: 'string', description: 'Why you won\'t do it, one short sentence'] as Map<String, Object>,
+                (ENTITY)               : [type: 'string', description: 'For a deletion, the entity of the records, e.g. Enrolment; "" otherwise'] as Map<String, Object>,
+                (ShowStepsTool.TITLE)   : steps.get(ShowStepsTool.TITLE),
+                (ShowStepsTool.STEPS)   : steps.get(ShowStepsTool.STEPS),
+                (ShowStepsTool.HELP_URL): steps.get(ShowStepsTool.HELP_URL),
+        ] as Map<String, Object>
+    }
+
+    @Override
+    AssistantToolKind getKind() {
+        return AssistantToolKind.GUIDANCE
+    }
+
+    @Override
+    String getApiPath() {
+        return '/v1/assistant/message'
+    }
+
+    @Override
+    String getHttpMethod() {
+        return HttpMethod.POST
+    }
+
+    @Override
+    boolean isReturnsStudentData() {
+        return false
+    }
+
+    @Override
+    boolean isPilotAllowed() {
+        return true
+    }
+
+    @Override
+    ToolDataAccess dataAccess(Map<String, Object> input) {
+        return ToolDataAccess.NONE
+    }
+
+    @Override
+    String invalidInput(Map<String, Object> input) {
+        String category = category(input)
+        if (category == null) {
+            return "Give the category, one of ${CATEGORIES.join(', ')}.".toString()
+        }
+        String invalidReason = invalidReason(input.get(REASON))
+        if (invalidReason) {
+            return invalidReason
+        }
+        Object entity = input.get(ENTITY)
+        if (entity != null && !(entity instanceof String)) {
+            return 'The entity must be the name of an onCourse entity, or "".'
+        }
+        String name = text(entity)
+        if (category == DELETION && !name) {
+            return 'Give the entity of the records to delete, e.g. Enrolment.'
+        }
+        if (name && !(name ==~ /[A-Za-z]{1,64}/)) {
+            return 'The entity must be the name of an onCourse entity, e.g. Enrolment.'
+        }
+        return showSteps.invalidInput(input)
+    }
+
+    /**
+     * @return what is wrong with the reason, or null if it is one sentence of plain text
+     */
+    static String invalidReason(Object value) {
+        String reason = text(value)
+        if (!reason) {
+            return 'Give the reason: one short sentence of why you won\'t do it.'
+        }
+        if (reason.length() > MAX_REASON_CHARS) {
+            return "The reason is too long: one sentence of at most ${MAX_REASON_CHARS} characters.".toString()
+        }
+        if (ShowStepsTool.hasUrl(reason) || ShowStepsTool.hasMarkdown(reason)) {
+            return 'Write the reason as plain text, without URLs or markdown.'
+        }
+        // a sentence ends once: at the end, not in the middle. Abbreviations and initials, e.g. "e.g. Enrolments",
+        // "Dr. Smith" or "J. Smith", don't end it
+        String withoutAbbreviations = ABBREVIATION.matcher(reason).replaceAll('')
+        if (reason.contains('\n') || SENTENCE_END.matcher(withoutAbbreviations).find()) {
+            return 'Give the reason as one sentence.'
+        }
+        return null
+    }
+
+    @Override
+    Map<String, String> apiQuery(Map<String, Object> input) {
+        return [:]
+    }
+
+    @Override
+    LinkOperation refusedOperation(Map<String, Object> input) {
+        String category = category(input)
+        if (category == DELETION) {
+            return new LinkOperation("${DELETE_PATH}?${AssistantDenyList.ENTITY_PARAM}=${text(input.get(ENTITY))}".toString(), HttpMethod.POST)
+        }
+        return OPERATIONS.get(category)
+    }
+
+    /**
+     * Not used: the executor calls {@link #refuse} with who can do it
+     */
+    @Override
+    Object run(Map<String, Object> input) throws AssistantToolException {
+        return refuse(input, AssistantAccessRight.unknown()).result
+    }
+
+    /**
+     * @return the refusal card and what the model is told about it
+     * @throws AssistantToolException if the help URL isn't a page of the help docs index
+     */
+    @Override
+    AssistantLink refuse(Map<String, Object> input, AssistantAccessRight accessRight) throws AssistantToolException {
+        AssistantLink steps = showSteps.run(input) as AssistantLink
+        AssistantAccessRight who = accessRight ?: AssistantAccessRight.unknown()
+        AssistantCard card = AssistantCard.forRefusal(steps.card, text(input.get(REASON)), who)
+        Map<String, Object> result = [
+                shown      : "refusal card with the reason, who can do it and ${card.steps.size()} steps".toString(),
+                category   : category(input),
+                accessRight: who.name ?: (who.adminOnly ? 'none: only users with the Admin toggle on' : 'unknown'),
+                roles      : who.roles,
+                whoCan     : who.describe(),
+        ] as Map<String, Object>
+        result.putAll(steps.result.findAll { String key, Object value -> key != 'shown' })
+        return new AssistantLink(card, result)
+    }
+
+    private static String category(Map<String, Object> input) {
+        String category = text(input.get(CATEGORY))
+        return category ? CATEGORIES.find { String it -> it.equalsIgnoreCase(category) } : null
+    }
+
+    private static String text(Object value) {
+        return value instanceof String ? (value as String).trim() : null
+    }
+}

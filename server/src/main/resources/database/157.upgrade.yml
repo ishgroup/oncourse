@@ -1,0 +1,160 @@
+databaseChangeLog:
+  # SST-273: usage of the onCourse Assistant's AI model, one row per message the assistant answered (or failed to answer
+  # after using tokens), summed over all model calls of its tool loop, with the estimated cost in USD.
+  - changeSet:
+      id: 157-1
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: AssistantUsage
+      changes:
+        - createTable:
+            tableName: AssistantUsage
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+              - column:
+                  name: createdOn
+                  type: datetime
+                  constraints:
+                    nullable: false
+              - column:
+                  name: systemUserId
+                  type: BIGINT
+              - column:
+                  name: modelId
+                  type: VARCHAR(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: answered
+                  type: SMALLINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: modelCalls
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: toolCalls
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: inputTokens
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: outputTokens
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cacheReadTokens
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cacheWriteTokens
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              # null when the price of the model isn't configured
+              - column:
+                  name: estimatedCost
+                  type: DECIMAL(14,6)
+        # monthly and weekly totals select by time
+        - createIndex:
+            columns:
+              - column:
+                  name: createdOn
+            indexName: AssistantUsage_createdOn
+            tableName: AssistantUsage
+        - addForeignKeyConstraint:
+            baseColumnNames: systemUserId
+            baseTableName: AssistantUsage
+            constraintName: fk_AssistantUsage_SystemUser_Id
+            referencedColumnNames: id
+            referencedTableName: SystemUser
+
+  # SST-273: a user's thumbs up or down on a reply of the assistant, one per reply, with an optional comment, and the
+  # reply and the message it answered while the conversation still had them.
+  - changeSet:
+      id: 157-2
+      author: yury
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: AssistantFeedback
+      changes:
+        - createTable:
+            tableName: AssistantFeedback
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+              - column:
+                  name: createdOn
+                  type: datetime
+                  constraints:
+                    nullable: false
+              - column:
+                  name: modifiedOn
+                  type: datetime
+                  constraints:
+                    nullable: false
+              - column:
+                  name: usageId
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: systemUserId
+                  type: BIGINT
+              - column:
+                  name: helpful
+                  type: SMALLINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: TEXT
+              - column:
+                  name: question
+                  type: TEXT
+              - column:
+                  name: reply
+                  type: LONGTEXT
+        - createIndex:
+            columns:
+              - column:
+                  name: usageId
+            indexName: AssistantFeedback_usageId
+            tableName: AssistantFeedback
+            unique: true
+        - addForeignKeyConstraint:
+            baseColumnNames: usageId
+            baseTableName: AssistantFeedback
+            constraintName: fk_AssistantFeedback_AssistantUsage_Id
+            referencedColumnNames: id
+            referencedTableName: AssistantUsage
+        - addForeignKeyConstraint:
+            baseColumnNames: systemUserId
+            baseTableName: AssistantFeedback
+            constraintName: fk_AssistantFeedback_SystemUser_Id
+            referencedColumnNames: id
+            referencedTableName: SystemUser
