@@ -112,12 +112,8 @@ const findRelatedGroup: FindRelatedItem[] = [
   { title: "Audits", list: "audit", expression: "entityIdentifier == Invoice and entityId" },
   { title: "Contacts", list: "contact", expression: "invoices.id" },
   { title: "Enrolments", list: "enrolment", expression: "invoices.id" },
-  {
-    title: "Classes",
-    list: "class",
-    // manual invoice and quote lines are linked to the class, enrolment invoice lines only to the enrolment
-    customExpression: ids => `abstractInvoiceLines.abstractInvoice.id in (${ids}) or enrolments.abstractInvoiceLines.abstractInvoice.id in (${ids})`
-  },
+  // abstractInvoices covers invoices and quotes linked to the class directly (manual lines) or through enrolments
+  { title: "Classes", list: "class", expression: "abstractInvoices.id" },
   { title: "Payment In", list: "paymentIn", expression: "paymentInLines.invoice.id" },
   { title: "Payment Out", list: "paymentOut", expression: "paymentOutLines.invoice.id" },
   { title: "Sales", list: "sale", expression: "invoiceLine.invoice.id" },

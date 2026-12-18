@@ -47,6 +47,7 @@ import {
   FORM_NAMES_ALLOWED_FOR_REFRESH,
   LICENSE_SCRIPTING_KEY,
   READ_NEWS,
+  RECORD_NAVIGATION_LEFT_KEY,
   SPECIAL_TYPES_DISPLAY_KEY,
   SYSTEM_USER_ADMINISTRATION_CENTER
 } from '../constants/Config';
@@ -283,7 +284,8 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
     dispatch(getLocation());
     dispatch(getGoogleTagManagerParameters());
     dispatch(getUserPreferences([
-      SYSTEM_USER_ADMINISTRATION_CENTER, READ_NEWS, LICENSE_SCRIPTING_KEY, SPECIAL_TYPES_DISPLAY_KEY, ASSISTANT_AVAILABLE_KEY
+      SYSTEM_USER_ADMINISTRATION_CENTER, READ_NEWS, LICENSE_SCRIPTING_KEY, SPECIAL_TYPES_DISPLAY_KEY, ASSISTANT_AVAILABLE_KEY,
+      RECORD_NAVIGATION_LEFT_KEY
     ]));
     dispatch(getDashboardBlogPosts());
     // the dashboard and the assistant on any page greet the user by first name

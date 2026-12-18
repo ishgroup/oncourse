@@ -46,8 +46,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "validFromOffset":-30,
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -100,8 +99,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minValue":"5",
         "corporatePassDiscounts":[],
         "limitPreviousEnrolment":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -152,8 +150,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "createdOn":"#ignore",
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -207,8 +204,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":null,
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -261,8 +257,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minValue":"222",
         "corporatePassDiscounts":[],
         "limitPreviousEnrolment":true,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -313,8 +308,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "createdOn":"#ignore",
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":true,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -367,8 +361,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":"2037-07-31",
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -420,8 +413,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":"5",
         "minValue":"205",
         "corporatePassDiscounts":[{"id":1001,"contactFullName":"company #1"}],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -471,8 +463,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "corporatePassDiscounts":[{"id":1001,"contactFullName":"company #1"}],
         "createdOn":"#ignore",
         "modifiedOn":"#ignore",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -525,8 +516,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "validFromOffset":-30,
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -583,8 +573,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":2,
         "minValue":"5",
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -634,8 +623,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "corporatePassDiscounts":[],
         "createdOn":"#ignore",
         "modifiedOn":"#ignore",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -692,8 +680,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "validFromOffset":-30,
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -750,8 +737,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":2,
         "minValue":"5",
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -828,8 +814,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":5,
         "minValue":50,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -873,8 +858,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":5,
         "minValue":50,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -918,8 +902,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":5,
         "minValue":50,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -963,8 +946,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":5,
         "minValue":50,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1008,8 +990,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":null,
         "minValue":50,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1053,8 +1034,7 @@ Feature: Main feature for all PUT requests with path 'list/entity/discount'
         "minEnrolments":5,
         "minValue":null,
         "corporatePassDiscounts":[],
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """

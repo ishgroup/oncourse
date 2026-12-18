@@ -3,11 +3,11 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { ConcessionType, Discount, DiscountMembership } from '@api/model';
+import { ConcessionType, Course, Discount, DiscountCourse, DiscountMembership } from '@api/model';
 import { Collapse, Divider, FormControlLabel, Grid, Typography } from '@mui/material';
 import $t from '@t';
 import clsx from 'clsx';
-import { CheckboxField, LinkAdornment, normalizeNumber, Switch } from 'ish-ui';
+import { CheckboxField, normalizeNumber } from 'ish-ui';
 import * as React from 'react';
 import { connect } from 'react-redux';
 import { Dispatch } from 'redux';
@@ -31,8 +31,6 @@ import {
 } from '../../../../common/utils/validation';
 import { PLAIN_LIST_MAX_PAGE_SIZE } from '../../../../constants/Config';
 import { State } from '../../../../reducers/state';
-import CourseItemRenderer from '../../courses/components/CourseItemRenderer';
-import { courseFilterCondition, openCourseLink } from '../../courses/utils';
 
 interface DiscountStudentsProps {
   twoColumn?: boolean;
@@ -53,6 +51,12 @@ interface DiscountStudentsProps {
   membershipPending: boolean;
   submitSucceeded?: boolean;
   contactRelationTypes?: DiscountContactRelationType[];
+  // courses student must have completed
+  clearCourseSearch: (pending: boolean) => void;
+  searchCourses: (search: string) => void;
+  foundCourses: Course[];
+  coursePending: boolean;
+  courseError?: boolean;
 }
 
 interface DiscountStudentsState {
@@ -99,6 +103,19 @@ const concessionsToNestedListItems = (items: ConcessionType[]): NestedListItem[]
       }))
     : []);
 
+const coursesToNestedListItems = (items: DiscountCourse[] | Course[]): NestedListItem[] => (items && items.length > 0
+  ? items.map(course => ({
+    id: course.id.toString(),
+    entityId: Number(course.id),
+    primaryText: course.name,
+    secondaryText: course.code,
+    link: `/course/${course.id}`,
+    active: true
+  }))
+  : []);
+
+const coursesMustEnrolField = "coursesMustEnrol";
+
 const validatePostcode = value => (value && value.length > 500 ? "Up to 500 chars" : undefined);
 
 class DiscountStudents extends React.PureComponent<DiscountStudentsProps, DiscountStudentsState> {
@@ -118,7 +135,7 @@ class DiscountStudents extends React.PureComponent<DiscountStudentsProps, Discou
   isLimitedForCertainStudents = (values: Discount): boolean => !!(
       values
       && (values.studentAge
-        || values.courseIdMustEnrol
+        || (values.coursesMustEnrol && values.coursesMustEnrol.length > 0)
         || values.minEnrolmentsForAnyCourses
         || values.studentPostcode
         || values.studentEmail
@@ -227,9 +244,25 @@ class DiscountStudents extends React.PureComponent<DiscountStudentsProps, Discou
     );
   };
 
-  onCouresMastEnrolChange = course => {
+  onAddCourses = (items: NestedListItem[]) => {
+    const {
+      values, dispatch, form, foundCourses
+    } = this.props;
+    const toAdd: DiscountCourse[] = items.map(item => {
+      const course = foundCourses.find(c => Number(c.id) === item.entityId);
+      return { id: item.entityId, code: course?.code, name: course?.name };
+    });
+    dispatch(change(form, coursesMustEnrolField, (values.coursesMustEnrol || []).concat(toAdd)));
+  };
+
+  onDeleteAllCourses = () => {
     const { dispatch, form } = this.props;
-    dispatch(change(form, "courseNameMustEnrol", course ? course.name : null));
+    dispatch(change(form, coursesMustEnrolField, []));
+  };
+
+  onDeleteCourse = (item: NestedListItem) => {
+    const { values, dispatch, form } = this.props;
+    dispatch(change(form, coursesMustEnrolField, (values.coursesMustEnrol || []).filter(c => c.id !== item.entityId)));
   };
 
   render() {
@@ -247,7 +280,12 @@ class DiscountStudents extends React.PureComponent<DiscountStudentsProps, Discou
       membershipPending,
       submitSucceeded,
       twoColumn,
-      contactRelationTypes
+      contactRelationTypes,
+      clearCourseSearch,
+      searchCourses,
+      foundCourses,
+      coursePending,
+      courseError
     } = this.props;
 
     const concessionTypes = values && values.discountConcessionTypes ? concessionsToNestedListItems(values.discountConcessionTypes) : [];
@@ -331,31 +369,6 @@ class DiscountStudents extends React.PureComponent<DiscountStudentsProps, Discou
             </Grid>
             <Grid size={twoColumn ? 6 : 12}>
               <FormField
-                type="remoteDataSelect"
-                entity="Course"
-                aqlFilter="currentlyOffered is true"
-                name="courseIdMustEnrol"
-                label={$t('must_have_completed_enrolment_in')}
-                selectValueMark="id"
-                selectLabelMark="name"
-                selectFilterCondition={courseFilterCondition}
-                selectLabelCondition={courseFilterCondition}
-                defaultValue={values?.courseNameMustEnrol}
-                labelAdornment={(
-                  <LinkAdornment
-                    linkHandler={openCourseLink}
-                    link={values && values.courseIdMustEnrol}
-                    disabled={!values || !values.courseIdMustEnrol}
-                  />
-                )}
-                itemRenderer={CourseItemRenderer}
-                onInnerValueChange={this.onCouresMastEnrolChange}
-                rowHeight={55}
-                allowEmpty
-              />
-            </Grid>
-            <Grid size={twoColumn ? 6 : 12}>
-              <FormField
                 type="number"
                 name="minEnrolmentsForAnyCourses"
                 label={$t('minimal_completed_enrolments_in_any_course')}
@@ -373,6 +386,28 @@ class DiscountStudents extends React.PureComponent<DiscountStudentsProps, Discou
             </Grid>
           </Grid>
           <div className={clsx("mb-2 mt-2", twoColumn && "mw-400")}>
+            <NestedList
+              formId={values.id}
+              title={$t('must_have_completed_enrolment_in')}
+              titleCaption={$t('this_discount_will_only_be_available_to_students_who_completed_any_of_these_courses')}
+              searchPlaceholder="Find courses"
+              values={coursesToNestedListItems(values.coursesMustEnrol)}
+              searchValues={coursesToNestedListItems(foundCourses)}
+              onSearch={searchCourses}
+              clearSearchResult={clearCourseSearch}
+              aqlQueryError={courseError}
+              pending={coursePending}
+              onAdd={this.onAddCourses}
+              onDelete={this.onDeleteCourse}
+              onDeleteAll={this.onDeleteAllCourses}
+              sort={(a, b) => (a.name.toLowerCase() > b.name.toLowerCase() ? 1 : -1)}
+              resetSearch={submitSucceeded}
+              searchType="withToggle"
+              aqlEntities={["Course"]}
+              usePaper
+            />
+          </div>
+          <div className={clsx("mb-2", twoColumn && "mw-400")}>
             <NestedList
               formId={values.id}
               title={$t('limit_to_students_with_concession')}
@@ -433,7 +468,10 @@ const mapStateToProps = (state: State) => ({
   foundMemberships: state.plainSearchRecords["MembershipProduct"].items,
   membershipPending: state.plainSearchRecords["MembershipProduct"].loading,
   membershipError: state.plainSearchRecords["MembershipProduct"].error,
-  contactRelationTypes: state.discounts.contactRelationTypes
+  contactRelationTypes: state.discounts.contactRelationTypes,
+  foundCourses: state.plainSearchRecords["Course"].items,
+  coursePending: state.plainSearchRecords["Course"].loading,
+  courseError: state.plainSearchRecords["Course"].error
 });
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
@@ -450,7 +488,12 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
     dispatch(setCommonPlainSearch("MembershipProduct", search));
     dispatch(getCommonPlainRecords("MembershipProduct", 0, "name,sku,discountMemberships.discountMembershipRelationTypes.contactRelationType.id", null, null, PLAIN_LIST_MAX_PAGE_SIZE));
   },
-  clearMembershipSearch: (pending: boolean) => dispatch(clearCommonPlainRecords("MembershipProduct", pending))
+  clearMembershipSearch: (pending: boolean) => dispatch(clearCommonPlainRecords("MembershipProduct", pending)),
+  searchCourses: (search: string) => {
+    dispatch(setCommonPlainSearch("Course", search));
+    dispatch(getCommonPlainRecords("Course", 0, "code,name", null, null, PLAIN_LIST_MAX_PAGE_SIZE));
+  },
+  clearCourseSearch: (pending: boolean) => dispatch(clearCommonPlainRecords("Course", pending))
 });
 
 export default connect<any, any, any>(mapStateToProps, mapDispatchToProps)(DiscountStudents);

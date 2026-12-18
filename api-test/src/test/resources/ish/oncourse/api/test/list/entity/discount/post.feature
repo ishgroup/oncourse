@@ -104,8 +104,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":true,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -159,8 +158,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":null,
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -222,8 +220,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -276,8 +273,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":"2037-07-31",
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -339,8 +335,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -399,8 +394,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":null,
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -459,8 +453,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "modifiedOn":"#ignore",
         "limitPreviousEnrolment":false,
         "relationDiscount":false,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -516,8 +509,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":null,
         "validTo":null,
         "validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -564,8 +556,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -612,8 +603,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -661,8 +651,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -706,8 +695,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -751,8 +739,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -799,8 +786,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -848,8 +834,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -901,8 +886,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -954,8 +938,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null,
         "studentEmail":null
         }
@@ -1003,8 +986,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1047,8 +1029,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1091,8 +1072,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "validFromOffset":"4",
         "validTo":null,
         "validToOffset":"5",
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1113,8 +1093,7 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         "addByDefault":false,"code":null,"availableFor":'Office only',"corporatePassDiscounts":[],"cosAccount":null,"description":null,"discountConcessionTypes":[],"discountCourseClasses":[],"discountMax":null,"discountMemberships":[],"discountMin":null,"discountPercent":0,"discountType":"Percent","discountValue":0,"hideOnWeb":false,"minEnrolments":0,"minValue":0,"name":"testDiscount16","predictedStudentsPercentage":0.1,"rounding":"No Rounding","studentAge":null,"studentAgeUnder":null,"studentEnrolledWithinDays":null,"studentPostcode":null,
         "validFrom":"2019-07-11","validFromOffset":null,
         "validTo":"2019-07-01","validToOffset":null,
-        "courseIdMustEnrol":null,
-        "courseNameMustEnrol":null,
+        "coursesMustEnrol":[],
         "minEnrolmentsForAnyCourses":null
         }
         """
@@ -1124,3 +1103,63 @@ Feature: Main feature for all POST requests with path 'list/entity/discount'
         When method POST
         Then status 400
         And match $.errorMessage == "Valid to date cannot be before valid from date."
+
+
+    Scenario: (+) Create discount which requires a completed enrolment in any of several courses
+
+        * def newDiscount =
+        """
+        {
+        "name":"testDiscountCoursesMustEnrol",
+        "discountType":"Percent",
+        "discountPercent":0.1,
+        "rounding":"No Rounding",
+        "availableFor":'Online and office',
+        "limitPreviousEnrolment":false,
+        "predictedStudentsPercentage":0.1,
+        "hideOnWeb":false,
+        "addByDefault":false,
+        "minEnrolments":0,
+        "minValue":0,
+        "discountConcessionTypes":[],
+        "discountMemberships":[],
+        "discountCourseClasses":[],
+        "corporatePassDiscounts":[],
+        "coursesMustEnrol":[{"id":2},{"id":1}]
+        }
+        """
+
+        Given path ishPath
+        And request newDiscount
+        When method POST
+        Then status 204
+
+        Given path ishPathList
+        And param entity = 'Discount'
+        And param columns = 'name'
+        When method GET
+        Then status 200
+
+        * def id = get[0] response.rows[?(@.values == ["testDiscountCoursesMustEnrol"])].id
+
+        Given path ishPath + '/' + id
+        When method GET
+        Then status 200
+        And match $.coursesMustEnrol == [{"id":1,"code":"course1","name":"Course1"},{"id":2,"code":"course2","name":"Course2"}]
+
+        * def discountToUpdate = {"id":"#(id)","name":"testDiscountCoursesMustEnrol","discountType":"Percent","discountPercent":0.1,"rounding":"No Rounding","availableFor":'Online and office',"limitPreviousEnrolment":false,"predictedStudentsPercentage":0.1,"hideOnWeb":false,"addByDefault":false,"minEnrolments":0,"minValue":0,"discountConcessionTypes":[],"discountMemberships":[],"discountCourseClasses":[],"corporatePassDiscounts":[],"coursesMustEnrol":[{"id":2}]}
+
+        Given path ishPath + '/' + id
+        And request discountToUpdate
+        When method PUT
+        Then status 204
+
+        Given path ishPath + '/' + id
+        When method GET
+        Then status 200
+        And match $.coursesMustEnrol == [{"id":2,"code":"course2","name":"Course2"}]
+
+#       <--->  Scenario have been finished. Now remove created object from DB:
+        Given path ishPath + '/' + id
+        When method DELETE
+        Then status 204

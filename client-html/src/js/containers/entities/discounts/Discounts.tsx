@@ -46,6 +46,7 @@ const Initial: Discount = {
   corporatePassDiscounts: [],
   cosAccount: null,
   description: null,
+  coursesMustEnrol: [],
   discountConcessionTypes: [],
   discountCourseClasses: [],
   discountMax: null,

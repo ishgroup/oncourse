@@ -16,7 +16,6 @@ import groovy.time.TimeCategory
 import groovy.time.TimeDuration
 import ish.common.types.SessionRepetitionType
 
-import java.time.zone.ZoneOffsetTransition
 import java.util.concurrent.TimeUnit
 
 import static ish.common.types.SessionRepetitionType.*
@@ -87,28 +86,28 @@ trait UnavailableRuleTrait {
                 return false
             }
 
-            BaseDuration step = repeatInterval(getRecurrenceFrequency(), 1)
+            SessionRepetitionType frequency = getRecurrenceFrequency()
             BaseDuration intervalDuration = TimeCategory.minus(holidayEnd, holidayStart)
-            Date currentRepeateIntervalStart = holidayStart
-            Date currentRepeateIntervalEnd = holidayEnd
-            if (step != null) {
+            // false when the rule doesn't repeat on a fixed interval: only the rule itself is checked then
+            boolean repeats = repeatInterval(frequency, 1) != null
+            int repeat = 0
+            Date sessionFrom = sessionStart != null && sessionStart < sessionEnd ? sessionStart : sessionEnd
+            if (repeats && sessionFrom != null) {
                 // repeats which end a day before the session can't overlap it, so skip them instead of checking each
-                Date sessionFrom = sessionStart < sessionEnd ? sessionStart : sessionEnd
                 long intervalLength = Math.abs(holidayEnd.time - holidayStart.time)
                 Date skipBefore = new Date(sessionFrom.time - intervalLength - TimeUnit.DAYS.toMillis(1))
-                currentRepeateIntervalStart = lastRepeatBefore(holidayStart, skipBefore, getRecurrenceFrequency(), ruleZone)
-                if (!currentRepeateIntervalStart.is(holidayStart)) {
-                    currentRepeateIntervalEnd = shift(currentRepeateIntervalStart, ruleZone, intervalDuration)
-                }
+                repeat = repeatsBefore(holidayStart, skipBefore, frequency, ruleZone)
             }
             boolean clash = false
+            Date currentRepeateIntervalStart = repeatStart(holidayStart, frequency, repeat, ruleZone)
             while (currentRepeateIntervalStart <= until && !clash) {
+                Date currentRepeateIntervalEnd = repeat == 0 ? holidayEnd : shift(currentRepeateIntervalStart, ruleZone, intervalDuration)
                 clash = isOverlap(sessionStart, sessionEnd, currentRepeateIntervalStart, currentRepeateIntervalEnd)
-                if (step == null) {
+                if (!repeats) {
                     break
                 }
-                currentRepeateIntervalStart = shift(currentRepeateIntervalStart, ruleZone, step)
-                currentRepeateIntervalEnd = shift(currentRepeateIntervalStart, ruleZone, intervalDuration)
+                repeat++
+                currentRepeateIntervalStart = repeatStart(holidayStart, frequency, repeat, ruleZone)
             }
 
             return clash
@@ -116,52 +115,14 @@ trait UnavailableRuleTrait {
     }
 
     /**
-     * Each repeat is the previous one shifted by a step, so it keeps what DST or a short month did to an earlier
-     * repeat (a monthly rule on the 31st moves to the 28th after February). n steps at once give the same date
-     * while the zone offset doesn't change and no month can cut the day short, so those repeats are skipped in
-     * one shift, and the steps across an offset change or a month end are taken one by one.
+     * Each repeat is counted from the rule start, not from the previous repeat, so it keeps the rule's day and time:
+     * a monthly rule on the 31st falls on the last day of shorter months and on the 31st again after them,
+     * and a time that a DST change skips on one day is back on the next.
      *
-     * @return the last repeat, as found step by step from {@code first}, that starts before {@code before};
-     * {@code first} itself when the next repeat doesn't
+     * @return the start of the repeat number {@code repeat}, the rule start itself for 0
      */
-    private Date lastRepeatBefore(Date first, Date before, SessionRepetitionType frequency, TimeZone timeZone) {
-        BaseDuration step = repeatInterval(frequency, 1)
-        Date current = first
-        while (true) {
-            Date next = shift(current, timeZone, step)
-            if (!next.before(before)) {
-                return current
-            }
-            if (!mayCutDayOfMonth(current, timeZone, frequency)) {
-                Date limit = before
-                // hours are a fixed number of milliseconds, so DST doesn't change them
-                if (frequency != HOUR_CHOICE) {
-                    ZoneOffsetTransition transition = timeZone.toZoneId().rules.nextTransition(current.toInstant())
-                    if (transition != null && transition.instant.toEpochMilli() < limit.time) {
-                        limit = Date.from(transition.instant)
-                    }
-                }
-                int count = repeatsBefore(current, limit, frequency, timeZone)
-                if (count > 1) {
-                    current = shift(current, timeZone, repeatInterval(frequency, count))
-                    continue
-                }
-            }
-            current = next
-        }
-    }
-
-    /**
-     * @return whether a monthly or yearly step from the date can land on a shorter month and move to its last day
-     */
-    private boolean mayCutDayOfMonth(Date date, TimeZone timeZone, SessionRepetitionType frequency) {
-        if (frequency != MONTH_CHOICE && frequency != YEAR_CHOICE) {
-            return false
-        }
-        Calendar calendar = Calendar.getInstance(timeZone)
-        calendar.setTime(date)
-        return calendar.get(Calendar.DAY_OF_MONTH) > 28 &&
-                (frequency == MONTH_CHOICE || calendar.get(Calendar.MONTH) == Calendar.FEBRUARY)
+    private Date repeatStart(Date first, SessionRepetitionType frequency, int repeat, TimeZone timeZone) {
+        return repeat == 0 ? first : shift(first, timeZone, repeatInterval(frequency, repeat))
     }
 
     /**

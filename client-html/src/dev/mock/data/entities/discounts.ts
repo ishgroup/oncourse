@@ -23,6 +23,7 @@ export function mockDiscounts() {
       ],
       cosAccount: 1,
       description: "",
+      coursesMustEnrol: [],
       discountConcessionTypes: [
         {
           allowOnWeb: true,
@@ -140,6 +141,7 @@ export function mockDiscounts() {
     ],
     cosAccount: 41,
     description: null,
+    coursesMustEnrol: [],
     discountConcessionTypes: [
       {
         allowOnWeb: true,

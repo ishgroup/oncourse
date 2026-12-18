@@ -8,7 +8,7 @@ import { FETCH_SUCCESS, getUserPreferences } from "../../../common/actions";
 import FetchErrorHandler from "../../../common/api/fetch-errors-handlers/FetchErrorHandler";
 
 import * as EpicUtils from "../../../common/epics/EpicUtils";
-import { ASSISTANT_AVAILABLE_KEY } from "../../../constants/Config";
+import { ASSISTANT_AVAILABLE_KEY, RECORD_NAVIGATION_LEFT_KEY } from "../../../constants/Config";
 import { Categories } from "../../../model/preferences";
 import { SAVE_PREFERENCES_FULFILLED, SAVE_PREFERENCES_REQUEST } from "../actions";
 import PreferencesService from "../services/PreferencesService";
@@ -28,7 +28,8 @@ const request: EpicUtils.Request = {
         payload: { message: "Form was successfully saved" }
       },
       // the current user's access to the assistant depends on its settings
-      ...payload.category === Categories.assistant ? [getUserPreferences([ASSISTANT_AVAILABLE_KEY])] : []
+      ...payload.category === Categories.assistant ? [getUserPreferences([ASSISTANT_AVAILABLE_KEY])] : [],
+      ...(RECORD_NAVIGATION_LEFT_KEY in payload.fields ? [getUserPreferences([RECORD_NAVIGATION_LEFT_KEY])] : [])
     ];
   },
   processError: response => {

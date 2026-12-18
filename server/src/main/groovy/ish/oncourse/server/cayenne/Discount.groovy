@@ -483,8 +483,31 @@ class Discount extends _Discount implements DiscountTrait, DiscountInterface, Qu
 		return super.getCosAccount()
 	}
 
+	/**
+	 * @return courses the student must have completed an enrolment in (any of them) to be eligible for this discount
+	 */
+	@Nonnull
+	@API
 	@Override
+	List<DiscountCourse> getDiscountCourses() {
+		return super.getDiscountCourses()
+	}
+
+	@Override
+	List<Long> getCourseIdsMustEnrol() {
+		return discountCourses*.course*.id
+	}
+
+	/**
+	 * Kept for binary compatibility with the replication plugin built before CS-669: its v39 DiscountStub carries
+	 * a single course id. Returns the lowest required course id, or null when no course is required.
+	 * With several courses the website accepts only this one, so it can refuse a discount onCourse would give,
+	 * never the other way round.
+	 *
+	 * @deprecated use {@link #getCourseIdsMustEnrol()}; remove once replication sends the whole list
+	 */
+	@Deprecated
 	Long getCourseIdMustEnrol() {
-		return courseMustEnrol?.id
+		return courseIdsMustEnrol.findAll { it != null }.min()
 	}
 }
