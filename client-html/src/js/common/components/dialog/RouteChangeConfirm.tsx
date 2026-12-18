@@ -16,6 +16,7 @@ import { connect } from 'react-redux';
 import { useBlocker, useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { isInvalid, submit } from 'redux-form';
+import { setUnsavedChangesGuarded } from '../../../constants/Navigation';
 import { State } from '../../../reducers/state';
 import { closeConfirm, setNextLocation, showConfirm } from '../../actions';
 
@@ -51,6 +52,12 @@ const RouteChangeConfirm = (
 
   const blocker = useBlocker(({ currentLocation, nextLocation: nextLocationCurrent }) =>
     when && nextLocationCurrent.pathname !== currentLocation.pathname);
+
+  // another query of the same path isn't blocked: whoever opens one checks this first
+  useEffect(() => {
+    setUnsavedChangesGuarded(form, when);
+    return () => setUnsavedChangesGuarded(form, false);
+  }, [form, when]);
 
   function onCancel() {
     if (blocker.state === "blocked") {

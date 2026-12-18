@@ -888,6 +888,65 @@ describe("Ask onCourse AI", () => {
       });
     });
 
+    // RouteChangeConfirm asks only when the path changes: the link asks itself, or the screen would be shown afresh
+    // and its changes lost
+    describe("to the screen shown, with unsaved changes", () => {
+      const discardAndProceed = "You have unsaved changes. Do you want to discard them and proceed?";
+
+      const askOnRefundScreen = async () => {
+        const panel = await askForRefund();
+        act(() => {
+          navigate("/paymentOut/new");
+        });
+        unsavedChanges();
+        return panel;
+      };
+
+      it("asks first, and opens nothing when the user keeps the changes", async () => {
+        const panel = await askOnRefundScreen();
+        const opened = linksOpened();
+
+        followRefundLink(panel);
+
+        expect(screen.getByText(discardAndProceed)).toBeInTheDocument();
+        expect(getLocation().search).toBe("");
+
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+        expect(TestStore.getState().confirm.open).toBe(false);
+        expect(getLocation().pathname).toBe("/paymentOut/new");
+        expect(getLocation().search).toBe("");
+        expect(isDirty(UNSAVED_FORM)(TestStore.getState())).toBe(true);
+        expect(linksOpened()).toBe(opened);
+      });
+
+      it("opens the prefilled screen when the user discards the changes", async () => {
+        const panel = await askOnRefundScreen();
+        const opened = linksOpened();
+
+        followRefundLink(panel);
+        fireEvent.click(screen.getByRole("button", { name: "DISCARD CHANGES" }));
+
+        expect(getLocation().pathname).toBe("/paymentOut/new");
+        expect(getLocation().search).toBe("?invoiceId=304");
+        expect(isDirty(UNSAVED_FORM)(TestStore.getState())).toBe(false);
+        expect(linksOpened()).toBe(opened + 1);
+        expect(TestStore.getState().assistant.prefill).toEqual(expect.objectContaining({ screen: "refund" }));
+      });
+
+      it("doesn't ask when the changes are on another screen's path", async () => {
+        const panel = await askForRefund();
+        unsavedChanges();
+
+        followRefundLink(panel);
+
+        // RouteChangeConfirm asks, as for any other path
+        expect(screen.queryByText(discardAndProceed)).not.toBeInTheDocument();
+        expect(screen.getByText("You have unsaved changes. Do you want to leave this page and discard them?"))
+          .toBeInTheDocument();
+      });
+    });
+
     it("stops waiting after a while", async () => {
       const panel = await askForRefund();
       const opened = linksOpened();
