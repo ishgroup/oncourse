@@ -37,3 +37,17 @@ export const subscribeToRouter = (listener: Parameters<AppRouter['subscribe']>[0
 // A navigation a blocker (RouteChangeConfirm) holds until the user chooses to leave or stay
 export const isNavigationBlocked = (): boolean => Array.from(getRouter().state.blockers.values())
   .some(blocker => blocker.state === 'blocked');
+
+// Forms with unsaved changes on a screen that guards leaving it (RouteChangeConfirm). The guard asks only when the path
+// changes, so whoever opens another query of the same path, e.g. a link of the onCourse Assistant, asks itself
+const unsavedGuardedForms = new Set<string>();
+
+export const setUnsavedChangesGuarded = (form: string, unsaved: boolean) => {
+  if (unsaved) {
+    unsavedGuardedForms.add(form);
+  } else {
+    unsavedGuardedForms.delete(form);
+  }
+};
+
+export const getUnsavedGuardedForms = (): string[] => Array.from(unsavedGuardedForms);

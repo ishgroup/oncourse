@@ -13,7 +13,9 @@ import { isDirty, reset } from 'redux-form';
 import { showConfirm } from '../../../common/actions';
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import { useAppDispatch } from '../../../common/utils/hooks/redux';
-import { getLocation, isNavigationBlocked, navigate } from '../../../constants/Navigation';
+import {
+  getLocation, getUnsavedGuardedForms, isNavigationBlocked, navigate
+} from '../../../constants/Navigation';
 import { State } from '../../../reducers/state';
 import { assistantLinkOpened } from '../actions';
 import { onceLinkShown, stopWaitingForLink } from '../utils/links';
@@ -64,6 +66,18 @@ const useStyles = makeAppStyles()(theme => ({
  */
 export const isAppRoute = (route: string): boolean => typeof route === "string" && /^\/(?![/\\])/.test(route);
 
+/**
+ * @return the path of the route, without its query or hash, decoded and without a trailing slash
+ */
+const pathOf = (route: string): string => {
+  const path = route.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  try {
+    return decodeURI(path);
+  } catch (e) {
+    return path;
+  }
+};
+
 interface Props {
   card: AssistantCard;
   className?: string;
@@ -100,12 +114,18 @@ export const useOpenAssistantLink = () => {
 
     // the edit views of records don't guard leaving them, and the screen a link opens is shown afresh: their unsaved
     // changes would be lost without a word, so the user is asked first, as the list views ask. Other screens with
-    // forms guard leaving them themselves (RouteChangeConfirm), which asks then
-    if (isDirty(LIST_EDIT_VIEW_FORM_NAME)(store.getState())) {
+    // forms guard leaving them themselves (RouteChangeConfirm), but only for another path: a link to the screen shown,
+    // with another query, asks here too
+    const editViewDirty = isDirty(LIST_EDIT_VIEW_FORM_NAME)(store.getState());
+    const guardedForms = pathOf(card.route) === pathOf(getLocation().pathname) ? getUnsavedGuardedForms() : [];
+    if (editViewDirty || guardedForms.length) {
       dispatch(showConfirm({
         cancelButtonText: "DISCARD CHANGES",
         onCancelCustom: () => {
-          dispatch(reset(LIST_EDIT_VIEW_FORM_NAME));
+          if (editViewDirty) {
+            dispatch(reset(LIST_EDIT_VIEW_FORM_NAME));
+          }
+          guardedForms.forEach(form => dispatch(reset(form)));
           open();
         },
         confirmButtonText: $t("cancel"),
