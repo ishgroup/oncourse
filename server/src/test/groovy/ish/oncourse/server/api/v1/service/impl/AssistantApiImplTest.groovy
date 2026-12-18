@@ -85,6 +85,8 @@ class AssistantApiImplTest {
         Assertions.assertEquals('Cancelling a Class', stepsDTO.helpTitle)
         Assertions.assertEquals('124.2', stepsDTO.helpRelease)
         Assertions.assertTrue(stepsDTO.docsAvailable)
+        // the assistant can't do it, so the client doesn't offer "Do it for me"
+        Assertions.assertFalse(stepsDTO.canDoForUser)
         Assertions.assertEquals([], stepsDTO.prefilledFields)
 
         AssistantCardDTO linkDTO = reply.cards[1]
@@ -94,6 +96,17 @@ class AssistantApiImplTest {
         Assertions.assertEquals(12L, linkDTO.entityId)
         Assertions.assertNull(linkDTO.steps ?: null)
         Assertions.assertNull(linkDTO.docsAvailable)
+        Assertions.assertNull(linkDTO.canDoForUser)
+    }
+
+    @Test
+    void stepsCardTellsTheClientWhenTheAssistantCanDoIt() {
+        AssistantCard steps = AssistantCard.forSteps('Add a class of HLTAID011', STEPS, null, null, '124.2', true, true)
+        AssistantCardDTO stepsDTO = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [steps]), false)
+                .sendMessage(request(false)).cards[0]
+
+        Assertions.assertEquals(AssistantCardTypeDTO.STEPS, stepsDTO.type)
+        Assertions.assertTrue(stepsDTO.canDoForUser)
     }
 
     @Test
@@ -127,6 +140,8 @@ class AssistantApiImplTest {
         Assertions.assertEquals(['Finance'], refusalDTO.roles)
         Assertions.assertEquals(STEPS, refusalDTO.steps)
         Assertions.assertNull(refusalDTO.route)
+        // a refusal never offers to do it
+        Assertions.assertNull(refusalDTO.canDoForUser)
 
         AssistantCardDTO draftDTO = reply.cards[1]
         Assertions.assertEquals(AssistantCardTypeDTO.DRAFT, draftDTO.type)

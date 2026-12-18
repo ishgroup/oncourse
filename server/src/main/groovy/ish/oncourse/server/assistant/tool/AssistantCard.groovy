@@ -205,6 +205,13 @@ final class AssistantCard {
     final Boolean canSave
 
     /**
+     * For a steps card: true if the assistant can do the steps for the user with its own tools, e.g. prefill the
+     * screen, so the card offers "Do it for me". False for anything it can only explain, such as opening a screen or
+     * changing settings, so the user never gets an offer the assistant then refuses. Null for other cards
+     */
+    final Boolean canDoForUser
+
+    /**
      * For a conflicts card: how many clashes the date range has, which may be more than {@link #conflicts} lists.
      * Null for other cards
      */
@@ -243,8 +250,9 @@ final class AssistantCard {
     }
 
     private AssistantCard(String type, String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
-                          Boolean docsAvailable, String reason, AssistantAccessRight accessRight) {
+                          Boolean docsAvailable, Boolean canDoForUser, String reason, AssistantAccessRight accessRight) {
         this.type = type
+        this.canDoForUser = canDoForUser
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
@@ -412,7 +420,15 @@ final class AssistantCard {
      */
     static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
                                   boolean docsAvailable) {
-        return new AssistantCard(STEPS, title, steps, helpUrl, helpTitle, helpRelease, docsAvailable, null, null)
+        return forSteps(title, steps, helpUrl, helpTitle, helpRelease, docsAvailable, false)
+    }
+
+    /**
+     * @param canDoForUser true if the assistant can do the steps for the user, so the card offers "Do it for me"
+     */
+    static AssistantCard forSteps(String title, List<String> steps, String helpUrl, String helpTitle, String helpRelease,
+                                  boolean docsAvailable, boolean canDoForUser) {
+        return new AssistantCard(STEPS, title, steps, helpUrl, helpTitle, helpRelease, docsAvailable, canDoForUser, null, null)
     }
 
     /**
@@ -423,8 +439,9 @@ final class AssistantCard {
      * @param accessRight who can do it
      */
     static AssistantCard forRefusal(AssistantCard steps, String reason, AssistantAccessRight accessRight) {
+        // a refusal never offers to do it
         return new AssistantCard(REFUSAL, steps.title, steps.steps, steps.helpUrl, steps.helpTitle, steps.helpRelease,
-                steps.docsAvailable, reason, accessRight)
+                steps.docsAvailable, null, reason, accessRight)
     }
 
     /**

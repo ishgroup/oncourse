@@ -116,7 +116,8 @@ export const whoCan = (card: AssistantCard): string => {
 interface Props {
   card: AssistantCard;
   className?: string;
-  // "Do it for me" is offered: not with Guidance only on, only under the latest reply, and never for a refusal
+  // "Do it for me" is offered: only when the assistant can do it, not with Guidance only on, only under the latest
+  // reply, and never for a refusal
   onDoItForMe?: () => void;
   // a message can't be sent now
   disabled?: boolean;

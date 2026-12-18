@@ -191,7 +191,8 @@ class AssistantApiImpl implements AssistantApi {
                 return new AssistantCardDTO(type: card.refusalCard ? AssistantCardTypeDTO.REFUSAL : AssistantCardTypeDTO.STEPS,
                         title: card.title, steps: new ArrayList<String>(card.steps),
                         helpUrl: card.helpUrl, helpTitle: card.helpTitle, helpRelease: card.helpRelease,
-                        docsAvailable: card.docsAvailable, reason: card.reason, accessRight: card.accessRight,
+                        docsAvailable: card.docsAvailable, canDoForUser: card.canDoForUser, reason: card.reason,
+                        accessRight: card.accessRight,
                         accessRightStatus: card.accessRightStatus ? AssistantAccessRightStatusDTO.fromValue(card.accessRightStatus) : null,
                         roles: new ArrayList<String>(card.roles), prefilledFields: [])
             }

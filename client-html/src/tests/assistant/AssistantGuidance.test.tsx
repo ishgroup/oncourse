@@ -10,6 +10,7 @@ import * as React from 'react';
 import {
   AssistantApiMock,
   MOCK_CANCEL_CLASS_REPLY,
+  MOCK_OPEN_PREFERENCES_REPLY,
   mockCancelClassSteps
 } from '../../dev/mock/api/assistant/AssistantApiMock';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
@@ -83,6 +84,18 @@ describe("Guidance mode of the onCourse Assistant", () => {
     expect(postedBodies()[1]).toEqual(expect.objectContaining({ text: "Do it for me: Cancel a class", guidanceOnly: false }));
     // the offer is only under the latest reply
     await waitFor(() => expect(within(panel).getByText("Mock reply to: Do it for me: Cancel a class")).toBeInTheDocument());
+    expect(within(steps).queryByRole("button", { name: "Do it for me" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't offer to do what the assistant can only explain", async () => {
+    const panel = openPanel();
+
+    send("How do I open Preferences?");
+
+    const steps = await within(panel).findByRole("region", { name: "Open Preferences" });
+    expect(within(panel).getByText(MOCK_OPEN_PREFERENCES_REPLY)).toBeInTheDocument();
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(2);
+    // the assistant can't open screens: an offer would only end in a refusal
     expect(within(steps).queryByRole("button", { name: "Do it for me" })).not.toBeInTheDocument();
   });
 
