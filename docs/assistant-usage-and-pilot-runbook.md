@@ -49,7 +49,7 @@ aws cloudformation create-stack --region ap-southeast-2 \
                ParameterKey=CollegeGroup,ParameterValue=college.sttrinians-group
 ```
 
-The stack output `InferenceProfileArn` is the value for section 2.3. Then run the routing check below. The manual commands:
+The stack output `InferenceProfileArn` is the value for section 2.3. Then run the routing check below. Without `CollegeGroup` the stack creates only the tagged profile and no policy: that is how the evaluation profile `oncourse-assistant-eval` is made (see [assistant-evaluation.md](assistant-evaluation.md)). The manual commands:
 
 ```bash
 ACCOUNT=<ish account id>
