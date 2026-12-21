@@ -85,8 +85,10 @@ class AutomationScriptShapeTest {
         ATTACKS.each { String attack, String body ->
             Assertions.assertNull(AutomationBlocks.compiledBlocks(body), attack)
             Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(body), attack)
-            Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(GOLDEN_BODY + body), "${attack}, after the blocks".toString())
-            Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(body + GOLDEN_BODY), "${attack}, before the blocks".toString())
+            if (body.trim()) {
+                Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(GOLDEN_BODY + body), "${attack}, after the blocks".toString())
+                Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(body + GOLDEN_BODY), "${attack}, before the blocks".toString())
+            }
             Assertions.assertNull(AutomationBlocks.normalise(body), attack)
             Assertions.assertEquals(AssistantScriptGuard.NOT_BLOCKS, AssistantScriptGuard.problem(KEY_CODE, NAME, body, 0), attack)
         }
@@ -175,8 +177,9 @@ class AutomationScriptShapeTest {
             String hex = String.format('U+%04X', (int) c.charAt(0))
             [[type: 'message', to: 'a@example.edu', subject: "Weekly${c}report".toString(), content: 'C'],
              [type: 'message', to: 'a@example.edu', subject: 'S', content: "Hello${c}there".toString()],
-             [type: 'query', entity: 'Enrolment', query: "createdOn last week${c}".toString()],
-             [type: 'report', keycode: 'ish.onCourse.enrolmentReport', fileName: "Enrolments${c}".toString()]].each { Map<String, String> block ->
+             // in the middle: a value is trimmed, which drops such characters at its ends
+             [type: 'query', entity: 'Enrolment', query: "createdOn${c} last week".toString()],
+             [type: 'report', keycode: 'ish.onCourse.enrolmentReport', fileName: "Weekly${c}enrolments".toString()]].each { Map<String, String> block ->
                 Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, "${hex} in ${block}".toString())
             }
             Map<String, Object> input = [name   : 'Weekly enrolments', description: "Sends${c}them".toString(),

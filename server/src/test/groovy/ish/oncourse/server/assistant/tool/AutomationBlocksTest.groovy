@@ -175,13 +175,16 @@ class AutomationBlocksTest {
                 [type: 'message', to: 'a@example.edu', subject: 'Attachment File', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment  file below'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment\nfile below'],
-                [type: 'message', to: 'a@example.edu', subject: 'attachment\uFEFFfile', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'attachment\u00A0file', content: 'x'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             AssistantToolException e = Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
             Assertions.assertTrue(e.message.contains('attachment file'), e.message)
             Assertions.assertFalse(e.message.contains('characters an automation block'), e.message)
         }
+        // U+FEFF between the words is refused as an invisible character (SST-264), before the words are checked
+        Assertions.assertThrows(AssistantToolException, {
+            AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'attachment\uFEFFfile', content: 'x']])
+        } as Executable)
         // the words apart are fine
         Assertions.assertEquals(1, AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'Your file',
                                                            content: 'The file is in the attachment.']]).size())

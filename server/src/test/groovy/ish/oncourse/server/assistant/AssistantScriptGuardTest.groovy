@@ -15,7 +15,10 @@ import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.common.types.AutomationStatus
+import ish.oncourse.aql.AqlService
+import ish.oncourse.server.api.dao.ScriptDao
 import ish.oncourse.server.api.service.ScriptApiService
+import ish.oncourse.server.api.validation.EntityValidator
 import ish.oncourse.server.api.v1.model.AutomationStatusDTO
 import ish.oncourse.server.api.v1.model.ScriptDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
 
 import javax.ws.rs.ClientErrorException
+import java.lang.reflect.Field
 
 /**
  * An automation the onCourse Assistant drafted (key code assistant.) saves and runs only as its approved blocks
@@ -62,7 +66,7 @@ class AssistantScriptGuardTest extends TestWithDatabase {
      */
     @Test
     void enablingItOnTheAutomationsScreenSavesItsBlocks() {
-        ScriptApiService api = injector.getInstance(ScriptApiService)
+        ScriptApiService api = scriptApi()
         ScriptDTO dto = api.get(ASSISTANT_ID)
         dto.status = AutomationStatusDTO.ENABLED
         dto.content = BODY.trim()
@@ -76,7 +80,7 @@ class AssistantScriptGuardTest extends TestWithDatabase {
 
     @Test
     void groovyIsNeverSavedThroughTheRestApi() {
-        ScriptApiService api = injector.getInstance(ScriptApiService)
+        ScriptApiService api = scriptApi()
         AutomationScriptShapeTest.ATTACKS.findAll { String attack, String body -> body.trim() }.each { String attack, String body ->
             ScriptDTO dto = api.get(ASSISTANT_ID)
             dto.content = body
@@ -96,7 +100,7 @@ class AssistantScriptGuardTest extends TestWithDatabase {
 
     @Test
     void nameThatWouldRunAsGroovyIsNeverSaved() {
-        ScriptApiService api = injector.getInstance(ScriptApiService)
+        ScriptApiService api = scriptApi()
         ScriptDTO dto = api.get(ASSISTANT_ID)
         dto.name = '${System.setProperty(\'sst264.ran\', \'yes\')}'
 
@@ -112,7 +116,7 @@ class AssistantScriptGuardTest extends TestWithDatabase {
      */
     @Test
     void patchKeepsItsBlocks() {
-        ScriptApiService api = injector.getInstance(ScriptApiService)
+        ScriptApiService api = scriptApi()
         ScriptDTO dto = api.get(ASSISTANT_ID)
         dto.status = AutomationStatusDTO.ENABLED
         dto.content = GROOVY
@@ -124,7 +128,7 @@ class AssistantScriptGuardTest extends TestWithDatabase {
 
     @Test
     void collegesOwnAutomationSavesGroovy() {
-        ScriptApiService api = injector.getInstance(ScriptApiService)
+        ScriptApiService api = scriptApi()
         ScriptDTO dto = api.get(COLLEGE_ID)
         dto.content = GROOVY
 
@@ -219,6 +223,34 @@ class AssistantScriptGuardTest extends TestWithDatabase {
         Assertions.assertEquals('yes', System.getProperty('sst264.ran'))
         System.clearProperty('sst264.ran')
         context.rollbackChanges()
+    }
+
+    /**
+     * The REST API's service, with what it injects: the test runtime has no binding for it.
+     */
+    private ScriptApiService scriptApi() {
+        ScriptApiService api = new ScriptApiService()
+        AqlService aqlService = injector.getInstance(AqlService)
+        inject(api, 'cayenneService', cayenneService)
+        inject(api, 'aqlService', aqlService)
+        inject(api, 'aql', aqlService)
+        inject(api, 'validator', new EntityValidator())
+        inject(api, 'entityDao', new ScriptDao())
+        return api
+    }
+
+    private static void inject(Object target, String name, Object value) {
+        for (Class<?> type = target.class; type != null; type = type.superclass) {
+            try {
+                Field field = type.getDeclaredField(name)
+                field.accessible = true
+                field.set(target, value)
+                return
+            } catch (NoSuchFieldException ignored) {
+                // a field of a superclass
+            }
+        }
+        throw new IllegalArgumentException("No field ${name}".toString())
     }
 
     private Script script(Long id) {
