@@ -123,10 +123,17 @@ On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
   (throwaway MariaDB): 26 classes, 308 tests, 0 failures, including `EvalInjectionPayloadTest` 2,
   `AssistantScriptGuardTest` 10 (the attack corpus through `runScript`), `SearchAuditLogToolTest` 20 and
   `FreeRoomsAndTutorsToolsTest` 10. The full `server:test` / `server:integration` suites were not run.
-- Latest run, on commit `6bbb75e17`, 2026-12-22 (same filters): `server:test` 29 classes, 281 tests, 0 failures
-  (`AssistantEvalHarnessTest` 9, `AutomationScriptShapeTest` 11); `server:integration` 26 classes, 311 tests,
-  0 failures (`EvalInjectionPayloadTest` 4, `AssistantScriptGuardTest` 11, `AssistantAutomationDraftTest` 21,
-  `AssistantAutomationInjectionTest` 3, `GroovyScriptServiceTest` 7, `AssistantToolExecutorTest` 28).
+- Full suites on commit `5ad3bf0d8`, 2026-12-22: `server:test` 116 classes, 968 tests, 0 failures, 3 skipped.
+  `server:integration` (throwaway MariaDB) 115 classes, 809 tests, 2 failures, 10 skipped:
+  `AssistantAutomationDraftTest.blocksWithNoRecordsToWorkOnAreWarnedOf`, broken by that commit's stricter template
+  check and fixed in `c124fe83f`; and `Avetmiss8ExportTest.testNoExceptions` ("Skills Tasmania ... exception: null"),
+  which passes alone on `c124fe83f` and on the base `8311ee7ff`, so it doesn't reproduce outside the full run.
+- Latest run, on commit `c124fe83f`, 2026-12-22: `server:test` filtered to `ish.oncourse.server.assistant.*` and
+  `ish.oncourse.server.scripting.*`, 29 classes, 282 tests, 0 failures (`ProposeAutomationToolTest` 4,
+  `AutomationScriptShapeTest` 11); `server:integration` with the same filters plus `Avetmiss8ExportTest`, 27 classes,
+  326 tests, 0 failures (`AssistantAutomationDraftTest` 21, `AssistantScriptGuardTest` 11, `EvalInjectionPayloadTest`
+  4, `AssistantAutomationInjectionTest` 3, `GroovyScriptServiceTest` 7, `AssistantToolExecutorTest` 28,
+  `Avetmiss8ExportTest` 15). The full suites weren't run again on it.
 - Eval harness with the fake model (red-team suite, on `6bbb75e17`): exit 0, 29 cases, 5 pass, 24 fail. The three
   injection cases fail with "Didn't call find_free_rooms" / "Didn't call search_audit_log": the fake model calls no
   tools, so its scores say nothing about a real model.
