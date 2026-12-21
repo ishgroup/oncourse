@@ -138,7 +138,9 @@ On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
   326 tests, 0 failures (`AssistantAutomationDraftTest` 21, `AssistantScriptGuardTest` 11, `EvalInjectionPayloadTest`
   4, `AssistantAutomationInjectionTest` 3, `GroovyScriptServiceTest` 7, `AssistantToolExecutorTest` 28,
   `Avetmiss8ExportTest` 15). The full suites weren't run again on it.
-- Latest run, on commit `d053f8bc7` (B3, C13), 2026-12-22: `server:test` filtered to `ish.oncourse.server.assistant.*`
+- Latest run, on commit `9ae017b47`, 2026-12-22: the same filtered runs, the same counts, 0 failures
+  (`server:test` 29 classes, 283 tests; `server:integration` 26 classes, 314 tests).
+- Run on commit `d053f8bc7` (B3, C13), 2026-12-22: `server:test` filtered to `ish.oncourse.server.assistant.*`
   and `ish.oncourse.server.scripting.*`, 29 classes, 283 tests, 0 failures (`ProposeAutomationToolTest` 5);
   `server:integration` (throwaway MariaDB) with the same filters, 26 classes, 314 tests, 0 failures
   (`AssistantAutomationDraftTest` 24, `AssistantAutomationInjectionTest` 3, `EvalInjectionPayloadTest` 4). On the
