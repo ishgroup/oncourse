@@ -41,10 +41,14 @@ Out of scope: the college's own scripts, written by people allowed to write Groo
 | C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
 
 The unused `ScriptRun` class, a second way to run a script, is deleted. `GroovyScriptService.runScript` is the only
-place a script is evaluated; every run (trigger, schedule, on demand, the screen's Run) goes through its guard.
+place an automation's (`Script`) body is evaluated; every run (trigger, schedule, on demand, the screen's Run) goes
+through its guard. The other script engines in `server/src/main` run the Groovy of imports (`ImportService`),
+exports (`ExportService`) and data quality rules (`QualityService`), which the assistant never writes.
 Configs upload (`PUT` of the YAML configs) can change an automation's name, trigger and options: it saves through
 Cayenne, so `Script.validateForSave` and `ScriptAutomationBinding.validateForSave` refuse a name that isn't plain
-or an option or variable on an `assistant.*` automation; it doesn't change the body. The review card shows the
+or an option or variable on an `assistant.*` automation, and nothing of the upload is saved
+(`AssistantScriptGuardTest.configsUploadNeverChangesItIntoGroovy`); it doesn't change the body. The script editor
+adds no options or variables itself: it saves back the ones it loaded (by reading the client code). The review card shows the
 whole email body (content is capped at 4000 characters by the blocks); the changes table scrolls, it doesn't cut.
 
 ### Where record text reaches the model

@@ -164,6 +164,28 @@ class AssistantScriptGuardTest extends TestWithDatabase {
         Assertions.assertEquals(BODY, script(ASSISTANT_ID).script)
     }
 
+    /**
+     * Configs upload (the YAML of the Automations screen) saves through Cayenne: a name that would run as Groovy, an
+     * option or a variable is refused, and nothing of it is saved.
+     */
+    @Test
+    void configsUploadNeverChangesItIntoGroovy() {
+        ScriptApiService api = scriptApi()
+        String[] configs = [
+                'name: "${System.setProperty(\'sst264.ran\', \'yes\')}"\n',
+                'options:\n  - name: records\n    dataType: TEXT\n    value: "x"\n',
+                'variables:\n  - name: records\n    label: Records\n    dataType: TEXT\n',
+        ] as String[]
+        for (String config : configs) {
+            Assertions.assertThrows(ValidationException, { api.updateConfigs(ASSISTANT_ID, config) } as Executable, config)
+            Script saved = script(ASSISTANT_ID)
+            Assertions.assertEquals('Weekly enrolment confirmations', saved.name, config)
+            Assertions.assertEquals(BODY, saved.script, config)
+            Assertions.assertTrue(saved.automationBindings.empty, config)
+        }
+        Assertions.assertNull(System.getProperty('sst264.ran'))
+    }
+
     @Test
     void optionsAreNeverAddedToIt() {
         ObjectContext context = cayenneService.newContext
