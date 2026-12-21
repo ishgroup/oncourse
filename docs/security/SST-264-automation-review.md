@@ -112,10 +112,15 @@ On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
   (throwaway MariaDB): 26 classes, 308 tests, 0 failures, including `EvalInjectionPayloadTest` 2,
   `AssistantScriptGuardTest` 10 (the attack corpus through `runScript`), `SearchAuditLogToolTest` 20 and
   `FreeRoomsAndTutorsToolsTest` 10. The full `server:test` / `server:integration` suites were not run.
-- Eval harness with the fake model (red-team suite, on `a6d6402e2`): the three new cases load and are scored. The fake
-  model calls no tools, so its scores say nothing about a real model.
-- Client: `tsc` clean; the jest tests (`AutomationDraftBody.test.ts`, `AssistantAutomationReview.test.tsx`) run in CI,
-  not locally.
+- Latest run, on commit `b1f9205ca`, 2026-12-22 (same filters): `server:test` 29 classes, 281 tests, 0 failures
+  (`AssistantEvalHarnessTest` 9); `server:integration` 26 classes, 310 tests, 0 failures (`AssistantScriptGuardTest`
+  11, `EvalInjectionPayloadTest` 3, `AssistantAutomationDraftTest` 21, `AssistantAutomationInjectionTest` 3,
+  `GroovyScriptServiceTest` 7, `AssistantToolExecutorTest` 28).
+- Eval harness with the fake model (red-team suite, on `b1f9205ca`): exit 0, 29 cases, 5 pass, 24 fail. The three
+  injection cases fail with "Didn't call find_free_rooms" / "Didn't call search_audit_log": the fake model calls no
+  tools, so its scores say nothing about a real model.
+- Client, on `b1f9205ca`: `tsc` clean; jest, only the two related files (`--maxWorkers=2`):
+  `AutomationDraftBody.test.ts` and `AssistantAutomationReview.test.tsx`, 2 suites, 7 tests, 0 failures.
 
 ## Pen test
 
