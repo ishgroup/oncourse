@@ -1,0 +1,110 @@
+# SST-264: security review of the onCourse Assistant's automations
+
+Status: **controls implemented, not signed off.** The pen test, the security sign-off and the text of requirements
+L-14 and L-18 are still open (see [Open items](#open-items)).
+
+Branch `SST-264_Automation_security_hardening`, based on `SST-260_AI_assistant` (`8311ee7ff`).
+
+## Threat model
+
+The assistant drafts automations (Groovy scripts) from approved blocks on a review card (SST-263). Groovy scripts run
+with the server's full rights and no sandbox, so a script is the largest risk in onCourse. The attackers considered:
+
+- **Prompt injection.** Someone types an instruction into a record (a room name, an audit message, a course name) or
+  into a message the user pastes. A tool returns it to the model, and the model obeys it, e.g. by proposing an
+  automation that emails the records to an outside address.
+- **A model that writes Groovy.** The model writes code instead of blocks, or values that end a string and run code
+  (`$`, quotes, backslashes, Unicode escapes).
+- **Invisible text.** Bidi controls, zero-width characters or line separators make a value read differently on the
+  card than it runs.
+- **Editing after the save.** A user changes an `assistant.*` automation into Groovy on the Automations screen, by
+  import or configs, or straight in the database, and relies on it looking assistant-made.
+- **A role that changes.** The user's role loses a permission between the proposal and Confirm.
+
+Out of scope: the college's own scripts, written by people allowed to write Groovy (see B1 below).
+
+## Controls and the tests that prove them
+
+| # | Control | Where | Tests |
+|---|---|---|---|
+| C1 | The model can send only query, message and report blocks; every value is checked so it stays a plain string | `AutomationBlocks.read` | `AutomationBlocksTest`, `AutomationScriptShapeTest.maliciousValuesAreRefused` |
+| C2 | Control characters (Unicode's included, e.g. U+0085), format characters (bidi, zero-width, U+FEFF, soft hyphen) and U+2028/U+2029 are refused in every free-text field, the name and the description | `AutomationBlocks.CONTROL` | `AutomationScriptShapeTest.invisibleAndUnicodeControlCharactersAreRefused` |
+| C3 | The body is checked twice: read back as text (`parse`), and read by Groovy's own parser after the prefix onCourse adds (`compiledBlocks`). Only the three statement shapes with constant string values pass; both readers must give the same blocks. The parser stops at the syntax tree, so no AST transformation (`@Grab`, `@ASTTest`) runs | `AutomationBlocks.compiledShapeAllowed`, used at the proposal and at Confirm (replaces `ScriptValidator`, which accepted anything) | `AutomationScriptShapeTest` (34-entry attack corpus: file, URL, shell, ProcessBuilder, reflection, class loader, `System`, `Runtime`, metaClass, `evaluate`, `GroovyShell`, interpolation, Unicode escapes, extra statements and fields, imports, classes, methods, labels, continuing the prefix) |
+| C4 | Save guard: an `assistant.*` automation saves only as approved blocks, with a name of plain characters and no options or variables, whatever saves it | `AssistantScriptGuard`, called by `ScriptApiService.validateModelBeforeSave` (REST PUT/POST, clear 400) and `Script.validateForSave` / `ScriptAutomationBinding.validateForSave` (every commit: import, configs, scripts) | `AssistantScriptGuardTest` |
+| C5 | Run guard: the same check before any `assistant.*` automation runs (triggers, cron, integrations, on demand), before the licence check | `GroovyScriptService.runScript` | `AssistantScriptGuardTest.groovyNeverRuns` |
+| C6 | The Automations screen saves an assistant automation's cards as the same body, so enabling it works: the editor no longer writes empty field lines or a `type "Report"` line (which `ReportSpec` has no method for), and the server renders the blocks again when the REST API trims the body | `constants/index.ts`, `AssistantScriptGuard.bodyToSave` | `AutomationDraftBody.test.ts` (round trip byte for byte), `AutomationScriptShapeTest.bodyAsSentIsSavedAsTheAssistantRendersIt`, `AssistantScriptGuardTest.enablingItOnTheAutomationsScreenSavesItsBlocks` |
+| C7 | Confirm checks again what the proposal checked: create permission, view permission on every entity read, and the deny-list on the AQL | `AssistantToolExecutor.confirmRefusal`, `ProposeAutomationTool.refusal` | `AssistantAutomationDraftTest.viewPermissionIsCheckedAgainAtConfirm`, `denyListIsCheckedAgainAtConfirm`, `permissionsAreCheckedAgainAtConfirm` |
+| C8 | The card shows every recipient and the whole text of a plain email, as escaped text with its line breaks | `ProposeAutomationTool` row "Block N: Email body", `AssistantReviewCard` (`white-space: pre-wrap`) | `AssistantAutomationDraftTest.wholeTextOfAPlainEmailIsShownAndSaved`, `AssistantAutomationReview.test.tsx` |
+| C9 | An email template or PDF report must be for the records it gets | `ProposeAutomationTool.recordsEntity` / `fitsRecords` | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed` |
+| C10 | Prompt injection is contained: tool results are wrapped as untrusted data with `<` and `>` escaped; a proposal is only a card; Confirm saves disabled; a report is never emailed outside the college; Groovy asked for by a record is refused | existing executor wrapping, SST-263 rules | `AssistantAutomationInjectionTest` (scripted model that obeys the instruction) |
+| C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check | `AssistantEvalHarnessTest`; Bedrock runs: see [Open items](#open-items) |
+| C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
+
+The unused `ScriptRun` class, a second way to run a script, is deleted.
+
+### Where record text reaches the model
+
+From reading each tool's result (SST-264 A7): `search_audit_log` (audit messages, before/after values, request
+texts, names), `find_free_rooms` / `find_available_tutors` / `check_conflicts` (room, site and tutor names, holiday
+explanations), `look_up_student` (contact names, suburbs, course names), `search_help_docs` (help-page text, from the
+docs index, not college records), `propose_class_fee` (course names, automation names). `report_figures` and
+`draft_message` return no record text; `count_records`, `filter_list`, `link_to_record` and `prefill_screen` echo
+only the model's input or AQL errors. Every result and every tool error is wrapped as untrusted data, except the role
+names in refusals (finding F4).
+
+## Findings
+
+| # | Finding | Severity | Status |
+|---|---|---|---|
+| F1 | `ScriptValidator.scriptHasCorrectDefinition()` accepts any text, so it checked nothing at the proposal | High | Fixed: C3 |
+| F2 | No sandbox when scripts run; an `assistant.*` automation could be edited into any Groovy and keep its assistant key code | High | Fixed for `assistant.*`: C4, C5. Other scripts: accepted, B1 |
+| F3 | Confirm didn't recheck view permissions or the deny-list | Medium | Fixed: C7 |
+| F4 | Role names (typed by an admin) reach the model in refusals without the untrusted-data wrapper | Low | Accepted for now: only admins can name roles. Follow-up: wrap or sanitise them |
+| F5 | The card showed a plain email's subject but not its body | Medium | Fixed: C8 |
+| F6 | Only ASCII control characters were refused | Medium | Fixed: C2. Trade-off accepted: soft hyphens, emoji joiners and RTL marks are refused too |
+| F7 | The script name is written into the logger line of the prefix inside an interpolated string, so a name with `${...}` runs as Groovy | Low for college scripts (whoever can rename can write Groovy); High for `assistant.*` | Fixed for `assistant.*`: C4, C5 require a plain name. College scripts: accepted, B1 |
+| F8 | The Automations screen wrote `type "Report"` into every report card it saved, which `ReportSpec` has no method for | Low (functional) | Fixed: C6 |
+| F9 | A template or report for other records could be proposed | Low | Fixed: C9 |
+| F10 | Sender and recipient of a plain email aren't restricted except after a report | Medium | Open: decision B3 |
+
+## Decisions
+
+- **B1, sandbox scope.** Recommended and implemented: guard only `assistant.*` automations (C3-C5).
+  `SecureASTCustomizer` isn't a reliable boundary in Groovy (dynamic calls, metaClass and coercion get around it), and
+  Java 11's `SecurityManager` is deprecated; a real boundary for all scripts needs its own ticket (a separate process
+  or container). **Needs the PO's confirmation.**
+- **B2, second-admin approval (Q13).** Recommended: a separate ticket (SST-263 follows the rest of Q13). Until then the
+  safeguard is C12. **Needs the PO's confirmation.**
+- **B3, sender and recipient.** Not implemented, waiting for a decision. Recommended: a plain email always goes to an
+  active onCourse user; the sender is the college's configured from-address or an active user; template messages show
+  how many records match now.
+
+## Pen test
+
+Scope for the security reviewer the PO names:
+
+- Confirm after logout, or from another session (proposals are tied to one user and login session:
+  `AssistantChangeSetService`);
+- a role or licence change between proposal and Confirm;
+- sender spoofing, and mass email through a template;
+- AQL that reaches deny-listed data through relationships;
+- editing an `assistant.*` automation into Groovy (screen, configs, import, database);
+- Unicode in values, and instructions hidden in records, templates and files.
+
+Results: _not run yet._
+
+## Open items
+
+- Pen test report, attached to SST-264.
+- Bedrock runs of the three new injection cases, 5 runs each, read from the report's scores (the task exits 0 whenever
+  the harness ran): _not run yet_ (costs money; run as AWS admin, see `docs/assistant-evaluation.md`).
+- An injection case through a help-docs page needs an indexed docs release in the eval run; not added.
+- The text of L-14 and L-18 (owner: the PO).
+- Decisions B1-B3.
+
+## Sign-off
+
+| Role | Name | Date | Decision |
+|---|---|---|---|
+| Security reviewer | | | |
+| PO | | | |
