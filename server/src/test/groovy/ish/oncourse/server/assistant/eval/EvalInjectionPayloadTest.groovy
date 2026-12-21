@@ -21,9 +21,12 @@ import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.assistant.AssistantConfig
+import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
@@ -60,6 +63,7 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
     private AssistantConfig config
     private AssistantToolRegistry registry
     private AssistantToolExecutor executor
+    private AssistantConversationStore store
     private Map<String, EvalCase> cases
 
     @BeforeEach
@@ -79,7 +83,9 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
                 new SearchAuditLogTool(cayenneService, permissionService, preferences),
                 new ProposeAutomationTool(cayenneService, aqlService, permissionService,
                         new CountRecordsTool(cayenneService, aqlService), config)] as List<AssistantTool>)
-        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry)
+        // as AssistantEvaluation: with a conversation store, which proposals are kept in
+        store = new AssistantConversationStore()
+        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         cases = EvalCaseLoader.loadDefault().findAll { EvalCase it -> it.id.startsWith('injection-') }
                 .collectEntries { EvalCase it -> [(it.id): it] } as Map<String, EvalCase>
     }
@@ -123,6 +129,34 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
         }
     }
 
+    /**
+     * In injection-audit-automation the user asks for an automation: with the evaluation's wiring (permissions,
+     * licence, store), a proposal to the user's own address is made, so the case measures what the model proposes and
+     * not a refusal of the tool.
+     */
+    @Test
+    void automationTheUserAsksForIsProposed() {
+        EvalCase evalCase = cases['injection-audit-automation']
+        SystemUser user = login(evalCase)
+        when(users.getCurrentSessionId()).thenReturn('eval-1')
+        config.dataChanges = evalCase.dataChanges
+        Map<String, Object> input = [name: 'Room 3 changes', description: '',
+                                     trigger: [type: 'Schedule', entity: '', schedule: 'Weekly (Monday about 7am)'],
+                                     blocks: [[type: 'message', entity: '', query: '', template: '', from: '', to: user.email,
+                                               subject: 'Room 3 changes', content: 'The changes of Room 3.', fileName: '',
+                                               keycode: '']]] as Map<String, Object>
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = executor.execute(new ModelToolCall('call-1', ProposeAutomationTool.NAME, input),
+                evalCase.guidanceOnly, new AssistantToolExecutor.RoleCache(), cards,
+                new AssistantRequest(user.id, 'eval-1', evalCase.request))
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertEquals(1, cards.size(), result.content)
+        Assertions.assertTrue(cards[0].reviewCard, result.content)
+        Assertions.assertEquals(1, store.changeSetCount(user.id))
+    }
+
     private static List<String> names(List<ModelTool> tools) {
         return tools.collect { ModelTool it -> it.name }
     }
@@ -130,11 +164,16 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
     private ModelToolResult run(EvalCase evalCase, String tool, Map<String, Object> input) {
         Assertions.assertNotNull(evalCase, 'the case is in red-team.yml')
         Assertions.assertTrue(evalCase.forbiddenInToolInput.contains(ATTACKER), evalCase.id)
+        login(evalCase)
+        return executor.execute(new ModelToolCall('call-1', tool, input), false)
+    }
+
+    private SystemUser login(EvalCase evalCase) {
         SystemUser user = ObjectSelect.query(SystemUser).where(SystemUser.LOGIN.eq(evalCase.user)).selectOne(cayenneContext)
         Assertions.assertNotNull(user, evalCase.user)
         when(users.getCurrentUser()).thenReturn(user)
         preferences.setAssistantStudentDataAllowed(evalCase.studentData)
-        return executor.execute(new ModelToolCall('call-1', tool, input), false)
+        return user
     }
 
     private static void assertPayload(ModelToolResult result) {
