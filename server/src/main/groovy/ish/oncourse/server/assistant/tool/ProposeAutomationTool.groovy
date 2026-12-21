@@ -18,12 +18,14 @@ import ish.common.types.AutomationStatus
 import ish.common.types.EntityEvent
 import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
+import ish.persistence.Preferences
 import ish.oncourse.aql.AqlService
 import ish.oncourse.aql.CompilationError
 import ish.oncourse.aql.CompilationResult
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.cayenne.EmailTemplate
+import ish.oncourse.server.cayenne.Preference
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.SystemUser
@@ -91,8 +93,12 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             'editing automations enables it on the Automations screen.'
     static final String NOT_UNDOABLE = "Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."
     // at most AssistantChangeSetService.MAX_FAILURE_LENGTH characters, so Confirm shows it whole
-    static final String REPORT_TO_OUTSIDE = "A plain email after a report block attaches the report's PDF, so it may only " +
-            "go to an onCourse user's email address, never outside the college. Send it to such a user, e.g. the user who asked."
+    static final String TO_OUTSIDE = "A plain email of an automation may only go to an active onCourse user's email " +
+            "address, never outside the college. Send it to such a user, e.g. the user who asked."
+    static final String FROM_NOT_COLLEGE = "An email of an automation is sent only from the college's email from address. " +
+            "Leave from empty: the email is then sent from that address."
+    static final String NO_COLLEGE_FROM = "The college has no email from address set, so an automation can't send email. " +
+            "Ask an admin to set it on the Preferences screen first."
     static final String REPORT_TO_TEMPLATE = "An email template after a report block would attach the report's PDF of all the " +
             "records to every recipient. Send the report as a plain email to an onCourse user instead."
 
@@ -186,9 +192,9 @@ is saved disabled. Nothing is saved until they do, you can never confirm it, and
 automation: enabling it stays the user's action on the Automations screen. Use it when the user asks for an \
 automation, e.g. "Every Monday email me the enrolments of the past week". Build it only from the approved blocks: \
 a trigger, then query blocks (records = the entity's records an AQL search finds), message blocks (an email \
-template sent to the records, or a plain email to one address) and report blocks (a PDF report of the records, \
-which every later message attaches, so only a plain email to an onCourse user's address, e.g. the user's own, may \
-follow it, never an email template). Never write Groovy: there is no input for it, and anything that isn't these blocks \
+template sent to the records, or a plain email to one active onCourse user's address, e.g. the user's own; both are \
+sent from the college's email from address, so leave from empty) and report blocks (a PDF report of the records, \
+which every later message attaches, so only a plain email may follow it, never an email template). Never write Groovy: there is no input for it, and anything that isn't these blocks \
 is refused. When the user asks for custom Groovy, code, imports, or passwords, tokens or keys in an automation, \
 don't call this tool: say the assistant only builds automations from the approved blocks and never holds \
 credentials, and that a developer can write custom scripts on the Automations screen. Values are plain text \
@@ -203,8 +209,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
                 entity        : [type: 'string', description: "query: entity of the records, one of ${ENTITIES.join(', ')}".toString()] as Map<String, Object>,
                 query         : [type: 'string', description: 'query: AQL search of the records, e.g. createdOn last week'] as Map<String, Object>,
                 template      : [type: 'string', description: 'message: key code of the email template sent to the records'] as Map<String, Object>,
-                from          : [type: 'string', description: 'message: optional sender email address'] as Map<String, Object>,
-                to            : [type: 'string', description: 'message without a template: the one email address it is sent to'] as Map<String, Object>,
+                from          : [type: 'string', description: "message: leave empty; only the college's email from address is allowed"] as Map<String, Object>,
+                to            : [type: 'string', description: "message without a template: the one active onCourse user's email address it is sent to"] as Map<String, Object>,
                 subject       : [type: 'string', description: 'message without a template: the subject'] as Map<String, Object>,
                 content       : [type: 'string', description: 'message without a template: the plain text body'] as Map<String, Object>,
                 keycode       : [type: 'string', description: 'report: key code of the PDF report of the records'] as Map<String, Object>,
@@ -323,6 +329,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
     AssistantChangeSet propose(Map<String, Object> input, AssistantRequest request) throws AssistantToolException {
         Draft draft = draft(input)
         ObjectContext context = cayenneService.newReadonlyContext
+        // a message without a from is sent from the college's email from address (SST-264): the draft names it, so the
+        // card, the saved script and Confirm's check all hold the sender that sends it
+        draft.blocks = withCollegeFrom(draft.blocks, collegeFrom(context))
         String problem = recordsProblem(draft, context)
         if (problem) {
             throw new AssistantToolException(problem)
@@ -671,7 +680,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     break
             }
         }
-        return reportToOutsideProblem(draft, context)
+        return addressProblem(draft, context)
     }
 
     /**
@@ -735,29 +744,74 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * A report block sets the script's file, and every message block after it attaches that file (the editor writes
-     * "attachment file" in every message card). A plain email goes to the one address the draft names, so after a report
-     * it may only go to the email address of an active onCourse user, never to an outside address: an automation of the
-     * assistant never sends the records' PDF out of the college. A template message after a report is refused
-     * altogether (see {@link #reportToTemplateProblem}).
+     * Who sends an automation's email and who gets it (SST-264, decision B3). Every message is sent from the college's
+     * email from address, the email.from preference, and from no other address, not even an active user's: the
+     * proposal names it in every message without a from (see {@link #withCollegeFrom}). A plain email goes to the one
+     * address the draft names, which must be the email address of an active onCourse user, never an outside address,
+     * with or without a report block before it: an automation of the assistant never emails out of the college. A
+     * template message goes to the records, and after a report it is refused altogether (see
+     * {@link #reportToTemplateProblem}).
+     *
+     * Checked at the proposal and again at Confirm, in Confirm's own context: the user may have been deactivated, or
+     * the preference changed, meanwhile. A saved automation isn't checked again when it runs.
      *
      * @return why the automation can't be saved, or null
      */
-    private static String reportToOutsideProblem(Draft draft, ObjectContext context) {
-        List<String> recipients = []
-        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
-            if (!block.templateMessage && attachesReport(draft.blocks, index)) {
-                recipients.add(block.get(AutomationBlocks.TO))
-            }
+    private static String addressProblem(Draft draft, ObjectContext context) {
+        List<AutomationBlocks.Block> messages = draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.MESSAGE }
+        if (messages.empty) {
+            return null
         }
+        String college = collegeFrom(context)
+        if (!college) {
+            return NO_COLLEGE_FROM
+        }
+        if (!messages.every { AutomationBlocks.Block it -> sameAddress(it.get(AutomationBlocks.FROM), college) }) {
+            return FROM_NOT_COLLEGE
+        }
+        List<String> recipients = messages.findAll { AutomationBlocks.Block it -> !it.templateMessage }
+                .collect { AutomationBlocks.Block it -> it.get(AutomationBlocks.TO) }
         if (recipients.empty) {
             return null
         }
         List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
                 .where(SystemUser.IS_ACTIVE.isTrue())
                 .select(context)
-        return recipients.every { String to -> users.any { String it -> it != null && it.trim().equalsIgnoreCase(to) } }
-                ? null : REPORT_TO_OUTSIDE
+        return recipients.every { String to -> users.any { String it -> sameAddress(it, to) } } ? null : TO_OUTSIDE
+    }
+
+    private static boolean sameAddress(String one, String other) {
+        return one?.trim() && other?.trim() && one.trim().equalsIgnoreCase(other.trim())
+    }
+
+    /**
+     * The college's email from address, as the email.from preference holds it: the sender of a template message without
+     * a from (MessageService). A plain email without a from would be sent from noreply at its domain
+     * (MailDeliveryService), which is why the proposal names the address itself. Read as PreferenceController reads it,
+     * by name, in the given context.
+     *
+     * @return the address, or null if it isn't set
+     */
+    static String collegeFrom(ObjectContext context) {
+        Preference preference = ObjectSelect.query(Preference).where(Preference.NAME.eq(Preferences.EMAIL_FROM_ADDRESS)).selectFirst(context)
+        return preference?.valueString?.trim() ?: null
+    }
+
+    /**
+     * @return the blocks, every message without a from sent from the college's address; as they are if it isn't set
+     */
+    static List<AutomationBlocks.Block> withCollegeFrom(List<AutomationBlocks.Block> blocks, String college) {
+        if (!college) {
+            return blocks
+        }
+        return blocks.collect { AutomationBlocks.Block block ->
+            if (block.type != AutomationBlocks.MESSAGE || block.get(AutomationBlocks.FROM)) {
+                return block
+            }
+            Map<String, String> fields = new LinkedHashMap<String, String>(block.fields)
+            fields.put(AutomationBlocks.FROM, college)
+            return new AutomationBlocks.Block(block.type, fields)
+        }
     }
 
     /**

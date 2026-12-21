@@ -59,6 +59,7 @@ import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.cayenne.Preference
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
@@ -67,6 +68,7 @@ import ish.oncourse.server.services.AuditService
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.types.AuditAction
 import ish.oncourse.types.AuditSource
+import ish.persistence.Preferences
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.Cayenne
 import org.apache.cayenne.ObjectContext
@@ -183,7 +185,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 changeSet.changes*.field)
         Assertions.assertEquals([NAME, 'Confirms the enrolments of the past week.', 'Schedule: Weekly (Monday about 7am)',
                                  'Enrolment records where createdOn last week',
-                                 'Email template ish.email.enrolmentConfirmation to the records',
+                                 'Email template ish.email.enrolmentConfirmation to the records, from office@example.edu',
                                  ProposeAutomationTool.SAVED_STATUS], changeSet.changes*.after)
         changeSet.changes.each { AssistantChangeSet.Change it ->
             Assertions.assertEquals('Script', it.entity)
@@ -220,7 +222,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals('Confirms the enrolments of the past week.', saved.description)
         // the body is the approved blocks, as the Automations screen renders their cards, and nothing else
         String body = '\nrecords = query {\n    entity "Enrolment"\n    query "createdOn last week"\n  }\n\n' +
-                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n'
+                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\tfrom "office@example.edu"\n\t\trecord records\n    attachment file\n  }\n\n'
         Assertions.assertEquals(body, saved.script)
         Assertions.assertNotNull(AutomationBlocks.parse(saved.script))
 
@@ -403,11 +405,11 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Map<String, Object> codeField = input()
         codeField.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week', code: 'System.exit(0)']])
         Map<String, Object> interpolation = input()
-        interpolation.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Report ${"id".execute().text}', content: 'x']])
+        interpolation.put('blocks', [[type: 'message', to: 'sam@example.edu', subject: 'Report ${"id".execute().text}', content: 'x']])
         Map<String, Object> escapedQuery = input()
         escapedQuery.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week" }\nSystem.exit(0)\nrecords = query { entity "Enrolment']])
         Map<String, Object> credentials = input()
-        credentials.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Login', content: 'The password is hunter2']])
+        credentials.put('blocks', [[type: 'message', to: 'sam@example.edu', subject: 'Login', content: 'The password is hunter2']])
 
         [script, imports, groovyBlock, codeField, interpolation, escapedQuery, credentials].each { Map<String, Object> input ->
             List<AssistantCard> cards = []
@@ -539,7 +541,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         outside.put('blocks', reportEmailedTo('someone@elsewhere.example'))
         ModelToolResult result = propose(SAM_ID, outside, false, [])
         Assertions.assertTrue(result.error, result.content)
-        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.TO_OUTSIDE), result.content)
         // an inactive user's address is outside too
         ObjectContext context = cayenneService.newContext
         SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
@@ -555,7 +557,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         user.put('blocks', reportEmailedTo('Sam@Example.edu'))
         AssistantChangeSet changeSet = proposed(SAM_ID, user)
         Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
-        Assertions.assertEquals('Email to Sam@Example.edu: Weekly enrolments, with the PDF report attached', changeSet.changes.find { it.field == 'Block 3: Message' }.after)
+        Assertions.assertEquals('Email to Sam@Example.edu, from office@example.edu: Weekly enrolments, with the PDF report attached', changeSet.changes.find { it.field == 'Block 3: Message' }.after)
         Assertions.assertTrue(changeSet.warnings.contains('Block 3 emails the PDF report of the records to Sam@Example.edu as an attachment.'), changeSet.warnings.toString())
 
         // a change set changed to send it outside is never saved
@@ -571,7 +573,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
         Assertions.assertEquals(400, refused.response.status)
         String message = (refused.response.entity as ValidationErrorDTO).errorMessage
-        Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), message)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.TO_OUTSIDE), message)
         Assertions.assertNull(automation(NAME))
 
         service.confirm(changeSet.id)
@@ -607,6 +609,142 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         String message = (refused.response.entity as ValidationErrorDTO).errorMessage
         Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_TEMPLATE), message)
         Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * Every email of an automation is sent from the college's email from address, the email.from preference, and from
+     * no other, not even an active user's (SST-264, decision B3): a message without a from is sent from it, and the
+     * card names it. Checked at the proposal and again at Confirm.
+     */
+    @Test
+    void emailIsSentOnlyFromTheCollegeAddress() {
+        // no from: the college's address, on the card and in the saved script
+        Map<String, Object> blank = input()
+        blank.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                             [type: 'message', to: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, blank)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals('Email to sam@example.edu, from office@example.edu: Weekly enrolments',
+                changeSet.changes.find { it.field == 'Block 2: Message' }.after)
+        Assertions.assertEquals('office@example.edu', (changeSet.changes[0].target.blocks as List<Map<String, Object>>)[1].from)
+
+        // any other sender is refused, an active user's address too, and a template message's
+        [[type: 'message', to: 'sam@example.edu', from: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.'],
+         [type: 'message', to: 'sam@example.edu', from: 'principal@elsewhere.example', subject: 'Weekly enrolments', content: 'Hello.'],
+         [type: 'message', template: 'ish.email.enrolmentConfirmation', from: 'admin@example.edu']].each { Map message ->
+            Map<String, Object> other = input()
+            other.put('name', 'Other sender')
+            other.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'], message])
+            ModelToolResult result = propose(SAM_ID, other, false, [])
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(result.content.contains(ProposeAutomationTool.FROM_NOT_COLLEGE), result.content)
+        }
+        Assertions.assertEquals(1, store.changeSetCount(SAM_ID))
+        // the college's address itself, in any case
+        Map<String, Object> named = input()
+        named.put('name', 'Named sender')
+        named.put('blocks', [[type: 'message', to: 'sam@example.edu', from: 'Office@Example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        Assertions.assertTrue(proposed(SAM_ID, named).confirmable)
+
+        // Confirm: a change set changed to another sender is never saved
+        String message = refusedAtConfirm(changeSet, [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                [type: 'message', to: 'sam@example.edu', from: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.']] as List<Object>)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.FROM_NOT_COLLEGE), message)
+        Assertions.assertNull(automation(NAME))
+
+        // Confirm: the college's address changed since the proposal, so the card no longer names the sender
+        setCollegeFrom('enquiries@example.edu')
+        ClientErrorException changed = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, changed.response.status)
+        Assertions.assertTrue((changed.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.FROM_NOT_COLLEGE))
+        Assertions.assertNull(automation(NAME))
+
+        // back to the address the card names: saved, sent from it
+        setCollegeFrom('office@example.edu')
+        service.confirm(changeSet.id)
+        Assertions.assertTrue(automation(NAME).script.contains('from "office@example.edu"'), automation(NAME).script)
+    }
+
+    /**
+     * Without a college email from address no automation of the assistant sends email: neither at the proposal nor at
+     * Confirm.
+     */
+    @Test
+    void noEmailIsSentWithoutACollegeAddress() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        setCollegeFrom(null)
+
+        ModelToolResult result = propose(SAM_ID, input(), false, [])
+        Assertions.assertTrue(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.NO_COLLEGE_FROM), result.content)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        Assertions.assertTrue((refused.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.NO_COLLEGE_FROM))
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * A plain email goes only to an active onCourse user's address, never outside the college, with or without a report
+     * block before it (SST-264, decision B3). Checked at the proposal and again at Confirm.
+     */
+    @Test
+    void plainEmailGoesOnlyToAnActiveUser() {
+        ['someone@elsewhere.example', 'office@example.edu'].each { String to ->
+            Map<String, Object> outside = input()
+            outside.put('blocks', [[type: 'message', to: to, subject: 'Weekly enrolments', content: 'Hello.']])
+            ModelToolResult result = propose(SAM_ID, outside, false, [])
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(result.content.contains(ProposeAutomationTool.TO_OUTSIDE), result.content)
+        }
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+
+        Map<String, Object> user = input()
+        user.put('blocks', [[type: 'message', to: 'vera@example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, user)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals('Email to vera@example.edu, from office@example.edu: Weekly enrolments',
+                changeSet.changes.find { it.field == 'Block 1: Message' }.after)
+
+        // Confirm: a change set changed to send it outside is never saved
+        String message = refusedAtConfirm(changeSet, [[type: 'message', to: 'someone@elsewhere.example', from: 'office@example.edu',
+                                                       subject: 'Weekly enrolments', content: 'Hello.']] as List<Object>)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.TO_OUTSIDE), message)
+
+        // Confirm: the recipient is no longer an active user
+        ObjectContext context = cayenneService.newContext
+        SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
+        vera.isActive = false
+        context.commitChanges()
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        Assertions.assertTrue((refused.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.TO_OUTSIDE))
+        Assertions.assertTrue(propose(SAM_ID, user, false, []).error)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * @return the refusal of Confirm of a change set like the given one, changed to the given blocks
+     */
+    private String refusedAtConfirm(AssistantChangeSet changeSet, List<Object> blocks) {
+        Map<String, Object> target = new LinkedHashMap<String, Object>(changeSet.changes[0].target)
+        target.put('blocks', blocks)
+        target.put('body', AutomationBlocks.render(AutomationBlocks.read(blocks)))
+        AssistantChangeSet tampered = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(SAM_ID, SESSION, REQUEST), ProposeAutomationTool.NAME, 'Save the automation', [
+                new AssistantChangeSet.Change('Script', null, 'Automation', 'Name', null, NAME, target,
+                        Collections.<String, Map<String, Object>>emptyMap())],
+                [], [], [], System.currentTimeMillis())
+        store.addChangeSet(tampered)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        return (refused.response.entity as ValidationErrorDTO).errorMessage
+    }
+
+    private void setCollegeFrom(String address) {
+        ObjectContext context = cayenneService.newContext
+        Preference preference = ObjectSelect.query(Preference).where(Preference.NAME.eq(Preferences.EMAIL_FROM_ADDRESS)).selectOne(context)
+        preference.valueString = address
+        context.commitChanges()
     }
 
     /**
