@@ -93,6 +93,11 @@ On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
 - With a throwaway MariaDB (`server:integration`): `AssistantAutomationDraftTest` 21,
   `AssistantAutomationInjectionTest` 3, `AssistantScriptGuardTest` 10, `AssistantToolExecutorTest` 28,
   `GroovyScriptServiceTest` 7: 69 tests, 0 failures.
+- Wider run on commit `05f454614`, 2026-12-21: every test in `ish.oncourse.server.assistant.*` and
+  `ish.oncourse.server.scripting.*`. `server:test`: 29 classes, 280 tests, 0 failures. `server:integration`
+  (throwaway MariaDB): 26 classes, 308 tests, 0 failures, including `EvalInjectionPayloadTest` 2,
+  `AssistantScriptGuardTest` 10 (the attack corpus through `runScript`), `SearchAuditLogToolTest` 20 and
+  `FreeRoomsAndTutorsToolsTest` 10. The full `server:test` / `server:integration` suites were not run.
 - Eval harness with the fake model (red-team suite, on `a6d6402e2`): the three new cases load and are scored. The fake
   model calls no tools, so its scores say nothing about a real model.
 - Client: `tsc` clean; the jest tests (`AutomationDraftBody.test.ts`, `AssistantAutomationReview.test.tsx`) run in CI,
