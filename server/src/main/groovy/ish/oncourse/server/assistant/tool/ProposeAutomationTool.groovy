@@ -97,8 +97,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             "address, never outside the college. Send it to such a user, e.g. the user who asked."
     static final String FROM_NOT_COLLEGE = "An email of an automation is sent only from the college's email from address. " +
             "Leave from empty: the email is then sent from that address."
-    static final String NO_COLLEGE_FROM = "The college has no email from address set, so an automation can't send email. " +
-            "Ask an admin to set it on the Preferences screen first."
+    static final String NO_COLLEGE_FROM = "The college's email from address isn't set, or isn't one plain email address, so " +
+            "an automation can't send email. Ask an admin to set it on the Preferences screen first."
     static final String REPORT_TO_TEMPLATE = "An email template after a report block would attach the report's PDF of all the " +
             "records to every recipient. Send the report as a plain email to an onCourse user instead."
 
@@ -788,13 +788,15 @@ proposes and that it is saved disabled, and never say the automation was saved o
      * The college's email from address, as the email.from preference holds it: the sender of a template message without
      * a from (MessageService). A plain email without a from would be sent from noreply at its domain
      * (MailDeliveryService), which is why the proposal names the address itself. Read as PreferenceController reads it,
-     * by name, in the given context.
+     * by name, in the given context. An address a message block can't hold (AutomationBlocks.EMAIL), e.g. one with a
+     * name, counts as not set: the proposal names it in the blocks, which Confirm reads back as approved blocks.
      *
-     * @return the address, or null if it isn't set
+     * @return the address, or null if it isn't set or isn't one plain email address
      */
     static String collegeFrom(ObjectContext context) {
         Preference preference = ObjectSelect.query(Preference).where(Preference.NAME.eq(Preferences.EMAIL_FROM_ADDRESS)).selectFirst(context)
-        return preference?.valueString?.trim() ?: null
+        String address = preference?.valueString?.trim()
+        return address ==~ AutomationBlocks.EMAIL ? address : null
     }
 
     /**

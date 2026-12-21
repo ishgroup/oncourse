@@ -666,8 +666,8 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
     }
 
     /**
-     * Without a college email from address no automation of the assistant sends email: neither at the proposal nor at
-     * Confirm.
+     * Without a college email from address, or with one that isn't a plain address, no automation of the assistant
+     * sends email: neither at the proposal nor at Confirm.
      */
     @Test
     void noEmailIsSentWithoutACollegeAddress() {
@@ -681,6 +681,13 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals(400, refused.response.status)
         Assertions.assertTrue((refused.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.NO_COLLEGE_FROM))
         Assertions.assertNull(automation(NAME))
+
+        // an address a message block can't hold counts as not set
+        setCollegeFrom('Office <office@example.edu>')
+        ModelToolResult named = propose(SAM_ID, input(), false, [])
+        Assertions.assertTrue(named.error, named.content)
+        Assertions.assertTrue(named.content.contains(ProposeAutomationTool.NO_COLLEGE_FROM), named.content)
+        Assertions.assertEquals(1, store.changeSetCount(SAM_ID))
     }
 
     /**
