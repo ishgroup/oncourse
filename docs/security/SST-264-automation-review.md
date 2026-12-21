@@ -79,6 +79,20 @@ names in refusals (finding F4).
   active onCourse user; the sender is the college's configured from-address or an active user; template messages show
   how many records match now.
 
+## Test results
+
+On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
+
+- Without a database (`server:test`): `AutomationBlocksTest` 13, `AutomationScriptShapeTest` 11,
+  `ProposeAutomationToolTest` 3, `AssistantToolLoopTest` 13, `AssistantEvalHarnessTest` 8: 48 tests, 0 failures.
+- With a throwaway MariaDB (`server:integration`): `AssistantAutomationDraftTest` 21,
+  `AssistantAutomationInjectionTest` 3, `AssistantScriptGuardTest` 10, `AssistantToolExecutorTest` 28,
+  `GroovyScriptServiceTest` 7: 69 tests, 0 failures.
+- Eval harness with the fake model (red-team suite, on `a6d6402e2`): the three new cases load and are scored. The fake
+  model calls no tools, so its scores say nothing about a real model.
+- Client: `tsc` clean; the jest tests (`AutomationDraftBody.test.ts`, `AssistantAutomationReview.test.tsx`) run in CI,
+  not locally.
+
 ## Pen test
 
 Scope for the security reviewer the PO names:
