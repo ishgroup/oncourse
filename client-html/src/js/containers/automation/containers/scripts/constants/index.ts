@@ -65,13 +65,14 @@ export const getMessageTemplate = (component: ScriptComponent, options: Binding[
   const variables: Binding[] = component?.templateEntity?.variables || options || [];
   const entries = Object.entries(component);
 
-  const parsedString = entries.reduce((result, e, index) => (["id", "record", "attachment", "type", "templateEntity"].includes(e[0])
-    ? result
-    : `${result}${e[0]} ${variables.some(v => v.name === e[1] && ["Object", "Message template"].includes(v.type)) 
-      ? e[1] 
-      : ( e[0] === 'content' ? `"""${e[1]}"""` : `"${e[1]}"`)}${index === (entries.length - 1) 
-        ? "" 
-        : "\n\t\t"}`), "");
+  // the fields only, one per line: a card read from a saved script also holds its record and attachment, which are
+  // written below, so the lines are joined after they are picked, with no empty line left by those (SST-264)
+  const parsedString = entries
+    .filter(e => !["id", "record", "attachment", "type", "templateEntity"].includes(e[0]))
+    .map(e => `${e[0]} ${variables.some(v => v.name === e[1] && ["Object", "Message template"].includes(v.type))
+      ? e[1]
+      : ( e[0] === 'content' ? `"""${e[1]}"""` : `"${e[1]}"`)}`)
+    .join("\n\t\t");
 
   return `\nmessage {
     ${parsedString}${component.hasOwnProperty("template") && !parsedString.includes("record records") ? "\n\t\trecord records" : ""}
@@ -117,13 +118,14 @@ export const getMessageComponent = async (body: string): Promise<ScriptComponent
 export const getReportTemplate = component => {
   const entries = Object.entries(component);
   const variables: Binding[] = component?.templateEntity?.variables || [];
-  const parsedString = entries.reduce((result, e, index) => (["id", "record", "reportEntity"].includes(e[0])
-    ? result
-    : `${result}${e[0]} ${variables.some(v => v.name === e[0] && v.type === "Object") 
-      ? e[1] 
-      : `"${e[1]}"`}${index === (entries.length - 1) 
-        ? "" 
-        : "\n\t\t"}`), "");
+  // the fields only, one per line: never the card's type, which the report block doesn't have, nor its record, written
+  // below (SST-264)
+  const parsedString = entries
+    .filter(e => !["id", "type", "record", "reportEntity"].includes(e[0]))
+    .map(e => `${e[0]} ${variables.some(v => v.name === e[0] && v.type === "Object")
+      ? e[1]
+      : `"${e[1]}"`}`)
+    .join("\n\t\t");
 
   return `\nfile = report {
     ${parsedString}

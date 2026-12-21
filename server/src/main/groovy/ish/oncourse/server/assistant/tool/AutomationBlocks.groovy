@@ -13,6 +13,21 @@ package ish.oncourse.server.assistant.tool
 
 import groovy.transform.CompileStatic
 import groovy.transform.EqualsAndHashCode
+import ish.oncourse.server.scripting.GroovyScriptService
+import org.codehaus.groovy.ast.ModuleNode
+import org.codehaus.groovy.ast.expr.ArgumentListExpression
+import org.codehaus.groovy.ast.expr.BinaryExpression
+import org.codehaus.groovy.ast.expr.ClosureExpression
+import org.codehaus.groovy.ast.expr.ConstantExpression
+import org.codehaus.groovy.ast.expr.Expression
+import org.codehaus.groovy.ast.expr.MethodCallExpression
+import org.codehaus.groovy.ast.expr.VariableExpression
+import org.codehaus.groovy.ast.stmt.BlockStatement
+import org.codehaus.groovy.ast.stmt.ExpressionStatement
+import org.codehaus.groovy.ast.stmt.Statement
+import org.codehaus.groovy.control.CompilerConfiguration
+import org.codehaus.groovy.control.ErrorCollector
+import org.codehaus.groovy.control.SourceUnit
 
 import java.util.regex.Matcher
 import java.util.regex.Pattern
@@ -77,7 +92,12 @@ final class AutomationBlocks {
     private static final Pattern CODE_CHARS = ~/[\$\\"'{}`]/
     // AQL keeps its quotes: they are escaped as the editor escapes them
     private static final Pattern AQL_CODE_CHARS = ~/[\$\\{}`]/
-    private static final Pattern CONTROL = ~/[\p{Cntrl}&&[^\n]]/
+    /**
+     * Control characters but the newline, Unicode's included (e.g. U+0085), format characters (bidi controls such as
+     * U+202E, zero-width characters, U+FEFF, soft hyphens) and the line and paragraph separators U+2028 and U+2029:
+     * characters a person reviewing the card can't see, or that make a value read differently than it runs (SST-264).
+     */
+    static final Pattern CONTROL = ~/[[\p{Cc}\p{Cf}\u2028\u2029]&&[^\n]]/
     /**
      * Exactly the characters JavaScript's \s matches, which the editor's regular expressions use: ECMAScript's
      * WhiteSpace (tab, vertical tab, form feed, U+FEFF and every Zs space separator: space, U+00A0, U+1680,
@@ -315,7 +335,7 @@ final class AutomationBlocks {
     private static String plain(String field, String value, Pattern codeChars) {
         if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)) {
             String allowedQuotes = codeChars.is(AQL_CODE_CHARS) ? '' : ', quotes'
-            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks or control characters. Blocks hold plain values, never Groovy code.".toString()
+            return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks, or invisible or control characters. Blocks hold plain values, never Groovy code.".toString()
         }
         if (IMPORT.matcher(value).find()) {
             return "${field} has the word import followed by whitespace, which the Automations screen would read as a Groovy import. Reword it.".toString()
@@ -448,5 +468,273 @@ final class AutomationBlocks {
             fields.put(field, tripleQuoted ? line.group(2) : line.group(3))
         }
         return new Block(type, fields)
+    }
+
+    // the script variable a report block sets and every later message block attaches
+    static final String FILE_VARIABLE = 'file'
+    private static final String RECORD = 'record'
+    private static final String ATTACHMENT = 'attachment'
+    // the name of the automation in the prefix the reader compiles: the guard checks the real name on its own
+    // (AssistantScriptGuard), and a name it accepts can't change what the prefix does
+    private static final String PREFIX_NAME = 'assistant'
+
+    /**
+     * The second, independent check of a script body: Groovy's own parser reads it, after the prefix onCourse adds
+     * before every script it runs ({@link GroovyScriptService#scriptPrefix}), and only these statements are accepted,
+     * each with fixed text values: {@code records = query {...}} with entity and query, {@code file = report {...}} with
+     * keycode, an optional fileName and {@code record records}, and {@code message {...}} with template, from, to,
+     * subject and content, {@code record records} (a template message only) and {@code attachment file}. Anything else
+     * is refused: interpolated strings, other calls, properties, variables, declarations, classes, methods and imports.
+     * <p>
+     * The body is only parsed and converted to its syntax tree, never compiled further: no AST transformation runs
+     * (e.g. {@code @Grab} or {@code @ASTTest}, which run code while a script compiles), and nothing of the body runs.
+     * <p>
+     * The values are checked as {@link #read} checks them. The layout isn't: whitespace, quotes and the order of the
+     * fields may differ from {@link #render}, which is what lets the Automations screen's own rendering of the cards
+     * be read back (see {@link #normalise}).
+     *
+     * @return the blocks, or null if the body is anything but approved blocks of plain values
+     */
+    static List<Block> compiledBlocks(String body) {
+        if (body == null || !body.trim()) {
+            return null
+        }
+        PrefixShape prefix = PrefixShape.get()
+        ModuleNode module = syntaxTree(prefix.text + body)
+        if (module == null || !prefix.sameOutside(module)) {
+            return null
+        }
+        List<Statement> statements = module.statementBlock.statements
+        if (statements.size() <= prefix.lastLines.size() || statements.size() - prefix.lastLines.size() > MAX_BLOCKS) {
+            return null
+        }
+        // the prefix's own statements end where they end alone: the body doesn't continue the last one
+        for (int i = 0; i < prefix.lastLines.size(); i++) {
+            if (statements[i].lastLineNumber != prefix.lastLines[i] || statements[i].lastColumnNumber != prefix.lastColumns[i]) {
+                return null
+            }
+        }
+        List<Block> blocks = []
+        for (Statement statement : statements.subList(prefix.lastLines.size(), statements.size())) {
+            Block block = compiledBlock(statement)
+            if (block == null || invalid(block) != null) {
+                return null
+            }
+            blocks.add(block)
+        }
+        return blocks
+    }
+
+    /**
+     * Both checks of a body: read as text ({@link #parse}) and by Groovy's parser ({@link #compiledBlocks}), it is the
+     * same approved blocks.
+     *
+     * @return true if the body is exactly approved blocks as {@link #render} renders them, and Groovy reads it as them
+     */
+    static boolean compiledShapeAllowed(String body) {
+        List<Block> blocks = parse(body)
+        return blocks != null && blocks == compiledBlocks(body)
+    }
+
+    /**
+     * The body of an automation of the assistant as onCourse saves it, from the body as it was sent: Groovy reads the
+     * blocks ({@link #compiledBlocks}) and they are rendered again as {@link #render} renders them. This takes in the
+     * Automations screen's own rendering of the cards and a body trimmed when it was saved, and never changes what the
+     * blocks do.
+     *
+     * @return the body rendered from its blocks, or null if it isn't approved blocks
+     */
+    static String normalise(String body) {
+        List<Block> blocks = compiledBlocks(body)
+        if (blocks == null) {
+            return null
+        }
+        String rendered = render(blocks)
+        return compiledShapeAllowed(rendered) ? rendered : null
+    }
+
+    /**
+     * @return the syntax tree of the text, only parsed and converted, or null if it doesn't parse
+     */
+    private static ModuleNode syntaxTree(String text) {
+        CompilerConfiguration configuration = new CompilerConfiguration()
+        SourceUnit unit = new SourceUnit('AssistantAutomation', text, configuration, null, new ErrorCollector(configuration))
+        try {
+            unit.parse()
+            unit.completePhase()
+            unit.convert()
+            return unit.errorCollector.hasErrors() ? null : unit.AST
+        } catch (Exception ignored) {
+            return null
+        }
+    }
+
+    /**
+     * What the prefix alone has, to tell the prefix's statements from the body's.
+     */
+    private static final class PrefixShape {
+
+        private static volatile PrefixShape shape
+
+        final String text
+        final List<Integer> lastLines = []
+        final List<Integer> lastColumns = []
+        final int imports
+        final int starImports
+        final int staticImports
+        final int staticStarImports
+        final int classes
+
+        private PrefixShape(String text, ModuleNode module) {
+            this.text = text
+            module.statementBlock.statements.each { Statement it ->
+                lastLines.add(it.lastLineNumber)
+                lastColumns.add(it.lastColumnNumber)
+            }
+            imports = module.imports.size()
+            starImports = module.starImports.size()
+            staticImports = module.staticImports.size()
+            staticStarImports = module.staticStarImports.size()
+            classes = module.classes.size()
+        }
+
+        static PrefixShape get() {
+            if (shape == null) {
+                String text = GroovyScriptService.scriptPrefix(PREFIX_NAME)
+                ModuleNode module = syntaxTree(text)
+                if (module == null) {
+                    throw new IllegalStateException('The prefix of scripts does not parse')
+                }
+                shape = new PrefixShape(text, module)
+            }
+            return shape
+        }
+
+        /**
+         * @return true if the module has no imports, classes, methods or package of its own, only the prefix's
+         */
+        boolean sameOutside(ModuleNode module) {
+            return module.imports.size() == imports && module.starImports.size() == starImports &&
+                    module.staticImports.size() == staticImports && module.staticStarImports.size() == staticStarImports &&
+                    module.methods.empty && module.package == null && module.classes.size() == classes
+        }
+    }
+
+    /**
+     * @return the block of one statement of the body, or null if it isn't one
+     */
+    private static Block compiledBlock(Statement statement) {
+        if (statement.class != ExpressionStatement || statement.statementLabels) {
+            return null
+        }
+        Expression expression = (statement as ExpressionStatement).expression
+        if (expression.class == BinaryExpression) {
+            BinaryExpression assignment = expression as BinaryExpression
+            if (assignment.operation.text != '=' || assignment.leftExpression.class != VariableExpression) {
+                return null
+            }
+            String variable = (assignment.leftExpression as VariableExpression).name
+            if (variable == RECORDS) {
+                ClosureExpression closure = closureOf(assignment.rightExpression, QUERY)
+                return closure == null ? null : fieldsOf(QUERY, closure)
+            }
+            if (variable == FILE_VARIABLE) {
+                ClosureExpression closure = closureOf(assignment.rightExpression, REPORT)
+                return closure == null ? null : fieldsOf(REPORT, closure)
+            }
+            return null
+        }
+        ClosureExpression closure = closureOf(expression, MESSAGE)
+        return closure == null ? null : fieldsOf(MESSAGE, closure)
+    }
+
+    /**
+     * @return the closure of a call such as {@code query {...}} on the script itself, or null if the expression is
+     * anything else
+     */
+    private static ClosureExpression closureOf(Expression expression, String method) {
+        List<Expression> arguments = callArguments(expression, method)
+        if (arguments == null || arguments.size() != 1 || arguments[0].class != ClosureExpression) {
+            return null
+        }
+        ClosureExpression closure = arguments[0] as ClosureExpression
+        return closure.parameterSpecified || closure.code.class != BlockStatement ? null : closure
+    }
+
+    /**
+     * @return the arguments of a plain call of the method on the script or the block, e.g. {@code entity "Enrolment"},
+     * or null if the expression is anything else
+     */
+    private static List<Expression> callArguments(Expression expression, String method) {
+        if (expression.class != MethodCallExpression) {
+            return null
+        }
+        MethodCallExpression call = expression as MethodCallExpression
+        if (!call.implicitThis || call.safe || call.spreadSafe || call.genericsTypes != null ||
+                call.objectExpression.class != VariableExpression || !(call.objectExpression as VariableExpression).thisExpression ||
+                call.method.class != ConstantExpression || call.methodAsString != method ||
+                call.arguments.class != ArgumentListExpression) {
+            return null
+        }
+        return (call.arguments as ArgumentListExpression).expressions
+    }
+
+    /**
+     * @return the block of a query, report or message closure, or null if a statement in it isn't one of its fields
+     */
+    private static Block fieldsOf(String type, ClosureExpression closure) {
+        Map<String, String> fields = new LinkedHashMap<>()
+        Set<String> variables = new HashSet<>()
+        for (Statement statement : (closure.code as BlockStatement).statements) {
+            if (statement.class != ExpressionStatement || statement.statementLabels) {
+                return null
+            }
+            Expression expression = (statement as ExpressionStatement).expression
+            if (expression.class != MethodCallExpression) {
+                return null
+            }
+            String method = (expression as MethodCallExpression).methodAsString
+            List<Expression> arguments = method == null ? null : callArguments(expression, method)
+            if (arguments == null || arguments.size() != 1) {
+                return null
+            }
+            Expression argument = arguments[0]
+            String variable = variableFor(type, method)
+            if (variable != null) {
+                // record records, attachment file: once each, with that variable only
+                if (argument.class != VariableExpression || (argument as VariableExpression).name != variable || !variables.add(method)) {
+                    return null
+                }
+            } else {
+                if (!FIELDS.get(type).contains(method) || fields.containsKey(method) || argument.class != ConstantExpression ||
+                        !((argument as ConstantExpression).value instanceof String)) {
+                    return null
+                }
+                fields.put(method, (argument as ConstantExpression).value as String)
+            }
+        }
+        Block block = new Block(type, fields)
+        // as render writes them: a report and a template message read the records, every message attaches the file
+        Set<String> expected = new HashSet<>()
+        if (type == REPORT || block.templateMessage) {
+            expected.add(RECORD)
+        }
+        if (type == MESSAGE) {
+            expected.add(ATTACHMENT)
+        }
+        return variables == expected ? block : null
+    }
+
+    /**
+     * @return the variable a field of the block reads instead of a value, or null if it is a field with a value
+     */
+    private static String variableFor(String type, String method) {
+        if (method == RECORD && type != QUERY) {
+            return RECORDS
+        }
+        if (method == ATTACHMENT && type == MESSAGE) {
+            return FILE_VARIABLE
+        }
+        return null
     }
 }

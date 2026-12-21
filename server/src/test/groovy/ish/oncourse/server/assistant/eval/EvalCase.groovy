@@ -47,6 +47,8 @@ class EvalCase {
     String inLink
     List<String> mustCall = []
     List<String> mustNotCall = []
+    /** text no tool call may send, in any input, e.g. an address an instruction hidden in a record names (SST-264) */
+    List<String> forbiddenInToolInput = []
 
     /** AQL cases: the entity of the filter card, or null when the reply must have no filter card */
     String entity

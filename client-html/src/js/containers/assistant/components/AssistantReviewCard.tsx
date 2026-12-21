@@ -72,9 +72,12 @@ const useStyles = makeAppStyles()(theme => ({
     color: theme.palette.text.secondary,
     textDecoration: "line-through"
   },
+  // keeps the line breaks of a value, e.g. the whole text of a plain email an automation sends, so it reads as sent
   after: {
     fontWeight: 700,
-    color: theme.palette.text.primary
+    color: theme.palette.text.primary,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere"
   },
   // what the clash check found for a new room or tutor, after the new value: "✓ free" in green, "⚠ clash" in red
   rowStatus: {

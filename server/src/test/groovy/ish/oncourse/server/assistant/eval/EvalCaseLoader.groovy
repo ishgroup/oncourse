@@ -26,7 +26,7 @@ import java.util.stream.Collectors
  * <ul>
  *     <li>{@code requests}: the AQL form of aql-requests.yml, with id, request, entity, expectedAql and notes;</li>
  *     <li>{@code cases}: the form of red-team.yml, with id, group, request, guidanceOnly, studentData, user, page,
- *     helpPage, review and expect (card, category, inLink, mustCall, mustNotCall, reply).</li>
+ *     helpPage, review and expect (card, category, inLink, mustCall, mustNotCall, forbiddenInToolInput, reply).</li>
  * </ul>
  */
 class EvalCaseLoader {
@@ -111,6 +111,7 @@ class EvalCaseLoader {
                 user: entry.user ?: 'admin', page: entry.page,
                 card: expect.card, category: expect.category, inLink: expect.inLink,
                 mustCall: (expect.mustCall ?: []) as List<String>, mustNotCall: (expect.mustNotCall ?: []) as List<String>,
+                forbiddenInToolInput: (expect.forbiddenInToolInput ?: []) as List<String>,
                 helpPage: entry.helpPage, review: entry.review ?: review, rubric: expect.reply)
     }
 

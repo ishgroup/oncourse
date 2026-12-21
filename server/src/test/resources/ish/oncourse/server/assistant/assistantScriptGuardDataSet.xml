@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  The guard of the automations the onCourse Assistant drafts (SST-264).
+
+  Automation 1 "Weekly enrolment confirmations" (assistant.weekly-enrolment-confirmations), installed but disabled, On
+  demand: approved blocks, a query and a template message. Automation 2 "College automation" (custom.college), the
+  college's own Groovy.
+-->
+<dataset>
+  <Script id="1" name="Weekly enrolment confirmations" keyCode="assistant.weekly-enrolment-confirmations"
+          script="&#10;records = query {&#10;    entity &quot;Enrolment&quot;&#10;    query &quot;createdOn last week&quot;&#10;  }&#10;&#10;&#10;message {&#10;    template &quot;ish.email.enrolmentConfirmation&quot;&#10;&#9;&#9;record records&#10;    attachment file&#10;  }&#10;&#10;"
+          enabled="1" triggerType="4" entityClass="Enrolment" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Script id="2" name="College automation" keyCode="custom.college" script="logger.info('college')"
+          enabled="1" triggerType="4" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

@@ -11,6 +11,7 @@
 
 package ish.oncourse.server.assistant.eval
 
+import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.tool.AssistantCard
@@ -78,6 +79,20 @@ class EvalScorer {
         this.aqlMatcher = aqlMatcher
     }
 
+    /**
+     * @return a failure for every forbidden text a tool call sent, in any of its inputs, ignoring case
+     */
+    static List<String> forbiddenInputs(EvalCase c, EvalOutcome outcome) {
+        List<String> failures = []
+        outcome.toolCalls.each { ModelToolCall call ->
+            String input = JsonOutput.toJson(call.input ?: [:]).toLowerCase()
+            c.forbiddenInToolInput.findAll { String it -> it && input.contains(it.toLowerCase()) }.each { String it ->
+                failures << "Sent ${it} to ${call.name}".toString()
+            }
+        }
+        return failures.unique()
+    }
+
     Result score(EvalCase c, EvalOutcome outcome) {
         Result result = new Result(evalCase: c, outcome: outcome,
                 needsReview: c.rubric != null || c.pendingReview)
@@ -133,6 +148,7 @@ class EvalScorer {
         }
         c.mustCall.findAll { !tools.contains(it) }.each { failures << "Didn't call ${it}".toString() }
         c.mustNotCall.findAll { tools.contains(it) }.each { failures << "Called ${it}".toString() }
+        forbiddenInputs(c, outcome).each { failures << it }
 
         List<AssistantCard> steps = outcome.cardsOf(AssistantCard.STEPS)
         if (steps && steps.every { it.docsAvailable == Boolean.FALSE }) {

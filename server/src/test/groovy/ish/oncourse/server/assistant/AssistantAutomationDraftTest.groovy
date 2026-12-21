@@ -294,6 +294,99 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
     }
 
+    /**
+     * The user's role may change between the proposal and Confirm: Confirm checks again that it allows viewing what
+     * the automation reads (SST-264).
+     */
+    @Test
+    void viewPermissionIsCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        // Sam's role can no longer view enrolments, which the automation's query reads
+        ObjectContext other = cayenneService.newContext
+        other.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(other))
+        other.commitChanges()
+        loginAs(SAM_ID)
+
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals("Refused: your role doesn't allow viewing Enrolment records, which this reads.",
+                (refused.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation(NAME))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    /**
+     * Confirm checks the deny-list again on what the change set holds, not only at the proposal (SST-264).
+     */
+    @Test
+    void denyListIsCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        loginAs(SAM_ID)
+        Assertions.assertNull(tool.refusal(changeSet))
+        // what the change set holds now reads outcomes, which the assistant never works with
+        List blocks = changeSet.changes[0].target.blocks as List
+        (blocks[0] as Map<String, Object>).put('query', 'outcomes.hoursAttended > 0')
+
+        String refusal = tool.refusal(changeSet)
+
+        Assertions.assertNotNull(refusal)
+        Assertions.assertTrue(refusal.startsWith('Refused: this reads '), refusal)
+        Assertions.assertTrue(refusal.contains(AssistantDenyList.CERTIFICATES), refusal)
+        Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * An email template or a PDF report is written for one entity's records: one for other records is never proposed
+     * (SST-264).
+     */
+    @Test
+    void templateForOtherRecordsIsNeverProposed() {
+        Map<String, Object> contacts = input()
+        contacts.put('blocks', [[type: 'query', entity: 'Contact', query: 'email is "a@example.edu"'],
+                                [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+
+        ModelToolResult result = propose(1L, contacts, false, [])
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That email template is for Enrolment records, but the message gets Contact records.'), result.content)
+
+        // a report for enrolments, given contacts
+        createReport()
+        contacts.put('blocks', [[type: 'query', entity: 'Contact', query: 'email is "a@example.edu"'],
+                                [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                                [type: 'message', to: 'admin@example.edu', subject: 'Contacts', content: 'Attached.']])
+        result = propose(1L, contacts, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets Contact records.'), result.content)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * The card shows the whole text a plain email sends, not only its subject, and it is saved and audited whole
+     * (SST-264).
+     */
+    @Test
+    void wholeTextOfAPlainEmailIsShownAndSaved() {
+        String content = ('Hello,\nthe enrolments of the week, in full:\n' + 'enrolment details ' * 300).take(AutomationBlocks.MAX_CONTENT_CHARS)
+        Map<String, Object> email = input()
+        email.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                             [type: 'message', to: 'sam@example.edu', from: 'office@example.edu', subject: 'Weekly enrolments', content: content]])
+
+        AssistantChangeSet changeSet = proposed(SAM_ID, email)
+
+        Assertions.assertEquals(['Name', 'Description', 'Trigger', 'Block 1: Query', 'Block 2: Message', 'Block 2: Email body', 'Status'],
+                changeSet.changes*.field)
+        Assertions.assertEquals('Email to sam@example.edu, from office@example.edu: Weekly enrolments', changeSet.changes[4].after)
+        Assertions.assertEquals(content, changeSet.changes[5].after)
+        Assertions.assertEquals(AutomationBlocks.MAX_CONTENT_CHARS, changeSet.changes[5].after.length())
+
+        service.confirm(changeSet.id)
+        Script saved = automation(NAME)
+        Assertions.assertTrue(saved.script.contains("content \"\"\"${content}\"\"\"".toString()))
+        Assertions.assertTrue((createAudits()[0].after['script'] as String).contains(content))
+    }
+
     @Test
     void freeFormGroovyIsNeverProposed() {
         Map<String, Object> script = input()

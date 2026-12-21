@@ -17,6 +17,7 @@ import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.api.dao.ScriptDao
+import ish.oncourse.server.assistant.AssistantScriptGuard
 import ish.oncourse.server.api.v1.function.export.ExportFunctions
 import ish.oncourse.server.api.v1.model.*
 import ish.oncourse.server.cayenne.Audit
@@ -52,6 +53,7 @@ import static ish.oncourse.server.api.v1.model.TriggerTypeDTO.*
 import static ish.oncourse.server.upgrades.DataPopulationUtils.fillScriptWithCommonFields
 import static ish.scripting.ScriptResult.ResultType.FAILURE
 import static org.apache.commons.lang.StringUtils.isBlank
+import static org.apache.commons.lang.StringUtils.trimToNull
 
 class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao> {
 
@@ -242,6 +244,9 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
     @Override
     Script toCayenneModel(ScriptDTO scriptDTO, Script script) {
         super.toCayenneModel(scriptDTO, script)
+        // the Automations screen renders the cards of an automation of the onCourse Assistant again when it saves them:
+        // it is saved as the assistant renders it, its blocks unchanged (SST-264)
+        script.script = AssistantScriptGuard.bodyToSave(script.keyCode, script.script)
         script.outputType = scriptDTO.outputType?.dbType
         updateTrigger(scriptDTO, script)
         script
@@ -368,6 +373,14 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
     @Override
     void validateModelBeforeSave(ScriptDTO dto, ObjectContext context, Long id) {
         super.validateModelBeforeSave(dto, context, id, false, true)
+        // an automation of the onCourse Assistant saves only as its approved blocks (SST-264); Script.validateForSave
+        // checks it again for every other way of saving it
+        String assistantProblem = AssistantScriptGuard.problem(dto.keyCode, dto.name,
+                AssistantScriptGuard.bodyToSave(dto.keyCode, trimToNull(dto.content)),
+                (dto.options?.size() ?: 0) + (dto.variables?.size() ?: 0))
+        if (assistantProblem) {
+            validator.throwClientErrorException(id, 'content', assistantProblem)
+        }
         ScriptValidator scriptValidator = new ScriptValidator(dto.content)
         validateQueries(cayenneService.newReadonlyContext, aqlService, dto)
 

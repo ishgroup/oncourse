@@ -27,7 +27,6 @@ import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.SystemUser
-import ish.oncourse.server.scripting.validation.ScriptValidator
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.scripting.CronExpressionType
@@ -83,6 +82,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     static final int MAX_KEY_CODE_CHARS = 80
 
     static final String SAVED_STATUS = 'Installed but disabled'
+    // the field of the card's row that shows the whole text of a plain email
+    static final String EMAIL_BODY = 'Email body'
 
     static final String NOT_ALLOWED = "Your role doesn't allow creating automations (Scripts)."
     static final String NOT_BLOCKS = 'The automation is no longer made of approved blocks only, so it is never saved.'
@@ -331,8 +332,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         String keyCode = keyCode(draft.name, context)
         String body = AutomationBlocks.render(draft.blocks)
-        // the structural check on the body itself: exactly the approved blocks, nothing else
-        if (AutomationBlocks.parse(body) != draft.blocks || !new ScriptValidator(body).scriptHasCorrectDefinition()) {
+        // the structural checks on the body itself, as text and as Groovy reads it: exactly the approved blocks,
+        // nothing else
+        if (AutomationBlocks.parse(body) != draft.blocks || !AutomationBlocks.compiledShapeAllowed(body)) {
             throw new AssistantToolException('The automation is made of approved blocks only, and these blocks are not.')
         }
 
@@ -367,6 +369,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
         draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
             changes.add(row(record, "Block ${index + 1}: ${block.type.capitalize()}".toString(),
                     blockLabel(block, attachesReport(draft.blocks, index))))
+            // the whole text a plain email sends, so the user reviews every word of it, not only its subject (SST-264)
+            if (block.type == AutomationBlocks.MESSAGE && !block.templateMessage) {
+                changes.add(row(record, "Block ${index + 1}: ${EMAIL_BODY}".toString(), block.get(AutomationBlocks.CONTENT)))
+            }
         }
         changes.add(row(record, 'Status', SAVED_STATUS))
         String title = "Save the automation \"${draft.name}\", disabled".toString()
@@ -394,9 +400,35 @@ proposes and that it is saved disabled, and never say the automation was saved o
         return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + SCRIPT_PATH, HttpMethod.POST).successful
     }
 
+    /**
+     * Confirm checks again what the proposal checked of the user and of what the automation reads: the user's role
+     * still allows creating automations, and viewing every entity the automation reads, and its queries read no
+     * deny-listed data (SST-264). The role may have changed since the proposal.
+     */
     @Override
     String refusal(AssistantChangeSet changeSet) {
-        return mayCreate() ? null : NOT_ALLOWED
+        if (!mayCreate()) {
+            return NOT_ALLOWED
+        }
+        Map<String, Object> input = inputOf(changeSet)
+        try {
+            draft(input)
+        } catch (AssistantToolException ignored) {
+            // apply refuses it, saving nothing
+            return null
+        }
+        return AssistantToolExecutor.confirmRefusal(permissionService, this, input)
+    }
+
+    /**
+     * @return the tool's input the change set was proposed from, as its target holds it
+     */
+    private static Map<String, Object> inputOf(AssistantChangeSet changeSet) {
+        Map<String, Object> target = changeSet.changes[0].target
+        return [(AUTOMATION_NAME): target.name, (DESCRIPTION): target.description,
+                (TRIGGER)        : [(TRIGGER_TYPE): target.trigger, (TRIGGER_ENTITY): target.entity ?: '',
+                                    (TRIGGER_SCHEDULE): target.schedule ?: ''],
+                (BLOCKS)         : target.blocks] as Map<String, Object>
     }
 
     /**
@@ -416,15 +448,13 @@ proposes and that it is saved disabled, and never say the automation was saved o
         Map<String, Object> target = changeSet.changes[0].target
         Draft draft
         try {
-            draft = ProposeAutomationTool.draft([(AUTOMATION_NAME): target.name, (DESCRIPTION): target.description,
-                           (TRIGGER)        : [(TRIGGER_TYPE): target.trigger, (TRIGGER_ENTITY): target.entity ?: '',
-                                               (TRIGGER_SCHEDULE): target.schedule ?: ''],
-                           (BLOCKS)         : target.blocks] as Map<String, Object>)
+            draft = ProposeAutomationTool.draft(inputOf(changeSet))
         } catch (AssistantToolException ignored) {
             throw invalid(NOT_BLOCKS)
         }
         String body = target.body as String
-        if (body != AutomationBlocks.render(draft.blocks) || AutomationBlocks.parse(body) != draft.blocks) {
+        if (body != AutomationBlocks.render(draft.blocks) || AutomationBlocks.parse(body) != draft.blocks ||
+                !AutomationBlocks.compiledShapeAllowed(body)) {
             throw invalid(NOT_BLOCKS)
         }
         String problem = recordsProblem(draft, context)
@@ -525,7 +555,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         draft.description = text(description)
         if (draft.description) {
-            if (draft.description.length() > MAX_DESCRIPTION_CHARS || draft.description.find(/[\p{Cntrl}&&[^\n]]/)) {
+            if (draft.description.length() > MAX_DESCRIPTION_CHARS || AutomationBlocks.CONTROL.matcher(draft.description).find()) {
                 throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
             }
             if (AutomationBlocks.holdsSecret(draft.description)) {
@@ -603,7 +633,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (attachment) {
             return attachment
         }
-        for (AutomationBlocks.Block block : draft.blocks) {
+        for (int index = 0; index < draft.blocks.size(); index++) {
+            AutomationBlocks.Block block = draft.blocks[index]
             switch (block.type) {
                 case AutomationBlocks.QUERY:
                     String entity = block.get(AutomationBlocks.ENTITY)
@@ -617,18 +648,54 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     break
                 case AutomationBlocks.MESSAGE:
                     String template = block.get(AutomationBlocks.TEMPLATE)
-                    if (template && ObjectSelect.query(EmailTemplate).where(EmailTemplate.KEY_CODE.eq(template)).selectFirst(context) == null) {
-                        return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
+                    if (template) {
+                        EmailTemplate emailTemplate = ObjectSelect.query(EmailTemplate).where(EmailTemplate.KEY_CODE.eq(template)).selectFirst(context)
+                        if (emailTemplate == null) {
+                            return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
+                        }
+                        if (!fitsRecords(emailTemplate.entity, recordsEntity(draft, index))) {
+                            return "That email template is for ${emailTemplate.entity} records, but the message gets ${recordsEntity(draft, index)} records. Choose a template for ${recordsEntity(draft, index)} records, or ask the user.".toString()
+                        }
                     }
                     break
                 case AutomationBlocks.REPORT:
-                    if (ObjectSelect.query(Report).where(Report.KEY_CODE.eq(block.get(AutomationBlocks.KEYCODE))).selectFirst(context) == null) {
+                    Report report = ObjectSelect.query(Report).where(Report.KEY_CODE.eq(block.get(AutomationBlocks.KEYCODE))).selectFirst(context)
+                    if (report == null) {
                         return 'There is no PDF report with that key code. Find its key code on the PDF reports screen, or ask the user.'
+                    }
+                    if (!fitsRecords(report.entity, recordsEntity(draft, index))) {
+                        return "That PDF report is for ${report.entity} records, but the report block gets ${recordsEntity(draft, index)} records. Choose a report for ${recordsEntity(draft, index)} records, or ask the user.".toString()
                     }
                     break
             }
         }
         return reportToOutsideProblem(draft, context)
+    }
+
+    /**
+     * The records a block gets when the automation runs: those of the last query block before it, or else the
+     * triggering records, of the trigger's entity. Null when they aren't known, e.g. those of an onCourse event.
+     *
+     * @return the entity of the records the block at the index gets, or null
+     */
+    static String recordsEntity(Draft draft, int index) {
+        for (int i = index - 1; i >= 0; i--) {
+            if (draft.blocks[i].type == AutomationBlocks.QUERY) {
+                return draft.blocks[i].get(AutomationBlocks.ENTITY)
+            }
+        }
+        Trigger trigger = TRIGGERS.get(draft.triggerName)
+        return trigger.type == TriggerType.ENTITY_EVENT || trigger.type == TriggerType.ON_DEMAND ? draft.entity : null
+    }
+
+    /**
+     * An email template or a PDF report is written for one entity's records, e.g. an enrolment confirmation for
+     * enrolments: given other records it sends or prints the wrong data, or fails.
+     *
+     * @return true if the template's or the report's entity is the records', or either isn't known
+     */
+    static boolean fitsRecords(String entity, String recordsEntity) {
+        return !entity || !recordsEntity || entity.trim().equalsIgnoreCase(recordsEntity)
     }
 
     /**
