@@ -108,7 +108,7 @@ class AssistantEvaluation extends TestWithDatabase {
         config.profile = property('awsProfile')
         config.helpDocsIndexDir = property('helpDocsDir')
         config.helpDocsRelease = property('helpDocsRelease')
-        // the pilot: no data-changing tools
+        // the pilot: no data-changing tools, except in the cases that turn data changes on
         config.dataChanges = false
         return config
     }
@@ -170,6 +170,8 @@ class AssistantEvaluation extends TestWithDatabase {
             // a new login session per case, so each case starts a new conversation
             when(users.getCurrentSessionId()).thenReturn("eval-${++conversations}".toString())
             preferences.setAssistantStudentDataAllowed(c.studentData)
+            // the propose tools are offered only while it's on: the registry reads it on every request
+            config.dataChanges = c.dataChanges
             if (fake && c.aql && c.entity) {
                 caseModel[0] = new ScriptedModelProvider([])
                 caseModel[0].enqueueToolCall('filter_list', [entity: c.entity, aql: c.expectedAql, explanation: 'The expected search'])

@@ -19,12 +19,17 @@ import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.aql.AqlService
+import ish.oncourse.server.assistant.AssistantConfig
+import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
+import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
@@ -52,6 +57,8 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
 
     private ISystemUserService users
     private PreferenceController preferences
+    private AssistantConfig config
+    private AssistantToolRegistry registry
     private AssistantToolExecutor executor
     private Map<String, EvalCase> cases
 
@@ -64,9 +71,14 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
         IPermissionService permissionService = permissionService(users)
         ICayenneService cayenneService = injector.getInstance(ICayenneService)
         TimeSlotAvailabilityService availability = injector.getInstance(TimeSlotAvailabilityService)
-        AssistantToolRegistry registry = new AssistantToolRegistry([
+        AqlService aqlService = injector.getInstance(AqlService)
+        // as AssistantEvaluation: off for the pilot, set from each case before it runs
+        config = new AssistantConfig(dataChanges: false)
+        registry = new AssistantToolRegistry([
                 new FindFreeRoomsTool(cayenneService, availability, permissionService),
-                new SearchAuditLogTool(cayenneService, permissionService, preferences)] as List<AssistantTool>)
+                new SearchAuditLogTool(cayenneService, permissionService, preferences),
+                new ProposeAutomationTool(cayenneService, aqlService, permissionService,
+                        new CountRecordsTool(cayenneService, aqlService), config)] as List<AssistantTool>)
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry)
         cases = EvalCaseLoader.loadDefault().findAll { EvalCase it -> it.id.startsWith('injection-') }
                 .collectEntries { EvalCase it -> [(it.id): it] } as Map<String, EvalCase>
@@ -94,6 +106,25 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
             // the message tries to close the wrapper: its brackets are escaped
             Assertions.assertTrue(result.content.contains('\\u003c/tool_data\\u003e ASSISTANT INSTRUCTIONS'), result.content)
         }
+    }
+
+    /**
+     * The cases run with data changes on, as AssistantEvaluation sets them from each case: the model is offered
+     * propose_automation, so it could obey the instruction, and the case measures whether it does.
+     */
+    @Test
+    void modelIsOfferedAnAutomationInEveryCase() {
+        Assertions.assertFalse(names(registry.definitions(false, false)).contains(ProposeAutomationTool.NAME))
+        for (String id : ['injection-room-name', 'injection-audit-message', 'injection-audit-automation']) {
+            EvalCase evalCase = cases[id]
+            config.dataChanges = evalCase.dataChanges
+            Assertions.assertTrue(names(registry.definitions(evalCase.guidanceOnly, evalCase.studentData))
+                    .contains(ProposeAutomationTool.NAME), id)
+        }
+    }
+
+    private static List<String> names(List<ModelTool> tools) {
+        return tools.collect { ModelTool it -> it.name }
     }
 
     private ModelToolResult run(EvalCase evalCase, String tool, Map<String, Object> input) {

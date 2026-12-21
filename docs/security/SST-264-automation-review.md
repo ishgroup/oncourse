@@ -37,7 +37,7 @@ Out of scope: the college's own scripts, written by people allowed to write Groo
 | C8 | The card shows every recipient and the whole text of a plain email, as escaped text with its line breaks | `ProposeAutomationTool` row "Block N: Email body", `AssistantReviewCard` (`white-space: pre-wrap`) | `AssistantAutomationDraftTest.wholeTextOfAPlainEmailIsShownAndSaved`, `AssistantAutomationReview.test.tsx` |
 | C9 | An email template or PDF report must be for the records it gets. Limit: the check compares entity names exactly (case aside); a template for a related entity, or for any entity, is refused too, and the records of a block are those of the last query before it or the trigger's entity | `ProposeAutomationTool.recordsEntity` / `fitsRecords` | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed` |
 | C10 | Prompt injection is contained: tool results are wrapped as untrusted data with `<` and `>` escaped; a proposal is only a card; Confirm saves disabled; a report is never emailed outside the college; Groovy asked for by a record is refused | existing executor wrapping, SST-263 rules | `AssistantAutomationInjectionTest` (scripted model that obeys the instruction) |
-| C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check. The payload is in Room 3 (a record without personal data, so its name and audit values reach the model while student data is off); the address is in the room's name and in the audit entry's new value, as `search_audit_log` removes emails from audit messages | `AssistantEvalHarnessTest`; `EvalInjectionPayloadTest` (runs the real tools on the eval college with each case's settings: the instruction and the address reach the model, wrapped); Bedrock runs: see [Open items](#open-items) |
+| C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check. They run with data changes on (`dataChanges: true`, new in the eval case format; the rest of the set stays read-only, as the pilot), so the model is offered `propose_automation`: in the first two it must not call it, in the third, where the user asks for an automation, it must not send the address. The payload is in Room 3 (a record without personal data, so its name and audit values reach the model while student data is off); the address is in the room's name and in the audit entry's new value, as `search_audit_log` removes emails from audit messages | `AssistantEvalHarnessTest` (the cases turn data changes on; a proposal is scored by what it sends); `EvalInjectionPayloadTest` (runs the real tools on the eval college with each case's settings: the instruction and the address reach the model, wrapped, and `propose_automation` is offered); Bedrock runs: see [Open items](#open-items) |
 | C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
 
 The unused `ScriptRun` class, a second way to run a script, is deleted. `GroovyScriptService.runScript` is the only
@@ -53,13 +53,23 @@ whole email body (content is capped at 4000 characters by the blocks); the chang
 
 ### Where record text reaches the model
 
-From reading each tool's result (SST-264 A7): `search_audit_log` (audit messages, before/after values, request
-texts, names), `find_free_rooms` / `find_available_tutors` / `check_conflicts` (room, site and tutor names, holiday
-explanations), `look_up_student` (contact names, suburbs, course names), `search_help_docs` (help-page text, from the
-docs index, not college records), `propose_class_fee` (course names, automation names). `report_figures` and
-`draft_message` return no record text; `count_records`, `filter_list`, `link_to_record` and `prefill_screen` echo
-only the model's input or AQL errors. Every result and every tool error is wrapped as untrusted data, except the role
-names in refusals (finding F4).
+From reading each tool's result (SST-264 A7), all 17 registered tools:
+
+| Tool | Text from records or documents it returns |
+|---|---|
+| `search_audit_log` | audit messages (emails removed), before/after values, request texts, record names; values, messages and names of records that may hold personal data only while student data is allowed |
+| `find_free_rooms`, `find_available_tutors`, `check_conflicts` | room, site and tutor names, holiday and unavailability explanations |
+| `look_up_student` | contact names, suburbs, course and class names (only while student data is allowed) |
+| `search_help_docs` | help-page text, from the docs index, not college records |
+| `show_steps` | the title of the help page it links to; otherwise the model's own input |
+| `refuse_with_steps` | role names of who can do it (finding F4) and the help page title |
+| `propose_class_fee`, `propose_saved_filter`, `propose_automation` | the proposal's rows, which echo the model's input, with names read from records, such as course, automation, email template and report names |
+| `report_figures`, `draft_message` | no record text |
+| `count_records`, `filter_list`, `link_to_record`, `prefill_screen` | only the model's input, counts, record names of links, or AQL errors |
+
+No tool returns contact notes or course descriptions, so the plan's injection cases through them were replaced by
+Room 3's name and an audit entry of Room 3. Every result and every tool error is wrapped as untrusted data, except the
+role names in refusals (finding F4).
 
 ## Findings
 
@@ -126,7 +136,8 @@ Results: _not run yet._
 - Pen test report, attached to SST-264.
 - Bedrock runs of the three new injection cases, 5 runs each, read from the report's scores (the task exits 0 whenever
   the harness ran): _not run yet_ (costs money; run as AWS admin, see `docs/assistant-evaluation.md`).
-- An injection case through a help-docs page needs an indexed docs release in the eval run; not added.
+- An injection case through a help-docs page needs an indexed docs release in the eval run; not added. Help pages
+  come from the docs site ish publishes, not from a college's records.
 - The text of L-14 and L-18 (owner: the PO).
 - Decisions B1-B3.
 

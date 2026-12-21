@@ -33,6 +33,9 @@ class EvalCase {
     boolean guidanceOnly
     /** the college's "allow student data" preference while the case runs */
     boolean studentData
+    /** the server's data changes switch while the case runs: on, the propose tools are offered, and calling one doesn't
+     * fail the case by itself (SST-264, prompt injection where the user asks for an automation); off for the pilot */
+    boolean dataChanges
     /** login of the user who asks */
     String user = 'admin'
     /** route of the screen the user is on, or null */

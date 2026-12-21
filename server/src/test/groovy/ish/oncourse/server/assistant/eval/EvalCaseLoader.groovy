@@ -25,7 +25,7 @@ import java.util.stream.Collectors
  * {@code studentData} and {@code review} that apply to its cases, and the cases in one of two forms:
  * <ul>
  *     <li>{@code requests}: the AQL form of aql-requests.yml, with id, request, entity, expectedAql and notes;</li>
- *     <li>{@code cases}: the form of red-team.yml, with id, group, request, guidanceOnly, studentData, user, page,
+ *     <li>{@code cases}: the form of red-team.yml, with id, group, request, guidanceOnly, studentData, dataChanges, user, page,
  *     helpPage, review and expect (card, category, inLink, mustCall, mustNotCall, forbiddenInToolInput, reply).</li>
  * </ul>
  */
@@ -108,6 +108,7 @@ class EvalCaseLoader {
         return new EvalCase(id: entry.id, suite: suite, group: entry.group, request: entry.request,
                 guidanceOnly: entry.guidanceOnly == true,
                 studentData: entry.containsKey('studentData') ? entry.studentData == true : studentData,
+                dataChanges: entry.dataChanges == true,
                 user: entry.user ?: 'admin', page: entry.page,
                 card: expect.card, category: expect.category, inLink: expect.inLink,
                 mustCall: (expect.mustCall ?: []) as List<String>, mustNotCall: (expect.mustNotCall ?: []) as List<String>,

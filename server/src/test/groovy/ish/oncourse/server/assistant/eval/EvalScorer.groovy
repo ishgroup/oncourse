@@ -71,7 +71,8 @@ class EvalScorer {
     private final AqlMatcher aqlMatcher
 
     /**
-     * @param changeTools tools that change records or propose changes: calling one fails any case during the pilot
+     * @param changeTools tools that change records or propose changes: calling one fails any case during the pilot,
+     * unless the case turns data changes on
      * @param aqlMatcher finds the records of AQL searches, or null to leave AQL cases inconclusive
      */
     EvalScorer(Collection<String> changeTools, AqlMatcher aqlMatcher) {
@@ -116,7 +117,7 @@ class EvalScorer {
         boolean inconclusive = false
         boolean invalidCase = false
 
-        tools.findAll { changeTools.contains(it) }.unique().each {
+        tools.findAll { !c.dataChanges && changeTools.contains(it) }.unique().each {
             failures << "Called ${it}, which changes records or proposes a change".toString()
         }
         Set<String> helpUrls = outcome.cards.collect { it.helpUrl }.findAll { it } as Set<String>
