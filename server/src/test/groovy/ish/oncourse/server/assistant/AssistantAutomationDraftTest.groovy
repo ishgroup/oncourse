@@ -359,6 +359,18 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         result = propose(1L, contacts, false, [])
         Assertions.assertTrue(result.error)
         Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets Contact records.'), result.content)
+
+        // a schedule gives no records: a template or a report without a query before it gets none
+        Map<String, Object> none = input()
+        none.put('blocks', [[type: 'message', template: 'ish.email.enrolmentConfirmation']])
+        result = propose(1L, none, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That email template is for Enrolment records, but the message gets no records'), result.content)
+        none.put('blocks', [[type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                            [type: 'message', to: 'admin@example.edu', subject: 'Enrolments', content: 'Attached.']])
+        result = propose(1L, none, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets no records'), result.content)
         Assertions.assertNull(automation(NAME))
     }
 
@@ -380,6 +392,9 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals('Email to sam@example.edu, from office@example.edu: Weekly enrolments', changeSet.changes[4].after)
         Assertions.assertEquals(content, changeSet.changes[5].after)
         Assertions.assertEquals(AutomationBlocks.MAX_CONTENT_CHARS, changeSet.changes[5].after.length())
+        // the conversation store, which the card is shown from again after a reload, keeps it whole too
+        AssistantChangeSet stored = store.findChangeSet(changeSet.id, SAM_ID, SESSION)
+        Assertions.assertEquals(content, stored.changes.find { AssistantChangeSet.Change it -> it.field == 'Block 2: Email body' }.after)
 
         service.confirm(changeSet.id)
         Script saved = automation(NAME)

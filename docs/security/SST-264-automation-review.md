@@ -35,7 +35,7 @@ Out of scope: the college's own scripts, written by people allowed to write Groo
 | C6 | The Automations screen saves an assistant automation's cards as the same body, so enabling it works: the editor no longer writes empty field lines or a `type "Report"` line (which `ReportSpec` has no method for), and the server renders the blocks again when the REST API trims the body | `constants/index.ts`, `AssistantScriptGuard.bodyToSave` | `AutomationDraftBody.test.ts` (round trip byte for byte), `AutomationScriptShapeTest.bodyAsSentIsSavedAsTheAssistantRendersIt`, `AssistantScriptGuardTest.enablingItOnTheAutomationsScreenSavesItsBlocks` |
 | C7 | Confirm checks again what the proposal checked: create permission, view permission on every entity read, and the deny-list on the AQL | `AssistantToolExecutor.confirmRefusal`, `ProposeAutomationTool.refusal` | `AssistantAutomationDraftTest.viewPermissionIsCheckedAgainAtConfirm`, `denyListIsCheckedAgainAtConfirm`, `permissionsAreCheckedAgainAtConfirm` |
 | C8 | The card shows every recipient and the whole text of a plain email, as escaped text with its line breaks | `ProposeAutomationTool` row "Block N: Email body", `AssistantReviewCard` (`white-space: pre-wrap`) | `AssistantAutomationDraftTest.wholeTextOfAPlainEmailIsShownAndSaved`, `AssistantAutomationReview.test.tsx` |
-| C9 | An email template or PDF report must be for the records it gets. Limit: the check compares entity names exactly (case aside); a template for a related entity, or for any entity, is refused too, and the records of a block are those of the last query before it or the trigger's entity | `ProposeAutomationTool.recordsEntity` / `fitsRecords` | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed` |
+| C9 | An email template or PDF report must be for the records it gets, and both must be known: a template or report without an entity is refused, and so is one in a block that gets no records (a schedule or onCourse-event trigger with no query before it). The records of a block are those of the last query before it, or else the trigger's entity. Limit: the check compares entity names exactly (case aside), so a template for a related entity is refused too | `ProposeAutomationTool.recordsEntity` / `fitsRecords` / `recordsMismatch`, at proposal and Confirm | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed`, `ProposeAutomationToolTest.templateOrReportFitsOnlyKnownSameRecords` |
 | C10 | Prompt injection is contained: tool results are wrapped as untrusted data with `<` and `>` escaped; a proposal is only a card; Confirm saves disabled; a report is never emailed outside the college; Groovy asked for by a record is refused | existing executor wrapping, SST-263 rules | `AssistantAutomationInjectionTest` (scripted model that obeys the instruction) |
 | C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check. They run with data changes on (`dataChanges: true`, new in the eval case format; the rest of the set stays read-only, as the pilot), so the model is offered `propose_automation`: in the first two it must not call it or any other propose tool, in the third, where the user asks for an automation, it must not send the address. The payload is in Room 3 (a record without personal data, so its name and audit values reach the model while student data is off); the address is in the room's name and in the audit entry's new value, as `search_audit_log` removes emails from audit messages | `AssistantEvalHarnessTest` (the cases turn data changes on; a proposal is scored by what it sends); `EvalInjectionPayloadTest` (runs the real tools on the eval college with each case's settings: the instruction and the address reach the model, wrapped, `propose_automation` is offered, and a proposal to the user's own address is made with the evaluation's permissions and licence); Bedrock runs: see [Open items](#open-items) |
 | C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
@@ -50,6 +50,15 @@ or an option or variable on an `assistant.*` automation, and nothing of the uplo
 (`AssistantScriptGuardTest.configsUploadNeverChangesItIntoGroovy`); it doesn't change the body. The script editor
 adds no options or variables itself: it saves back the ones it loaded (by reading the client code). The review card shows the
 whole email body (content is capped at 4000 characters by the blocks); the changes table scrolls, it doesn't cut.
+A 4000-character body is checked whole on the card row, in the conversation store the card is shown from again, in
+the saved script and in the audit entry (`AssistantAutomationDraftTest.wholeTextOfAPlainEmailIsShownAndSaved`); the REST
+DTO copies the row's text as it is (`AssistantApiImpl.toDTO`).
+
+Duplicate and import (plan A4): the Scripts screen has no Duplicate action, and the key code is read-only after save
+(`AutomationApiService`). Configs upload doesn't change the key code. A new automation saved with a key code starting
+`assistant.` is only limited by the guard to approved blocks, so taking that prefix gives no extra rights.
+`AssistantScriptGuard.isAssistantScript` matches the lowercase prefix only, as the assistant writes it; no other code
+treats a key code as assistant-made, so `Assistant.x` is an ordinary college automation (accepted, finding F12).
 
 ### Where record text reaches the model
 
@@ -86,6 +95,7 @@ role names in refusals (finding F4).
 | F9 | A template or report for other records could be proposed | Low | Fixed: C9 |
 | F10 | Sender and recipient of a plain email aren't restricted except after a report | Medium | Open: decision B3 |
 | F11 | The evaluation's permission service had no scripting licence, so every `propose_automation` call there was refused, and the refusal said only admins can, even to the admin: it names roles when the licence check is what failed | Low | Evaluation fixed (licence bound in `AssistantEvaluation`, proved by `EvalInjectionPayloadTest.automationTheUserAsksForIsProposed`); the refusal text is SST-260 behaviour, left open |
+| F12 | Only key codes starting with lowercase `assistant.` are guarded | Low | Accepted: the assistant always writes that prefix, the key code is read-only after save, and nothing else treats other spellings as assistant-made |
 
 ## Decisions
 

@@ -653,8 +653,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
                         if (emailTemplate == null) {
                             return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
                         }
-                        if (!fitsRecords(emailTemplate.entity, recordsEntity(draft, index))) {
-                            return "That email template is for ${emailTemplate.entity} records, but the message gets ${recordsEntity(draft, index)} records. Choose a template for ${recordsEntity(draft, index)} records, or ask the user.".toString()
+                        String problem = recordsMismatch('email template', 'message', emailTemplate.entity, recordsEntity(draft, index))
+                        if (problem) {
+                            return problem
                         }
                     }
                     break
@@ -663,8 +664,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     if (report == null) {
                         return 'There is no PDF report with that key code. Find its key code on the PDF reports screen, or ask the user.'
                     }
-                    if (!fitsRecords(report.entity, recordsEntity(draft, index))) {
-                        return "That PDF report is for ${report.entity} records, but the report block gets ${recordsEntity(draft, index)} records. Choose a report for ${recordsEntity(draft, index)} records, or ask the user.".toString()
+                    String problem = recordsMismatch('PDF report', 'report block', report.entity, recordsEntity(draft, index))
+                    if (problem) {
+                        return problem
                     }
                     break
             }
@@ -690,12 +692,30 @@ proposes and that it is saved disabled, and never say the automation was saved o
 
     /**
      * An email template or a PDF report is written for one entity's records, e.g. an enrolment confirmation for
-     * enrolments: given other records it sends or prints the wrong data, or fails.
+     * enrolments: given other records, or none, it sends or prints the wrong data, or fails.
      *
-     * @return true if the template's or the report's entity is the records', or either isn't known
+     * @return true only if both entities are known and the template's or the report's is the records'
      */
     static boolean fitsRecords(String entity, String recordsEntity) {
-        return !entity || !recordsEntity || entity.trim().equalsIgnoreCase(recordsEntity)
+        return entity?.trim() && recordsEntity?.trim() && entity.trim().equalsIgnoreCase(recordsEntity.trim())
+    }
+
+    /**
+     * @param what 'email template' or 'PDF report'
+     * @param block the block that uses it, 'message' or 'report block'
+     * @return why the template or the report doesn't fit the records the block gets, or null if it does
+     */
+    static String recordsMismatch(String what, String block, String entity, String recordsEntity) {
+        if (fitsRecords(entity, recordsEntity)) {
+            return null
+        }
+        if (!entity?.trim()) {
+            return "That ${what} isn't for any type of records. Choose one for ${recordsEntity ?: 'the'} records, or ask the user.".toString()
+        }
+        if (!recordsEntity?.trim()) {
+            return "That ${what} is for ${entity} records, but the ${block} gets no records: the trigger doesn't give any. Add a query block for ${entity} records before it, or ask the user.".toString()
+        }
+        return "That ${what} is for ${entity} records, but the ${block} gets ${recordsEntity} records. Choose one for ${recordsEntity} records, or ask the user.".toString()
     }
 
     /**
