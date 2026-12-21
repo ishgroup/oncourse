@@ -85,6 +85,7 @@ role names in refusals (finding F4).
 | F8 | The Automations screen wrote `type "Report"` into every report card it saved, which `ReportSpec` has no method for | Low (functional) | Fixed: C6 |
 | F9 | A template or report for other records could be proposed | Low | Fixed: C9 |
 | F10 | Sender and recipient of a plain email aren't restricted except after a report | Medium | Open: decision B3 |
+| F11 | The evaluation's permission service had no scripting licence, so every `propose_automation` call there was refused, and the refusal said only admins can, even to the admin: it names roles when the licence check is what failed | Low | Evaluation fixed (licence bound in `AssistantEvaluation`, proved by `EvalInjectionPayloadTest.automationTheUserAsksForIsProposed`); the refusal text is SST-260 behaviour, left open |
 
 ## Decisions
 

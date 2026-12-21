@@ -53,6 +53,7 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.SystemUser
+import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.services.ISystemUserService
@@ -216,10 +217,15 @@ class AssistantEvaluation extends TestWithDatabase {
         PermissionServiceFactory factory = new PermissionServiceFactory()
         factory.setApiPackage('ish.oncourse.server.api.v1.service')
         IPermissionService[] created = new IPermissionService[1]
+        // a college licensed for scripting, so automations can be proposed (SST-264): without it the scripting
+        // operations' licence check refuses every user
+        LicenseService licence = mock(LicenseService)
+        when(licence.getLisense('license.scripting')).thenReturn(Boolean.TRUE)
         created[0] = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
                 bind(ISystemUserService).toInstance(users)
+                bind(LicenseService).toInstance(licence)
                 bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
                     @Override
                     IPermissionService get() {
