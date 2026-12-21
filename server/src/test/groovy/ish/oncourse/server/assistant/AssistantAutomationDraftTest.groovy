@@ -359,19 +359,9 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         result = propose(1L, contacts, false, [])
         Assertions.assertTrue(result.error)
         Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets Contact records.'), result.content)
-
-        // a schedule gives no records: a template or a report without a query before it gets none
-        Map<String, Object> none = input()
-        none.put('blocks', [[type: 'message', template: 'ish.email.enrolmentConfirmation']])
-        result = propose(1L, none, false, [])
-        Assertions.assertTrue(result.error)
-        Assertions.assertTrue(result.content.contains('That email template is for Enrolment records, but the message gets no records'), result.content)
-        none.put('blocks', [[type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
-                            [type: 'message', to: 'admin@example.edu', subject: 'Enrolments', content: 'Attached.']])
-        result = propose(1L, none, false, [])
-        Assertions.assertTrue(result.error)
-        Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets no records'), result.content)
         Assertions.assertNull(automation(NAME))
+        // a block that gets no records, on a schedule with no query before it, is warned of instead:
+        // blocksWithNoRecordsToWorkOnAreWarnedOf
     }
 
     /**

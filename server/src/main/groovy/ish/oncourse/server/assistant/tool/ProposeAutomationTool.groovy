@@ -692,7 +692,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
 
     /**
      * An email template or a PDF report is written for one entity's records, e.g. an enrolment confirmation for
-     * enrolments: given other records, or none, it sends or prints the wrong data, or fails.
+     * enrolments: given other records it sends or prints the wrong data, or fails.
      *
      * @return true only if both entities are known and the template's or the report's is the records'
      */
@@ -701,19 +701,20 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
+     * When the records a block gets aren't known here, e.g. those of an onCourse event, or there are none, on a
+     * schedule with no query before it, nothing is compared: the proposal warns of a block with no records instead
+     * (SST-263, {@link #noRecordsWarnings}). A template or a report without an entity is refused whatever it gets.
+     *
      * @param what 'email template' or 'PDF report'
      * @param block the block that uses it, 'message' or 'report block'
      * @return why the template or the report doesn't fit the records the block gets, or null if it does
      */
     static String recordsMismatch(String what, String block, String entity, String recordsEntity) {
-        if (fitsRecords(entity, recordsEntity)) {
-            return null
-        }
         if (!entity?.trim()) {
             return "That ${what} isn't for any type of records. Choose one for ${recordsEntity ?: 'the'} records, or ask the user.".toString()
         }
-        if (!recordsEntity?.trim()) {
-            return "That ${what} is for ${entity} records, but the ${block} gets no records: the trigger doesn't give any. Add a query block for ${entity} records before it, or ask the user.".toString()
+        if (!recordsEntity?.trim() || fitsRecords(entity, recordsEntity)) {
+            return null
         }
         return "That ${what} is for ${entity} records, but the ${block} gets ${recordsEntity} records. Choose one for ${recordsEntity} records, or ask the user.".toString()
     }

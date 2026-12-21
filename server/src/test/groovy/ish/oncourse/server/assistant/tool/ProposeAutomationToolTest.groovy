@@ -74,7 +74,8 @@ class ProposeAutomationToolTest {
 
     /**
      * A template or a report fits records only when both entities are known and the same (SST-264): one without an
-     * entity, or a block that gets no records, is refused.
+     * entity is refused; when the records aren't known nothing is compared, as the proposal warns of a block with no
+     * records (SST-263).
      */
     @Test
     void templateOrReportFitsOnlyKnownSameRecords() {
@@ -88,9 +89,9 @@ class ProposeAutomationToolTest {
         Assertions.assertNull(ProposeAutomationTool.recordsMismatch('email template', 'message', 'Enrolment', 'Enrolment'))
         Assertions.assertEquals('That email template isn\'t for any type of records. Choose one for Enrolment records, or ask the user.',
                 ProposeAutomationTool.recordsMismatch('email template', 'message', null, 'Enrolment'))
-        Assertions.assertEquals('That PDF report is for Enrolment records, but the report block gets no records: the trigger ' +
-                'doesn\'t give any. Add a query block for Enrolment records before it, or ask the user.',
-                ProposeAutomationTool.recordsMismatch('PDF report', 'report block', 'Enrolment', null))
+        Assertions.assertEquals('That PDF report isn\'t for any type of records. Choose one for the records, or ask the user.',
+                ProposeAutomationTool.recordsMismatch('PDF report', 'report block', ' ', null))
+        Assertions.assertNull(ProposeAutomationTool.recordsMismatch('PDF report', 'report block', 'Enrolment', null))
         Assertions.assertEquals('That email template is for Enrolment records, but the message gets Contact records. ' +
                 'Choose one for Contact records, or ask the user.',
                 ProposeAutomationTool.recordsMismatch('email template', 'message', 'Enrolment', 'Contact'))
