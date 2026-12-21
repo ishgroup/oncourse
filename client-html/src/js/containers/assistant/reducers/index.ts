@@ -55,13 +55,15 @@ const chatMessage = (
   role: AssistantChatMessage["role"],
   text: string,
   replyId?: number,
-  cards?: AssistantCard[]
+  cards?: AssistantCard[],
+  suggestions?: string[]
 ): AssistantChatMessage => ({
   id: `assistant-message-${++messageCounter}`,
   role,
   text,
   ...replyId ? { replyId } : {},
-  ...cards?.length ? { cards } : {}
+  ...cards?.length ? { cards } : {},
+  ...suggestions?.length ? { suggestions } : {}
 });
 
 /**
@@ -122,7 +124,8 @@ const loadedMessages = (current: AssistantChatMessage[], loaded: AssistantConver
       message.role === "user" ? "user" : "assistant",
       message.text,
       message.replyId,
-      message.cards
+      message.cards,
+      message.suggestions
     ))
   ];
 };
@@ -206,7 +209,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         newConversationNext: !recorded,
         messages: [
           ...(started ? markStartsNewConversation(state.messages) : state.messages),
-          chatMessage("assistant", action.payload.text, action.payload.replyId, action.payload.cards)
+          chatMessage("assistant", action.payload.text, action.payload.replyId, action.payload.cards, action.payload.suggestions)
         ],
         pending: false,
         error: null,

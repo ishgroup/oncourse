@@ -16,11 +16,14 @@ import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantSideEffectTypeDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantConversationDTO
 import ish.oncourse.server.api.v1.model.AssistantMessageRequestDTO
 import ish.oncourse.server.api.v1.model.AssistantReplyDTO
 import ish.oncourse.server.api.v1.service.AssistantApi
 import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConversationService
+import ish.oncourse.server.assistant.AssistantConversationStore
+import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantAccessRight
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
@@ -97,6 +100,39 @@ class AssistantApiImplTest {
         Assertions.assertNull(linkDTO.steps ?: null)
         Assertions.assertNull(linkDTO.docsAvailable)
         Assertions.assertNull(linkDTO.canDoForUser)
+    }
+
+    /**
+     * The next steps the model suggests go to the client with the reply, and are empty when there are none.
+     */
+    @Test
+    void suggestionsGoToTheClientWithTheReply() {
+        AssistantReplyDTO reply = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L, [],
+                ['Show these classes', 'Check their conflicts']), false).sendMessage(request(false))
+        Assertions.assertEquals(['Show these classes', 'Check their conflicts'], reply.suggestions)
+
+        AssistantReplyDTO none = api(new AssistantConversationService.Reply('c1', "Here's how.", 7L), false)
+                .sendMessage(request(false))
+        Assertions.assertEquals([], none.suggestions)
+    }
+
+    /**
+     * The conversation shown again has the suggestions under each answer that has them, and none for the user's messages.
+     */
+    @Test
+    void conversationShownAgainHasTheSuggestionsOfItsAnswers() {
+        AssistantConversationStore.Conversation conversation = new AssistantConversationStore.Conversation('c1', 1L, 's1', 0L)
+        conversation.addExchange(ModelMessage.user('How many classes?'), ModelMessage.assistant('There are 3.', 7L, ['Show them']))
+        conversation.addExchange(ModelMessage.user('Thanks'), ModelMessage.assistant('No worries.', 8L))
+        AssistantConversationService service = mock(AssistantConversationService)
+        when(service.currentConversation()).thenReturn(conversation)
+        AssistantApiImpl api = new AssistantApiImpl()
+        api.@conversationService = service
+
+        AssistantConversationDTO dto = api.getConversation()
+
+        Assertions.assertEquals(['How many classes?', 'There are 3.', 'Thanks', 'No worries.'], dto.messages*.text)
+        Assertions.assertEquals([[], ['Show them'], [], []], dto.messages*.suggestions)
     }
 
     @Test

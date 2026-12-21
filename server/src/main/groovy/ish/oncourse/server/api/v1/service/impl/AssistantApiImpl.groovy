@@ -66,7 +66,7 @@ class AssistantApiImpl implements AssistantApi {
         AssistantConversationService.Reply reply = conversationService.send(request?.conversationId, request?.text,
                 Boolean.TRUE == request?.isGuidanceOnly(), request?.page)
         return new AssistantReplyDTO(conversationId: reply.conversationId, text: reply.text, replyId: reply.replyId,
-                cards: toDTO(reply.cards))
+                cards: toDTO(reply.cards), suggestions: new ArrayList<String>(reply.suggestions))
     }
 
     @Override
@@ -137,7 +137,7 @@ class AssistantApiImpl implements AssistantApi {
     private static AssistantConversationMessageDTO toDTO(ModelMessage message, List<AssistantCard> cards) {
         AssistantMessageRoleDTO role = message.role == ModelMessage.Role.USER ? AssistantMessageRoleDTO.USER : AssistantMessageRoleDTO.ASSISTANT
         return new AssistantConversationMessageDTO(role: role, text: message.text, replyId: message.replyId,
-                cards: toDTO(cards))
+                cards: toDTO(cards), suggestions: new ArrayList<String>(message.suggestions))
     }
 
     private static AssistantChangeSetResultDTO toDTO(AssistantChangeSet changeSet) {

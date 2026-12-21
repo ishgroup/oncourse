@@ -375,7 +375,11 @@ export function AssistantApiMock() {
       cards = [mockAutomationReview(changeSetId)];
     }
     replyId++;
-    const answer = { text: reply, replyId, ...cards.length ? { cards } : {} };
+    // a plain reply suggests next steps, shown as chips under it
+    const suggestions = cards.length ? [] : ["Show classes starting next week", "What else can you do?"];
+    const answer = {
+      text: reply, replyId, ...cards.length ? { cards } : {}, ...suggestions.length ? { suggestions } : {}
+    };
     messages = [...messages, { role: "user", text }, { role: "assistant", ...answer }];
 
     return promiseResolve(config, { conversationId, ...answer });
