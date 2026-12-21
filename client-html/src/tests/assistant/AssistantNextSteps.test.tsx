@@ -68,10 +68,17 @@ describe("Next steps of the onCourse Assistant", () => {
 
   it("sends a suggestion as the user's message, and its chips go until the next reply", async () => {
     let answer: () => void;
-    mockedAPI.api.onPost(MESSAGE_URL).replyOnce(200, { conversationId: "c1", text: "There are 3 classes.", suggestions: NEXT_STEPS });
-    mockedAPI.api.onPost(MESSAGE_URL).reply(() => new Promise(resolve => {
-      answer = () => resolve([200, { conversationId: "c1", text: "Here they are.", suggestions: ["Email their tutors"] }]);
-    }));
+    let calls = 0;
+    // the first message is answered at once, the second when the test says so
+    mockedAPI.api.onPost(MESSAGE_URL).reply(() => {
+      calls++;
+      if (calls === 1) {
+        return [200, { conversationId: "c1", text: "There are 3 classes.", suggestions: NEXT_STEPS }];
+      }
+      return new Promise(resolve => {
+        answer = () => resolve([200, { conversationId: "c1", text: "Here they are.", suggestions: ["Email their tutors"] }]);
+      });
+    });
     openPanel();
     ask("How many classes start next week?");
     await waitFor(() => expect(nextSteps()).toBeInTheDocument());

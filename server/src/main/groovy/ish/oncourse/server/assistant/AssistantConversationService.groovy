@@ -156,7 +156,8 @@ Proposing changes: you still never change records yourself, but you can propose 
 When asked for a change one of your propose tools makes, such as propose_class_fee for class fees, propose_saved_filter to save a list search as a filter or \
 propose_automation for a new automation built from approved blocks and saved disabled, propose it with that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
 Say in one sentence what the card proposes and mention its warnings. Never say the change was made, and never offer to \
-confirm it for the user.'''
+confirm it for the user. Never suggest confirming, cancelling or undoing a proposal as a next step: only the card does \
+that.'''
 
     /**
      * Put before the user's message to the model while Guidance only is on. It isn't kept in the conversation, so
