@@ -766,18 +766,18 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (!college) {
             return NO_COLLEGE_FROM
         }
-        if (!messages.every { AutomationBlocks.Block it -> sameAddress(it.get(AutomationBlocks.FROM), college) }) {
-            return FROM_NOT_COLLEGE
-        }
+        // the recipient first: an outside address is the refusal to name, whatever the sender
         List<String> recipients = messages.findAll { AutomationBlocks.Block it -> !it.templateMessage }
                 .collect { AutomationBlocks.Block it -> it.get(AutomationBlocks.TO) }
-        if (recipients.empty) {
-            return null
+        if (!recipients.empty) {
+            List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
+                    .where(SystemUser.IS_ACTIVE.isTrue())
+                    .select(context)
+            if (!recipients.every { String to -> users.any { String it -> sameAddress(it, to) } }) {
+                return TO_OUTSIDE
+            }
         }
-        List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
-                .where(SystemUser.IS_ACTIVE.isTrue())
-                .select(context)
-        return recipients.every { String to -> users.any { String it -> sameAddress(it, to) } } ? null : TO_OUTSIDE
+        return messages.every { AutomationBlocks.Block it -> sameAddress(it.get(AutomationBlocks.FROM), college) } ? null : FROM_NOT_COLLEGE
     }
 
     private static boolean sameAddress(String one, String other) {
