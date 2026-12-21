@@ -138,7 +138,7 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
 
         config = new AssistantConfig(dataChanges: true)
         registry = new AssistantToolRegistry([new ProposeClassFeeTool(cayenneService, permissionService, config) as AssistantTool])
-        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
+        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store, config)
         service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
     }
 
@@ -619,15 +619,67 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
     }
 
+    /**
+     * A list of more classes than the records a card may change is refused before any class is read. By default a
+     * card changes at most 50 records, and each class changes 2: the class and its fee.
+     */
     @Test
-    void atMostFiftyRecordsPerChangeSet() {
-        List<String> many = (1..AssistantChangeSet.MAX_RECORDS + 1).collect { int it -> "ATT1-${it}".toString() }
+    void moreClassesThanTheLimitAreRefusedBeforeTheyAreRead() {
+        Assertions.assertEquals(50, config.maxRecordsPerChangeSet)
+        List<String> many = (1..51).collect { int it -> "ATT1-${it}".toString() }
 
         ModelToolResult result = propose(BELLA_ID, many, '250.00', false, [])
 
         Assertions.assertTrue(result.error)
-        Assertions.assertTrue(result.content.contains("at most ${AssistantChangeSet.MAX_RECORDS} classes".toString()), result.content)
+        Assertions.assertTrue(result.content.contains('Give at most 25 classes'), result.content)
+        Assertions.assertTrue(result.content.contains('at most 50 records'), result.content)
         Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
+    }
+
+    /**
+     * The records of a class fee are counted, the class and its ClassCost, against the configured limit: two classes
+     * are four records.
+     */
+    @Test
+    void proposalOverTheConfiguredLimitIsRefused() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('This change would write 4 records'), result.content)
+        Assertions.assertTrue(result.content.contains('at most 3 records'), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
+    }
+
+    @Test
+    void proposalAtTheLimitIsShown() {
+        config.maxRecordsPerChangeSet = 4
+
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+
+        Assertions.assertEquals(4, changeSet.recordCount)
+        Assertions.assertEquals(['CourseClass 1', 'ClassCost 11'], changeSet.changes[0].writtenRecords)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    /**
+     * Confirm checks the limit again, so it never writes more records than the server allows.
+     */
+    @Test
+    void confirmChecksTheLimitAgain() {
+        config.maxRecordsPerChangeSet = 4
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        config.maxRecordsPerChangeSet = 3
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(403, refused.response.status)
+        Assertions.assertEquals(String.format(AssistantChangeSetService.TOO_MANY_RECORDS_MSG, 4, 3), message(refused))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+        assertFees('220.00', '220.00', '220.00')
     }
 
     private ModelToolResult propose(Long userId, List<String> classes, String fee, boolean guidanceOnly, List<AssistantCard> cards) {

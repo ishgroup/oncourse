@@ -67,6 +67,11 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
 
     static final String FIELD = 'Fee (inc tax)'
 
+    /**
+     * Records Confirm writes for each class: the class and the ClassCost of its fee
+     */
+    static final int RECORDS_PER_CLASS = 2
+
     // the operation that views a class's budget, checked before the proposal; any class id matches it
     static final String VIEW_BUDGET_PATH = '/v1/list/entity/courseClass/budget/0'
     // the operation that changes a budget item, which the user must be allowed for Confirm
@@ -122,7 +127,7 @@ Proposes a new fee for one or more classes, on a review card under your reply: t
 after, what the change doesn't affect and any warnings, and confirms it themselves. Nothing changes until they do, \
 and you can never confirm it. Use it when the user asks to change, raise or lower class or course fees; a course's \
 fee is the fee of its classes, so list its classes, e.g. found with count_records. All the classes get the same new \
-fee, at most ${AssistantChangeSet.MAX_RECORDS} classes. After it, say in one sentence what the card proposes, mention \
+fee, at most ${maxClasses()} classes. After it, say in one sentence what the card proposes, mention \
 its warnings and its side effects (what else happens on Confirm, e.g. an automation that messages students), never \
 add side effects it doesn't list, and never say the fee has changed.""".toString()
     }
@@ -183,8 +188,10 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             return 'Give the classes: a list of class codes, each the course code and the class code joined by a dash.'
         }
         List list = classes as List
-        if (list.size() > AssistantChangeSet.MAX_RECORDS) {
-            return "Give at most ${AssistantChangeSet.MAX_RECORDS} classes: one card can change at most that many records.".toString()
+        // a cheap bound before any class is read: the change set's own check counts the records of the classes whose
+        // fee changes, as some may already have the fee
+        if (list.size() > config.maxRecordsPerChangeSet) {
+            return tooManyClasses()
         }
         for (Object reference : list) {
             String invalid = AssistantLinks.invalidReference('CourseClass', AssistantLinks.reference(reference))
@@ -199,6 +206,18 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             return 'Give the new fee as an amount including tax, with at most 2 decimals, e.g. "250.00".'
         }
         return null
+    }
+
+    /**
+     * @return the most classes one card can change: each writes {@link #RECORDS_PER_CLASS} records
+     */
+    int maxClasses() {
+        return Math.max(1, config.maxRecordsPerChangeSet.intdiv(RECORDS_PER_CLASS) as int)
+    }
+
+    String tooManyClasses() {
+        return ("Give at most ${maxClasses()} classes: one card can change at most ${config.maxRecordsPerChangeSet} " +
+                "records on this server, and each class changes ${RECORDS_PER_CLASS}, the class and its fee.").toString()
     }
 
     @Override
@@ -304,9 +323,11 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
                                             named          : named,
                                             automations    : automations,
                                             listed         : sideEffects.listed(courseClass)] as Map<String, Object>)
+            // Confirm writes the class and the ClassCost of its fee
             changes.add(new AssistantChangeSet.Change('CourseClass', courseClass.id, change.label as String, FIELD,
                     change.before as String, change.after as String, target,
-                    change.proposed as Map<String, Map<String, Object>>))
+                    change.proposed as Map<String, Map<String, Object>>, null,
+                    [key(courseClass), "ClassCost ${target.classCostId}".toString()]))
         }
         if (!mayEdit(changes)) {
             problems.add(0, NOT_ALLOWED)

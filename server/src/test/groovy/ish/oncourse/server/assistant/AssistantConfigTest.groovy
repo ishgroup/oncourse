@@ -184,6 +184,14 @@ class AssistantConfigTest {
     }
 
     @Test
+    void recordsPerChangeSetAreFiftyByDefaultAndKeptInRange() {
+        Assertions.assertEquals(50, new AssistantConfig().maxRecordsPerChangeSet)
+        Assertions.assertEquals(10, new AssistantConfig(maxRecordsPerChangeSet: 10).maxRecordsPerChangeSet)
+        Assertions.assertEquals(1, new AssistantConfig(maxRecordsPerChangeSet: 0).maxRecordsPerChangeSet)
+        Assertions.assertEquals(AssistantConfig.MAX_RECORDS_PER_CHANGE_SET, new AssistantConfig(maxRecordsPerChangeSet: 100_000).maxRecordsPerChangeSet)
+    }
+
+    @Test
     void toolLoopLimitsAreKeptInRange() {
         Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: 0).maxToolSteps)
         Assertions.assertEquals(1, new AssistantConfig(maxToolSteps: -5).maxToolSteps)

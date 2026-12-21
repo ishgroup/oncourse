@@ -13,6 +13,7 @@ package ish.oncourse.server.assistant.tool
 
 import groovy.transform.CompileStatic
 import ish.math.Money
+import ish.oncourse.server.assistant.AssistantConfig
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -119,5 +120,30 @@ class ProposeClassFeeToolRecordsTest {
         Map<String, Map<String, Object>> copy = new LinkedHashMap<>()
         records.each { String key, Map<String, Object> fields -> copy.put(key, new LinkedHashMap<String, Object>(fields)) }
         return copy
+    }
+
+    /**
+     * The configured limit of records per change set decides the most classes: each class writes the class and its
+     * ClassCost. A longer list than the limit is refused before any class is read.
+     */
+    @Test
+    void theConfiguredLimitDecidesTheMostClasses() {
+        ProposeClassFeeTool tool = new ProposeClassFeeTool(null, null, new AssistantConfig(maxRecordsPerChangeSet: 10))
+        List<String> ten = (1..10).collect { int it -> "ATT1-${it}".toString() }
+
+        Assertions.assertTrue(tool.description.contains('at most 5 classes'), tool.description)
+        Assertions.assertNull(tool.invalidInput([classes: ten, fee: '250.00'] as Map<String, Object>))
+        String refused = tool.invalidInput([classes: ten + ['ATT1-11'], fee: '250.00'] as Map<String, Object>)
+        Assertions.assertEquals('Give at most 5 classes: one card can change at most 10 records on this server, and each ' +
+                'class changes 2, the class and its fee.', refused)
+
+        Assertions.assertTrue(new ProposeClassFeeTool(null, null, new AssistantConfig()).description.contains('at most 25 classes'))
+    }
+
+    @Test
+    void aClassMayBeGivenByTheReferenceOfAPageNote() {
+        ProposeClassFeeTool tool = new ProposeClassFeeTool(null, null, new AssistantConfig())
+
+        Assertions.assertNull(tool.invalidInput([classes: ['id:12', 'ATT1-3'], fee: '250.00'] as Map<String, Object>))
     }
 }

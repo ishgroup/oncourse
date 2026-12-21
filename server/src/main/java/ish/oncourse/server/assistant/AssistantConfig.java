@@ -42,6 +42,7 @@ public class AssistantConfig {
 
     public static final int MAX_TOOL_STEPS = 20;
     public static final int MAX_TOOL_LOOP_TIMEOUT_SECONDS = 600;
+    public static final int MAX_RECORDS_PER_CHANGE_SET = 1000;
 
     private String provider = PROVIDER_NONE;
     private String region = "ap-southeast-2";
@@ -64,6 +65,7 @@ public class AssistantConfig {
     private String helpDocsIndexDir;
     private String helpDocsRelease;
     private boolean dataChanges = false;
+    private int maxRecordsPerChangeSet = 50;
 
     /**
      * @return the model provider this configuration chooses
@@ -329,5 +331,16 @@ public class AssistantConfig {
             "the tools that propose changes, and changes can't be confirmed")
     public void setDataChanges(boolean dataChanges) {
         this.dataChanges = dataChanges;
+    }
+
+    public int getMaxRecordsPerChangeSet() {
+        return maxRecordsPerChangeSet;
+    }
+
+    @BQConfigProperty("Most records one proposal of the assistant may change, every record its Confirm writes counted, " +
+            "e.g. a class and its fee for a class fee: 50 by default, from 1 to 1000. A larger proposal is refused, and " +
+            "Confirm checks it again")
+    public void setMaxRecordsPerChangeSet(int maxRecordsPerChangeSet) {
+        this.maxRecordsPerChangeSet = clamp("maxRecordsPerChangeSet", maxRecordsPerChangeSet, 1, MAX_RECORDS_PER_CHANGE_SET);
     }
 }

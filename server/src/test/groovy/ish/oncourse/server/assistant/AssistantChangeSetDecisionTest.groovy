@@ -97,6 +97,10 @@ class AssistantChangeSetDecisionTest {
     private AssistantChangeSet changeSet
 
     private AssistantChangeSetService service(long waitMillis) {
+        return service(waitMillis, new AssistantConfig(dataChanges: true))
+    }
+
+    private AssistantChangeSetService service(long waitMillis, AssistantConfig config) {
         SystemUser user = mock(SystemUser)
         when(user.getId()).thenReturn(1L)
         when(user.getIsAdmin()).thenReturn(true)
@@ -113,7 +117,7 @@ class AssistantChangeSetDecisionTest {
         when(cayenneService.getNewContext()).thenReturn(mock(DataContext))
         when(cayenneService.getServerRuntime()).thenReturn(runtime)
         return new AssistantChangeSetService(preferences, users, store,
-                new AssistantToolRegistry([tool as AssistantTool]), new AssistantConfig(dataChanges: true), cayenneService) {
+                new AssistantToolRegistry([tool as AssistantTool]), config, cayenneService) {
             @Override
             protected long decideWaitMillis() {
                 return waitMillis
@@ -239,5 +243,27 @@ class AssistantChangeSetDecisionTest {
         // asked again, it is told how it ended
         ClientErrorException again = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.APPLIED, (again.response.entity as AssistantChangeSetResultDTO).status)
+    }
+
+    /**
+     * Confirm checks the limit of records again, so it never writes more than the server allows, whatever proposed
+     * the change set: nothing is applied, and it still waits for the user.
+     */
+    @Test
+    void confirmRefusesAChangeSetOverTheLimitOfRecords() {
+        AssistantChangeSet.Change fee = new AssistantChangeSet.Change('CourseClass', 1L, 'ATT1-1', 'Fee (inc tax)', '$200.00',
+                '$250.00', [:], [:], null, ['CourseClass 1', 'ClassCost 11'])
+        AssistantChangeSet large = new AssistantChangeSet('change-set-2', new AssistantRequest(1L, 's1', 'Raise the fee'),
+                'propose_tool', 'Change the fee', [fee], [], [], [], now)
+        store.addChangeSet(large)
+        AssistantChangeSetService service = service(30_000, new AssistantConfig(dataChanges: true, maxRecordsPerChangeSet: 1))
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(large.id) } as Executable)
+
+        Assertions.assertEquals(403, refused.response.status)
+        Assertions.assertEquals(String.format(AssistantChangeSetService.TOO_MANY_RECORDS_MSG, 2, 1),
+                (refused.response.entity as ish.oncourse.server.api.v1.model.ValidationErrorDTO).errorMessage)
+        Assertions.assertEquals(0, tool.applies)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, large.status)
     }
 }

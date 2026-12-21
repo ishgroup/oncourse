@@ -66,6 +66,8 @@ class AssistantChangeSetService {
     static final String NOT_FOUND_MSG = 'This proposal of the onCourse Assistant has expired. Ask it again.'
     static final String DATA_CHANGES_OFF_MSG = "The onCourse Assistant can't change records on this server."
     static final String NOT_CONFIRMABLE_MSG = "This proposal can't be confirmed:"
+    static final String TOO_MANY_RECORDS_MSG = "This proposal can't be confirmed: it changes %d records, more than the " +
+            '%d one proposal may change on this server. Ask the onCourse Assistant for fewer records at a time.'
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
@@ -125,6 +127,11 @@ class AssistantChangeSetService {
         }
         if (!changeSet.confirmable) {
             EntityValidator.throwForbiddenErrorException(null, null, "${NOT_CONFIRMABLE_MSG} ${changeSet.problems.join(' ')}".toString())
+        }
+        // checked when it was proposed too: Confirm never writes more records, whatever proposed it
+        if (changeSet.tooManyRecords(config.maxRecordsPerChangeSet)) {
+            EntityValidator.throwForbiddenErrorException(null, null,
+                    String.format(TOO_MANY_RECORDS_MSG, changeSet.recordCount, config.maxRecordsPerChangeSet))
         }
         return decide(changeSet) {
             // expired meanwhile, e.g. by the user's logout
