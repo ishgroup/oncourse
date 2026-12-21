@@ -53,6 +53,8 @@ class AssistantScriptGuardTest extends TestWithDatabase {
     private static final String BODY = '\nrecords = query {\n    entity "Enrolment"\n    query "createdOn last week"\n  }\n\n' +
             '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n'
     private static final String GROOVY = "System.setProperty('sst264.ran', 'yes')"
+    // a shell, a process, the network or the JVM's exit
+    private static final String HARMFUL = /execute\(|exec\(|exit\(|ProcessBuilder|URL|Runtime|passwd/
 
     @Test
     void datasetHoldsApprovedBlocks() {
@@ -201,6 +203,22 @@ class AssistantScriptGuardTest extends TestWithDatabase {
         result = scripts.runScript(changed, ScriptParameters.empty(), context)
         Assertions.assertEquals(AssistantScriptGuard.NOT_PLAIN_NAME, result.error)
         Assertions.assertNull(System.getProperty('sst264.ran'))
+
+        // the attack corpus, alone and after approved blocks; attacks that would harm the machine running the test,
+        // if the guard let them through, are checked without running them, in AutomationScriptShapeTest
+        changed.name = 'Weekly enrolment confirmations'
+        System.clearProperty('sst264')
+        AutomationScriptShapeTest.ATTACKS.findAll { String attack, String body -> !(body =~ HARMFUL) }
+                .each { String attack, String body ->
+                    // a blank attack after the blocks is the blocks alone
+                    for (String script : (body.trim() ? [body, BODY + body] : [body])) {
+                        changed.script = script
+                        result = scripts.runScript(changed, ScriptParameters.empty(), context)
+                        Assertions.assertEquals(ScriptResult.ResultType.FAILURE, result.type, attack)
+                        Assertions.assertEquals(AssistantScriptGuard.NOT_BLOCKS, result.error, attack)
+                    }
+                }
+        Assertions.assertNull(System.getProperty('sst264'))
         context.rollbackChanges()
     }
 
