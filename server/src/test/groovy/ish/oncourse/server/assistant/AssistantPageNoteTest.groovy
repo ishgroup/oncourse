@@ -82,13 +82,26 @@ class AssistantPageNoteTest {
     void messageNamingAnotherRecordOfTheEntityGetsNoNote() {
         Assertions.assertNull(AssistantConversationService.pageNote('/contact/12', 'Jane Smith · b. 1992 · Parramatta (contact 7)'))
         Assertions.assertNull(AssistantConversationService.pageNote('/class/12', 'Link the class (class 7)'))
-        Assertions.assertNull(AssistantConversationService.pageNote('/class/12', 'Change the fee of id:7'))
         Assertions.assertNull(AssistantConversationService.pageNote('/course/12', 'Open the course (course 7)'))
 
         Assertions.assertNotNull(AssistantConversationService.pageNote('/class/12', 'Jane Smith · b. 1992 · Parramatta (contact 7)'))
         Assertions.assertNotNull(AssistantConversationService.pageNote('/contact/12', 'Link the class (class 7)'))
         Assertions.assertNotNull(AssistantConversationService.pageNote('/course/12', 'Link the class (class 7)'))
         Assertions.assertNotNull(AssistantConversationService.pageNote('/class/12', 'Show the paid students'))
+    }
+
+    /**
+     * A bare "id:N" doesn't say which entity it is, so it keeps the note: the note lets the message name another
+     * class or course itself
+     */
+    @Test
+    void bareIdReferenceKeepsTheNote() {
+        ['what is the status of enrolment id:5 for this class?', 'invoice id:5', 'Change the fee of id:7'].each { String it ->
+            Assertions.assertNotNull(AssistantConversationService.pageNote('/class/12', it), it)
+        }
+        ['what is the status of enrolment id:5 for this course?', 'invoice id:5', 'Add a class to id:7'].each { String it ->
+            Assertions.assertNotNull(AssistantConversationService.pageNote('/course/12', it), it)
+        }
     }
 
     @Test

@@ -181,10 +181,11 @@ confirm it for the user.'''
 
     /**
      * A message that names a class or a course itself, by the words the assistant calls a record without a name, e.g.
-     * "(class 7)", or by the reference a page note gives, e.g. "id:7"
+     * "(class 7)". A bare "id:7" doesn't count: it doesn't say which entity it is ("enrolment id:5 for this class"),
+     * and the note itself lets a message name another class or course
      */
-    static final Pattern NAMES_CLASS = ~/\(class \d{1,18}\)|\bid:\d/
-    static final Pattern NAMES_COURSE = ~/\(course \d{1,18}\)|\bid:\d/
+    static final Pattern NAMES_CLASS = ~/\(class \d{1,18}\)/
+    static final Pattern NAMES_COURSE = ~/\(course \d{1,18}\)/
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
