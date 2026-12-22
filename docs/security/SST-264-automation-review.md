@@ -134,7 +134,11 @@ new strict tool, or a bigger schema, should be tried with data changes on agains
 `AssistantConfigTest.bedrockRequestCarriesToolsAndTheirResults` (a tool that isn't strict is sent so, schema kept),
 `ProposeToolsInputTest` (the propose tools never throw on input of the wrong shape, as the executor reads it before any
 catch: from a valid input of each, every value, nested ones too, is replaced by each wrong value or left out in turn, and
-a value of the wrong type is refused with a message). No real model has sent input to a propose tool that isn't strict
+a value of the wrong type is refused with a message). Keys the schema doesn't have, which `strict` used to rule out:
+`propose_automation` refuses them at the top, in the trigger and in each block (`draft`, `readTrigger`,
+`AutomationBlocks.readBlock`); `propose_class_fee` and `propose_saved_filter` read only their named keys, so others are
+ignored and reach neither the card nor the change set (read in the code, 2026-12-22; no test sends them). A trigger
+entity that isn't text counts as none: refused where the trigger needs an entity, dropped otherwise. No real model has sent input to a propose tool that isn't strict
 yet: the smoke run below didn't call one.
 
 ## Decisions
