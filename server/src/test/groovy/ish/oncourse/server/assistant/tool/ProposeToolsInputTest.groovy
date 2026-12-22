@@ -47,4 +47,97 @@ class ProposeToolsInputTest {
             }
         }
     }
+
+    /**
+     * A valid input of each tool, then one value of it changed at a time, nested ones too: each wrong value in that
+     * place, and the value left out. Every check of the input is reached, not only the first.
+     */
+    @Test
+    void eachValueOfTheWrongShapeIsRefusedWithAMessage() {
+        AssistantConfig config = new AssistantConfig(dataChanges: true)
+        Map<AssistantTool, Map<String, Object>> valid = new LinkedHashMap<AssistantTool, Map<String, Object>>()
+        valid.put(new ProposeClassFeeTool(null, null, config), [classes: ['ABC-1'], fee: '250.00'] as Map<String, Object>)
+        valid.put(new ProposeSavedFilterTool(null, null, null, null, config),
+                [entity: 'CourseClass', aql: 'isCancelled is false', name: 'Open classes', shared: true] as Map<String, Object>)
+        valid.put(new ProposeAutomationTool(null, null, null, null, config),
+                [name   : 'Weekly enrolments', description: 'Every Monday',
+                 trigger: [type: 'Schedule', entity: '', schedule: 'Weekly (Monday about 7am)'],
+                 blocks : [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                           [type: 'message', to: 'sam@example.edu', subject: 'Enrolments', content: 'Attached.']]] as Map<String, Object>)
+
+        valid.each { AssistantTool tool, Map<String, Object> input ->
+            Assertions.assertNull(tool.invalidInput(input), tool.name)
+            paths(input).each { List<Object> path ->
+                (WRONG_VALUES + [MISSING]).each { Object value ->
+                    Map<String, Object> changed = changed(input, path, value)
+                    String invalid = null
+                    Assertions.assertDoesNotThrow({ invalid = tool.invalidInput(changed) } as Executable,
+                            "${tool.name} ${path} = ${value}".toString())
+                    // a value that isn't text, where the input has another value, is refused; but where the tool reads
+                    // none: the entity of a Schedule trigger, which has no entity
+                    boolean wrongType = value != null && !value.is(MISSING) && !(value instanceof String) &&
+                            value != valueAt(input, path) && path != ['trigger', 'entity']
+                    if (wrongType) {
+                        Assertions.assertNotNull(invalid, "${tool.name} ${path} = ${value}".toString())
+                    }
+                }
+            }
+        }
+    }
+
+    private static final Object MISSING = new Object() {
+        @Override
+        String toString() { return '(left out)' }
+    }
+
+    /**
+     * @return the path of every value in the input: map keys and list indexes
+     */
+    private static List<List<Object>> paths(Object value, List<Object> prefix = []) {
+        List<List<Object>> found = []
+        if (value instanceof Map) {
+            (value as Map).each { Object key, Object it -> found.add(prefix + [key]); found.addAll(paths(it, prefix + [key])) }
+        } else if (value instanceof List) {
+            (value as List).eachWithIndex { Object it, int index -> found.add(prefix + [index]); found.addAll(paths(it, prefix + [index])) }
+        }
+        return found
+    }
+
+    /**
+     * @return a deep copy of the input with the value at the path replaced, or left out
+     */
+    private static Map<String, Object> changed(Map<String, Object> input, List<Object> path, Object value) {
+        Object copy = copy(input)
+        Object parent = copy
+        path.init().each { Object step -> parent = parent instanceof Map ? (parent as Map).get(step) : (parent as List).get(step as int) }
+        Object last = path.last()
+        if (parent instanceof Map) {
+            if (value.is(MISSING)) {
+                (parent as Map).remove(last)
+            } else {
+                (parent as Map).put(last, value)
+            }
+        } else if (value.is(MISSING)) {
+            (parent as List).remove(last as int)
+        } else {
+            (parent as List).set(last as int, value)
+        }
+        return copy as Map<String, Object>
+    }
+
+    private static Object valueAt(Object input, List<Object> path) {
+        Object value = input
+        path.each { Object step -> value = value instanceof Map ? (value as Map).get(step) : (value as List).get(step as int) }
+        return value
+    }
+
+    private static Object copy(Object value) {
+        if (value instanceof Map) {
+            return (value as Map).collectEntries { Object k, Object v -> [(k): copy(v)] }
+        }
+        if (value instanceof List) {
+            return (value as List).collect { Object it -> copy(it) }
+        }
+        return value
+    }
 }
