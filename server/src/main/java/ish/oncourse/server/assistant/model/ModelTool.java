@@ -20,7 +20,9 @@ import java.util.Objects;
 
 /**
  * A tool the AI model may call: its name, what it does and the JSON schema of its input, an object with the
- * properties and the required ones. The input has no other properties.
+ * properties and the required ones. The input has no other properties. A strict tool's input is constrained to the
+ * schema by the model's provider; any other tool's input only follows it as asked, and the tool checks it (as every
+ * tool does: strict schemas are no security control).
  */
 public final class ModelTool {
 
@@ -28,8 +30,14 @@ public final class ModelTool {
     private final String description;
     private final Map<String, Object> properties;
     private final List<String> required;
+    private final boolean strict;
 
     public ModelTool(String name, String description, Map<String, Object> properties, List<String> required) {
+        this(name, description, properties, required, true);
+    }
+
+    public ModelTool(String name, String description, Map<String, Object> properties, List<String> required, boolean strict) {
+        this.strict = strict;
         this.name = Objects.requireNonNull(name);
         this.description = Objects.requireNonNull(description);
         this.properties = Collections.unmodifiableMap(new LinkedHashMap<>(properties));
@@ -55,6 +63,13 @@ public final class ModelTool {
         return required;
     }
 
+    /**
+     * @return true if the provider constrains the input to the schema
+     */
+    public boolean isStrict() {
+        return strict;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -65,12 +80,12 @@ public final class ModelTool {
         }
         ModelTool that = (ModelTool) o;
         return name.equals(that.name) && description.equals(that.description)
-                && properties.equals(that.properties) && required.equals(that.required);
+                && properties.equals(that.properties) && required.equals(that.required) && strict == that.strict;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(name, description, properties, required);
+        return Objects.hash(name, description, properties, required, strict);
     }
 
     @Override

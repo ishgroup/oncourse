@@ -97,20 +97,57 @@ role names in refusals (finding F4).
 | F10 | Sender and recipient of a plain email aren't restricted except after a report | Medium | Fixed: C13 (decision B3) |
 | F11 | The evaluation's permission service had no scripting licence, so every `propose_automation` call there was refused, and the refusal said only admins can, even to the admin: it names roles when the licence check is what failed | Low | Evaluation fixed (licence bound in `AssistantEvaluation`, proved by `EvalInjectionPayloadTest.automationTheUserAsksForIsProposed`); the refusal text is SST-260 behaviour, left open |
 | F12 | Only key codes starting with lowercase `assistant.` are guarded | Low | Accepted: the assistant always writes that prefix, the key code is read-only after save, and nothing else treats other spellings as assistant-made |
+| F13 | With data changes on, Bedrock refused every message: "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools." (HTTP 400). Every tool's input schema was strict, and Bedrock compiles a request's strict schemas into one grammar. Already so on the base `8311ee7ff`: see [Strict tools and Bedrock's grammar limit](#strict-tools-and-bedrocks-grammar-limit) | High (availability: no data-changing feature worked) | Fixed: the propose tools aren't strict. Shown on the eval profile with the server's own request builder; not observed on a college server, where data changes are off for the pilot |
+| F14 | The evaluation's permission injector had no `PreferenceController` (nor `ICayenneService` and `ISchedulerService`, which it needs), so the first call of `search_help_docs` (`/v1/assistant/message`, checked by `AssistantAvailablePermission`) failed the reply with a Guice `ConfigurationException`, and every Bedrock case that called it ended in ERROR. `EvalInjectionPayloadTest` had its own copy of the injector and never called a tool on that path | Low (evaluation only) | Fixed: one injector for both, `EvalPermissions`, binding the run's preferences, conversation store and Cayenne service; `EvalInjectionPayloadTest.permissionOfEveryToolIsChecked` checks every production tool's path as the executor does, for an admin and another role (it fails with that `ConfigurationException` with the old injector, and with only the `PreferenceController` binding left out) |
+
+### Strict tools and Bedrock's grammar limit
+
+Strict schemas are no security control: they make the model's input match the schema, so a call doesn't fail on a
+typo. Every tool checks its own input on the server, whether or not it is strict (C1-C3, C7, C9, C13 for automations).
+
+Each variant below was one short message (`Hi`) sent with the server's request builder
+(`BedrockModelProvider.buildParams`) to the eval profile, on HEAD `e11727abd`, 2026-12-22. The tool definitions came from
+the production registry with data changes on. "Base" is the same definitions with the two `propose_automation`
+descriptions as on `8311ee7ff`: nothing else in the tool schemas, the registry or `BedrockModelProvider` differs from the
+base (a diff, not a run on a base checkout). Descriptions aren't part of the grammar.
+
+| Tools sent | Strict | Result |
+|---|---|---|
+| All 17 (data changes on), HEAD | all 17 | 400, grammar too large |
+| All 17, base definitions | all 17 | 400, grammar too large |
+| The 14 offered with data changes off | all 14 | OK |
+| All 17 | all but `propose_automation` (16) | 400 |
+| All but `propose_automation` | all 16 | 400 |
+| All 17 | the 14 of data changes off, and `propose_class_fee` (15) | OK |
+| All 17 | the 14, and `propose_saved_filter` (15) | OK |
+| All 17 | the 14, and `propose_automation` (15) | 400 |
+| All 17 | the 14 but `search_audit_log`, and `propose_automation` (14) | 400 |
+| All 17 | the 14 of data changes off (the fix) | OK |
+
+So the base fails too, and simpler schemas alone don't fix it: 16 strict tools fail without `propose_automation`. The
+fix sends the three propose tools without `strict`, with their schemas unchanged (every property required, no others):
+`ModelTool.strict`, set by `AssistantToolRegistry.definition` from the tool's kind, so no tool class changed. The 14 strict
+tools are those Bedrock already compiles with data changes off. There is room for about one small strict tool more; a
+new strict tool, or a bigger schema, should be tried with data changes on against Bedrock first. Tests:
+`AssistantToolLoopTest.onlyTheToolsOfferedWithDataChangesOffAreStrict` (the strict set),
+`AssistantConfigTest.bedrockRequestCarriesToolsAndTheirResults` (a tool that isn't strict is sent so, schema kept),
+`ProposeToolsInputTest` (the propose tools refuse input of the wrong shape with a message and never throw, as the
+executor reads it before any catch).
 
 ## Decisions
 
-- **B1, sandbox scope.** Confirmed by the user at the plan default, 2026-12-22: guard only `assistant.*` automations
+- **B1, sandbox scope.** Confirmed by the user at the plan default, 2026-12-21: guard only `assistant.*` automations
   (C3-C5). Sandboxing all scripts is a separate ticket. `SecureASTCustomizer` isn't a reliable boundary in Groovy
   (dynamic calls, metaClass and coercion get around it), and Java 11's `SecurityManager` is deprecated; a real boundary
   for all scripts needs a separate process or container.
-- **B2, second-admin approval (Q13).** Confirmed by the user at the plan default, 2026-12-22: a separate ticket. Until
+- **B2, second-admin approval (Q13).** Confirmed by the user at the plan default, 2026-12-21: a separate ticket. Until
   then the safeguard is C12.
-- **B3, sender and recipient.** Decided by the user, 2026-12-22, and implemented as C13: a plain email comes only from
+- **B3, sender and recipient.** Decided by the user, 2026-12-21, and implemented as C13: a plain email comes only from
   the college's configured from-address, and a blank from uses it; any other sender, an active user's included, is
   refused. Every recipient must be an active onCourse user, whether or not a report block comes first. Both are
-  checked at the proposal and at Confirm, and the card shows the sender and every recipient. Beyond the decision, the
-  sender rule covers template messages too. The earlier suggestion to show how many records a template message matches
+  checked at the proposal and at Confirm, and the card shows the sender and every recipient. The sender rule covers
+  template messages too: built beyond the decision's "plain email", and kept by the user's decision, 2026-12-22. The
+  earlier suggestion to show how many records a template message matches
   now was not part of the decision and isn't built.
 
 ## Test results

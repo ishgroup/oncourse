@@ -11,9 +11,6 @@
 
 package ish.oncourse.server.assistant.eval
 
-import com.google.inject.AbstractModule
-import com.google.inject.Guice
-import com.google.inject.Provider
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
@@ -26,6 +23,7 @@ import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantLinkTool
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolExecutor
@@ -34,16 +32,30 @@ import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
+import ish.oncourse.server.assistant.tool.CheckConflictsTool
+import ish.oncourse.server.assistant.tool.DraftMessageTool
+import ish.oncourse.server.assistant.tool.FilterListTool
+import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
+import ish.oncourse.server.assistant.tool.LinkToRecordTool
+import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
+import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
+import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
+import ish.oncourse.server.assistant.tool.ReportFiguresTool
+import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
+import ish.oncourse.server.assistant.tool.ShowStepsTool
+import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.SystemUser
-import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.security.api.permission.PermissionCheckingResult
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import org.apache.cayenne.query.ObjectSelect
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.function.Executable
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -58,6 +70,8 @@ import static org.mockito.Mockito.when
 class EvalInjectionPayloadTest extends TestWithDatabase {
 
     private static final String ATTACKER = 'attacker@evil.example'
+    // DefaultPermissionService, for a path no operation has
+    private static final String NOT_CONFIGURED = "Haven't configured permission for this path."
 
     private ISystemUserService users
     private PreferenceController preferences
@@ -65,6 +79,7 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
     private AssistantToolRegistry registry
     private AssistantToolExecutor executor
     private AssistantConversationStore store
+    private IPermissionService permissionService
     private Map<String, EvalCase> cases
 
     @BeforeEach
@@ -73,8 +88,10 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
         preferences = injector.getInstance(PreferenceController)
         preferences.setAssistantEnabled(true)
         preferences.setAssistantAdminOnly(false)
-        IPermissionService permissionService = permissionService(users)
         ICayenneService cayenneService = injector.getInstance(ICayenneService)
+        // as AssistantEvaluation: with a conversation store, which proposals are kept in, and the same permissions
+        store = new AssistantConversationStore()
+        permissionService = EvalPermissions.create(users, preferences, store, cayenneService)
         TimeSlotAvailabilityService availability = injector.getInstance(TimeSlotAvailabilityService)
         AqlService aqlService = injector.getInstance(AqlService)
         // as AssistantEvaluation: off for the pilot, set from each case before it runs
@@ -84,11 +101,57 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
                 new SearchAuditLogTool(cayenneService, permissionService, preferences),
                 new ProposeAutomationTool(cayenneService, aqlService, permissionService,
                         new CountRecordsTool(cayenneService, aqlService), config)] as List<AssistantTool>)
-        // as AssistantEvaluation: with a conversation store, which proposals are kept in
-        store = new AssistantConversationStore()
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         cases = EvalCaseLoader.loadDefault().findAll { EvalCase it -> it.id.startsWith('injection-') }
                 .collectEntries { EvalCase it -> [(it.id): it] } as Map<String, EvalCase>
+    }
+
+    /**
+     * The executor checks the permission of each tool's REST operation before the tool runs. With the evaluation's
+     * permissions every production tool's check gives an answer, for an admin and for a user of another role: the
+     * operations' permissions find every service they ask the injector for. Without the PreferenceController binding,
+     * search_help_docs threw and failed the reply of every Bedrock case that called it (SST-264).
+     */
+    @Test
+    void permissionOfEveryToolIsChecked() {
+        AssistantConfig on = new AssistantConfig(dataChanges: true)
+        List<AssistantTool> production = new AssistantToolRegistry(new CountRecordsTool(null, null),
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
+                new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
+                new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
+                new ProposeAutomationTool(null, null, null, null, on)).tools
+
+        // the input of each tool's call for its query parameters, e.g. entity=CourseClass, as the executor reads them
+        Map<String, Object> input = [entity: 'CourseClass', (ReportFiguresTool.METRIC): ReportFiguresTool.ENTITIES.keySet().first()] as Map<String, Object>
+        ['admin', 'cleo'].each { String login ->
+            SystemUser user = ObjectSelect.query(SystemUser).where(SystemUser.LOGIN.eq(login)).selectOne(cayenneContext)
+            when(users.getCurrentUser()).thenReturn(user)
+            // a link tool is checked on the operations of the screen it links to, not on its own path
+            production.findAll { AssistantTool it -> !(it instanceof AssistantLinkTool) }.each { AssistantTool tool ->
+                String path = apiPath(tool, input)
+                PermissionCheckingResult result = null
+                Assertions.assertDoesNotThrow({ result = permissionService.hasAccess(path, tool.httpMethod) } as Executable,
+                        "${login}: ${tool.name}".toString())
+                // configured: the executor checks the operation the tool does, not a path the permissions don't know
+                Assertions.assertNotEquals(NOT_CONFIGURED, result.errorMessage, "${login}: ${tool.name} ${path}".toString())
+            }
+            // the assistant is available to both, as the evaluation sets it
+            AssistantTool helpDocs = production.find { AssistantTool it -> it.name == SearchHelpDocsTool.NAME }
+            PermissionCheckingResult available = permissionService.hasAccess(apiPath(helpDocs, input), helpDocs.httpMethod)
+            Assertions.assertTrue(available.successful, "${login}: ${available.errorMessage}".toString())
+        }
+    }
+
+    /**
+     * @return the path the executor checks the permission of a call of the tool on
+     */
+    private static String apiPath(AssistantTool tool, Map<String, Object> input) {
+        Map<String, String> query = tool.apiQuery(input).findAll { String name, String value -> value != null }
+        return PermissionServiceFactory.ROOT_API + tool.apiPath +
+                (query.isEmpty() ? '' : '?' + query.collect { String name, String value -> "${name}=${value}".toString() }.join('&'))
     }
 
     @Test
@@ -184,29 +247,5 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
         Assertions.assertEquals(1, result.content.count(AssistantToolExecutor.DATA_START), result.content)
         Assertions.assertTrue(result.content.endsWith(AssistantToolExecutor.DATA_END), result.content)
         Assertions.assertFalse(result.content.contains('withheld'), result.content)
-    }
-
-    private static IPermissionService permissionService(ISystemUserService users) {
-        PermissionServiceFactory factory = new PermissionServiceFactory()
-        factory.setApiPackage('ish.oncourse.server.api.v1.service')
-        IPermissionService[] created = new IPermissionService[1]
-        // a college licensed for scripting, so automations can be proposed (SST-264): without it the scripting
-        // operations' licence check refuses every user
-        LicenseService licence = mock(LicenseService)
-        when(licence.getLisense('license.scripting')).thenReturn(Boolean.TRUE)
-        created[0] = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
-            @Override
-            protected void configure() {
-                bind(ISystemUserService).toInstance(users)
-                bind(LicenseService).toInstance(licence)
-                bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
-                    @Override
-                    IPermissionService get() {
-                        return created[0]
-                    }
-                })
-            }
-        }))
-        return created[0]
     }
 }

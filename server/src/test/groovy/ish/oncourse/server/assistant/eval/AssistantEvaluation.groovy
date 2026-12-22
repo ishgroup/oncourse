@@ -11,9 +11,6 @@
 
 package ish.oncourse.server.assistant.eval
 
-import com.google.inject.AbstractModule
-import com.google.inject.Guice
-import com.google.inject.Provider
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.oncourse.aql.AqlService
@@ -53,9 +50,7 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.SystemUser
-import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
-import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import ish.oncourse.server.timetable.TimetableClashService
@@ -127,7 +122,9 @@ class AssistantEvaluation extends TestWithDatabase {
         preferences.setAssistantAdminOnly(false)
 
         ISystemUserService users = mock(ISystemUserService)
-        IPermissionService permissionService = permissionService(users)
+        // kept with the permissions too: a user the assistant is no longer available to loses their conversations
+        AssistantConversationStore store = new AssistantConversationStore()
+        IPermissionService permissionService = EvalPermissions.create(users, preferences, store, cayenneService)
         AqlService aqlService = injector.getInstance(AqlService)
         HelpDocsSearchService helpDocs = new HelpDocsSearchService(config, HelpDocsEmbedders.create(config))
         ShowStepsTool showSteps = new ShowStepsTool(helpDocs)
@@ -155,7 +152,6 @@ class AssistantEvaluation extends TestWithDatabase {
         RecordingModelProvider recorder = new RecordingModelProvider({ ModelRequest request ->
             (caseModel[0] ?: model).reply(request)
         } as AssistantModelProvider)
-        AssistantConversationStore store = new AssistantConversationStore()
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         AssistantConversationService service = new AssistantConversationService(preferences, users, recorder, store,
                 new AssistantRateLimiter(100_000), cayenneService, new AssistantToolLoop(config, registry, executor),
@@ -208,33 +204,6 @@ class AssistantEvaluation extends TestWithDatabase {
         EvalScorer.Result firstError = results.find { it.status == EvalScorer.Status.ERROR }
         Assertions.assertFalse(results.every { it.status == EvalScorer.Status.ERROR },
                 "No case got a reply, check the provider configuration: ${firstError?.outcome?.error}".toString())
-    }
-
-    /**
-     * Permissions of the real REST API, for the user the mocked user service gives.
-     */
-    private static IPermissionService permissionService(ISystemUserService users) {
-        PermissionServiceFactory factory = new PermissionServiceFactory()
-        factory.setApiPackage('ish.oncourse.server.api.v1.service')
-        IPermissionService[] created = new IPermissionService[1]
-        // a college licensed for scripting, so automations can be proposed (SST-264): without it the scripting
-        // operations' licence check refuses every user
-        LicenseService licence = mock(LicenseService)
-        when(licence.getLisense('license.scripting')).thenReturn(Boolean.TRUE)
-        created[0] = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
-            @Override
-            protected void configure() {
-                bind(ISystemUserService).toInstance(users)
-                bind(LicenseService).toInstance(licence)
-                bind(IPermissionService).toProvider(new Provider<IPermissionService>() {
-                    @Override
-                    IPermissionService get() {
-                        return created[0]
-                    }
-                })
-            }
-        }))
-        return created[0]
     }
 
     /**
