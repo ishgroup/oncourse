@@ -614,7 +614,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         draft.description = text(description)
         if (draft.description) {
-            if (draft.description.length() > MAX_DESCRIPTION_CHARS || AutomationBlocks.CONTROL.matcher(draft.description).find()) {
+            if (draft.description.length() > MAX_DESCRIPTION_CHARS || AutomationBlocks.invisible(draft.description)) {
                 throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
             }
             if (AutomationBlocks.holdsSecret(draft.description)) {

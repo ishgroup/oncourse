@@ -175,16 +175,18 @@ class AutomationBlocksTest {
                 [type: 'message', to: 'a@example.edu', subject: 'Attachment File', content: 'x'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment  file below'],
                 [type: 'message', to: 'a@example.edu', subject: 'Hi', content: 'See the attachment\nfile below'],
-                [type: 'message', to: 'a@example.edu', subject: 'attachment\u00A0file', content: 'x'],
         ].collect { it as Map<String, Object> }.each { Map<String, Object> block ->
             AssistantToolException e = Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([block]) } as Executable, block.toString())
             Assertions.assertTrue(e.message.contains('attachment file'), e.message)
             Assertions.assertFalse(e.message.contains('characters an automation block'), e.message)
         }
-        // U+FEFF between the words is refused as an invisible character (SST-264), before the words are checked
-        Assertions.assertThrows(AssistantToolException, {
-            AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'attachment\uFEFFfile', content: 'x']])
-        } as Executable)
+        // U+FEFF and U+00A0 between the words are refused as invisible characters (SST-264, F23), before the words are checked
+        ['attachment\uFEFFfile', 'attachment\u00A0file'].each { String subject ->
+            AssistantToolException e = Assertions.assertThrows(AssistantToolException, {
+                AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: subject, content: 'x']])
+            } as Executable)
+            Assertions.assertTrue(e.message.contains('characters an automation block'), e.message)
+        }
         // the words apart are fine
         Assertions.assertEquals(1, AutomationBlocks.read([[type: 'message', to: 'a@example.edu', subject: 'Your file',
                                                            content: 'The file is in the attachment.']]).size())
@@ -270,5 +272,68 @@ class AutomationBlocksTest {
         Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read('records = query { }') } as Executable)
         List<Object> eleven = (1..11).collect { [type: 'report', keycode: 'ish.report'] as Object }
         Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read(eleven) } as Executable)
+    }
+
+    /**
+     * Pen test P3: characters that show as nothing, strike a letter through or pad a value were accepted in the subject,
+     * the content, the description and the AQL. They are refused there now; letters of any script, accents and emoji
+     * aren't (SST-264, F23).
+     */
+    @Test
+    void invisibleAndBlankCharactersAreRefusedInEveryFreeTextField() {
+        List<String> invisible = ['\u3164', '\u115F', '\u1160', '\uFFA0', '\u2800', '\u034F', '\uFE0F', '\u180B',
+                                  new String(Character.toChars(0xE0100)), '\u0336', '\u20E0', '\u3000', '\u2003', '\u00A0',
+                                  '\uD800', '\uDC00', '\uE000', '\u0378', '\u202E', new String(Character.toChars(0xE0041))]
+        invisible.each { String c ->
+            String value = "Weekly report${c} for the office".toString()
+            String label = String.format('U+%04X', value.codePointAt(13))
+            Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([[type: 'message', to: 'a@b.co', subject: value, content: 'x']]) } as Executable, 'subject ' + label)
+            Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([[type: 'message', to: 'a@b.co', subject: 'x', content: value]]) } as Executable, 'content ' + label)
+            Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([[type: 'query', entity: 'Enrolment', query: "createdOn last week${c}".toString()]]) } as Executable, 'AQL ' + label)
+            Assertions.assertTrue(AutomationBlocks.invisible(value), 'description ' + label)
+        }
+        // a combining mark with no letter before it
+        Assertions.assertThrows(AssistantToolException, { AutomationBlocks.read([[type: 'message', to: 'a@b.co', subject: 'x \u0301x', content: 'x']]) } as Executable)
+
+        ['Café', 'Cafe\u0301', '\u6BCE\u9031\u306E\u5831\u544A', '\u062A\u0642\u0631\u064A\u0631', 'Weekly report \uD83D\uDE00',
+         'Привет', 'Ünïcödé, plain'].each { String value ->
+            AutomationBlocks.read([[type: 'message', to: 'a@b.co', subject: value, content: value]])
+            Assertions.assertFalse(AutomationBlocks.invisible(value), value)
+        }
+    }
+
+    /**
+     * Pen test P8: deeply nested parentheses overflowed the stack of Groovy's parser, so saving one threw
+     * StackOverflowError instead of refusing it. Both readers refuse such a body now, and a body longer than any of
+     * approved blocks isn't read (SST-264, F22).
+     */
+    @Test
+    void oddBodiesAreRefusedNeverThrown() {
+        String nested = '\nrecords = query {\n    entity "Enrolment"\n    query "x"\n  }\n\n' + '(' * 20000 + ')' * 20000
+        Assertions.assertNull(AutomationBlocks.parse(nested))
+        Assertions.assertNull(AutomationBlocks.compiledBlocks(nested))
+        Assertions.assertNull(AutomationBlocks.normalise(nested))
+        Assertions.assertFalse(AutomationBlocks.compiledShapeAllowed(nested))
+
+        String oversized = AutomationBlocks.render(AutomationBlocks.read([[type: 'message', to: 'a@b.co', subject: 'x', content: 'y' * 4000]])) * 20
+        Assertions.assertTrue(oversized.length() > AutomationBlocks.MAX_BODY_CHARS)
+        Assertions.assertNull(AutomationBlocks.parse(oversized))
+        Assertions.assertNull(AutomationBlocks.compiledBlocks(oversized))
+
+        // the longest AQL a query block holds, read in a thread with a small stack
+        String aql = 'id > 0 and ' * 90 + 'id > 0'
+        String body = AutomationBlocks.render(AutomationBlocks.read([[type: 'query', entity: 'Enrolment', query: aql]]))
+        Object[] outcome = new Object[1]
+        Thread small = new Thread(null, { ->
+            try {
+                outcome[0] = AutomationBlocks.parse(body)
+            } catch (Throwable t) {
+                outcome[0] = t
+            }
+        } as Runnable, 'small stack', 256 * 1024)
+        small.start()
+        small.join()
+        Assertions.assertTrue(outcome[0] instanceof List, String.valueOf(outcome[0]))
+        Assertions.assertEquals(aql, ((outcome[0] as List)[0] as AutomationBlocks.Block).get(AutomationBlocks.AQL))
     }
 }

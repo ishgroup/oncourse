@@ -77,6 +77,11 @@ final class AutomationBlocks {
     static final int MAX_TEXT_CHARS = 200
     static final int MAX_AQL_CHARS = 1000
     static final int MAX_CONTENT_CHARS = 4000
+    /**
+     * Longer than any body of approved blocks can be (at most 10 blocks, each well under 6,000 characters): a longer
+     * one isn't read at all (SST-264, F22)
+     */
+    static final int MAX_BODY_CHARS = 64000
 
     /**
      * The variable the query block sets and the message and report blocks read, as the editor names it by default.
@@ -93,11 +98,39 @@ final class AutomationBlocks {
     // AQL keeps its quotes: they are escaped as the editor escapes them
     private static final Pattern AQL_CODE_CHARS = ~/[\$\\{}`]/
     /**
-     * Control characters but the newline, Unicode's included (e.g. U+0085), format characters (bidi controls such as
-     * U+202E, zero-width characters, U+FEFF, soft hyphens) and the line and paragraph separators U+2028 and U+2029:
-     * characters a person reviewing the card can't see, or that make a value read differently than it runs (SST-264).
+     * Characters a person reviewing the card can't see, or that make a value read differently than it runs (SST-264):
+     * <ul>
+     *     <li>control characters but the newline, Unicode's included (e.g. U+0085), format characters (bidi controls
+     *     such as U+202E, zero-width characters, U+FEFF, soft hyphens) and the line and paragraph separators U+2028 and
+     *     U+2029;</li>
+     *     <li>lone surrogates, private use and unassigned code points; the Hangul fillers and the braille blank, which
+     *     show as nothing; the combining grapheme joiner, variation selectors, the overlay marks that strike a letter
+     *     through, enclosing marks, and a combining mark with no letter before it; spaces other than the plain space
+     *     (F23, pen test P3).</li>
+     * </ul>
+     * Letters of any script, accents on them (composed or not) and emoji without a variation selector are plain text.
+     * Lone surrogates aren't in the pattern, because a matcher also starts inside a surrogate pair and would refuse
+     * every emoji: {@link #invisible} checks them.
      */
-    static final Pattern CONTROL = ~/[[\p{Cc}\p{Cf}\u2028\u2029]&&[^\n]]/
+    static final Pattern CONTROL = ~/[[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Me}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800\u034F\u0334-\u0338\uFE00-\uFE0F\u180B-\u180F\x{E0100}-\x{E01EF}]&&[^\n]]|[\p{Zs}&&[^ ]]|(?:^|\s)\p{M}/
+    /**
+     * Whether a value holds a character of {@link #CONTROL} or a lone surrogate (SST-264, F23).
+     */
+    static boolean invisible(String value) {
+        if (CONTROL.matcher(value).find()) {
+            return true
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i)
+            if (Character.isHighSurrogate(c) && i + 1 < value.length() && Character.isLowSurrogate(value.charAt(i + 1))) {
+                i++
+            } else if (Character.isSurrogate(c)) {
+                return true
+            }
+        }
+        return false
+    }
+
     /**
      * Exactly the characters JavaScript's \s matches, which the editor's regular expressions use: ECMAScript's
      * WhiteSpace (tab, vertical tab, form feed, U+FEFF and every Zs space separator: space, U+00A0, U+1680,
@@ -333,7 +366,7 @@ final class AutomationBlocks {
     }
 
     private static String plain(String field, String value, Pattern codeChars) {
-        if (CONTROL.matcher(value).find() || codeChars.matcher(value).find() || value.contains(CARD_MARKER)) {
+        if (invisible(value) || codeChars.matcher(value).find() || value.contains(CARD_MARKER)) {
             String allowedQuotes = codeChars.is(AQL_CODE_CHARS) ? '' : ', quotes'
             return "${field} has characters an automation block can't hold: \$, backslashes${allowedQuotes}, braces, backticks, or invisible or control characters. Blocks hold plain values, never Groovy code.".toString()
         }
@@ -402,7 +435,9 @@ final class AutomationBlocks {
         }
     }
 
-    private static final Pattern QUERY_BLOCK = ~/\n${RECORDS} = query \{\n    entity "([A-Za-z]{1,40})"\n    query "((?:[^"\\\n]|\\")*)"\n  \}\n\n/
+    // possessive: the two alternatives never match the same text, so this matches what a greedy group matches, without
+    // a stack frame per character (SST-264, F22)
+    private static final Pattern QUERY_BLOCK = ~/\n${RECORDS} = query \{\n    entity "([A-Za-z]{1,40})"\n    query "((?:[^"\\\n]++|\\")*+)"\n  \}\n\n/
     private static final Pattern MESSAGE_BLOCK = ~/\nmessage \{\n    ([^{}]*?)\n    attachment file\n  \}\n\n/
     private static final Pattern REPORT_BLOCK = ~/\nfile = report \{\n    ([^{}]*?)\n    record ${RECORDS}\n  \}\n\n/
     private static final Pattern FIELD_LINE = ~/(?s)([A-Za-z]+) (?:"""([^"]*)"""|"([^"]*)")/
@@ -415,9 +450,18 @@ final class AutomationBlocks {
      * @return the blocks, or null if the body is anything but approved blocks
      */
     static List<Block> parse(String body) {
-        if (body == null || body.empty) {
+        if (body == null || body.empty || body.length() > MAX_BODY_CHARS) {
             return null
         }
+        try {
+            return parseBlocks(body)
+        } catch (StackOverflowError ignored) {
+            // a body the patterns can't read is refused, never an error: SST-264, F22
+            return null
+        }
+    }
+
+    private static List<Block> parseBlocks(String body) {
         List<Block> blocks = []
         int position = 0
         while (position < body.length()) {
@@ -496,7 +540,7 @@ final class AutomationBlocks {
      * @return the blocks, or null if the body is anything but approved blocks of plain values
      */
     static List<Block> compiledBlocks(String body) {
-        if (body == null || !body.trim()) {
+        if (body == null || !body.trim() || body.length() > MAX_BODY_CHARS) {
             return null
         }
         PrefixShape prefix = PrefixShape.get()
@@ -564,7 +608,8 @@ final class AutomationBlocks {
             unit.completePhase()
             unit.convert()
             return unit.errorCollector.hasErrors() ? null : unit.AST
-        } catch (Exception ignored) {
+        } catch (Exception | StackOverflowError ignored) {
+            // e.g. deeply nested parentheses: refused, never an error (SST-264, F22)
             return null
         }
     }
