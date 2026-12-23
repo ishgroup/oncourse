@@ -33,6 +33,7 @@ import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.map.ObjEntity
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.validation.SimpleValidationFailure
 import org.apache.cayenne.validation.ValidationException
@@ -113,12 +114,13 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             'On edit'               : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.UPDATE, null, true, false),
             'On create and edit'    : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.CREATE_OR_UPDATE, null, true, false),
             'On delete'             : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.REMOVE, null, true, false),
-            'Enrolment successful'  : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_SUCCESSFUL, false, false),
-            'Enrolment cancelled'   : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_CANCELLED, false, false),
-            'Class cancelled'       : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_CANCELLED, false, false),
-            'Class published on web': new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_PUBLISHED, false, false),
-            'Payslip approved'      : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_APPROVED, false, false),
-            'Payslip paid'          : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_PAID, false, false),
+            // the record each event carries, as it is posted: EnrolmentSuccessfulListener, CancelEnrolmentService,
+            // CancelClassHelper and ClassPublishListener. The Payslip events aren't offered: the assistant doesn't work
+            // with payslips (SST-264, F16)
+            'Enrolment successful'  : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.ENROLMENT_SUCCESSFUL, 'Enrolment'),
+            'Enrolment cancelled'   : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.ENROLMENT_CANCELLED, 'Enrolment'),
+            'Class cancelled'       : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.CLASS_CANCELLED, 'CourseClass'),
+            'Class published on web': new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.CLASS_PUBLISHED, 'CourseClass'),
     ].asImmutable() as Map<String, Trigger>
 
     /**
@@ -145,6 +147,10 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
         final SystemEventType systemEvent
         final boolean entityRequired
         final boolean entityAllowed
+        /**
+         * The entity of the record an onCourse event carries, which the automation gets as its records, or null
+         */
+        final String eventEntity
 
         Trigger(TriggerType type, EntityEvent entityEvent, SystemEventType systemEvent, boolean entityRequired,
                 boolean entityOptional) {
@@ -153,6 +159,16 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             this.systemEvent = systemEvent
             this.entityRequired = entityRequired
             this.entityAllowed = entityRequired || entityOptional
+            this.eventEntity = null
+        }
+
+        Trigger(TriggerType type, SystemEventType systemEvent, String eventEntity) {
+            this.type = type
+            this.entityEvent = null
+            this.systemEvent = systemEvent
+            this.entityRequired = false
+            this.entityAllowed = false
+            this.eventEntity = eventEntity
         }
     }
 
@@ -284,15 +300,16 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * The records the automation reads when it runs: the trigger's entity and those its queries find. The user's role
-     * must allow viewing them.
+     * The records the automation reads when it runs: the trigger's entity, or the record of its onCourse event, and
+     * those its queries find. The user's role must allow viewing them.
      */
     @Override
     List<String> viewedEntities(Map<String, Object> input) {
         Draft draft = draft(input)
         List<String> entities = []
-        if (draft.entity) {
-            entities.add(draft.entity)
+        String triggering = triggeringEntity(draft)
+        if (triggering) {
+            entities.add(triggering)
         }
         draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }.each { AutomationBlocks.Block it ->
             entities.add(it.get(AutomationBlocks.ENTITY))
@@ -307,7 +324,15 @@ proposes and that it is saved disabled, and never say the automation was saved o
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
-        for (AutomationBlocks.Block block : draft(input).blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }) {
+        Draft draft = draft(input)
+        String event = TRIGGERS.get(draft.triggerName).eventEntity
+        if (event) {
+            ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): event] as Map<String, Object>)
+            if (access.denied || access.unsupported) {
+                return new ToolDataAccess(access.denied, access.deniedEntity, access.unsupported, new TreeSet<String>())
+            }
+        }
+        for (AutomationBlocks.Block block : draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }) {
             ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): block.get(AutomationBlocks.ENTITY),
                                                              (CountRecordsTool.AQL)   : block.get(AutomationBlocks.AQL)] as Map<String, Object>)
             if (access.denied || access.unsupported) {
@@ -662,7 +687,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
                         if (emailTemplate == null) {
                             return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
                         }
-                        String problem = recordsMismatch('email template', 'message', emailTemplate.entity, recordsEntity(draft, index))
+                        String problem = recordsMismatch('email template', 'message', emailTemplate.entity, recordsEntity(draft, index)) ?:
+                                recordsAccessProblem('email template', emailTemplate.entity, context)
                         if (problem) {
                             return problem
                         }
@@ -673,7 +699,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     if (report == null) {
                         return 'There is no PDF report with that key code. Find its key code on the PDF reports screen, or ask the user.'
                     }
-                    String problem = recordsMismatch('PDF report', 'report block', report.entity, recordsEntity(draft, index))
+                    String problem = recordsMismatch('PDF report', 'report block', report.entity, recordsEntity(draft, index)) ?:
+                            recordsAccessProblem('PDF report', report.entity, context)
                     if (problem) {
                         return problem
                     }
@@ -685,7 +712,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
 
     /**
      * The records a block gets when the automation runs: those of the last query block before it, or else the
-     * triggering records, of the trigger's entity. Null when they aren't known, e.g. those of an onCourse event.
+     * triggering records, of the trigger's entity or the record of its onCourse event. Null when there are none, on a
+     * schedule or On demand without an entity.
      *
      * @return the entity of the records the block at the index gets, or null
      */
@@ -695,8 +723,46 @@ proposes and that it is saved disabled, and never say the automation was saved o
                 return draft.blocks[i].get(AutomationBlocks.ENTITY)
             }
         }
+        return triggeringEntity(draft)
+    }
+
+    /**
+     * @return the entity of the triggering records: the trigger's entity, or the record of its onCourse event, or null
+     */
+    static String triggeringEntity(Draft draft) {
         Trigger trigger = TRIGGERS.get(draft.triggerName)
+        if (trigger.type == TriggerType.ONCOURSE_EVENT) {
+            return trigger.eventEntity
+        }
         return trigger.type == TriggerType.ENTITY_EVENT || trigger.type == TriggerType.ON_DEMAND ? draft.entity : null
+    }
+
+    /**
+     * The records an email template or a PDF report is for are read when the automation runs, whatever records the
+     * block gets: as for a query, they must be data the assistant works with and the user's role must allow viewing
+     * them (SST-264, F16). Checked at the proposal and again at Confirm.
+     *
+     * @return why the template or the report can't be used, or null
+     */
+    private String recordsAccessProblem(String what, String entity, ObjectContext context) {
+        String name = entity?.trim()
+        ObjEntity objEntity = name ==~ /[A-Za-z]+/ ? context.entityResolver.getObjEntity(name) : null
+        if (objEntity == null) {
+            return "That ${what} is for records the onCourse Assistant can't work with. Choose another, or ask the user.".toString()
+        }
+        ToolDataAccess access = AqlDataAccess.of(objEntity, null, context.entityResolver)
+        if (access.denied) {
+            return "That ${what} is for ${objEntity.name} records, which hold ${access.denied}: the onCourse Assistant never works with them, for any user, admins included.".toString()
+        }
+        if (access.unsupported) {
+            return "That ${what} is for ${objEntity.name} records, which the onCourse Assistant can't work with. Choose another, or ask the user.".toString()
+        }
+        String path = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?' +
+                AssistantDenyList.ENTITY_PARAM + '=' + objEntity.name
+        if (!permissionService.hasAccess(path, HttpMethod.GET).successful) {
+            return "Refused: your role doesn't allow viewing ${objEntity.name} records, which that ${what} is for.".toString()
+        }
+        return null
     }
 
     /**
@@ -710,7 +776,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * When the records a block gets aren't known here, e.g. those of an onCourse event, or there are none, on a
+     * When there are no records a block gets, on a
      * schedule with no query before it, nothing is compared: the proposal warns of a block with no records instead
      * (SST-263, {@link #noRecordsWarnings}). A template or a report without an entity is refused whatever it gets.
      *

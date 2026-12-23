@@ -98,6 +98,7 @@ import static org.mockito.Mockito.when
 @DatabaseSetup(value = 'ish/oncourse/server/assistant/assistantAutomationDraftDataSet.xml')
 class AssistantAutomationDraftTest extends TestWithDatabase {
 
+    private static final Long ADMIN_ID = 1L
     private static final Long SAM_ID = 2L
     private static final Long VERA_ID = 3L
 
@@ -315,6 +316,82 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 (refused.response.entity as ValidationErrorDTO).errorMessage)
         Assertions.assertNull(automation(NAME))
         Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    /**
+     * An onCourse event gives the automation the record it carries, e.g. the enrolment of Enrolment successful: the
+     * user's role must allow viewing it, at the proposal and again at Confirm (SST-264, F16; pen test P2).
+     */
+    @Test
+    void eventTriggerReadsTheRecordOfItsEvent() {
+        Map<String, Object> viaEvent = [name   : 'Via event', description: '',
+                                        trigger: [type: 'Enrolment successful', entity: '', schedule: ''],
+                                        blocks : [[type: 'message', template: 'ish.email.enrolmentConfirmation']]] as Map<String, Object>
+        AssistantChangeSet changeSet = proposed(SAM_ID, viaEvent)
+        ObjectContext other = cayenneService.newContext
+        other.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(other))
+        other.commitChanges()
+
+        ModelToolResult refused = propose(SAM_ID, viaEvent, false, [])
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.contains("doesn't allow viewing Enrolment records"), refused.content)
+        ForbiddenException atConfirm = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals("Refused: your role doesn't allow viewing Enrolment records, which this reads.",
+                (atConfirm.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation('Via event'))
+    }
+
+    /**
+     * Pen test P2: Class cancelled with a report for Outcome records was proposed and saved, as nothing was compared for
+     * an onCourse event. Now its records are the class's, so the report doesn't fit them; and a template or a report for
+     * records the assistant never works with, or can't check, is refused whatever records the block gets.
+     */
+    @Test
+    void templateOrReportOfAnEventTriggerFitsItsRecordsAndIsCheckedLikeAQuery() {
+        createReport('test.outcomeReport', 'Outcome')
+        createReport('test.payLineReport', 'PayLine')
+        createReport('test.classReport', 'CourseClass')
+        Closure<Map<String, Object>> reported = { String name, Map<String, String> trigger, String report ->
+            return [name   : name, description: '', trigger: trigger,
+                    blocks : [[type: 'report', keycode: report],
+                              [type: 'message', to: 'sam@example.edu', subject: 'Report', content: 'Attached.']]] as Map<String, Object>
+        }
+        Map<String, String> cancelled = [type: 'Class cancelled', entity: '', schedule: '']
+        Map<String, String> hourly = [type: 'Schedule', entity: '', schedule: 'Hourly']
+
+        ModelToolResult outcomes = propose(ADMIN_ID, reported('Outcomes', cancelled, 'test.outcomeReport'), false, [])
+        Assertions.assertTrue(outcomes.error)
+        Assertions.assertTrue(outcomes.content.contains('That PDF report is for Outcome records, but the report block gets CourseClass records'), outcomes.content)
+
+        ModelToolResult unrelated = propose(ADMIN_ID, reported('Outcomes hourly', hourly, 'test.outcomeReport'), false, [])
+        Assertions.assertTrue(unrelated.error)
+        Assertions.assertTrue(unrelated.content.contains('That PDF report is for Outcome records, which hold ' + AssistantDenyList.CERTIFICATES), unrelated.content)
+
+        ModelToolResult payLines = propose(ADMIN_ID, reported('Pay lines hourly', hourly, 'test.payLineReport'), false, [])
+        Assertions.assertTrue(payLines.error)
+        Assertions.assertTrue(payLines.content.contains("That PDF report is for PayLine records, which the onCourse Assistant can't work with"), payLines.content)
+
+        // the class's own report fits
+        proposed(ADMIN_ID, reported('Class report', cancelled, 'test.classReport'))
+    }
+
+    /**
+     * Every onCourse event the assistant offers gives records it works with; the Payslip events aren't offered.
+     */
+    @Test
+    void everyEventTriggerOfferedGivesRecordsTheAssistantWorksWith() {
+        ['Enrolment successful', 'Enrolment cancelled', 'Class cancelled', 'Class published on web'].eachWithIndex { String event, int index ->
+            proposed(ADMIN_ID, [name   : "Event ${index}".toString(), description: '',
+                                trigger: [type: event, entity: '', schedule: ''],
+                                blocks : [[type: 'query', entity: 'CourseClass', query: 'isCancelled is false']]] as Map<String, Object>)
+        }
+        ['Payslip approved', 'Payslip paid'].each { String event ->
+            ModelToolResult refused = propose(ADMIN_ID, [name   : 'Payslips', description: '',
+                                                        trigger: [type: event, entity: '', schedule: ''],
+                                                        blocks : [[type: 'query', entity: 'CourseClass', query: 'isCancelled is false']]] as Map<String, Object>, false, [])
+            Assertions.assertTrue(refused.error)
+            Assertions.assertTrue(refused.content.contains("The trigger's type must be one of"), refused.content)
+        }
     }
 
     /**
@@ -888,6 +965,17 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         return [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
                 [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
                 [type: 'message', to: to, subject: 'Weekly enrolments', content: 'The enrolments of the week are attached.']] as List<Object>
+    }
+
+    private void createReport(String keyCode, String entity) {
+        ObjectContext context = cayenneService.newContext
+        Report report = context.newObject(Report)
+        report.name = keyCode
+        report.keyCode = keyCode
+        report.entity = entity
+        report.body = '<jasperReport/>'
+        report.automationStatus = AutomationStatus.ENABLED
+        context.commitChanges()
     }
 
     private void createReport() {
