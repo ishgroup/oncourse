@@ -73,6 +73,11 @@ Duplicate and import (plan A4): the Scripts screen has no Duplicate action, and 
 `assistant.` is only limited by the guard to approved blocks, so taking that prefix gives no extra rights.
 `AssistantScriptGuard.isAssistantScript` matches the lowercase prefix only, as the assistant writes it; no other code
 treats a key code as assistant-made, so `Assistant.x` is an ordinary college automation (accepted, finding F12).
+An `assistant.*` automation that already has options or variables (as a build before the guard could have left it)
+is refused at every save that keeps them, enabling included, by design (A4, C4); the way out is to remove them, on the
+Automations screen (Technical info, by reading the client), through the REST API or through configs, which saves it
+without them, or to delete the automation (`AssistantScriptGuardTest.automationWithBindingsIsRefusedUntilTheyAreRemoved`,
+`configsUploadWithoutThemRemovesTheBindings`, `automationWithBindingsCanBeDeleted`; PR #1667 review).
 
 ### Where record text reaches the model
 

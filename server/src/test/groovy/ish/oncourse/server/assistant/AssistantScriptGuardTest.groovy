@@ -30,6 +30,7 @@ import ish.oncourse.server.scripting.GroovyScriptService
 import ish.oncourse.server.scripting.ScriptParameters
 import ish.scripting.ScriptResult
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.query.SelectById
 import org.apache.cayenne.validation.ValidationException
 import org.junit.jupiter.api.Assertions
@@ -49,6 +50,7 @@ import java.lang.reflect.Field
 class AssistantScriptGuardTest extends TestWithDatabase {
 
     private static final Long ASSISTANT_ID = 1L
+    private static final Long WITH_BINDINGS_ID = 3L
     private static final Long COLLEGE_ID = 2L
     private static final String BODY = '\nrecords = query {\n    entity "Enrolment"\n    query "createdOn last week"\n  }\n\n' +
             '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n'
@@ -204,6 +206,74 @@ class AssistantScriptGuardTest extends TestWithDatabase {
         Assertions.assertThrows(ValidationException, { context.commitChanges() } as Executable)
         context.rollbackChanges()
         Assertions.assertTrue(script(ASSISTANT_ID).automationBindings.empty)
+    }
+
+    /**
+     * PR #1667 review: an automation of the assistant that already has an option and a variable (automation 3), as a
+     * build before the guard could have left it, is refused whenever it is saved with them, by design (A4). Through the
+     * REST API, saving it with both lists empty removes them and saves it.
+     */
+    @Test
+    void automationWithBindingsIsRefusedUntilTheyAreRemoved() {
+        ScriptApiService api = scriptApi()
+        Script stuck = script(WITH_BINDINGS_ID)
+        Assertions.assertEquals(1, stuck.options.size())
+        Assertions.assertEquals(1, stuck.variables.size())
+        Assertions.assertEquals(AssistantScriptGuard.HAS_BINDINGS, AssistantScriptGuard.problem(stuck))
+
+        // kept as they are: refused through the REST API and through configs, and nothing changes
+        ScriptDTO unchanged = api.get(WITH_BINDINGS_ID)
+        Assertions.assertEquals(1, unchanged.options.size())
+        Assertions.assertEquals(1, unchanged.variables.size())
+        unchanged.status = AutomationStatusDTO.ENABLED
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { api.update(WITH_BINDINGS_ID, unchanged) } as Executable)
+        Assertions.assertEquals(AssistantScriptGuard.HAS_BINDINGS, (refused.response.entity as ValidationErrorDTO).errorMessage)
+        ValidationException refusedConfigs = Assertions.assertThrows(ValidationException, {
+            api.updateConfigs(WITH_BINDINGS_ID, 'options:\n  - name: threshold\n    dataType: TEXT\n    value: "x"\n' +
+                    'variables:\n  - name: note\n    label: Note\n    dataType: TEXT\n')
+        } as Executable)
+        Assertions.assertTrue(refusedConfigs.message.contains(AssistantScriptGuard.HAS_BINDINGS), refusedConfigs.message)
+        Assertions.assertEquals(2, script(WITH_BINDINGS_ID).automationBindings.size())
+        Assertions.assertNotEquals(AutomationStatus.ENABLED, script(WITH_BINDINGS_ID).automationStatus)
+
+        // both removed through the REST API: saved, and enabled with it
+        ScriptDTO removed = api.get(WITH_BINDINGS_ID)
+        removed.options = []
+        removed.variables = []
+        removed.status = AutomationStatusDTO.ENABLED
+        api.update(WITH_BINDINGS_ID, removed)
+        Script saved = script(WITH_BINDINGS_ID)
+        Assertions.assertTrue(saved.automationBindings.empty)
+        Assertions.assertEquals(AutomationStatus.ENABLED, saved.automationStatus)
+        Assertions.assertEquals(BODY, saved.script)
+        Assertions.assertNull(AssistantScriptGuard.problem(saved))
+    }
+
+    /**
+     * A configs upload without them removes the option and the variable of an automation with bindings too: the
+     * automation is saved only once they are gone (PR #1667 review).
+     */
+    @Test
+    void configsUploadWithoutThemRemovesTheBindings() {
+        ScriptApiService api = scriptApi()
+        api.updateConfigs(WITH_BINDINGS_ID, 'options: []\nvariables: []\n')
+        Script saved = script(WITH_BINDINGS_ID)
+        Assertions.assertTrue(saved.automationBindings.empty)
+        Assertions.assertEquals(BODY, saved.script)
+        Assertions.assertNull(AssistantScriptGuard.problem(saved))
+    }
+
+    /**
+     * An automation of the assistant that still has its option and variable can be deleted through the REST API, and
+     * its bindings go with it.
+     */
+    @Test
+    void automationWithBindingsCanBeDeleted() {
+        ScriptApiService api = scriptApi()
+        Assertions.assertEquals(2, script(WITH_BINDINGS_ID).automationBindings.size())
+        api.remove(WITH_BINDINGS_ID)
+        Assertions.assertNull(SelectById.query(Script, WITH_BINDINGS_ID).selectOne(cayenneService.newContext))
+        Assertions.assertEquals(0L, ObjectSelect.query(ScriptAutomationBinding).selectCount(cayenneService.newContext))
     }
 
     /**

@@ -4,7 +4,8 @@
 
   Automation 1 "Weekly enrolment confirmations" (assistant.weekly-enrolment-confirmations), installed but disabled, On
   demand: approved blocks, a query and a template message. Automation 2 "College automation" (custom.college), the
-  college's own Groovy.
+  college's own Groovy. Automation 3 "Automation with bindings" (assistant.with-bindings), the same blocks with an
+  option and a variable, as a build before the guard could have left it: inserted below Cayenne's validation.
 -->
 <dataset>
   <Script id="1" name="Weekly enrolment confirmations" keyCode="assistant.weekly-enrolment-confirmations"
@@ -12,4 +13,11 @@
           enabled="1" triggerType="4" entityClass="Enrolment" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <Script id="2" name="College automation" keyCode="custom.college" script="logger.info('college')"
           enabled="1" triggerType="4" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Script id="3" name="Automation with bindings" keyCode="assistant.with-bindings"
+          script="&#10;records = query {&#10;    entity &quot;Enrolment&quot;&#10;    query &quot;createdOn last week&quot;&#10;  }&#10;&#10;&#10;message {&#10;    template &quot;ish.email.enrolmentConfirmation&quot;&#10;&#9;&#9;record records&#10;    attachment file&#10;  }&#10;&#10;"
+          enabled="1" triggerType="4" entityClass="Enrolment" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <AutomationBinding id="31" entityIdentifier="Script" entityRecordId="3" name="threshold" value="x" dataType="0" listOrder="0"
+                     createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <AutomationBinding id="32" entityIdentifier="Script" entityRecordId="3" name="note" lable="Note" dataType="0" listOrder="0"
+                     createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 </dataset>
