@@ -12,6 +12,7 @@
 package ish.oncourse.server.api.service
 
 import com.google.inject.Inject
+import ish.common.types.AutomationStatus
 import ish.common.types.EntityEvent
 import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
@@ -20,6 +21,7 @@ import ish.oncourse.server.api.dao.ScriptDao
 import ish.oncourse.server.assistant.AssistantScriptGuard
 import ish.oncourse.server.api.v1.function.export.ExportFunctions
 import ish.oncourse.server.api.v1.model.*
+import ish.oncourse.server.api.validation.EntityValidator
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.glue.CayenneDataObject
@@ -29,6 +31,8 @@ import ish.oncourse.server.configs.ScriptModel
 import ish.oncourse.server.scripting.GroovyScriptService
 import ish.oncourse.server.scripting.ScriptParameters
 import ish.oncourse.server.scripting.validation.ScriptValidator
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.users.SystemUserService
 import ish.oncourse.types.AuditAction
 import ish.scripting.CronExpressionType
@@ -42,9 +46,11 @@ import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
 import javax.servlet.http.HttpServletResponse
+import javax.ws.rs.HttpMethod
 import javax.ws.rs.ServerErrorException
 import javax.ws.rs.core.Context
 import javax.ws.rs.core.Response
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.Callable
 import java.util.function.BiConsumer
 
@@ -68,6 +74,9 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
 
     @Inject
     private ExecutorManager executorManager
+
+    @Inject
+    private IPermissionService permissionService
 
     @Context
     private HttpServletResponse response
@@ -419,6 +428,10 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
 
         ObjectContext context = cayenneService.newContext
         Script script = getEntityAndValidateExistence(context, request.scriptId)
+        String refusal = executeRefusal(script)
+        if (refusal) {
+            EntityValidator.throwForbiddenErrorException(new ValidationErrorDTO(script.id?.toString(), null, refusal))
+        }
         Map<String, Object> variables = getVariablesMap(request.variables, script)
 
         if (script.entity) {
@@ -428,6 +441,49 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
             return executeScript(script, variables)
 
         }
+    }
+
+    static final String DISABLED_ASSISTANT_AUTOMATION = 'An automation of the onCourse Assistant runs only once a person ' +
+            'enables it on the Automations screen.'
+    static final String ASSISTANT_AUTOMATION_NOT_ON_DEMAND = 'An automation of the onCourse Assistant runs on demand only ' +
+            'if its trigger is On demand.'
+    static final String DISABLED_SCRIPT = 'This automation isn\'t enabled. Only someone allowed to edit automations can run it.'
+
+    /**
+     * Who may run a script on demand, before any record is selected (SST-264, F15). Saving disabled is what keeps an
+     * automation from running until a person enables it, and every role may view automations, so viewing them isn't
+     * enough to run one that isn't enabled:
+     * <ul>
+     *     <li>an automation of the onCourse Assistant runs only once enabled, and only if its trigger is On demand, for
+     *     anyone, admins included;</li>
+     *     <li>another script that isn't enabled runs only for someone allowed to edit it, as its author does from the
+     *     Automations screen to try it before enabling it;</li>
+     *     <li>the records a script runs on are selected only if the user's role allows viewing them, as their list
+     *     needs.</li>
+     * </ul>
+     *
+     * @return why the user may not run the script, or null
+     */
+    String executeRefusal(Script script) {
+        boolean assistant = AssistantScriptGuard.isAssistantScript(script.keyCode)
+        if (script.automationStatus != AutomationStatus.ENABLED) {
+            if (assistant) {
+                return DISABLED_ASSISTANT_AUTOMATION
+            }
+            if (!permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/entity/script/' + script.id, HttpMethod.PUT).successful) {
+                return DISABLED_SCRIPT
+            }
+        }
+        if (assistant && script.triggerType != TriggerType.ON_DEMAND) {
+            return ASSISTANT_AUTOMATION_NOT_ON_DEMAND
+        }
+        if (script.entity) {
+            String path = PermissionServiceFactory.ROOT_API + '/v1/list/plain?entity=' + URLEncoder.encode(script.entity, StandardCharsets.UTF_8)
+            if (!permissionService.hasAccess(path, HttpMethod.GET).successful) {
+                return "Your role doesn't allow viewing ${script.entity} records, which this automation runs on.".toString()
+            }
+        }
+        return null
     }
 
     ScriptResult getResult (String proccessId) {
