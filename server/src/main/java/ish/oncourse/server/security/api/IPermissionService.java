@@ -14,6 +14,7 @@ package ish.oncourse.server.security.api;
 import ish.common.types.KeyCode;
 import ish.oncourse.server.cayenne.SystemUser;
 import ish.oncourse.server.security.api.permission.PermissionCheckingResult;
+import ish.oncourse.server.security.api.permission.RequiredAccess;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -40,6 +41,16 @@ public interface IPermissionService {
      * @return result of permissions checking.
      */
     PermissionCheckingResult hasAccess(String path, String method);
+
+    /**
+     * Tells which access key and rights the main permission of a path checks, so the caller can find the roles that
+     * grant them.
+     * @param path - path to check, with the query string the permission depends on, e.g. /a/v1/list/count?entity=Room
+     * @param method - method to check
+     * @return the access key and rights, or null when the path has no permission or its main permission doesn't
+     * check an access key (open, admin only or unknown entity)
+     */
+    RequiredAccess requiredAccess(String path, String method);
 
     /**
      * Checks that user which was returned from ISystemUserService implementation can do action with some

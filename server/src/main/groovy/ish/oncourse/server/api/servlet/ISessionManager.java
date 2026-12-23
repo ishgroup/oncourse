@@ -22,6 +22,13 @@ public interface ISessionManager {
 
     SystemUser getCurrentUser();
 
+    /**
+     * @return id of the session of the current request, or null when it has none
+     */
+    default String getCurrentSessionId() {
+        return null;
+    }
+
     boolean checkConcurrentUsersLimit(SystemUser user, Integer count, Date timeoutThreshold);
 
     Integer getLoggedInUsersCount(Date timeoutThreshold);

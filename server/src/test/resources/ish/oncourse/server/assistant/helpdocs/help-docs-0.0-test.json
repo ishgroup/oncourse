@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "release": "0.0-test",
+  "source": "fixture",
+  "createdAt": "2026-12-01T00:00:00Z",
+  "embeddingModel": "test-model",
+  "dimensions": 3,
+  "chunks": [
+    {
+      "title": "Cancelling a Class",
+      "section": null,
+      "url": "https://docs.example.test/docs/cancelling-a-class",
+      "text": "Select the class and choose Cancel class from the cogwheel.",
+      "embedding": "AACAPwAAAAAAAAAA"
+    },
+    {
+      "title": "Payment Plans",
+      "section": "Setting up a payment plan",
+      "url": "https://docs.example.test/docs/payment-plans#setting-up-a-payment-plan",
+      "text": "Add the instalments and their due dates to the invoice.",
+      "embedding": "AAAAAAAAgD8AAAAA"
+    },
+    {
+      "title": "Refunds",
+      "section": null,
+      "url": "https://docs.example.test/docs/refunds",
+      "text": "Refund a student from the Payment out window after a credit note.",
+      "embedding": "zcxMP5qZGT8AAAAA"
+    }
+  ]
+}

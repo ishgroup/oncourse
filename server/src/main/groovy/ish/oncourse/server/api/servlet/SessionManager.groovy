@@ -64,6 +64,13 @@ class SessionManager implements ISessionManager {
         return null
     }
 
+    @Override
+    String getCurrentSessionId() {
+        Request request = defaultServletEnvironment.request().orElse(null) as Request
+        // a request with an API token has no session, and none is created for it
+        return request?.getSession(false)?.id
+    }
+
     String getHost() {
         Request request = defaultServletEnvironment.request().orElse(null) as Request
         def url = new URL(request.requestURL.toString())

@@ -1,0 +1,12 @@
+type: string
+description: >
+  Kind of a side effect on a review card of the onCourse Assistant, so that the card can show an icon with it.
+  date_move: the class or its sessions move to another date. booking_kept: the room and tutor bookings stay as they
+  are. website: a website listing will show the change. message: students may be messaged, e.g. by an automation.
+  other: anything else, e.g. an automation that sends no messages.
+enum:
+  - date_move
+  - booking_kept
+  - website
+  - message
+  - other

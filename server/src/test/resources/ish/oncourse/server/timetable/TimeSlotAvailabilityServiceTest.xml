@@ -1,0 +1,219 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  ~ Copyright ish group pty ltd 2026.
+  ~
+  ~ This program is free software: you can redistribute it and/or modify it under the terms of the
+  ~ GNU Affero General Public License version 3 as published by the Free Software Foundation.
+  ~
+  ~ This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+  ~ without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+  ~ See the GNU Affero General Public License for more details.
+  -->
+
+<!--
+  Free rooms and available tutors on Thursday 19 Dec 2120, 9:00-16:30.
+  Date time values are in the server time zone, Australia/Sydney (UTC+11 in December).
+  Perth (UTC+8) is 3 hours behind: 9:00-16:30 in Perth is 12:00-19:30 in Sydney.
+
+  Sites and rooms on 19 Dec:
+    1 Sydney campus (Sydney): S1 booked 10:00-12:00; S2 booked 8:00-9:00 and 16:30-18:00 (touching the slot, free);
+      S3 booked by cancelled class 3 (free); S4 under maintenance (room rule)
+    2 Perth campus (Perth): P1 booked 7:00-9:00 Perth (touching the Perth slot, free, but in a Sydney slot it would clash);
+      P2 booked 13:00-14:00 Perth
+    3 Parramatta campus (Sydney): closed for the day (site rule), its room M1 is busy
+  Holidays: Staff meeting 19 Dec 17:00-18:00 Sydney, which only the Perth slot (until 19:30 Sydney) clashes with;
+  Christmas Day 25 Dec, all day, at every site.
+
+  Tutors (contact id, name) on 19 Dec:
+    1 John Smith: rostered on S1 10:00-12:00 Sydney (7:00-9:00 Perth)
+    2 Jane Doe: annual leave (contact rule)
+    3 Amy Adams: rostered only on a session of cancelled class 3
+    4 Bob Brown: rostered 8:00-9:00 Sydney (touching)
+    5 Carl Gone: finished in January 2120
+    6 Pat Perth: rostered on P1 7:00-9:00 Perth (10:00-12:00 Sydney)
+
+  Users: 1 admin (Admin toggle on); 2 Rosa with the role Rooms only (Room and Site view, no Contact key, so no
+  contact view); 3 Nina with the role No sites (Room view, no Site key, so no site view).
+-->
+<dataset>
+  <Account ACCOUNTCODE="41000" CREATEDON="2012-03-28 12:10:02.549" DESCRIPTION="Student enrolments" ID="15"
+           ISENABLED="0" MODIFIEDON="2012-03-28 12:31:29.666" TYPE="4" taxId="1"/>
+  <Account ACCOUNTCODE="11600" CREATEDON="2012-03-28 12:10:02.297" DESCRIPTION="GST payable to suppliers" ID="6"
+           ISENABLED="1" MODIFIEDON="2012-03-28 12:19:17.282" TYPE="1"/>
+  <Account ACCOUNTCODE="21600" CREATEDON="2012-03-28 12:10:02.439" DESCRIPTION="GST receivable from customers" ID="11"
+           ISENABLED="1" MODIFIEDON="2012-03-28 12:19:17.282" TYPE="2"/>
+
+  <Tax CREATEDON="2012-03-28 12:10:03.036" DESCRIPTION="Australian GST" ID="1" ISGSTTAXTYPE="1"
+       MODIFIEDON="2012-03-28 12:31:29.666" PAYABLETOSUPPLIERACCOUNTID="6" RECEIVABLEFROMSTUDENTACCOUNTID="11"
+       TAXCODE="GST" TAXRATE="0.1000"/>
+
+  <FieldConfigurationScheme id="1" name="fkname" createdOn="2017-06-20 12:00:00.0" modifiedOn="2017-06-20 12:00:00.0"/>
+
+  <DefinedTutorRole DESCRIPTION="Tutor" NAME="Tutor" ID="7" active="1"/>
+
+  <Site CREATEDON="2012-03-28 12:23:06.247" ID="1" MODIFIEDON="2012-03-28 12:23:06.724" NAME="Sydney campus"
+        ISADMINISTRATIONCENTRE="1" ISSHOWNONWEB="0" LOCALTIMEZONE="Australia/Sydney" ISVIRTUAL="0"/>
+  <Site CREATEDON="2012-03-28 12:23:06.247" ID="2" MODIFIEDON="2012-03-28 12:23:06.724" NAME="Perth campus"
+        ISADMINISTRATIONCENTRE="0" ISSHOWNONWEB="0" LOCALTIMEZONE="Australia/Perth" ISVIRTUAL="0"/>
+  <Site CREATEDON="2012-03-28 12:23:06.247" ID="3" MODIFIEDON="2012-03-28 12:23:06.724" NAME="Parramatta campus"
+        ISADMINISTRATIONCENTRE="0" ISSHOWNONWEB="0" LOCALTIMEZONE="Australia/Sydney" ISVIRTUAL="0"/>
+
+  <Room id="1" name="Room S1" seatedCapacity="15" siteId="1" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="2" name="Room S2" seatedCapacity="20" siteId="1" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="3" name="Room S3" seatedCapacity="12" siteId="1" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="4" name="Room S4" seatedCapacity="30" siteId="1" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="5" name="Room P1" seatedCapacity="10" siteId="2" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="6" name="Room P2" seatedCapacity="10" siteId="2" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+  <Room id="7" name="Room M1" seatedCapacity="25" siteId="3" createdOn="2021-12-21 12:00:10.0" modifiedOn="2021-12-21 12:00:10.0"/>
+
+  <Course CODE="SLOT" CREATEDON="2012-03-28 12:27:11.524" ID="1" ISSHOWNONWEB="1" ISVET="0"
+          MODIFIEDON="2012-03-28 12:31:29.666" NAME="Slot course" ALLOWWAITINGLISTS="1"
+          ISSUFFICIENTFORQUALIFICATION="0" CURRENTLYOFFERED="1" ISTRAINEESHIP="0" enrolmentType="1"
+          fieldConfigurationSchemaId="1" feeHelpClass="0"/>
+
+  <CourseClass CODE="1" COURSEID="1" CREATEDON="2012-03-28 12:31:29.658" ENDDATETIME="2120-12-31 12:00:00.0"
+               FEEEXGST="50.00" ID="1" INCOMEACCOUNTID="15" ISCANCELLED="0" TYPE="0"
+               ISSHOWNONWEB="0" MAXIMUMPLACES="10" MINIMUMPLACES="0"
+               MODIFIEDON="2012-03-28 13:13:41.362" STARTDATETIME="2120-12-19 08:00:00.0"
+               TAXID="1" DELIVERYMODE="1" FUNDINGSOURCE="3" BUDGETEDPLACES="0"
+               ISCLASSFEEAPPLICATIONONLY="0" TAXADJUSTMENT="0.00" DEPOSIT="50.00"
+               ISACTIVE="1" SUPPRESSAVETMISSEXPORT="0" attendanceType="0"/>
+  <CourseClass CODE="2" COURSEID="1" CREATEDON="2012-03-28 12:31:29.658" ENDDATETIME="2120-12-31 12:00:00.0"
+               FEEEXGST="50.00" ID="2" INCOMEACCOUNTID="15" ISCANCELLED="0" TYPE="0"
+               ISSHOWNONWEB="0" MAXIMUMPLACES="10" MINIMUMPLACES="0"
+               MODIFIEDON="2012-03-28 13:13:41.362" STARTDATETIME="2120-12-19 08:00:00.0"
+               TAXID="1" DELIVERYMODE="1" FUNDINGSOURCE="3" BUDGETEDPLACES="0"
+               ISCLASSFEEAPPLICATIONONLY="0" TAXADJUSTMENT="0.00" DEPOSIT="50.00"
+               ISACTIVE="1" SUPPRESSAVETMISSEXPORT="0" attendanceType="0"/>
+  <!-- cancelled class: its sessions and rosters never clash -->
+  <CourseClass CODE="3" COURSEID="1" CREATEDON="2012-03-28 12:31:29.658" ENDDATETIME="2120-12-31 12:00:00.0"
+               FEEEXGST="50.00" ID="3" INCOMEACCOUNTID="15" ISCANCELLED="1" TYPE="0"
+               ISSHOWNONWEB="0" MAXIMUMPLACES="10" MINIMUMPLACES="0"
+               MODIFIEDON="2012-03-28 13:13:41.362" STARTDATETIME="2120-12-19 08:00:00.0"
+               TAXID="1" DELIVERYMODE="1" FUNDINGSOURCE="3" BUDGETEDPLACES="0"
+               ISCLASSFEEAPPLICATIONONLY="0" TAXADJUSTMENT="0.00" DEPOSIT="50.00"
+               ISACTIVE="1" SUPPRESSAVETMISSEXPORT="0" attendanceType="0"/>
+  <!-- Perth class -->
+  <CourseClass CODE="4" COURSEID="1" CREATEDON="2012-03-28 12:31:29.658" ENDDATETIME="2120-12-31 12:00:00.0"
+               FEEEXGST="50.00" ID="4" INCOMEACCOUNTID="15" ISCANCELLED="0" TYPE="0"
+               ISSHOWNONWEB="0" MAXIMUMPLACES="10" MINIMUMPLACES="0"
+               MODIFIEDON="2012-03-28 13:13:41.362" STARTDATETIME="2120-12-19 08:00:00.0"
+               TAXID="1" DELIVERYMODE="1" FUNDINGSOURCE="3" BUDGETEDPLACES="0"
+               ISCLASSFEEAPPLICATIONONLY="0" TAXADJUSTMENT="0.00" DEPOSIT="50.00"
+               ISACTIVE="1" SUPPRESSAVETMISSEXPORT="0" attendanceType="0"/>
+
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="John" ID="1" ISCOMPANY="0" LASTNAME="Smith"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000001"
+           EMAIL="john.smith@example.edu"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="1" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="1" wwChildrenStatus="0"/>
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="Jane" ID="2" ISCOMPANY="0" LASTNAME="Doe"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000002"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="2" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="2" wwChildrenStatus="0"/>
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="Amy" ID="3" ISCOMPANY="0" LASTNAME="Adams"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000003"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="3" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="3" wwChildrenStatus="0"/>
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="Bob" ID="4" ISCOMPANY="0" LASTNAME="Brown"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000004"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="4" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="4" wwChildrenStatus="0"/>
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="Carl" ID="5" ISCOMPANY="0" LASTNAME="Gone"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000005"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="5" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="5" wwChildrenStatus="0"
+         DATEFINISHED="2120-01-31 00:00:00.0"/>
+  <Contact CREATEDON="2012-03-28 12:28:16.907" FIRSTNAME="Pat" ID="6" ISCOMPANY="0" LASTNAME="Perth"
+           MODIFIEDON="2012-03-28 12:31:29.667" ISSTUDENT="0" ISTUTOR="1" DELIVERYSTATUSEMAIL="0" DELIVERYSTATUSSMS="0"
+           DELIVERYSTATUSPOST="0" ALLOWPOST="1" ALLOWSMS="1" ALLOWEMAIL="1" UNIQUECODE="slotTutor0000006"/>
+  <Tutor CREATEDON="2012-03-28 12:28:16.908" ID="6" MODIFIEDON="2012-03-28 12:31:29.666" CONTACTID="6" wwChildrenStatus="0"/>
+
+  <!-- 19 Dec, Sydney campus -->
+  <CourseSession ID="101" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0" COURSECLASS_ID="1"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="1"/>
+  <CourseSession ID="102" STARTDATETIME="2120-12-19 08:00:00.0" ENDDATETIME="2120-12-19 09:00:00.0" COURSECLASS_ID="1"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="2"/>
+  <CourseSession ID="201" STARTDATETIME="2120-12-19 16:30:00.0" ENDDATETIME="2120-12-19 18:00:00.0" COURSECLASS_ID="2"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="2"/>
+  <CourseSession ID="301" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0" COURSECLASS_ID="3"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="3"/>
+  <!-- 19 Dec, Perth campus: 7:00-9:00 and 13:00-14:00 in Perth -->
+  <CourseSession ID="401" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0" COURSECLASS_ID="4"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="5"/>
+  <CourseSession ID="402" STARTDATETIME="2120-12-19 16:00:00.0" ENDDATETIME="2120-12-19 17:00:00.0" COURSECLASS_ID="4"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="6"/>
+
+  <CourseClassTutor ID="1" TUTORID="1" COURSECLASSID="1" CREATEDON="2012-03-28 12:31:29.66"
+                    MODIFIEDON="2012-03-28 13:13:41.362" CONFIRMEDON="2012-03-01 13:12:59.999" DEFINEDTUTORROLEID="7"
+                    INPUBLICITY="1"/>
+  <CourseClassTutor ID="3" TUTORID="3" COURSECLASSID="3" CREATEDON="2012-03-28 12:31:29.66"
+                    MODIFIEDON="2012-03-28 13:13:41.362" CONFIRMEDON="2012-03-01 13:12:59.999" DEFINEDTUTORROLEID="7"
+                    INPUBLICITY="1"/>
+  <CourseClassTutor ID="4" TUTORID="4" COURSECLASSID="1" CREATEDON="2012-03-28 12:31:29.66"
+                    MODIFIEDON="2012-03-28 13:13:41.362" CONFIRMEDON="2012-03-01 13:12:59.999" DEFINEDTUTORROLEID="7"
+                    INPUBLICITY="1"/>
+  <CourseClassTutor ID="6" TUTORID="6" COURSECLASSID="4" CREATEDON="2012-03-28 12:31:29.66"
+                    MODIFIEDON="2012-03-28 13:13:41.362" CONFIRMEDON="2012-03-01 13:12:59.999" DEFINEDTUTORROLEID="7"
+                    INPUBLICITY="1"/>
+
+  <SessionCourseClassTutor ACTUALPAYABLEDURATIONMINUTES="120" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0"
+                           SESSIONID="101" COURSECLASSTUTORID="1" CREATEDON="2012-03-28 12:32:08.097"
+                           MODIFIEDON="2012-03-28 12:32:08.097" ATTENDANCETYPE="0" ID="1"/>
+  <SessionCourseClassTutor ACTUALPAYABLEDURATIONMINUTES="120" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0"
+                           SESSIONID="301" COURSECLASSTUTORID="3" CREATEDON="2012-03-28 12:32:08.097"
+                           MODIFIEDON="2012-03-28 12:32:08.097" ATTENDANCETYPE="0" ID="3"/>
+  <SessionCourseClassTutor ACTUALPAYABLEDURATIONMINUTES="60" STARTDATETIME="2120-12-19 08:00:00.0" ENDDATETIME="2120-12-19 09:00:00.0"
+                           SESSIONID="102" COURSECLASSTUTORID="4" CREATEDON="2012-03-28 12:32:08.097"
+                           MODIFIEDON="2012-03-28 12:32:08.097" ATTENDANCETYPE="0" ID="4"/>
+  <SessionCourseClassTutor ACTUALPAYABLEDURATIONMINUTES="120" STARTDATETIME="2120-12-19 10:00:00.0" ENDDATETIME="2120-12-19 12:00:00.0"
+                           SESSIONID="401" COURSECLASSTUTORID="6" CREATEDON="2012-03-28 12:32:08.097"
+                           MODIFIEDON="2012-03-28 12:32:08.097" ATTENDANCETYPE="0" ID="6"/>
+
+  <!-- holidays: rules without a relation -->
+  <UnavailableRule CREATEDON="2020-01-01 11:15:00.0" MODIFIEDON="2020-01-01 11:15:00.0"
+                   STARTDATETIME="2120-12-19 17:00:00.0" ENDDATETIME="2120-12-19 18:00:00.0"
+                   ALLDAY="0" RECURRENCEFREQUENCY="-2" EXPLANATION="Staff meeting" ID="1"/>
+  <UnavailableRule CREATEDON="2020-01-01 11:15:00.0" MODIFIEDON="2020-01-01 11:15:00.0"
+                   STARTDATETIME="2120-12-25 00:00:00.0" ENDDATETIME="2120-12-25 00:00:00.0"
+                   ALLDAY="1" RECURRENCEFREQUENCY="-2" EXPLANATION="Christmas Day" ID="2"/>
+
+  <!-- room S4 under maintenance -->
+  <UnavailableRule CREATEDON="2020-01-01 11:15:00.0" MODIFIEDON="2020-01-01 11:15:00.0"
+                   STARTDATETIME="2120-12-19 00:00:00.0" ENDDATETIME="2120-12-19 00:00:00.0"
+                   ALLDAY="1" RECURRENCEFREQUENCY="-2" EXPLANATION="Maintenance" ID="3"/>
+  <UnavailableRuleRelation id="1" createdOn="2010-10-12 15:53:11.008" modifiedOn="2010-10-12 15:53:11.008"
+                           entityIdentifier="Room" entityRecordId="4" unavailableRuleId="3"/>
+  <!-- Parramatta campus closed -->
+  <UnavailableRule CREATEDON="2020-01-01 11:15:00.0" MODIFIEDON="2020-01-01 11:15:00.0"
+                   STARTDATETIME="2120-12-19 00:00:00.0" ENDDATETIME="2120-12-19 00:00:00.0"
+                   ALLDAY="1" RECURRENCEFREQUENCY="-2" EXPLANATION="Campus closed" ID="4"/>
+  <UnavailableRuleRelation id="2" createdOn="2010-10-12 15:53:11.008" modifiedOn="2010-10-12 15:53:11.008"
+                           entityIdentifier="Site" entityRecordId="3" unavailableRuleId="4"/>
+  <!-- Jane Doe on leave -->
+  <UnavailableRule CREATEDON="2020-01-01 11:15:00.0" MODIFIEDON="2020-01-01 11:15:00.0"
+                   STARTDATETIME="2120-12-19 00:00:00.0" ENDDATETIME="2120-12-19 00:00:00.0"
+                   ALLDAY="1" RECURRENCEFREQUENCY="-2" EXPLANATION="Annual leave" ID="5"/>
+  <UnavailableRuleRelation id="3" createdOn="2010-10-12 15:53:11.008" modifiedOn="2010-10-12 15:53:11.008"
+                           entityIdentifier="Contact" entityRecordId="2" unavailableRuleId="5"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="rosa" firstName="Rosa" surname="Rooms" email="rosa@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="nina" firstName="Nina" surname="Nosites" email="nina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="20" name="Rooms only" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="21" name="No sites" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="200" role_id="20" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="201" role_id="20" keycode="6" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="210" role_id="21" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="20" user_id="2"/>
+  <ACLRoleSystemUser role_id="21" user_id="3"/>
+</dataset>

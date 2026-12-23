@@ -179,6 +179,8 @@ export function listApiMock() {
   // todo: save columns data in DB
   this.api.onPut("v1/list/column").reply(config => promiseResolve(config, ""));
 
+  // validates and counts an AQL search: any search is valid in the mock
+  this.api.onGet("/v1/list/count").reply(config => promiseResolve(config, { valid: true, count: 0, errors: [] }));
 
   // Plain Api mock
   this.api.onGet("/v1/list/plain").reply(config => {

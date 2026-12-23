@@ -13,6 +13,7 @@ import { useDispatch } from 'react-redux';
 import { Dispatch } from 'redux';
 import { reset } from 'redux-form';
 import { IAction } from '../../../common/actions/IshAction';
+import { clearAssistantPrefill } from '../../assistant/actions';
 import { checkoutClearState } from '../actions';
 import { checkoutGetActivePaymentMethods } from '../actions/checkoutPayment';
 import { CHECKOUT_SELECTION_FORM_NAME as SELECTION_FORM } from './CheckoutSelection';
@@ -32,6 +33,8 @@ const RestartButton: React.FC<any> = () => {
       disableElevation
       onClick={() => {
       dispatch(checkoutClearState());
+      // a new checkout starts empty: nothing on it is prefilled by the onCourse Assistant
+      dispatch(clearAssistantPrefill());
       dispatch(checkoutGetActivePaymentMethods());
       dispatch(reset(SUMMARRY_FORM));
       dispatch(reset(SELECTION_FORM));

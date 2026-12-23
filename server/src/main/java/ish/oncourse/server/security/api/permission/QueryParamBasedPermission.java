@@ -31,7 +31,9 @@ public class QueryParamBasedPermission extends ResourcePermission {
     private String param;
     private KeyCode keyCode;
     private String errorMessage;
-    private String reserveQueryString;
+    // per thread: the permission is shared by all requests, and a check with a reserve query of one thread
+    // must not see another thread's query
+    private final ThreadLocal<String> reserveQueryString = new ThreadLocal<>();
 
     public QueryParamBasedPermission(String path, String method, String param, String keyCodeDef, String errorMessage) {
         this.permissionKey = path;
@@ -80,8 +82,8 @@ public class QueryParamBasedPermission extends ResourcePermission {
         // if query params is null, try to get it from replaced
         // this situation can be, if we will get path from /v1/access path
         // there path will be in request body
-        if ((queryString == null) && (reserveQueryString != null)) {
-            return reserveQueryString;
+        if (queryString == null) {
+            return reserveQueryString.get();
         }
         return queryString;
     }
@@ -99,6 +101,10 @@ public class QueryParamBasedPermission extends ResourcePermission {
     }
 
     public void setReserveQueryString(String reserveQueryString) {
-        this.reserveQueryString = reserveQueryString;
+        if (reserveQueryString == null) {
+            this.reserveQueryString.remove();
+        } else {
+            this.reserveQueryString.set(reserveQueryString);
+        }
     }
 }
