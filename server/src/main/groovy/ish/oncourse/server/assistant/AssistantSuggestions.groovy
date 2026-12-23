@@ -125,12 +125,14 @@ class AssistantSuggestions {
         return reply.lastIndexOf('\n', index - 1) + 1
     }
 
-    // a line with nothing but spaces or tabs between the two indexes
+    // a line with nothing but spaces, tabs or a carriage return between the two indexes
     private static boolean hasBlankLine(String reply, int from, int to) {
         int newLine = reply.indexOf('\n', from)
         while (newLine >= 0 && newLine < to) {
             int i = newLine + 1
-            while (i < to && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t')) {
+            // a Windows line break puts \r before the \n
+            while (i < to && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t'
+                    || reply.charAt(i) == (char) '\r')) {
                 i++
             }
             if (i < to && reply.charAt(i) == (char) '\n') {

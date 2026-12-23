@@ -213,6 +213,11 @@ class AssistantSuggestionsTest {
                 ['Hi.\n\n<suggestions>A|B', 'Hi.', []],
                 ['Hi.\n<suggestions>A|\nB', 'Hi.', []],
                 ['First.<suggestions>Old</suggestions>\n<suggestions>Ne', 'First.', ['Old']],
+                // Windows line breaks: a blank line is still blank
+                ['Format:\r\n<suggestions> a|b\r\n\r\nMore.', 'Format:\r\n<suggestions> a|b\r\n\r\nMore.', []],
+                ['Hi.\r\n<suggestions>A|\r\n\r\nB</suggestions>', 'Hi.\r\n<suggestions>A|\r\n\r\nB</suggestions>', []],
+                ['Hi.\r\n<suggestions>A|\r\nB</suggestions>', 'Hi.', ['A', 'B']],
+                ['Hi.\r\n\r\n<suggestions>A|B', 'Hi.', []],
         ]
         rows.each { List<Object> row ->
             AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(row[0] as String)
