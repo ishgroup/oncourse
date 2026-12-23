@@ -22,3 +22,11 @@ properties:
     format: int64
     description: >
       Id of the reply, to rate it with feedback. Absent when no usage of the AI model was recorded for it.
+  suggestions:
+    type: array
+    description: >
+      Next steps the AI model suggests after the reply, written as the user's next message, e.g. "Check conflicts for
+      these classes", at most 3. Shown as chips under the reply; a chip only sends its text as the user's next message.
+      Empty when there are none.
+    items:
+      type: string

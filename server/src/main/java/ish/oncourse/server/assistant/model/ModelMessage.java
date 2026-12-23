@@ -32,6 +32,7 @@ public final class ModelMessage {
     private final List<ModelToolResult> toolResults;
     private final Object providerContent;
     private final Long replyId;
+    private final List<String> suggestions;
 
     public ModelMessage(Role role, String text) {
         this(role, text, Collections.emptyList(), Collections.emptyList(), null);
@@ -44,12 +45,18 @@ public final class ModelMessage {
 
     private ModelMessage(Role role, String text, List<ModelToolCall> toolCalls, List<ModelToolResult> toolResults,
                          Object providerContent, Long replyId) {
+        this(role, text, toolCalls, toolResults, providerContent, replyId, Collections.emptyList());
+    }
+
+    private ModelMessage(Role role, String text, List<ModelToolCall> toolCalls, List<ModelToolResult> toolResults,
+                         Object providerContent, Long replyId, List<String> suggestions) {
         this.role = Objects.requireNonNull(role);
         this.text = Objects.requireNonNull(text);
         this.toolCalls = Collections.unmodifiableList(new ArrayList<>(toolCalls));
         this.toolResults = Collections.unmodifiableList(new ArrayList<>(toolResults));
         this.providerContent = providerContent;
         this.replyId = replyId;
+        this.suggestions = Collections.unmodifiableList(new ArrayList<>(suggestions));
     }
 
     public static ModelMessage user(String text) {
@@ -67,6 +74,18 @@ public final class ModelMessage {
      */
     public static ModelMessage assistant(String text, Long replyId) {
         return new ModelMessage(Role.ASSISTANT, text, Collections.emptyList(), Collections.emptyList(), null, replyId);
+    }
+
+    /**
+     * The assistant's answer with the id of its recorded usage and the next steps it suggests.
+     *
+     * @param text the answer without its suggestions block
+     * @param replyId the reply's id, or null when its usage wasn't recorded
+     * @param suggestions the valid next steps the answer suggests, shown as chips under it
+     */
+    public static ModelMessage assistant(String text, Long replyId, List<String> suggestions) {
+        return new ModelMessage(Role.ASSISTANT, text, Collections.emptyList(), Collections.emptyList(), null, replyId,
+                suggestions);
     }
 
     /**
@@ -113,6 +132,13 @@ public final class ModelMessage {
      */
     public Long getReplyId() {
         return replyId;
+    }
+
+    /**
+     * @return the next steps an assistant's answer suggests, empty if none; not part of the message's equality
+     */
+    public List<String> getSuggestions() {
+        return suggestions;
     }
 
     @Override

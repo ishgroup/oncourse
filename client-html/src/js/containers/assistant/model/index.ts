@@ -21,6 +21,9 @@ export interface AssistantChatMessage {
   feedbackError?: string;
   // links to records and prefilled screens under an assistant's reply
   cards?: AssistantCard[];
+  // next steps the AI model suggests after an assistant's reply, shown as chips under the latest reply; a chip only
+  // sends its text as the user's next message
+  suggestions?: string[];
 }
 
 // the screen an assistant's link opened prefilled, whose prefilled fields are marked until the user leaves it

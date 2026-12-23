@@ -17,6 +17,7 @@ import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
@@ -96,6 +97,7 @@ class AssistantToolExecutor {
     private final ICayenneService cayenneService
     private final AssistantToolRegistry registry
     private final AssistantConversationStore conversationStore
+    private final AssistantConfig config
 
     /**
      * An executor without the store of change sets, for tools that never propose: it refuses every proposal, as
@@ -106,15 +108,28 @@ class AssistantToolExecutor {
         this(permissionService, preferenceController, cayenneService, registry, null)
     }
 
-    @Inject
+    /**
+     * An executor with the default configuration: see {@link AssistantConfig#getMaxRecordsPerChangeSet}
+     */
     AssistantToolExecutor(IPermissionService permissionService, PreferenceController preferenceController,
                           ICayenneService cayenneService, AssistantToolRegistry registry,
                           AssistantConversationStore conversationStore) {
+        this(permissionService, preferenceController, cayenneService, registry, conversationStore, new AssistantConfig())
+    }
+
+    /**
+     * @param config the server's configuration: the most records a proposal may change
+     */
+    @Inject
+    AssistantToolExecutor(IPermissionService permissionService, PreferenceController preferenceController,
+                          ICayenneService cayenneService, AssistantToolRegistry registry,
+                          AssistantConversationStore conversationStore, AssistantConfig config) {
         this.permissionService = permissionService
         this.preferenceController = preferenceController
         this.cayenneService = cayenneService
         this.registry = registry
         this.conversationStore = conversationStore
+        this.config = config
     }
 
     /**
@@ -324,7 +339,8 @@ class AssistantToolExecutor {
 
     /**
      * Builds the change set of a propose tool, keeps it with the user's conversations and shows it on a review card,
-     * one per reply: a newer proposal replaces the card of the one before, which is cancelled.
+     * one per reply: a newer proposal replaces the card of the one before, which is cancelled. A proposal that writes
+     * more records than the server allows is refused: nothing is kept or shown.
      */
     private ModelToolResult executePropose(AssistantProposeTool tool, ModelToolCall call, String entity,
                                            AssistantRequest request, List<AssistantCard> cards) {
@@ -343,6 +359,12 @@ class AssistantToolExecutor {
             log(tool.name, entity, "failed: ${e.class.simpleName}".toString())
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
+        }
+        // refused before it is kept: the proposal before it in the reply stays as it was
+        String tooMany = changeSet.tooManyRecords(config.maxRecordsPerChangeSet)
+        if (tooMany) {
+            log(tool.name, entity, "refused: ${changeSet.recordCount} records".toString())
+            return error(call, tooMany)
         }
         // kept first: if it can't be, the proposal before it in the reply stays as it was
         conversationStore.addChangeSet(changeSet)

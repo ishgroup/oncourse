@@ -23,6 +23,7 @@ import ish.oncourse.server.assistant.model.AssistantModelProvider
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
 import ish.oncourse.server.assistant.tool.AssistantCard
+import ish.oncourse.server.assistant.tool.AssistantLinks
 import ish.oncourse.server.assistant.tool.AssistantRequest
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.ISystemUserService
@@ -98,6 +99,10 @@ To check the timetable for room, tutor and holiday conflicts over a date range, 
 December classes", use check_conflicts. Its card lists the conflicts with links to their classes: answer briefly with \
 the count and date range, the source and the asOf time, and say so when no conflicts were found.
 
+When the user's message starts with a note of the class or course page they are on, "this class" or "this course" \
+means that record, unless the message names another one: when a tool asks for its reference, give the one the note \
+gives.
+
 For a student's enrolments, payments and results, such as "Show me Jane Smith's enrolments", use look_up_student \
 rather than filter_list. When the user's message starts with a note of the contact page they are on, "this student" \
 means that contact, unless the message names another contact: give its id as contactId. When several students \
@@ -135,7 +140,15 @@ When asked how to do something in onCourse, search the help docs with search_hel
 numbered steps with the exact menu, screen, field and button names of the passages, filled in with the user's own \
 records where you know them. If there are no help docs for the user's release, or they don't cover it, say so. \
 When the user's message starts with the note that Guidance only is on, the user wants to do it themselves: explain \
-how, and never offer to do it or prefill it for them. A message draft they ask for is still fine.'''
+how, and never offer to do it or prefill it for them. A message draft they ask for is still fine.
+
+Next steps: end each answer with a last line of up to 3 short next steps the user may want, separated by |, between \
+<suggestions> and </suggestions>, e.g. <suggestions>Show these classes|Check their conflicts</suggestions>. They show \
+as buttons under your answer, and a button sends its text to you as the user's next message, so write each as the user \
+would ask you, in at most 8 words, plain text without markup or links. Suggest only what you can actually do or \
+explain with your tools, never a request you never carry out or one that was refused, and while Guidance only is on \
+only ways to learn how to do it, never "do it for me". Leave the line out when you ask the user a question or they \
+must choose from the choices under your answer. The user never sees the line itself.'''
 
     /**
      * Added at the end of the system prompt only when the model is offered a propose tool: the server allows data
@@ -148,7 +161,8 @@ Proposing changes: you still never change records yourself, but you can propose 
 When asked for a change one of your propose tools makes, such as propose_class_fee for class fees, propose_saved_filter to save a list search as a filter or \
 propose_automation for a new automation built from approved blocks and saved disabled, propose it with that tool instead of explaining how: the user reviews the change on a card and confirms or cancels it themselves. \
 Say in one sentence what the card proposes and mention its warnings. Never say the change was made, and never offer to \
-confirm it for the user.'''
+confirm it for the user. Never suggest confirming, cancelling or undoing a proposal as a next step: only the card does \
+that.'''
 
     /**
      * Put before the user's message to the model while Guidance only is on. It isn't kept in the conversation, so
@@ -158,17 +172,29 @@ confirm it for the user.'''
             "don't offer to do it for me.]\n\n"
 
     /**
-     * Routes of the app whose record the assistant is told about, with the record's id as the first group: a contact's
-     * page, for "this student"
+     * Routes of the app whose record the assistant is told about, with the route of the record's list as the first
+     * group and the record's id as the second: the page of a contact, for "this student", of a class, for "this
+     * class", or of a course, for "this course". A list without a record open, e.g. /class, or a new record isn't one
      */
-    static final Pattern CONTACT_PAGE = ~/^(?:\/[^\/?#\s]+)*\/contact\/(\d{1,18})\/?(?:[?#].*)?$/
+    static final Pattern RECORD_PAGE = ~/^(?:\/[^\/?#\s]+)*\/(contact|class|course)\/(\d{1,18})\/?(?:[?#].*)?$/
+
+    /**
+     * Longest route noted: anything longer isn't one
+     */
+    static final int MAX_PAGE_LENGTH = 500
 
     /**
      * A message that names a contact itself, e.g. a choice of the students a name matches
      */
-    static final int MAX_PAGE_LENGTH = 500
-
     static final Pattern NAMES_CONTACT = ~/\(contact \d{1,18}\)/
+
+    /**
+     * A message that names a class or a course itself, by the words the assistant calls a record without a name, e.g.
+     * "(class 7)". A bare "id:7" doesn't count: it doesn't say which entity it is ("enrolment id:5 for this class"),
+     * and the note itself lets a message name another class or course
+     */
+    static final Pattern NAMES_CLASS = ~/\(class \d{1,18}\)/
+    static final Pattern NAMES_COURSE = ~/\(course \d{1,18}\)/
 
     private final PreferenceController preferenceController
     private final ISystemUserService systemUserService
@@ -188,12 +214,16 @@ confirm it for the user.'''
         final Long replyId
         // links to records and prefilled screens under the reply
         final List<AssistantCard> cards
+        // next steps the model suggests, shown as chips under the reply; empty when none
+        final List<String> suggestions
 
-        Reply(String conversationId, String text, Long replyId = null, List<AssistantCard> cards = []) {
+        Reply(String conversationId, String text, Long replyId = null, List<AssistantCard> cards = [],
+              List<String> suggestions = []) {
             this.conversationId = conversationId
             this.text = text
             this.replyId = replyId
             this.cards = Collections.unmodifiableList(new ArrayList<AssistantCard>(cards))
+            this.suggestions = Collections.unmodifiableList(new ArrayList<String>(suggestions))
         }
     }
 
@@ -327,12 +357,15 @@ confirm it for the user.'''
             throw clientError(TOO_MANY_REQUESTS, TOO_MANY_MESSAGES_MSG)
         }
         ModelMessage userMessage = ModelMessage.user(text)
-        List<ModelMessage> messages = conversation.messages
+        // the model gets its earlier answers back with their suggestions blocks, which the conversation keeps aside
+        List<ModelMessage> messages = withSuggestionsBlocks(conversation.messages)
         // the conversation keeps the message as the user wrote it, without the notes
         String notes = (guidanceOnly ? GUIDANCE_ONLY_NOTE : '') + (pageNote(page, text) ?: '')
         messages.add(notes ? ModelMessage.user(notes + text) : userMessage)
 
         ModelReply reply
+        // the answer without its suggestions block, which the user never sees, and the suggestions from it
+        AssistantSuggestions.Parsed parsed
         // sums the tokens of all model calls of this message, its tool loop included
         AssistantUsageMeter meter = new AssistantUsageMeter(modelProvider)
         // the cards the link tools made, kept with the answer
@@ -341,7 +374,14 @@ confirm it for the user.'''
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
             reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
                     new AssistantRequest(userId, conversation.sessionId, text, conversation.id))
+            parsed = AssistantSuggestions.parse(reply.text)
+            // like an empty reply of the model: nothing to show above the suggestions
+            if (StringUtils.isBlank(parsed.text)) {
+                throw new AssistantModelException("reply has only suggestions, stop reason ${reply.stopReason}".toString())
+            }
         } catch (Exception e) {
+            // an answer that fails here has its proposals still waiting; none otherwise
+            toolLoop.discardProposals(cards)
             // the model calls before the failure are billed all the same
             usageService.record(userId, meter, false)
             // a message without a reply doesn't count, so an outage doesn't use up the user's limit (up to a few)
@@ -362,7 +402,7 @@ confirm it for the user.'''
         // recorded and a kept conversation stays as it was
         boolean recorded = false
         if (isStillAvailableTo(userId)) {
-            conversation.addExchange(userMessage, ModelMessage.assistant(reply.text, replyId), cards)
+            conversation.addExchange(userMessage, ModelMessage.assistant(parsed.text, replyId, parsed.suggestions), cards)
             recorded = conversationStore.save(conversation)
         }
         if (!recorded) {
@@ -374,7 +414,18 @@ confirm it for the user.'''
         // a reply that wasn't recorded comes without a conversation id: the client then starts a new conversation and
         // keeps only this exchange on screen. A kept conversation it can no longer reach is dropped when it is idle
         // or over the user's limit
-        return new Reply(recorded ? conversation.id : null, reply.text, replyId, cards)
+        return new Reply(recorded ? conversation.id : null, parsed.text, replyId, cards, parsed.suggestions)
+    }
+
+    /**
+     * @return the messages, with the suggestions block of each answer that has suggestions put back at its end
+     */
+    static List<ModelMessage> withSuggestionsBlocks(List<ModelMessage> messages) {
+        return messages.collect { ModelMessage message ->
+            message.suggestions
+                    ? ModelMessage.assistant(AssistantSuggestions.render(message.text, message.suggestions), message.replyId)
+                    : message
+        }
     }
 
     /**
@@ -385,27 +436,43 @@ confirm it for the user.'''
     }
 
     /**
-     * Tells the model which record the user's page shows, so that "this student" means the student on the page. Only
-     * the entity and the id of the record go to the model, never its data: a tool reads it, checked by the user's
-     * permissions. Like the Guidance only note, it isn't kept in the conversation.
+     * Tells the model which record the user's page shows, so that "this student" or "this class" means the one on the
+     * page. Only the entity and the id of the record go to the model, never its data: a tool reads it, checked by the
+     * user's permissions. Like the Guidance only note, it isn't kept in the conversation.
      *
-     * @param page route of the screen the user is on, e.g. /contact/12
-     * @param text the user's message: one that names a contact itself, e.g. a choice "(contact 7)", gets no note, so
-     * the page's contact isn't taken for the one chosen
+     * @param page route of the screen the user is on, e.g. /contact/12, /class/12 or /course/12
+     * @param text the user's message: one that names a record of the page's entity itself, e.g. a choice "(contact 7)",
+     * gets no note, so the page's record isn't taken for the one chosen
      * @return the note to put before the user's message, or null if the page shows no record the assistant knows
      */
     static String pageNote(String page, String text) {
-        if (text != null && NAMES_CONTACT.matcher(text).find()) {
+        // a route is short: anything longer isn't one
+        Matcher record = page == null || page.length() > MAX_PAGE_LENGTH ? null : RECORD_PAGE.matcher(page.trim())
+        if (record == null || !record.matches()) {
             return null
         }
-        // a route is short: anything longer isn't one
-        Matcher contact = page == null || page.length() > MAX_PAGE_LENGTH ? null : CONTACT_PAGE.matcher(page.trim())
-        if (contact != null && contact.matches()) {
-            String id = contact.group(1)
-            return ("[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}, " +
-                    'unless my message names another contact.]\n\n').toString()
+        String id = record.group(2)
+        switch (record.group(1)) {
+            case 'contact':
+                return names(NAMES_CONTACT, text) ? null :
+                        ("[I'm on the page of the contact with id ${id}: \"this student\" or \"this contact\" means contact ${id}, " +
+                                'unless my message names another contact.]\n\n').toString()
+            case 'class':
+                // the tools take a class by its code, or by its id as this reference
+                return names(NAMES_CLASS, text) ? null :
+                        ("[I'm on the page of the class with id ${id}: \"this class\" means this class, unless my message " +
+                                "names another class. When a tool asks for its reference, give ${AssistantLinks.idReference(Long.valueOf(id))}.]\n\n").toString()
+            case 'course':
+                return names(NAMES_COURSE, text) ? null :
+                        ("[I'm on the page of the course with id ${id}: \"this course\" means this course, unless my message " +
+                                "names another course. When a tool asks for its reference, give ${AssistantLinks.idReference(Long.valueOf(id))}.]\n\n").toString()
+            default:
+                return null
         }
-        return null
+    }
+
+    private static boolean names(Pattern record, String text) {
+        return text != null && record.matcher(text).find()
     }
 
     /**

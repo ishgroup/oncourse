@@ -124,6 +124,7 @@
   "assistant_larger_size": "Larger size",
   "assistant_in_link": "IN-LINK",
   "assistant_links": "Links from the onCourse Assistant",
+  "assistant_next_steps": "Suggested next steps",
   "prefilled_by_oncourse_assistant": "Prefilled by onCourse Assistant",
   "prefilled_by_oncourse_assistant_review": "Prefilled by onCourse Assistant: review it before you save",
   "assistant_busy_wait_for_reply": "The onCourse Assistant is still answering your previous message in this conversation. Please wait for its reply.",

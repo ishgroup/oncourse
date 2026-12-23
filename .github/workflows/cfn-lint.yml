@@ -1,0 +1,34 @@
+name: CloudFormation lint
+
+# The docs/*.cfn.yaml templates are deployed by hand, so this is their only automated check.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**/*.cfn.yaml'
+      - '.github/workflows/cfn-lint.yml'
+  pull_request:
+    paths:
+      - 'docs/**/*.cfn.yaml'
+      - '.github/workflows/cfn-lint.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  cfn-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install cfn-lint
+        run: pip install cfn-lint==1.64.0
+
+      - name: Lint templates
+        # quoted so cfn-lint expands the glob recursively (bash's ** would skip docs/ itself)
+        run: cfn-lint 'docs/**/*.cfn.yaml'

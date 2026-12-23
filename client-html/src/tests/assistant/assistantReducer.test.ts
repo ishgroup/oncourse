@@ -407,6 +407,49 @@ describe("onCourse Assistant reducer", () => {
     });
   });
 
+  describe("suggestions", () => {
+    it("keeps the next steps under the reply", () => {
+      const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("How many classes start next week?"));
+      const state = assistantReducer(waiting, sendAssistantMessageFulfilled({
+        conversationId: "c1", text: "There are 3 classes.", suggestions: ["Show these classes", "Check their conflicts"]
+      }));
+
+      expect(state.messages.map(m => m.suggestions)).toEqual([undefined, ["Show these classes", "Check their conflicts"]]);
+    });
+
+    it("keeps no suggestions for a reply without any", () => {
+      const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+      const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello", suggestions: [] }));
+
+      expect(state.messages[1].suggestions).toBeUndefined();
+      expect(withExchange().messages[1].suggestions).toBeUndefined();
+    });
+
+    it("keeps the suggestions of the replies above when the user sends the next message", () => {
+      const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
+      const answered = assistantReducer(waiting, sendAssistantMessageFulfilled({
+        conversationId: "c1", text: "Hello", suggestions: ["Show classes"]
+      }));
+      const state = assistantReducer(answered, sendAssistantMessage("Show classes"));
+
+      // the latest message is the user's: the panel shows no suggestions until the next reply
+      expect(state.messages.map(m => m.role)).toEqual(["user", "assistant", "user"]);
+      expect(state.messages[1].suggestions).toEqual(["Show classes"]);
+    });
+
+    it("loads the suggestions of the conversation kept on the server", () => {
+      const state = assistantReducer(AssistantInitialState, getAssistantConversationFulfilled({
+        conversationId: "c1",
+        messages: [
+          { role: "user", text: "hi", suggestions: [] },
+          { role: "assistant", text: "Hello", suggestions: ["Show classes", "Check conflicts"] }
+        ]
+      }, AssistantInitialState.revision));
+
+      expect(state.messages.map(m => m.suggestions)).toEqual([undefined, ["Show classes", "Check conflicts"]]);
+    });
+  });
+
   it("keeps the reply's id to rate it by", () => {
     const waiting = assistantReducer(AssistantInitialState, sendAssistantMessage("hi"));
     const state = assistantReducer(waiting, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Hello", replyId: 7 }));

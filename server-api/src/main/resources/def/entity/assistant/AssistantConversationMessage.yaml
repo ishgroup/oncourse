@@ -17,3 +17,10 @@ properties:
     type: integer
     format: int64
     description: Id of an assistant's reply, to rate it with feedback. Absent for the user's messages.
+  suggestions:
+    type: array
+    description: >
+      Next steps the AI model suggested after an assistant's reply, at most 3, as in the reply itself. Empty for the
+      user's messages and replies without suggestions.
+    items:
+      type: string
