@@ -193,6 +193,12 @@ task expandTestConfig(type: Copy) {
 	expand(dbUrl: dbUrl)
 }
 
+// the tests expect Sydney time, whatever the timezone of the machine running them
+tasks.withType(Test).configureEach {
+	environment 'TZ', 'Australia/Sydney'
+	systemProperty 'user.timezone', 'Australia/Sydney'
+}
+
 test {
 	description = "Run unit tests which don't require a database."
 	useJUnitPlatform {
