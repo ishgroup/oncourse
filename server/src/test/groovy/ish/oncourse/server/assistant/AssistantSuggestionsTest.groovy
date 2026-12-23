@@ -106,6 +106,30 @@ class AssistantSuggestionsTest {
         Assertions.assertEquals(['New one', 'Another'], parsed.suggestions)
     }
 
+    /**
+     * A literal tag in the prose, e.g. explaining the format, isn't a block: the reply keeps all its text.
+     */
+    @Test
+    void literalTagWithoutClosingTagKeepsTheRestOfTheReply() {
+        String reply = 'Use the <suggestions> tag to list next steps.\n\nMore steps here.'
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(reply)
+
+        Assertions.assertEquals(reply, parsed.text)
+        Assertions.assertEquals([], parsed.suggestions)
+
+        // on the last line too, when it doesn't start the line
+        Assertions.assertEquals('Wrap them in <suggestions> tags.', AssistantSuggestions.parse('Wrap them in <suggestions> tags.').text)
+    }
+
+    @Test
+    void literalTagBeforeARealBlockKeepsTheTextBetween() {
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(
+                'Use the <suggestions> tag.\n\nThere are 3 classes.\n\n<suggestions>Show these classes</suggestions>')
+
+        Assertions.assertEquals('Use the <suggestions> tag.\n\nThere are 3 classes.', parsed.text)
+        Assertions.assertEquals(['Show these classes'], parsed.suggestions)
+    }
+
     @Test
     void closingTagWithoutBlockStays() {
         AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse('Use </suggestions> as you like.')

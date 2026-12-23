@@ -13,6 +13,9 @@ package ish.oncourse.server.assistant
 
 import groovy.transform.CompileStatic
 
+import java.util.regex.Matcher
+import java.util.regex.Pattern
+
 /**
  * The next steps the AI model suggests at the end of its reply, in a block such as
  * {@code <suggestions>Show the class|Check its conflicts</suggestions>}. They are shown as chips under the reply, and
@@ -46,9 +49,20 @@ class AssistantSuggestions {
     }
 
     /**
+     * A complete block: the model writes it on one line, so its closing tag is on the same line. A literal tag in the
+     * reply's prose, e.g. explaining the format, isn't one
+     */
+    private static final Pattern BLOCK = ~/<suggestions>([^\n]*?)<\/suggestions>/
+
+    /**
+     * An unfinished block, e.g. of a reply cut short: the tag starts the reply's last line, and nothing closes it
+     */
+    private static final Pattern UNFINISHED = ~/(?:^|\n)[ \t]*<suggestions>[^\n]*$/
+
+    /**
      * Takes the suggestions blocks out of the model's reply. The suggestions come from the last complete block; an
-     * unfinished block at the end, e.g. of a reply cut short, is taken out too and gives none. The reply text keeps
-     * everything else as it was.
+     * unfinished block on the reply's last line is taken out too and gives none. Anything else, a literal tag in the
+     * prose included, stays in the reply text as it was.
      *
      * @param reply the model's reply
      * @return the reply without the blocks, and at most {@link #MAX_SUGGESTIONS} valid suggestions; none when the
@@ -61,21 +75,15 @@ class AssistantSuggestions {
         StringBuilder text = new StringBuilder()
         String last = null
         int from = 0
-        while (true) {
-            int open = reply.indexOf(OPEN_TAG, from)
-            if (open < 0) {
-                text.append(reply, from, reply.length())
-                break
-            }
-            text.append(reply, from, open)
-            int close = reply.indexOf(CLOSE_TAG, open + OPEN_TAG.length())
-            if (close < 0) {
-                // unfinished: the rest of the reply is the block
-                break
-            }
-            last = reply.substring(open + OPEN_TAG.length(), close)
-            from = close + CLOSE_TAG.length()
+        Matcher block = BLOCK.matcher(reply)
+        while (block.find()) {
+            text.append(reply, from, block.start())
+            last = block.group(1)
+            from = block.end()
         }
+        String rest = reply.substring(from)
+        Matcher unfinished = UNFINISHED.matcher(rest)
+        text.append(unfinished.find() ? rest.substring(0, unfinished.start()) : rest)
         return new Parsed(text.toString().stripTrailing(), validate(last))
     }
 
