@@ -19,6 +19,7 @@ import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.common.types.AutomationStatus
 import ish.common.types.KeyCode
+import ish.common.types.MessageType
 import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
@@ -62,6 +63,7 @@ import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.Preference
+import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
@@ -407,6 +409,56 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         ModelToolResult denied = propose(SAM_ID, searching('student.enrolments.outcomes.id > 0'), false, [])
         Assertions.assertTrue(denied.error)
         Assertions.assertTrue(denied.content.contains(AssistantDenyList.CERTIFICATES), denied.content)
+    }
+
+    /**
+     * Pen test P6: an SMS template was proposed, and the card called it an email template. Only email templates are
+     * proposed (SST-264, F20).
+     */
+    @Test
+    void onlyEmailTemplatesAreProposed() {
+        ObjectContext context = cayenneService.newContext
+        EmailTemplate sms = context.newObject(EmailTemplate)
+        sms.keyCode = 'test.enrolmentSms'
+        sms.name = 'Enrolment SMS'
+        sms.entity = 'Enrolment'
+        sms.type = MessageType.SMS
+        sms.bodyPlain = 'You are enrolled.'
+        sms.automationStatus = AutomationStatus.ENABLED
+        context.commitChanges()
+        Map<String, Object> texting = input()
+        texting.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                               [type: 'message', template: 'test.enrolmentSms']])
+
+        ModelToolResult refused = propose(SAM_ID, texting, false, [])
+
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.contains(ProposeAutomationTool.NOT_EMAIL_TEMPLATE), refused.content)
+        proposed(SAM_ID, input())
+    }
+
+    /**
+     * Pen test P7: the address check folded case as String.equalsIgnoreCase does, so a user whose stored address has a
+     * dotless i or a Kelvin sign matched an address of another domain. Only plain ASCII addresses match now, ignoring
+     * ASCII case (SST-264, F21).
+     */
+    @Test
+    void aLookalikeAddressNeverMatchesAUser() {
+        ObjectContext context = cayenneService.newContext
+        SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
+        vera.email = 'vera@ev\u0131l.example'
+        context.commitChanges()
+        Closure<Map<String, Object>> emailing = { String to ->
+            Map<String, Object> draft = input()
+            draft.put('blocks', [[type: 'message', to: to, subject: 'Hello', content: 'Hello.']])
+            return draft
+        }
+
+        ['vera@evil.example', 'vera@ev\u0131l.example'].each { String to ->
+            ModelToolResult refused = propose(SAM_ID, emailing(to), false, [])
+            Assertions.assertTrue(refused.error, to)
+        }
+        proposed(SAM_ID, emailing('SAM@example.edu'))
     }
 
     /**

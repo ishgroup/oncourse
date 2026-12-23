@@ -16,6 +16,7 @@ import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.common.types.AutomationStatus
 import ish.common.types.EntityEvent
+import ish.common.types.MessageType
 import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
 import ish.persistence.Preferences
@@ -43,6 +44,7 @@ import org.apache.cayenne.validation.ValidationResult
 import org.apache.commons.lang3.StringUtils
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Pattern
 import java.time.Clock
 
 /**
@@ -101,6 +103,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             "Leave from empty: the email is then sent from that address."
     static final String NO_COLLEGE_FROM = "The college's email from address isn't set, or isn't one plain email address, so " +
             "an automation can't send email. Ask an admin to set it on the Preferences screen first."
+    static final String NOT_EMAIL_TEMPLATE = "That template is an SMS or a post template. An automation of the onCourse " +
+            "Assistant sends only email templates: choose an email template, or ask the user."
     static final String REPORT_TO_TEMPLATE = "An email template after a report block would attach the report's PDF of all the " +
             "records to every recipient. Send the report as a plain email to an onCourse user instead."
 
@@ -712,6 +716,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
                         if (emailTemplate == null) {
                             return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
                         }
+                        if (emailTemplate.type != MessageType.EMAIL) {
+                            // the card, the sender rule and the records' contacts are those of an email (SST-264, F20)
+                            return NOT_EMAIL_TEMPLATE
+                        }
                         String problem = recordsMismatch('email template', 'message', emailTemplate.entity, recordsEntity(draft, index)) ?:
                                 recordsAccessProblem('email template', emailTemplate.entity, context)
                         if (problem) {
@@ -871,9 +879,19 @@ proposes and that it is saved disabled, and never say the automation was saved o
         return messages.every { AutomationBlocks.Block it -> sameAddress(it.get(AutomationBlocks.FROM), college) } ? null : FROM_NOT_COLLEGE
     }
 
+    /**
+     * The same mailbox: only plain ASCII addresses compare, ignoring ASCII case. String.equalsIgnoreCase folds other
+     * letters too, so a stored {@code vera@ev\u0131l.example} (dotless i) or a Kelvin sign would match another domain
+     * (SST-264, F21; pen test P7).
+     */
     private static boolean sameAddress(String one, String other) {
-        return one?.trim() && other?.trim() && one.trim().equalsIgnoreCase(other.trim())
+        String a = one?.trim()
+        String b = other?.trim()
+        return a && b && ASCII_ADDRESS.matcher(a).matches() && ASCII_ADDRESS.matcher(b).matches() &&
+                a.toLowerCase(Locale.ROOT) == b.toLowerCase(Locale.ROOT)
     }
+
+    private static final Pattern ASCII_ADDRESS = ~/[\x21-\x7E]+/
 
     /**
      * The college's email from address, as the email.from preference holds it: the sender of a template message without
