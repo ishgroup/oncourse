@@ -386,6 +386,9 @@ const AssistantPanel = ({
   // the user is asked before the conversation is cleared
   const [confirmingRestart, setConfirmingRestart] = useState(false);
   const busy = pending || restarting;
+  // the next steps the latest reply suggests; they go when the user sends a message, as the reply is no longer the latest
+  const latest = messages[messages.length - 1];
+  const nextSteps = latest?.role === "assistant" && latest.suggestions?.length ? latest.suggestions : [];
   const panelRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const restartButtonRef = useRef<HTMLButtonElement>(null);
@@ -774,6 +777,25 @@ const AssistantPanel = ({
             </React.Fragment>
           ))}
         </div>
+
+        {Boolean(nextSteps.length) && (
+          // outside the log, so that screen readers don't read them out as part of the reply
+          <div role="group" aria-label={$t("assistant_next_steps")} className={classes.suggestions}>
+            {nextSteps.map((suggestion, index) => (
+              <Chip
+                key={`${latest.id}-${suggestion}`}
+                // the model's text, shown as it is and sent as the user's message, never run
+                label={suggestion}
+                variant="outlined"
+                clickable
+                disabled={busy}
+                onClick={() => choose(suggestion)}
+                className={clsx(classes.suggestion, !shownMessages.current.has(latest.id) && classes.appear)}
+                style={{ animationDelay: `${index * SUGGESTION_STAGGER_MS}ms` }}
+              />
+            ))}
+          </div>
+        )}
 
         <div role="status">
           {pending && (
