@@ -241,6 +241,33 @@ class AssistantAutomationRunTest extends TestWithDatabase {
         Assertions.assertEquals(ScriptResult.ResultType.SUCCESS, run(SAM_ID, enabled, 'id > 0').type)
     }
 
+    /**
+     * The view check never refuses an enabled script to everyone: an entity with a view permission of its own (the
+     * bundled On demand scripts run on classes) is checked, and one without (Student, part of a contact, has no list
+     * permission configured, so even an admin would be refused) isn't.
+     */
+    @Test
+    void enabledScriptsOfEveryEntityStillRunForAnAllowedUser() {
+        Script classes = collegeScript('custom.classesOnDemand', AutomationStatus.ENABLED, 'CourseClass')
+        Script students = collegeScript('custom.studentsOnDemand', AutomationStatus.ENABLED, 'Student')
+        Script none = collegeScript('custom.noRecordsOnDemand', AutomationStatus.ENABLED, null)
+
+        loginAs(ADMIN_ID)
+        Assertions.assertFalse(permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/plain?entity=Student', 'GET').successful,
+                'Student has no list permission of its own')
+        [classes, students, none].each { Script script ->
+            Assertions.assertEquals(ScriptResult.ResultType.SUCCESS, run(ADMIN_ID, script, null).type, script.keyCode)
+        }
+        [students, none].each { Script script ->
+            Assertions.assertEquals(ScriptResult.ResultType.SUCCESS, run(VERA_ID, script, null).type, script.keyCode)
+        }
+        // the fixture's role has no Class row; one saved on the Roles screen has, and Class view is always allowed
+        Assertions.assertEquals("Your role doesn't allow viewing CourseClass records, which this automation runs on.",
+                refusal(VERA_ID, classes, null))
+        addAccessKey(VIEWER_ROLE_ID, KeyCode.CLASS, 0)
+        Assertions.assertEquals(ScriptResult.ResultType.SUCCESS, run(VERA_ID, classes, null).type)
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Script confirmed(Long userId, Map<String, Object> input) {

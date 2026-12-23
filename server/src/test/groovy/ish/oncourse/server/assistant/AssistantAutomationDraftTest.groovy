@@ -376,7 +376,17 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertTrue(payLines.content.contains("That PDF report is for PayLine records, which the onCourse Assistant can't work with"), payLines.content)
 
         // the class's own report fits
-        proposed(ADMIN_ID, reported('Class report', cancelled, 'test.classReport'))
+        AssistantChangeSet changeSet = proposed(ADMIN_ID, reported('Class report', cancelled, 'test.classReport'))
+
+        // and Confirm checks it again: the report retargeted to Outcome records meanwhile isn't saved
+        ObjectContext other = cayenneService.newContext
+        ObjectSelect.query(Report).where(Report.KEY_CODE.eq('test.classReport')).selectOne(other).entity = 'Outcome'
+        other.commitChanges()
+        loginAs(ADMIN_ID)
+        ClientErrorException atConfirm = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        String message = (atConfirm.response.entity as ValidationErrorDTO).errorMessage
+        Assertions.assertTrue(message.contains('That PDF report is for Outcome records'), message)
+        Assertions.assertNull(automation('Class report'))
     }
 
     /**

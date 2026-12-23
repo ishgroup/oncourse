@@ -33,6 +33,7 @@ import ish.oncourse.server.scripting.ScriptParameters
 import ish.oncourse.server.scripting.validation.ScriptValidator
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.security.api.permission.LazyApiPermission
 import ish.oncourse.server.users.SystemUserService
 import ish.oncourse.types.AuditAction
 import ish.scripting.CronExpressionType
@@ -473,7 +474,8 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
      *     <li>another script that isn't enabled runs only for someone allowed to edit it, as its author does from the
      *     Automations screen to try it before enabling it;</li>
      *     <li>the records a script runs on are selected only if the user's role allows viewing them, as their list
-     *     needs.</li>
+     *     needs. An entity without a view permission of its own (e.g. Student, part of a contact) isn't checked: its
+     *     path has no permission configured, so the check would refuse everyone, admins included (SST-264, F15).</li>
      * </ul>
      *
      * @return why the user may not run the script, or null
@@ -491,7 +493,7 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
         if (assistant && script.triggerType != TriggerType.ON_DEMAND) {
             return ASSISTANT_AUTOMATION_NOT_ON_DEMAND
         }
-        if (script.entity) {
+        if (script.entity && LazyApiPermission.keyCodeOfEntity(script.entity) != null) {
             String path = PermissionServiceFactory.ROOT_API + '/v1/list/plain?entity=' + URLEncoder.encode(script.entity, StandardCharsets.UTF_8)
             if (!permissionService.hasAccess(path, HttpMethod.GET).successful) {
                 return "Your role doesn't allow viewing ${script.entity} records, which this automation runs on.".toString()
