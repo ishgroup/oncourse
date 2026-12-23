@@ -43,11 +43,22 @@ class ToolDataAccess {
      */
     final SortedSet<String> studentDataEntities
 
+    /**
+     * Every entity the call reads, the searched one and those its paths go through; empty when it isn't known
+     */
+    final SortedSet<String> entities
+
     ToolDataAccess(String denied, String deniedEntity, String unsupported, SortedSet<String> studentDataEntities) {
+        this(denied, deniedEntity, unsupported, studentDataEntities, new TreeSet<String>())
+    }
+
+    ToolDataAccess(String denied, String deniedEntity, String unsupported, SortedSet<String> studentDataEntities,
+                   SortedSet<String> entities) {
         this.denied = denied
         this.deniedEntity = deniedEntity
         this.unsupported = unsupported
         this.studentDataEntities = Collections.unmodifiableSortedSet(new TreeSet<String>(studentDataEntities))
+        this.entities = Collections.unmodifiableSortedSet(new TreeSet<String>(entities))
     }
 
     boolean isStudentData() {

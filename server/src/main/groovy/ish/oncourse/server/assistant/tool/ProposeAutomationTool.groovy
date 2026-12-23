@@ -31,6 +31,7 @@ import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.security.api.permission.LazyApiPermission
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.map.ObjEntity
@@ -300,8 +301,12 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * The records the automation reads when it runs: the trigger's entity, or the record of its onCourse event, and
-     * those its queries find. The user's role must allow viewing them.
+     * The records the automation reads when it runs: the trigger's entity, or the record of its onCourse event, those
+     * its queries find, and those their searches read through relations, e.g. the enrolments of
+     * {@code student.enrolments.status == SUCCESS} on Contact (SST-264, F17). The user's role must allow viewing them.
+     * Only entities with a view permission of their own are listed: a part of another record, e.g. Student of Contact,
+     * or a tag relation has none, so its list can't be checked. A search the deny-list refuses lists only its entity, so
+     * the deny-list's refusal is the one given.
      */
     @Override
     List<String> viewedEntities(Map<String, Object> input) {
@@ -313,8 +318,28 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }.each { AutomationBlocks.Block it ->
             entities.add(it.get(AutomationBlocks.ENTITY))
+            entities.addAll(readThroughRelations(it))
         }
         return entities.unique()
+    }
+
+    /**
+     * @return the entities with a view permission of their own the search of the query block reads through its
+     * relations; none if it can't be read, as the deny-list then refuses it
+     */
+    private List<String> readThroughRelations(AutomationBlocks.Block query) {
+        ToolDataAccess access
+        try {
+            access = countRecords.dataAccess([(CountRecordsTool.ENTITY): query.get(AutomationBlocks.ENTITY),
+                                              (CountRecordsTool.AQL)   : query.get(AutomationBlocks.AQL)] as Map<String, Object>)
+        } catch (RuntimeException ignored) {
+            // dataAccess refuses what can't be read
+            return Collections.<String>emptyList()
+        }
+        if (access.denied || access.unsupported) {
+            return Collections.<String>emptyList()
+        }
+        return access.entities.findAll { String it -> LazyApiPermission.keyCodeOfEntity(it) != null }.toList()
     }
 
     /**

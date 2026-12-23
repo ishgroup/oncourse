@@ -18,6 +18,7 @@ import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.common.types.AutomationStatus
+import ish.common.types.KeyCode
 import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
@@ -56,6 +57,7 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.ACLRole
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
@@ -373,6 +375,38 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
 
         // the class's own report fits
         proposed(ADMIN_ID, reported('Class report', cancelled, 'test.classReport'))
+    }
+
+    /**
+     * Pen test P9: the view check covered only the entity a query searches, so a search of contacts through their
+     * enrolments was proposed to a role that can't view enrolments. Now every entity the search reads through relations
+     * is checked, if it has a view permission of its own (SST-264, F17).
+     */
+    @Test
+    void viewPermissionCoversWhatASearchReadsThroughRelations() {
+        ObjectContext context = cayenneService.newContext
+        ACLAccessKey contacts = context.newObject(ACLAccessKey)
+        contacts.role = SelectById.query(ACLRole, 10L).selectOne(context)
+        contacts.keycode = KeyCode.CONTACT
+        contacts.mask = 0 // the Roles screen saves every key; Contact view is always allowed
+        context.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(context))
+        context.commitChanges()
+        Closure<Map<String, Object>> searching = { String aql ->
+            return [name   : 'Contacts', description: '',
+                    trigger: [type: 'On demand', entity: '', schedule: ''],
+                    blocks : [[type: 'query', entity: 'Contact', query: aql]]] as Map<String, Object>
+        }
+
+        ['student.enrolments.status == SUCCESS', 'student.enrolments.id > 0'].each { String aql ->
+            ModelToolResult refused = propose(SAM_ID, searching(aql), false, [])
+            Assertions.assertTrue(refused.error, aql)
+            Assertions.assertTrue(refused.content.contains("doesn't allow viewing Enrolment records"), refused.content)
+        }
+        proposed(SAM_ID, searching('lastName == "Smith"'))
+        // the deny-list's refusal comes first for a search it refuses
+        ModelToolResult denied = propose(SAM_ID, searching('student.enrolments.outcomes.id > 0'), false, [])
+        Assertions.assertTrue(denied.error)
+        Assertions.assertTrue(denied.content.contains(AssistantDenyList.CERTIFICATES), denied.content)
     }
 
     /**
