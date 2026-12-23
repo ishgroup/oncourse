@@ -12,6 +12,7 @@ import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.AssistantModelException
 import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.model.ModelReply
+import ish.oncourse.server.assistant.model.ModelTool
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.assistant.model.ScriptedModelProvider
@@ -275,6 +276,41 @@ class AssistantToolLoopTest {
 
         Assertions.assertEquals(6, config.maxToolSteps)
         Assertions.assertEquals(90L, config.toolLoopTimeoutSeconds)
+    }
+
+    /**
+     * Bedrock compiles the strict tools of a request into one grammar and refuses a request whose grammar is too large:
+     * with every tool strict and data changes on, every message failed (SST-264, F13). Only the tools offered with data
+     * changes off are strict, the set Bedrock compiled; the propose tools check their input themselves. Making another
+     * tool strict may go over the limit again: run one message with data changes on against Bedrock first.
+     */
+    @Test
+    void onlyTheToolsOfferedWithDataChangesOffAreStrict() {
+        AssistantConfig config = new AssistantConfig(dataChanges: true)
+        AssistantToolRegistry production = new AssistantToolRegistry(new CountRecordsTool(null, null),
+                new LinkToRecordTool(null), new PrefillScreenTool(null), new SearchHelpDocsTool(null),
+                new FindFreeRoomsTool(null, null, null), new FindAvailableTutorsTool(null, null, null),
+                new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
+                new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
+                new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
+                new ProposeAutomationTool(null, null, null, null, config))
+
+        List<ModelTool> offered = production.definitions(false, true)
+
+        Assertions.assertEquals(17, offered.size())
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
+                                 FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
+                                 ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
+                                 StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
+                offered.findAll { ModelTool it -> it.strict }*.name)
+        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+                offered.findAll { ModelTool it -> !it.strict }*.name)
+        // the schema stays as it was: every property required, no others
+        offered.each { ModelTool it -> Assertions.assertEquals(it.properties.keySet().toList(), it.required, it.name) }
+        // with data changes off, every tool offered is strict, as before
+        config.dataChanges = false
+        Assertions.assertTrue(production.definitions(false, true).every { ModelTool it -> it.strict })
     }
 
     @Test

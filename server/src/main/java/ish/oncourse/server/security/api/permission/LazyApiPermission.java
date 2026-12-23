@@ -139,6 +139,14 @@ public class LazyApiPermission extends ApiPermission {
         return queryPairs;
     }
 
+    /**
+     * @return the access key code whose view permission the list of the entity needs, or null if the entity has none
+     * of its own, e.g. a part of another record or a tag relation
+     */
+    public static KeyCode keyCodeOfEntity(String entity) {
+        return entity == null ? null : KEY_CODE_MAP.get(entity.toLowerCase());
+    }
+
     @Override
     public KeyCode getKeyCode(String query) {
         if (query == null) {

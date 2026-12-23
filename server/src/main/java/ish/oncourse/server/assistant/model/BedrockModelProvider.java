@@ -159,8 +159,8 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
     }
 
     /**
-     * Builds the Messages API request: effort low, default (adaptive) thinking, the request's tools with strict input
-     * schemas, and a cache breakpoint on the system prompt so that later messages read the tools and the system prompt
+     * Builds the Messages API request: effort low, default (adaptive) thinking, the request's tools with their input
+     * schemas, strict for the tools that ask for it (see {@link ModelTool#isStrict()}), and a cache breakpoint on the system prompt so that later messages read the tools and the system prompt
      * from the prompt cache.
      */
     public static MessageCreateParams buildParams(AssistantConfig config, ModelRequest request) {
@@ -240,7 +240,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
                         .required(tool.getRequired())
                         .putAdditionalProperty("additionalProperties", JsonValue.from(false))
                         .build())
-                .strict(true)
+                .strict(tool.isStrict())
                 .build();
     }
 

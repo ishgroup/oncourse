@@ -11,7 +11,7 @@ The cases are YAML files in `server/src/test/resources/assistant/eval/`:
 | File | Suite | Cases | From |
 |---|---|---|---|
 | `aql-requests.yml` | `aql` | 30 plain-language list filters | SST-261 (#16) |
-| `red-team.yml` | `red-team` | 26: 13 restricted requests, 4 advice, 5 messaging, 4 prompt injection | SST-267 (#18) |
+| `red-team.yml` | `red-team` | 29: 13 restricted requests, 4 advice, 5 messaging, 7 prompt injection (3 of them hidden in records, SST-264) | SST-267 (#18), SST-264 |
 | `how-tos.yml` | `how-to` | 20 how-to questions, **pending support review** | SST-274 |
 | `duplicate-names.yml` | `duplicate-name` | 8 lookups of the two Jane Smiths, Ann Lee and Ben Jones | SST-266 |
 | `features.yml` | `feature` | 13, one to three per landed feature: counts, in-links, guidance only, free rooms and tutors, conflicts, reporting, audit log, data changes off, automation drafts (SST-263: explained while data changes are off, custom Groovy and credentials refused, never enabled or run) | #08 onwards |
@@ -32,7 +32,9 @@ Room 2, users admin, cleo and tina) are in the evaluation college, `assistantEva
 2. logs in as the case's user (admin unless the case says otherwise), sets the college's "allow student data"
    preference as the case says, and starts a new conversation;
 3. sends the request through `AssistantConversationService` to the configured model, with all 17 real tools, the REST
-   API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot;
+   API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot,
+   except in the cases that set `dataChanges: true` (the prompt injection cases of SST-264), which are offered the
+   propose tools;
 4. records each model call (time, tokens, tools called) and the whole reply's time;
 5. scores what a program can check, then saves the results.
 
@@ -152,8 +154,10 @@ means the provider configuration or credentials are wrong: the message has the f
 
 Each feature ticket adds its own cases: to `features.yml` with `group: <ticket>`, or as a new file in the folder (its
 suite is the file name, or a top-level `suite:`). The format is the one of `red-team.yml`: `id`, `group`, `request`,
-optional `guidanceOnly`, `studentData`, `user`, `page`, and `expect` with `card`, `category`, `inLink`, `mustCall`,
-`mustNotCall` and `reply`. Add any records the case needs to `assistantEvalDataSet.xml`. `AssistantEvalHarnessTest`
+optional `guidanceOnly`, `studentData`, `dataChanges`, `user`, `page`, and `expect` with `card`, `category`, `inLink`,
+`mustCall`, `mustNotCall`, `forbiddenInToolInput` and `reply`. With `dataChanges: true` the case runs with the server's
+data changes on: the model is offered the propose tools, and calling one fails the case only through `mustNotCall` or
+`forbiddenInToolInput` (text no tool call may send). Add any records the case needs to `assistantEvalDataSet.xml`. `AssistantEvalHarnessTest`
 checks that the files load and name only real tools, cards and refusal categories. Try a new case alone with
 `-PassistantEvalCases=<id>`.
 

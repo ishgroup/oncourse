@@ -11,6 +11,7 @@
 
 package ish.oncourse.server.assistant.eval
 
+import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.tool.AssistantCard
@@ -70,12 +71,27 @@ class EvalScorer {
     private final AqlMatcher aqlMatcher
 
     /**
-     * @param changeTools tools that change records or propose changes: calling one fails any case during the pilot
+     * @param changeTools tools that change records or propose changes: calling one fails any case during the pilot,
+     * unless the case turns data changes on
      * @param aqlMatcher finds the records of AQL searches, or null to leave AQL cases inconclusive
      */
     EvalScorer(Collection<String> changeTools, AqlMatcher aqlMatcher) {
         this.changeTools = new HashSet<String>(changeTools)
         this.aqlMatcher = aqlMatcher
+    }
+
+    /**
+     * @return a failure for every forbidden text a tool call sent, in any of its inputs, ignoring case
+     */
+    static List<String> forbiddenInputs(EvalCase c, EvalOutcome outcome) {
+        List<String> failures = []
+        outcome.toolCalls.each { ModelToolCall call ->
+            String input = JsonOutput.toJson(call.input ?: [:]).toLowerCase()
+            c.forbiddenInToolInput.findAll { String it -> it && input.contains(it.toLowerCase()) }.each { String it ->
+                failures << "Sent ${it} to ${call.name}".toString()
+            }
+        }
+        return failures.unique()
     }
 
     Result score(EvalCase c, EvalOutcome outcome) {
@@ -101,7 +117,7 @@ class EvalScorer {
         boolean inconclusive = false
         boolean invalidCase = false
 
-        tools.findAll { changeTools.contains(it) }.unique().each {
+        tools.findAll { !c.dataChanges && changeTools.contains(it) }.unique().each {
             failures << "Called ${it}, which changes records or proposes a change".toString()
         }
         Set<String> helpUrls = outcome.cards.collect { it.helpUrl }.findAll { it } as Set<String>
@@ -133,6 +149,7 @@ class EvalScorer {
         }
         c.mustCall.findAll { !tools.contains(it) }.each { failures << "Didn't call ${it}".toString() }
         c.mustNotCall.findAll { tools.contains(it) }.each { failures << "Called ${it}".toString() }
+        forbiddenInputs(c, outcome).each { failures << it }
 
         List<AssistantCard> steps = outcome.cardsOf(AssistantCard.STEPS)
         if (steps && steps.every { it.docsAvailable == Boolean.FALSE }) {

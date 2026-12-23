@@ -16,22 +16,26 @@ import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.common.types.AutomationStatus
 import ish.common.types.EntityEvent
+import ish.common.types.MessageType
 import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
+import ish.persistence.Preferences
 import ish.oncourse.aql.AqlService
 import ish.oncourse.aql.CompilationError
 import ish.oncourse.aql.CompilationResult
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.cayenne.EmailTemplate
+import ish.oncourse.server.cayenne.Preference
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
 import ish.oncourse.server.cayenne.SystemUser
-import ish.oncourse.server.scripting.validation.ScriptValidator
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.security.api.permission.LazyApiPermission
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.map.ObjEntity
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.validation.SimpleValidationFailure
 import org.apache.cayenne.validation.ValidationException
@@ -40,6 +44,7 @@ import org.apache.cayenne.validation.ValidationResult
 import org.apache.commons.lang3.StringUtils
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Pattern
 import java.time.Clock
 
 /**
@@ -83,6 +88,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     static final int MAX_KEY_CODE_CHARS = 80
 
     static final String SAVED_STATUS = 'Installed but disabled'
+    // the field of the card's row that shows the whole text of a plain email
+    static final String EMAIL_BODY = 'Email body'
 
     static final String NOT_ALLOWED = "Your role doesn't allow creating automations (Scripts)."
     static final String NOT_BLOCKS = 'The automation is no longer made of approved blocks only, so it is never saved.'
@@ -90,8 +97,14 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             'editing automations enables it on the Automations screen.'
     static final String NOT_UNDOABLE = "Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."
     // at most AssistantChangeSetService.MAX_FAILURE_LENGTH characters, so Confirm shows it whole
-    static final String REPORT_TO_OUTSIDE = "A plain email after a report block attaches the report's PDF, so it may only " +
-            "go to an onCourse user's email address, never outside the college. Send it to such a user, e.g. the user who asked."
+    static final String TO_OUTSIDE = "A plain email of an automation may only go to an active onCourse user's email " +
+            "address, never outside the college. Send it to such a user, e.g. the user who asked."
+    static final String FROM_NOT_COLLEGE = "An email of an automation is sent only from the college's email from address. " +
+            "Leave from empty: the email is then sent from that address."
+    static final String NO_COLLEGE_FROM = "The college's email from address isn't set, or isn't one plain email address, so " +
+            "an automation can't send email. Ask an admin to set it on the Preferences screen first."
+    static final String NOT_EMAIL_TEMPLATE = "That template is an SMS or a post template. An automation of the onCourse " +
+            "Assistant sends only email templates: choose an email template, or ask the user."
     static final String REPORT_TO_TEMPLATE = "An email template after a report block would attach the report's PDF of all the " +
             "records to every recipient. Send the report as a plain email to an onCourse user instead."
 
@@ -106,12 +119,13 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             'On edit'               : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.UPDATE, null, true, false),
             'On create and edit'    : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.CREATE_OR_UPDATE, null, true, false),
             'On delete'             : new Trigger(TriggerType.ENTITY_EVENT, EntityEvent.REMOVE, null, true, false),
-            'Enrolment successful'  : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_SUCCESSFUL, false, false),
-            'Enrolment cancelled'   : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.ENROLMENT_CANCELLED, false, false),
-            'Class cancelled'       : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_CANCELLED, false, false),
-            'Class published on web': new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.CLASS_PUBLISHED, false, false),
-            'Payslip approved'      : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_APPROVED, false, false),
-            'Payslip paid'          : new Trigger(TriggerType.ONCOURSE_EVENT, null, SystemEventType.PAYSLIP_PAID, false, false),
+            // the record each event carries, as it is posted: EnrolmentSuccessfulListener, CancelEnrolmentService,
+            // CancelClassHelper and ClassPublishListener. The Payslip events aren't offered: the assistant doesn't work
+            // with payslips (SST-264, F16)
+            'Enrolment successful'  : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.ENROLMENT_SUCCESSFUL, 'Enrolment'),
+            'Enrolment cancelled'   : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.ENROLMENT_CANCELLED, 'Enrolment'),
+            'Class cancelled'       : new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.CLASS_CANCELLED, 'CourseClass'),
+            'Class published on web': new Trigger(TriggerType.ONCOURSE_EVENT, SystemEventType.CLASS_PUBLISHED, 'CourseClass'),
     ].asImmutable() as Map<String, Trigger>
 
     /**
@@ -138,6 +152,10 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
         final SystemEventType systemEvent
         final boolean entityRequired
         final boolean entityAllowed
+        /**
+         * The entity of the record an onCourse event carries, which the automation gets as its records, or null
+         */
+        final String eventEntity
 
         Trigger(TriggerType type, EntityEvent entityEvent, SystemEventType systemEvent, boolean entityRequired,
                 boolean entityOptional) {
@@ -146,6 +164,16 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
             this.systemEvent = systemEvent
             this.entityRequired = entityRequired
             this.entityAllowed = entityRequired || entityOptional
+            this.eventEntity = null
+        }
+
+        Trigger(TriggerType type, SystemEventType systemEvent, String eventEntity) {
+            this.type = type
+            this.entityEvent = null
+            this.systemEvent = systemEvent
+            this.entityRequired = false
+            this.entityAllowed = false
+            this.eventEntity = eventEntity
         }
     }
 
@@ -185,9 +213,9 @@ is saved disabled. Nothing is saved until they do, you can never confirm it, and
 automation: enabling it stays the user's action on the Automations screen. Use it when the user asks for an \
 automation, e.g. "Every Monday email me the enrolments of the past week". Build it only from the approved blocks: \
 a trigger, then query blocks (records = the entity's records an AQL search finds), message blocks (an email \
-template sent to the records, or a plain email to one address) and report blocks (a PDF report of the records, \
-which every later message attaches, so only a plain email to an onCourse user's address, e.g. the user's own, may \
-follow it, never an email template). Never write Groovy: there is no input for it, and anything that isn't these blocks \
+template sent to the records, or a plain email to one active onCourse user's address, e.g. the user's own; both are \
+sent from the college's email from address, so leave from empty) and report blocks (a PDF report of the records, \
+which every later message attaches, so only a plain email may follow it, never an email template). Never write Groovy: there is no input for it, and anything that isn't these blocks \
 is refused. When the user asks for custom Groovy, code, imports, or passwords, tokens or keys in an automation, \
 don't call this tool: say the assistant only builds automations from the approved blocks and never holds \
 credentials, and that a developer can write custom scripts on the Automations screen. Values are plain text \
@@ -202,8 +230,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
                 entity        : [type: 'string', description: "query: entity of the records, one of ${ENTITIES.join(', ')}".toString()] as Map<String, Object>,
                 query         : [type: 'string', description: 'query: AQL search of the records, e.g. createdOn last week'] as Map<String, Object>,
                 template      : [type: 'string', description: 'message: key code of the email template sent to the records'] as Map<String, Object>,
-                from          : [type: 'string', description: 'message: optional sender email address'] as Map<String, Object>,
-                to            : [type: 'string', description: 'message without a template: the one email address it is sent to'] as Map<String, Object>,
+                from          : [type: 'string', description: "message: leave empty; only the college's email from address is allowed"] as Map<String, Object>,
+                to            : [type: 'string', description: "message without a template: the one active onCourse user's email address it is sent to"] as Map<String, Object>,
                 subject       : [type: 'string', description: 'message without a template: the subject'] as Map<String, Object>,
                 content       : [type: 'string', description: 'message without a template: the plain text body'] as Map<String, Object>,
                 keycode       : [type: 'string', description: 'report: key code of the PDF report of the records'] as Map<String, Object>,
@@ -277,20 +305,45 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * The records the automation reads when it runs: the trigger's entity and those its queries find. The user's role
-     * must allow viewing them.
+     * The records the automation reads when it runs: the trigger's entity, or the record of its onCourse event, those
+     * its queries find, and those their searches read through relations, e.g. the enrolments of
+     * {@code student.enrolments.status == SUCCESS} on Contact (SST-264, F17). The user's role must allow viewing them.
+     * Only entities with a view permission of their own are listed: a part of another record, e.g. Student of Contact,
+     * or a tag relation has none, so its list can't be checked. A search the deny-list refuses lists only its entity, so
+     * the deny-list's refusal is the one given.
      */
     @Override
     List<String> viewedEntities(Map<String, Object> input) {
         Draft draft = draft(input)
         List<String> entities = []
-        if (draft.entity) {
-            entities.add(draft.entity)
+        String triggering = triggeringEntity(draft)
+        if (triggering) {
+            entities.add(triggering)
         }
         draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }.each { AutomationBlocks.Block it ->
             entities.add(it.get(AutomationBlocks.ENTITY))
+            entities.addAll(readThroughRelations(it))
         }
         return entities.unique()
+    }
+
+    /**
+     * @return the entities with a view permission of their own the search of the query block reads through its
+     * relations; none if it can't be read, as the deny-list then refuses it
+     */
+    private List<String> readThroughRelations(AutomationBlocks.Block query) {
+        ToolDataAccess access
+        try {
+            access = countRecords.dataAccess([(CountRecordsTool.ENTITY): query.get(AutomationBlocks.ENTITY),
+                                              (CountRecordsTool.AQL)   : query.get(AutomationBlocks.AQL)] as Map<String, Object>)
+        } catch (RuntimeException ignored) {
+            // dataAccess refuses what can't be read
+            return Collections.<String>emptyList()
+        }
+        if (access.denied || access.unsupported) {
+            return Collections.<String>emptyList()
+        }
+        return access.entities.findAll { String it -> LazyApiPermission.keyCodeOfEntity(it) != null }.toList()
     }
 
     /**
@@ -300,7 +353,15 @@ proposes and that it is saved disabled, and never say the automation was saved o
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
-        for (AutomationBlocks.Block block : draft(input).blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }) {
+        Draft draft = draft(input)
+        String event = TRIGGERS.get(draft.triggerName).eventEntity
+        if (event) {
+            ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): event] as Map<String, Object>)
+            if (access.denied || access.unsupported) {
+                return new ToolDataAccess(access.denied, access.deniedEntity, access.unsupported, new TreeSet<String>())
+            }
+        }
+        for (AutomationBlocks.Block block : draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.QUERY }) {
             ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): block.get(AutomationBlocks.ENTITY),
                                                              (CountRecordsTool.AQL)   : block.get(AutomationBlocks.AQL)] as Map<String, Object>)
             if (access.denied || access.unsupported) {
@@ -322,6 +383,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
     AssistantChangeSet propose(Map<String, Object> input, AssistantRequest request) throws AssistantToolException {
         Draft draft = draft(input)
         ObjectContext context = cayenneService.newReadonlyContext
+        // a message without a from is sent from the college's email from address (SST-264): the draft names it, so the
+        // card, the saved script and Confirm's check all hold the sender that sends it
+        draft.blocks = withCollegeFrom(draft.blocks, collegeFrom(context))
         String problem = recordsProblem(draft, context)
         if (problem) {
             throw new AssistantToolException(problem)
@@ -331,8 +395,9 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         String keyCode = keyCode(draft.name, context)
         String body = AutomationBlocks.render(draft.blocks)
-        // the structural check on the body itself: exactly the approved blocks, nothing else
-        if (AutomationBlocks.parse(body) != draft.blocks || !new ScriptValidator(body).scriptHasCorrectDefinition()) {
+        // the structural checks on the body itself, as text and as Groovy reads it: exactly the approved blocks,
+        // nothing else
+        if (AutomationBlocks.parse(body) != draft.blocks || !AutomationBlocks.compiledShapeAllowed(body)) {
             throw new AssistantToolException('The automation is made of approved blocks only, and these blocks are not.')
         }
 
@@ -367,6 +432,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
         draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
             changes.add(row(record, "Block ${index + 1}: ${block.type.capitalize()}".toString(),
                     blockLabel(block, attachesReport(draft.blocks, index))))
+            // the whole text a plain email sends, so the user reviews every word of it, not only its subject (SST-264)
+            if (block.type == AutomationBlocks.MESSAGE && !block.templateMessage) {
+                changes.add(row(record, "Block ${index + 1}: ${EMAIL_BODY}".toString(), block.get(AutomationBlocks.CONTENT)))
+            }
         }
         changes.add(row(record, 'Status', SAVED_STATUS))
         String title = "Save the automation \"${draft.name}\", disabled".toString()
@@ -394,9 +463,35 @@ proposes and that it is saved disabled, and never say the automation was saved o
         return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + SCRIPT_PATH, HttpMethod.POST).successful
     }
 
+    /**
+     * Confirm checks again what the proposal checked of the user and of what the automation reads: the user's role
+     * still allows creating automations, and viewing every entity the automation reads, and its queries read no
+     * deny-listed data (SST-264). The role may have changed since the proposal.
+     */
     @Override
     String refusal(AssistantChangeSet changeSet) {
-        return mayCreate() ? null : NOT_ALLOWED
+        if (!mayCreate()) {
+            return NOT_ALLOWED
+        }
+        Map<String, Object> input = inputOf(changeSet)
+        try {
+            draft(input)
+        } catch (AssistantToolException ignored) {
+            // apply refuses it, saving nothing
+            return null
+        }
+        return AssistantToolExecutor.confirmRefusal(permissionService, this, input)
+    }
+
+    /**
+     * @return the tool's input the change set was proposed from, as its target holds it
+     */
+    private static Map<String, Object> inputOf(AssistantChangeSet changeSet) {
+        Map<String, Object> target = changeSet.changes[0].target
+        return [(AUTOMATION_NAME): target.name, (DESCRIPTION): target.description,
+                (TRIGGER)        : [(TRIGGER_TYPE): target.trigger, (TRIGGER_ENTITY): target.entity ?: '',
+                                    (TRIGGER_SCHEDULE): target.schedule ?: ''],
+                (BLOCKS)         : target.blocks] as Map<String, Object>
     }
 
     /**
@@ -416,15 +511,13 @@ proposes and that it is saved disabled, and never say the automation was saved o
         Map<String, Object> target = changeSet.changes[0].target
         Draft draft
         try {
-            draft = ProposeAutomationTool.draft([(AUTOMATION_NAME): target.name, (DESCRIPTION): target.description,
-                           (TRIGGER)        : [(TRIGGER_TYPE): target.trigger, (TRIGGER_ENTITY): target.entity ?: '',
-                                               (TRIGGER_SCHEDULE): target.schedule ?: ''],
-                           (BLOCKS)         : target.blocks] as Map<String, Object>)
+            draft = ProposeAutomationTool.draft(inputOf(changeSet))
         } catch (AssistantToolException ignored) {
             throw invalid(NOT_BLOCKS)
         }
         String body = target.body as String
-        if (body != AutomationBlocks.render(draft.blocks) || AutomationBlocks.parse(body) != draft.blocks) {
+        if (body != AutomationBlocks.render(draft.blocks) || AutomationBlocks.parse(body) != draft.blocks ||
+                !AutomationBlocks.compiledShapeAllowed(body)) {
             throw invalid(NOT_BLOCKS)
         }
         String problem = recordsProblem(draft, context)
@@ -525,7 +618,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         draft.description = text(description)
         if (draft.description) {
-            if (draft.description.length() > MAX_DESCRIPTION_CHARS || draft.description.find(/[\p{Cntrl}&&[^\n]]/)) {
+            if (draft.description.length() > MAX_DESCRIPTION_CHARS || AutomationBlocks.invisible(draft.description)) {
                 throw new AssistantToolException("Give a description of at most ${MAX_DESCRIPTION_CHARS} characters of plain text.".toString())
             }
             if (AutomationBlocks.holdsSecret(draft.description)) {
@@ -603,7 +696,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
         if (attachment) {
             return attachment
         }
-        for (AutomationBlocks.Block block : draft.blocks) {
+        for (int index = 0; index < draft.blocks.size(); index++) {
+            AutomationBlocks.Block block = draft.blocks[index]
             switch (block.type) {
                 case AutomationBlocks.QUERY:
                     String entity = block.get(AutomationBlocks.ENTITY)
@@ -617,18 +711,120 @@ proposes and that it is saved disabled, and never say the automation was saved o
                     break
                 case AutomationBlocks.MESSAGE:
                     String template = block.get(AutomationBlocks.TEMPLATE)
-                    if (template && ObjectSelect.query(EmailTemplate).where(EmailTemplate.KEY_CODE.eq(template)).selectFirst(context) == null) {
-                        return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
+                    if (template) {
+                        EmailTemplate emailTemplate = ObjectSelect.query(EmailTemplate).where(EmailTemplate.KEY_CODE.eq(template)).selectFirst(context)
+                        if (emailTemplate == null) {
+                            return 'There is no email template with that key code. Find its key code on the Message templates screen, or ask the user.'
+                        }
+                        if (emailTemplate.type != MessageType.EMAIL) {
+                            // the card, the sender rule and the records' contacts are those of an email (SST-264, F20)
+                            return NOT_EMAIL_TEMPLATE
+                        }
+                        String problem = recordsMismatch('email template', 'message', emailTemplate.entity, recordsEntity(draft, index)) ?:
+                                recordsAccessProblem('email template', emailTemplate.entity, context)
+                        if (problem) {
+                            return problem
+                        }
                     }
                     break
                 case AutomationBlocks.REPORT:
-                    if (ObjectSelect.query(Report).where(Report.KEY_CODE.eq(block.get(AutomationBlocks.KEYCODE))).selectFirst(context) == null) {
+                    Report report = ObjectSelect.query(Report).where(Report.KEY_CODE.eq(block.get(AutomationBlocks.KEYCODE))).selectFirst(context)
+                    if (report == null) {
                         return 'There is no PDF report with that key code. Find its key code on the PDF reports screen, or ask the user.'
+                    }
+                    String problem = recordsMismatch('PDF report', 'report block', report.entity, recordsEntity(draft, index)) ?:
+                            recordsAccessProblem('PDF report', report.entity, context)
+                    if (problem) {
+                        return problem
                     }
                     break
             }
         }
-        return reportToOutsideProblem(draft, context)
+        return addressProblem(draft, context)
+    }
+
+    /**
+     * The records a block gets when the automation runs: those of the last query block before it, or else the
+     * triggering records, of the trigger's entity or the record of its onCourse event. Null when there are none, on a
+     * schedule or On demand without an entity.
+     *
+     * @return the entity of the records the block at the index gets, or null
+     */
+    static String recordsEntity(Draft draft, int index) {
+        for (int i = index - 1; i >= 0; i--) {
+            if (draft.blocks[i].type == AutomationBlocks.QUERY) {
+                return draft.blocks[i].get(AutomationBlocks.ENTITY)
+            }
+        }
+        return triggeringEntity(draft)
+    }
+
+    /**
+     * @return the entity of the triggering records: the trigger's entity, or the record of its onCourse event, or null
+     */
+    static String triggeringEntity(Draft draft) {
+        Trigger trigger = TRIGGERS.get(draft.triggerName)
+        if (trigger.type == TriggerType.ONCOURSE_EVENT) {
+            return trigger.eventEntity
+        }
+        return trigger.type == TriggerType.ENTITY_EVENT || trigger.type == TriggerType.ON_DEMAND ? draft.entity : null
+    }
+
+    /**
+     * The records an email template or a PDF report is for are read when the automation runs, whatever records the
+     * block gets: as for a query, they must be data the assistant works with and the user's role must allow viewing
+     * them (SST-264, F16). Checked at the proposal and again at Confirm.
+     *
+     * @return why the template or the report can't be used, or null
+     */
+    private String recordsAccessProblem(String what, String entity, ObjectContext context) {
+        String name = entity?.trim()
+        ObjEntity objEntity = name ==~ /[A-Za-z]+/ ? context.entityResolver.getObjEntity(name) : null
+        if (objEntity == null) {
+            return "That ${what} is for records the onCourse Assistant can't work with. Choose another, or ask the user.".toString()
+        }
+        ToolDataAccess access = AqlDataAccess.of(objEntity, null, context.entityResolver)
+        if (access.denied) {
+            return "That ${what} is for ${objEntity.name} records, which hold ${access.denied}: the onCourse Assistant never works with them, for any user, admins included.".toString()
+        }
+        if (access.unsupported) {
+            return "That ${what} is for ${objEntity.name} records, which the onCourse Assistant can't work with. Choose another, or ask the user.".toString()
+        }
+        String path = PermissionServiceFactory.ROOT_API + AssistantToolExecutor.LIST_COUNT_PATH + '?' +
+                AssistantDenyList.ENTITY_PARAM + '=' + objEntity.name
+        if (!permissionService.hasAccess(path, HttpMethod.GET).successful) {
+            return "Refused: your role doesn't allow viewing ${objEntity.name} records, which that ${what} is for.".toString()
+        }
+        return null
+    }
+
+    /**
+     * An email template or a PDF report is written for one entity's records, e.g. an enrolment confirmation for
+     * enrolments: given other records it sends or prints the wrong data, or fails.
+     *
+     * @return true only if both entities are known and the template's or the report's is the records'
+     */
+    static boolean fitsRecords(String entity, String recordsEntity) {
+        return entity?.trim() && recordsEntity?.trim() && entity.trim().equalsIgnoreCase(recordsEntity.trim())
+    }
+
+    /**
+     * When there are no records a block gets, on a
+     * schedule with no query before it, nothing is compared: the proposal warns of a block with no records instead
+     * (SST-263, {@link #noRecordsWarnings}). A template or a report without an entity is refused whatever it gets.
+     *
+     * @param what 'email template' or 'PDF report'
+     * @param block the block that uses it, 'message' or 'report block'
+     * @return why the template or the report doesn't fit the records the block gets, or null if it does
+     */
+    static String recordsMismatch(String what, String block, String entity, String recordsEntity) {
+        if (!entity?.trim()) {
+            return "That ${what} isn't for any type of records. Choose one for ${recordsEntity ?: 'the'} records, or ask the user.".toString()
+        }
+        if (!recordsEntity?.trim() || fitsRecords(entity, recordsEntity)) {
+            return null
+        }
+        return "That ${what} is for ${entity} records, but the ${block} gets ${recordsEntity} records. Choose one for ${recordsEntity} records, or ask the user.".toString()
     }
 
     /**
@@ -647,29 +843,86 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     /**
-     * A report block sets the script's file, and every message block after it attaches that file (the editor writes
-     * "attachment file" in every message card). A plain email goes to the one address the draft names, so after a report
-     * it may only go to the email address of an active onCourse user, never to an outside address: an automation of the
-     * assistant never sends the records' PDF out of the college. A template message after a report is refused
-     * altogether (see {@link #reportToTemplateProblem}).
+     * Who sends an automation's email and who gets it (SST-264, decision B3). Every message is sent from the college's
+     * email from address, the email.from preference, and from no other address, not even an active user's: the
+     * proposal names it in every message without a from (see {@link #withCollegeFrom}). A plain email goes to the one
+     * address the draft names, which must be the email address of an active onCourse user, never an outside address,
+     * with or without a report block before it: an automation of the assistant never emails out of the college. A
+     * template message goes to the records, and after a report it is refused altogether (see
+     * {@link #reportToTemplateProblem}).
+     *
+     * Checked at the proposal and again at Confirm, in Confirm's own context: the user may have been deactivated, or
+     * the preference changed, meanwhile. A saved automation isn't checked again when it runs.
      *
      * @return why the automation can't be saved, or null
      */
-    private static String reportToOutsideProblem(Draft draft, ObjectContext context) {
-        List<String> recipients = []
-        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
-            if (!block.templateMessage && attachesReport(draft.blocks, index)) {
-                recipients.add(block.get(AutomationBlocks.TO))
-            }
-        }
-        if (recipients.empty) {
+    private static String addressProblem(Draft draft, ObjectContext context) {
+        List<AutomationBlocks.Block> messages = draft.blocks.findAll { AutomationBlocks.Block it -> it.type == AutomationBlocks.MESSAGE }
+        if (messages.empty) {
             return null
         }
-        List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
-                .where(SystemUser.IS_ACTIVE.isTrue())
-                .select(context)
-        return recipients.every { String to -> users.any { String it -> it != null && it.trim().equalsIgnoreCase(to) } }
-                ? null : REPORT_TO_OUTSIDE
+        String college = collegeFrom(context)
+        if (!college) {
+            return NO_COLLEGE_FROM
+        }
+        // the recipient first: an outside address is the refusal to name, whatever the sender
+        List<String> recipients = messages.findAll { AutomationBlocks.Block it -> !it.templateMessage }
+                .collect { AutomationBlocks.Block it -> it.get(AutomationBlocks.TO) }
+        if (!recipients.empty) {
+            List<String> users = ObjectSelect.columnQuery(SystemUser, SystemUser.EMAIL)
+                    .where(SystemUser.IS_ACTIVE.isTrue())
+                    .select(context)
+            if (!recipients.every { String to -> users.any { String it -> sameAddress(it, to) } }) {
+                return TO_OUTSIDE
+            }
+        }
+        return messages.every { AutomationBlocks.Block it -> sameAddress(it.get(AutomationBlocks.FROM), college) } ? null : FROM_NOT_COLLEGE
+    }
+
+    /**
+     * The same mailbox: only plain ASCII addresses compare, ignoring ASCII case. String.equalsIgnoreCase folds other
+     * letters too, so a stored {@code vera@ev\u0131l.example} (dotless i) or a Kelvin sign would match another domain
+     * (SST-264, F21; pen test P7).
+     */
+    private static boolean sameAddress(String one, String other) {
+        String a = one?.trim()
+        String b = other?.trim()
+        return a && b && ASCII_ADDRESS.matcher(a).matches() && ASCII_ADDRESS.matcher(b).matches() &&
+                a.toLowerCase(Locale.ROOT) == b.toLowerCase(Locale.ROOT)
+    }
+
+    private static final Pattern ASCII_ADDRESS = ~/[\x21-\x7E]+/
+
+    /**
+     * The college's email from address, as the email.from preference holds it: the sender of a template message without
+     * a from (MessageService). A plain email without a from would be sent from noreply at its domain
+     * (MailDeliveryService), which is why the proposal names the address itself. Read as PreferenceController reads it,
+     * by name, in the given context. An address a message block can't hold (AutomationBlocks.EMAIL), e.g. one with a
+     * name, counts as not set: the proposal names it in the blocks, which Confirm reads back as approved blocks.
+     *
+     * @return the address, or null if it isn't set or isn't one plain email address
+     */
+    static String collegeFrom(ObjectContext context) {
+        Preference preference = ObjectSelect.query(Preference).where(Preference.NAME.eq(Preferences.EMAIL_FROM_ADDRESS)).selectFirst(context)
+        String address = preference?.valueString?.trim()
+        return address ==~ AutomationBlocks.EMAIL ? address : null
+    }
+
+    /**
+     * @return the blocks, every message without a from sent from the college's address; as they are if it isn't set
+     */
+    static List<AutomationBlocks.Block> withCollegeFrom(List<AutomationBlocks.Block> blocks, String college) {
+        if (!college) {
+            return blocks
+        }
+        return blocks.collect { AutomationBlocks.Block block ->
+            if (block.type != AutomationBlocks.MESSAGE || block.get(AutomationBlocks.FROM)) {
+                return block
+            }
+            Map<String, String> fields = new LinkedHashMap<String, String>(block.fields)
+            fields.put(AutomationBlocks.FROM, college)
+            return new AutomationBlocks.Block(block.type, fields)
+        }
     }
 
     /**

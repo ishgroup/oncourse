@@ -16,7 +16,10 @@ import ish.common.types.EntityEvent
 import ish.common.types.TriggerType
 import ish.oncourse.API
 import ish.oncourse.cayenne.QueueableEntity
+import ish.oncourse.server.assistant.AssistantScriptGuard
 import ish.oncourse.server.cayenne.glue._Script
+import org.apache.cayenne.validation.BeanValidationFailure
+import org.apache.cayenne.validation.ValidationResult
 
 import javax.annotation.Nonnull
 import java.util.Date
@@ -32,6 +35,19 @@ import java.util.Date
 @QueueableEntity
 class Script extends _Script implements Queueable, AutomationTrait {
 	public static final String ENABLED_KEY = "enabled"
+
+	/**
+	 * An automation the onCourse Assistant drafted (key code assistant.) saves only as its approved blocks, whatever
+	 * saves it: see {@link AssistantScriptGuard}.
+	 */
+	@Override
+	void validateForSave(ValidationResult validationResult) {
+		super.validateForSave(validationResult)
+		String problem = AssistantScriptGuard.problem(this)
+		if (problem) {
+			validationResult.addFailure(new BeanValidationFailure(this, SCRIPT.getName(), problem))
+		}
+	}
 
 	/**
 	 * @return the date and time this record was created

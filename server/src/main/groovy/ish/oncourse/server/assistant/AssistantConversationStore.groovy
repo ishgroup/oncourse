@@ -269,13 +269,14 @@ class AssistantConversationStore {
 
     /**
      * Returns the user's change set with this id in this login session, or null when it is gone (expired), it belongs
-     * to someone else or to another login session.
+     * to someone else or to another login session. Without a login session, e.g. a request with an API token, nothing
+     * matches: one token's change set is never confirmed by another (SST-264, F19).
      */
-    synchronized AssistantChangeSet findChangeSet(String id, Long userId, String sessionId = null) {
+    synchronized AssistantChangeSet findChangeSet(String id, Long userId, String sessionId) {
         long now = currentTimeMillis()
         evictIdle(now)
         AssistantChangeSet changeSet = id ? changeSets.get(id) : null
-        if (changeSet == null || changeSet.userId != userId || changeSet.sessionId != sessionId) {
+        if (changeSet == null || changeSet.userId != userId || sessionId == null || changeSet.sessionId != sessionId) {
             return null
         }
         changeSet.lastUsed = now

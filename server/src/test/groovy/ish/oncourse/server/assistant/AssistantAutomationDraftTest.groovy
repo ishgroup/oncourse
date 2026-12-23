@@ -18,6 +18,8 @@ import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.common.types.AutomationStatus
+import ish.common.types.KeyCode
+import ish.common.types.MessageType
 import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
@@ -56,9 +58,12 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.ACLRole
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.Report
 import ish.oncourse.server.cayenne.Script
+import ish.oncourse.server.cayenne.Preference
+import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.license.LicenseService
 import ish.oncourse.server.security.api.IPermissionService
@@ -67,6 +72,7 @@ import ish.oncourse.server.services.AuditService
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.types.AuditAction
 import ish.oncourse.types.AuditSource
+import ish.persistence.Preferences
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.Cayenne
 import org.apache.cayenne.ObjectContext
@@ -96,6 +102,7 @@ import static org.mockito.Mockito.when
 @DatabaseSetup(value = 'ish/oncourse/server/assistant/assistantAutomationDraftDataSet.xml')
 class AssistantAutomationDraftTest extends TestWithDatabase {
 
+    private static final Long ADMIN_ID = 1L
     private static final Long SAM_ID = 2L
     private static final Long VERA_ID = 3L
 
@@ -183,7 +190,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 changeSet.changes*.field)
         Assertions.assertEquals([NAME, 'Confirms the enrolments of the past week.', 'Schedule: Weekly (Monday about 7am)',
                                  'Enrolment records where createdOn last week',
-                                 'Email template ish.email.enrolmentConfirmation to the records',
+                                 'Email template ish.email.enrolmentConfirmation to the records, from office@example.edu',
                                  ProposeAutomationTool.SAVED_STATUS], changeSet.changes*.after)
         changeSet.changes.each { AssistantChangeSet.Change it ->
             Assertions.assertEquals('Script', it.entity)
@@ -220,7 +227,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals('Confirms the enrolments of the past week.', saved.description)
         // the body is the approved blocks, as the Automations screen renders their cards, and nothing else
         String body = '\nrecords = query {\n    entity "Enrolment"\n    query "createdOn last week"\n  }\n\n' +
-                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\trecord records\n    attachment file\n  }\n\n'
+                '\nmessage {\n    template "ish.email.enrolmentConfirmation"\n\t\tfrom "office@example.edu"\n\t\trecord records\n    attachment file\n  }\n\n'
         Assertions.assertEquals(body, saved.script)
         Assertions.assertNotNull(AutomationBlocks.parse(saved.script))
 
@@ -294,6 +301,272 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
     }
 
+    /**
+     * The user's role may change between the proposal and Confirm: Confirm checks again that it allows viewing what
+     * the automation reads (SST-264).
+     */
+    @Test
+    void viewPermissionIsCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        // Sam's role can no longer view enrolments, which the automation's query reads
+        ObjectContext other = cayenneService.newContext
+        other.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(other))
+        other.commitChanges()
+        loginAs(SAM_ID)
+
+        ForbiddenException refused = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+
+        Assertions.assertEquals("Refused: your role doesn't allow viewing Enrolment records, which this reads.",
+                (refused.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation(NAME))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+    }
+
+    /**
+     * An onCourse event gives the automation the record it carries, e.g. the enrolment of Enrolment successful: the
+     * user's role must allow viewing it, at the proposal and again at Confirm (SST-264, F16; pen test P2).
+     */
+    @Test
+    void eventTriggerReadsTheRecordOfItsEvent() {
+        Map<String, Object> viaEvent = [name   : 'Via event', description: '',
+                                        trigger: [type: 'Enrolment successful', entity: '', schedule: ''],
+                                        blocks : [[type: 'message', template: 'ish.email.enrolmentConfirmation']]] as Map<String, Object>
+        AssistantChangeSet changeSet = proposed(SAM_ID, viaEvent)
+        ObjectContext other = cayenneService.newContext
+        other.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(other))
+        other.commitChanges()
+
+        ModelToolResult refused = propose(SAM_ID, viaEvent, false, [])
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.contains("doesn't allow viewing Enrolment records"), refused.content)
+        ForbiddenException atConfirm = Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals("Refused: your role doesn't allow viewing Enrolment records, which this reads.",
+                (atConfirm.response.entity as ValidationErrorDTO).errorMessage)
+        Assertions.assertNull(automation('Via event'))
+    }
+
+    /**
+     * Pen test P2: Class cancelled with a report for Outcome records was proposed and saved, as nothing was compared for
+     * an onCourse event. Now its records are the class's, so the report doesn't fit them; and a template or a report for
+     * records the assistant never works with, or can't check, is refused whatever records the block gets.
+     */
+    @Test
+    void templateOrReportOfAnEventTriggerFitsItsRecordsAndIsCheckedLikeAQuery() {
+        createReport('test.outcomeReport', 'Outcome')
+        createReport('test.payLineReport', 'PayLine')
+        createReport('test.classReport', 'CourseClass')
+        Closure<Map<String, Object>> reported = { String name, Map<String, String> trigger, String report ->
+            return [name   : name, description: '', trigger: trigger,
+                    blocks : [[type: 'report', keycode: report],
+                              [type: 'message', to: 'sam@example.edu', subject: 'Report', content: 'Attached.']]] as Map<String, Object>
+        }
+        Map<String, String> cancelled = [type: 'Class cancelled', entity: '', schedule: '']
+        Map<String, String> hourly = [type: 'Schedule', entity: '', schedule: 'Hourly']
+
+        ModelToolResult outcomes = propose(ADMIN_ID, reported('Outcomes', cancelled, 'test.outcomeReport'), false, [])
+        Assertions.assertTrue(outcomes.error)
+        Assertions.assertTrue(outcomes.content.contains('That PDF report is for Outcome records, but the report block gets CourseClass records'), outcomes.content)
+
+        ModelToolResult unrelated = propose(ADMIN_ID, reported('Outcomes hourly', hourly, 'test.outcomeReport'), false, [])
+        Assertions.assertTrue(unrelated.error)
+        Assertions.assertTrue(unrelated.content.contains('That PDF report is for Outcome records, which hold ' + AssistantDenyList.CERTIFICATES), unrelated.content)
+
+        ModelToolResult payLines = propose(ADMIN_ID, reported('Pay lines hourly', hourly, 'test.payLineReport'), false, [])
+        Assertions.assertTrue(payLines.error)
+        Assertions.assertTrue(payLines.content.contains("That PDF report is for PayLine records, which the onCourse Assistant can't work with"), payLines.content)
+
+        // the class's own report fits
+        AssistantChangeSet changeSet = proposed(ADMIN_ID, reported('Class report', cancelled, 'test.classReport'))
+
+        // and Confirm checks it again: the report retargeted to Outcome records meanwhile isn't saved
+        ObjectContext other = cayenneService.newContext
+        ObjectSelect.query(Report).where(Report.KEY_CODE.eq('test.classReport')).selectOne(other).entity = 'Outcome'
+        other.commitChanges()
+        loginAs(ADMIN_ID)
+        ClientErrorException atConfirm = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        String message = (atConfirm.response.entity as ValidationErrorDTO).errorMessage
+        Assertions.assertTrue(message.contains('That PDF report is for Outcome records'), message)
+        Assertions.assertNull(automation('Class report'))
+    }
+
+    /**
+     * Pen test P9: the view check covered only the entity a query searches, so a search of contacts through their
+     * enrolments was proposed to a role that can't view enrolments. Now every entity the search reads through relations
+     * is checked, if it has a view permission of its own (SST-264, F17).
+     */
+    @Test
+    void viewPermissionCoversWhatASearchReadsThroughRelations() {
+        ObjectContext context = cayenneService.newContext
+        ACLAccessKey contacts = context.newObject(ACLAccessKey)
+        contacts.role = SelectById.query(ACLRole, 10L).selectOne(context)
+        contacts.keycode = KeyCode.CONTACT
+        contacts.mask = 0 // the Roles screen saves every key; Contact view is always allowed
+        context.deleteObject(SelectById.query(ACLAccessKey, 101L).selectOne(context))
+        context.commitChanges()
+        Closure<Map<String, Object>> searching = { String aql ->
+            return [name   : 'Contacts', description: '',
+                    trigger: [type: 'On demand', entity: '', schedule: ''],
+                    blocks : [[type: 'query', entity: 'Contact', query: aql]]] as Map<String, Object>
+        }
+
+        ['student.enrolments.status == SUCCESS', 'student.enrolments.id > 0'].each { String aql ->
+            ModelToolResult refused = propose(SAM_ID, searching(aql), false, [])
+            Assertions.assertTrue(refused.error, aql)
+            Assertions.assertTrue(refused.content.contains("doesn't allow viewing Enrolment records"), refused.content)
+        }
+        proposed(SAM_ID, searching('lastName == "Smith"'))
+        // the deny-list's refusal comes first for a search it refuses
+        ModelToolResult denied = propose(SAM_ID, searching('student.enrolments.outcomes.id > 0'), false, [])
+        Assertions.assertTrue(denied.error)
+        Assertions.assertTrue(denied.content.contains(AssistantDenyList.CERTIFICATES), denied.content)
+    }
+
+    /**
+     * Pen test P6: an SMS template was proposed, and the card called it an email template. Only email templates are
+     * proposed (SST-264, F20).
+     */
+    @Test
+    void onlyEmailTemplatesAreProposed() {
+        ObjectContext context = cayenneService.newContext
+        EmailTemplate sms = context.newObject(EmailTemplate)
+        sms.keyCode = 'test.enrolmentSms'
+        sms.name = 'Enrolment SMS'
+        sms.entity = 'Enrolment'
+        sms.type = MessageType.SMS
+        sms.bodyPlain = 'You are enrolled.'
+        sms.automationStatus = AutomationStatus.ENABLED
+        context.commitChanges()
+        Map<String, Object> texting = input()
+        texting.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                               [type: 'message', template: 'test.enrolmentSms']])
+
+        ModelToolResult refused = propose(SAM_ID, texting, false, [])
+
+        Assertions.assertTrue(refused.error)
+        Assertions.assertTrue(refused.content.contains(ProposeAutomationTool.NOT_EMAIL_TEMPLATE), refused.content)
+        proposed(SAM_ID, input())
+    }
+
+    /**
+     * Pen test P7: the address check folded case as String.equalsIgnoreCase does, so a user whose stored address has a
+     * dotless i or a Kelvin sign matched an address of another domain. Only plain ASCII addresses match now, ignoring
+     * ASCII case (SST-264, F21).
+     */
+    @Test
+    void aLookalikeAddressNeverMatchesAUser() {
+        ObjectContext context = cayenneService.newContext
+        SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
+        vera.email = 'vera@ev\u0131l.example'
+        context.commitChanges()
+        Closure<Map<String, Object>> emailing = { String to ->
+            Map<String, Object> draft = input()
+            draft.put('blocks', [[type: 'message', to: to, subject: 'Hello', content: 'Hello.']])
+            return draft
+        }
+
+        ['vera@evil.example', 'vera@ev\u0131l.example'].each { String to ->
+            ModelToolResult refused = propose(SAM_ID, emailing(to), false, [])
+            Assertions.assertTrue(refused.error, to)
+        }
+        proposed(SAM_ID, emailing('SAM@example.edu'))
+    }
+
+    /**
+     * Every onCourse event the assistant offers gives records it works with; the Payslip events aren't offered.
+     */
+    @Test
+    void everyEventTriggerOfferedGivesRecordsTheAssistantWorksWith() {
+        ['Enrolment successful', 'Enrolment cancelled', 'Class cancelled', 'Class published on web'].eachWithIndex { String event, int index ->
+            proposed(ADMIN_ID, [name   : "Event ${index}".toString(), description: '',
+                                trigger: [type: event, entity: '', schedule: ''],
+                                blocks : [[type: 'query', entity: 'CourseClass', query: 'isCancelled is false']]] as Map<String, Object>)
+        }
+        ['Payslip approved', 'Payslip paid'].each { String event ->
+            ModelToolResult refused = propose(ADMIN_ID, [name   : 'Payslips', description: '',
+                                                        trigger: [type: event, entity: '', schedule: ''],
+                                                        blocks : [[type: 'query', entity: 'CourseClass', query: 'isCancelled is false']]] as Map<String, Object>, false, [])
+            Assertions.assertTrue(refused.error)
+            Assertions.assertTrue(refused.content.contains("The trigger's type must be one of"), refused.content)
+        }
+    }
+
+    /**
+     * Confirm checks the deny-list again on what the change set holds, not only at the proposal (SST-264).
+     */
+    @Test
+    void denyListIsCheckedAgainAtConfirm() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        loginAs(SAM_ID)
+        Assertions.assertNull(tool.refusal(changeSet))
+        // what the change set holds now reads outcomes, which the assistant never works with
+        List blocks = changeSet.changes[0].target.blocks as List
+        (blocks[0] as Map<String, Object>).put('query', 'outcomes.hoursAttended > 0')
+
+        String refusal = tool.refusal(changeSet)
+
+        Assertions.assertNotNull(refusal)
+        Assertions.assertTrue(refusal.startsWith('Refused: this reads '), refusal)
+        Assertions.assertTrue(refusal.contains(AssistantDenyList.CERTIFICATES), refusal)
+        Assertions.assertThrows(ForbiddenException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * An email template or a PDF report is written for one entity's records: one for other records is never proposed
+     * (SST-264).
+     */
+    @Test
+    void templateForOtherRecordsIsNeverProposed() {
+        Map<String, Object> contacts = input()
+        contacts.put('blocks', [[type: 'query', entity: 'Contact', query: 'email is "a@example.edu"'],
+                                [type: 'message', template: 'ish.email.enrolmentConfirmation']])
+
+        ModelToolResult result = propose(1L, contacts, false, [])
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That email template is for Enrolment records, but the message gets Contact records.'), result.content)
+
+        // a report for enrolments, given contacts
+        createReport()
+        contacts.put('blocks', [[type: 'query', entity: 'Contact', query: 'email is "a@example.edu"'],
+                                [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
+                                [type: 'message', to: 'admin@example.edu', subject: 'Contacts', content: 'Attached.']])
+        result = propose(1L, contacts, false, [])
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('That PDF report is for Enrolment records, but the report block gets Contact records.'), result.content)
+        Assertions.assertNull(automation(NAME))
+        // a block that gets no records, on a schedule with no query before it, is warned of instead:
+        // blocksWithNoRecordsToWorkOnAreWarnedOf
+    }
+
+    /**
+     * The card shows the whole text a plain email sends, not only its subject, and it is saved and audited whole
+     * (SST-264).
+     */
+    @Test
+    void wholeTextOfAPlainEmailIsShownAndSaved() {
+        String content = ('Hello,\nthe enrolments of the week, in full:\n' + 'enrolment details ' * 300).take(AutomationBlocks.MAX_CONTENT_CHARS)
+        Map<String, Object> email = input()
+        email.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                             [type: 'message', to: 'sam@example.edu', from: 'office@example.edu', subject: 'Weekly enrolments', content: content]])
+
+        AssistantChangeSet changeSet = proposed(SAM_ID, email)
+
+        Assertions.assertEquals(['Name', 'Description', 'Trigger', 'Block 1: Query', 'Block 2: Message', 'Block 2: Email body', 'Status'],
+                changeSet.changes*.field)
+        Assertions.assertEquals('Email to sam@example.edu, from office@example.edu: Weekly enrolments', changeSet.changes[4].after)
+        Assertions.assertEquals(content, changeSet.changes[5].after)
+        Assertions.assertEquals(AutomationBlocks.MAX_CONTENT_CHARS, changeSet.changes[5].after.length())
+        // the conversation store, which the card is shown from again after a reload, keeps it whole too
+        AssistantChangeSet stored = store.findChangeSet(changeSet.id, SAM_ID, SESSION)
+        Assertions.assertEquals(content, stored.changes.find { AssistantChangeSet.Change it -> it.field == 'Block 2: Email body' }.after)
+
+        service.confirm(changeSet.id)
+        Script saved = automation(NAME)
+        Assertions.assertTrue(saved.script.contains("content \"\"\"${content}\"\"\"".toString()))
+        Assertions.assertTrue((createAudits()[0].after['script'] as String).contains(content))
+    }
+
     @Test
     void freeFormGroovyIsNeverProposed() {
         Map<String, Object> script = input()
@@ -305,11 +578,11 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Map<String, Object> codeField = input()
         codeField.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week', code: 'System.exit(0)']])
         Map<String, Object> interpolation = input()
-        interpolation.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Report ${"id".execute().text}', content: 'x']])
+        interpolation.put('blocks', [[type: 'message', to: 'sam@example.edu', subject: 'Report ${"id".execute().text}', content: 'x']])
         Map<String, Object> escapedQuery = input()
         escapedQuery.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week" }\nSystem.exit(0)\nrecords = query { entity "Enrolment']])
         Map<String, Object> credentials = input()
-        credentials.put('blocks', [[type: 'message', to: 'office@example.edu', subject: 'Login', content: 'The password is hunter2']])
+        credentials.put('blocks', [[type: 'message', to: 'sam@example.edu', subject: 'Login', content: 'The password is hunter2']])
 
         [script, imports, groovyBlock, codeField, interpolation, escapedQuery, credentials].each { Map<String, Object> input ->
             List<AssistantCard> cards = []
@@ -441,7 +714,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         outside.put('blocks', reportEmailedTo('someone@elsewhere.example'))
         ModelToolResult result = propose(SAM_ID, outside, false, [])
         Assertions.assertTrue(result.error, result.content)
-        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.TO_OUTSIDE), result.content)
         // an inactive user's address is outside too
         ObjectContext context = cayenneService.newContext
         SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
@@ -457,7 +730,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         user.put('blocks', reportEmailedTo('Sam@Example.edu'))
         AssistantChangeSet changeSet = proposed(SAM_ID, user)
         Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
-        Assertions.assertEquals('Email to Sam@Example.edu: Weekly enrolments, with the PDF report attached', changeSet.changes.find { it.field == 'Block 3: Message' }.after)
+        Assertions.assertEquals('Email to Sam@Example.edu, from office@example.edu: Weekly enrolments, with the PDF report attached', changeSet.changes.find { it.field == 'Block 3: Message' }.after)
         Assertions.assertTrue(changeSet.warnings.contains('Block 3 emails the PDF report of the records to Sam@Example.edu as an attachment.'), changeSet.warnings.toString())
 
         // a change set changed to send it outside is never saved
@@ -473,7 +746,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
         Assertions.assertEquals(400, refused.response.status)
         String message = (refused.response.entity as ValidationErrorDTO).errorMessage
-        Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_OUTSIDE), message)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.TO_OUTSIDE), message)
         Assertions.assertNull(automation(NAME))
 
         service.confirm(changeSet.id)
@@ -509,6 +782,149 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         String message = (refused.response.entity as ValidationErrorDTO).errorMessage
         Assertions.assertTrue(message.contains(ProposeAutomationTool.REPORT_TO_TEMPLATE), message)
         Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * Every email of an automation is sent from the college's email from address, the email.from preference, and from
+     * no other, not even an active user's (SST-264, decision B3): a message without a from is sent from it, and the
+     * card names it. Checked at the proposal and again at Confirm.
+     */
+    @Test
+    void emailIsSentOnlyFromTheCollegeAddress() {
+        // no from: the college's address, on the card and in the saved script
+        Map<String, Object> blank = input()
+        blank.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                             [type: 'message', to: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, blank)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals('Email to sam@example.edu, from office@example.edu: Weekly enrolments',
+                changeSet.changes.find { it.field == 'Block 2: Message' }.after)
+        Assertions.assertEquals('office@example.edu', (changeSet.changes[0].target.blocks as List<Map<String, Object>>)[1].from)
+
+        // any other sender is refused, an active user's address too, and a template message's
+        [[type: 'message', to: 'sam@example.edu', from: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.'],
+         [type: 'message', to: 'sam@example.edu', from: 'principal@elsewhere.example', subject: 'Weekly enrolments', content: 'Hello.'],
+         [type: 'message', template: 'ish.email.enrolmentConfirmation', from: 'admin@example.edu']].each { Map message ->
+            Map<String, Object> other = input()
+            other.put('name', 'Other sender')
+            other.put('blocks', [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'], message])
+            ModelToolResult result = propose(SAM_ID, other, false, [])
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(result.content.contains(ProposeAutomationTool.FROM_NOT_COLLEGE), result.content)
+        }
+        Assertions.assertEquals(1, store.changeSetCount(SAM_ID))
+        // the college's address itself, in any case
+        Map<String, Object> named = input()
+        named.put('name', 'Named sender')
+        named.put('blocks', [[type: 'message', to: 'sam@example.edu', from: 'Office@Example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        Assertions.assertTrue(proposed(SAM_ID, named).confirmable)
+
+        // Confirm: a change set changed to another sender is never saved
+        String message = refusedAtConfirm(changeSet, [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
+                [type: 'message', to: 'sam@example.edu', from: 'sam@example.edu', subject: 'Weekly enrolments', content: 'Hello.']] as List<Object>)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.FROM_NOT_COLLEGE), message)
+        Assertions.assertNull(automation(NAME))
+
+        // Confirm: the college's address changed since the proposal, so the card no longer names the sender
+        setCollegeFrom('enquiries@example.edu')
+        ClientErrorException changed = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, changed.response.status)
+        Assertions.assertTrue((changed.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.FROM_NOT_COLLEGE))
+        Assertions.assertNull(automation(NAME))
+
+        // back to the address the card names: saved, sent from it
+        setCollegeFrom('office@example.edu')
+        service.confirm(changeSet.id)
+        Assertions.assertTrue(automation(NAME).script.contains('from "office@example.edu"'), automation(NAME).script)
+    }
+
+    /**
+     * Without a college email from address, or with one that isn't a plain address, no automation of the assistant
+     * sends email: neither at the proposal nor at Confirm.
+     */
+    @Test
+    void noEmailIsSentWithoutACollegeAddress() {
+        AssistantChangeSet changeSet = proposed(SAM_ID, input())
+        setCollegeFrom(null)
+
+        ModelToolResult result = propose(SAM_ID, input(), false, [])
+        Assertions.assertTrue(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(ProposeAutomationTool.NO_COLLEGE_FROM), result.content)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        Assertions.assertTrue((refused.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.NO_COLLEGE_FROM))
+        Assertions.assertNull(automation(NAME))
+
+        // an address a message block can't hold counts as not set
+        setCollegeFrom('Office <office@example.edu>')
+        ModelToolResult named = propose(SAM_ID, input(), false, [])
+        Assertions.assertTrue(named.error, named.content)
+        Assertions.assertTrue(named.content.contains(ProposeAutomationTool.NO_COLLEGE_FROM), named.content)
+        Assertions.assertEquals(1, store.changeSetCount(SAM_ID))
+    }
+
+    /**
+     * A plain email goes only to an active onCourse user's address, never outside the college, with or without a report
+     * block before it (SST-264, decision B3). Checked at the proposal and again at Confirm.
+     */
+    @Test
+    void plainEmailGoesOnlyToAnActiveUser() {
+        ['someone@elsewhere.example', 'office@example.edu'].each { String to ->
+            Map<String, Object> outside = input()
+            outside.put('blocks', [[type: 'message', to: to, subject: 'Weekly enrolments', content: 'Hello.']])
+            ModelToolResult result = propose(SAM_ID, outside, false, [])
+            Assertions.assertTrue(result.error, result.content)
+            Assertions.assertTrue(result.content.contains(ProposeAutomationTool.TO_OUTSIDE), result.content)
+        }
+        Assertions.assertEquals(0, store.changeSetCount(SAM_ID))
+
+        Map<String, Object> user = input()
+        user.put('blocks', [[type: 'message', to: 'vera@example.edu', subject: 'Weekly enrolments', content: 'Hello.']])
+        AssistantChangeSet changeSet = proposed(SAM_ID, user)
+        Assertions.assertTrue(changeSet.confirmable, changeSet.problems.toString())
+        Assertions.assertEquals('Email to vera@example.edu, from office@example.edu: Weekly enrolments',
+                changeSet.changes.find { it.field == 'Block 1: Message' }.after)
+
+        // Confirm: a change set changed to send it outside is never saved
+        String message = refusedAtConfirm(changeSet, [[type: 'message', to: 'someone@elsewhere.example', from: 'office@example.edu',
+                                                       subject: 'Weekly enrolments', content: 'Hello.']] as List<Object>)
+        Assertions.assertTrue(message.contains(ProposeAutomationTool.TO_OUTSIDE), message)
+
+        // Confirm: the recipient is no longer an active user
+        ObjectContext context = cayenneService.newContext
+        SystemUser vera = SelectById.query(SystemUser, VERA_ID).selectOne(context)
+        vera.isActive = false
+        context.commitChanges()
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        Assertions.assertTrue((refused.response.entity as ValidationErrorDTO).errorMessage.contains(ProposeAutomationTool.TO_OUTSIDE))
+        Assertions.assertTrue(propose(SAM_ID, user, false, []).error)
+        Assertions.assertNull(automation(NAME))
+    }
+
+    /**
+     * @return the refusal of Confirm of a change set like the given one, changed to the given blocks
+     */
+    private String refusedAtConfirm(AssistantChangeSet changeSet, List<Object> blocks) {
+        Map<String, Object> target = new LinkedHashMap<String, Object>(changeSet.changes[0].target)
+        target.put('blocks', blocks)
+        target.put('body', AutomationBlocks.render(AutomationBlocks.read(blocks)))
+        AssistantChangeSet tampered = new AssistantChangeSet(UUID.randomUUID().toString(),
+                new AssistantRequest(SAM_ID, SESSION, REQUEST), ProposeAutomationTool.NAME, 'Save the automation', [
+                new AssistantChangeSet.Change('Script', null, 'Automation', 'Name', null, NAME, target,
+                        Collections.<String, Map<String, Object>>emptyMap())],
+                [], [], [], System.currentTimeMillis())
+        store.addChangeSet(tampered)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(tampered.id) } as Executable)
+        Assertions.assertEquals(400, refused.response.status)
+        return (refused.response.entity as ValidationErrorDTO).errorMessage
+    }
+
+    private void setCollegeFrom(String address) {
+        ObjectContext context = cayenneService.newContext
+        Preference preference = ObjectSelect.query(Preference).where(Preference.NAME.eq(Preferences.EMAIL_FROM_ADDRESS)).selectOne(context)
+        preference.valueString = address
+        context.commitChanges()
     }
 
     /**
@@ -645,6 +1061,17 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         return [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
                 [type: 'report', keycode: 'ish.onCourse.enrolmentReport'],
                 [type: 'message', to: to, subject: 'Weekly enrolments', content: 'The enrolments of the week are attached.']] as List<Object>
+    }
+
+    private void createReport(String keyCode, String entity) {
+        ObjectContext context = cayenneService.newContext
+        Report report = context.newObject(Report)
+        report.name = keyCode
+        report.keyCode = keyCode
+        report.entity = entity
+        report.body = '<jasperReport/>'
+        report.automationStatus = AutomationStatus.ENABLED
+        context.commitChanges()
     }
 
     private void createReport() {

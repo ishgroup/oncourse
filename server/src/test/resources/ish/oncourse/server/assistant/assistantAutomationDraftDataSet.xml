@@ -7,6 +7,7 @@
   keycode 87 EmailTemplate): 10 Automation editor: Scripts view, create and edit, Enrolment view, EmailTemplate view.
   11 Automation viewer: Enrolment view, EmailTemplate view, and Scripts view only, as every role has.
 
+  The college's email from address (email.from) office@example.edu, not a user's.
   Email template 1 ish.email.enrolmentConfirmation. Automation 1 "Existing automation", installed but disabled.
 -->
 <dataset>
@@ -41,4 +42,6 @@
 
   <Script id="1" name="Existing automation" keyCode="custom.existing" script="&#10;records = query {&#10;    entity &quot;Enrolment&quot;&#10;    query &quot;status is SUCCESS&quot;&#10;  }&#10;&#10;"
           enabled="1" triggerType="4" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Preference id="1023" name="email.from" valueString="office@example.edu" uniqueKey="email.from"
+              createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 </dataset>

@@ -184,10 +184,21 @@ abstract class AutomationApiService<T extends AutomationDTOTrait , K extends Aut
 
         var propertiesFilling = getFillPropertiesFunction();
         propertiesFilling.accept(entity, props);
+        // the fields are committed before the options and variables: check the whole upload first, so a refused one
+        // saves nothing
+        validateConfigs(entity, props);
         context.commitChanges();
 
         BindingUtils.updateOptions(context, DataPopulationUtils.get(props, OPTIONS, List.class), entity, entity.getAutomationBindingClass());
         BindingUtils.updateVariables(context, DataPopulationUtils.get(props, VARIABLES, List.class), entity, entity.getAutomationBindingClass());
+    }
+
+    /**
+     * Checks an uploaded configs before any of it is saved, with the fields already set on the entity.
+     *
+     * @param props the configs as loaded, with their options and variables
+     */
+    protected void validateConfigs(K entity, Map<String, Object> props) {
     }
 
     public String getConfigs(Long id){
