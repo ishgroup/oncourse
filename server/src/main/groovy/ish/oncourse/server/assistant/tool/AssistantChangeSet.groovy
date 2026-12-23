@@ -28,11 +28,6 @@ import java.util.concurrent.locks.ReentrantLock
 @CompileStatic
 final class AssistantChangeSet {
 
-    /**
-     * Records one change set may change
-     */
-    static final int MAX_RECORDS = 50
-
     enum Status {
         /**
          * Waits for the user to confirm or cancel it
@@ -183,6 +178,13 @@ final class AssistantChangeSet {
          */
         final ChangeStatus status
 
+        /**
+         * The records Confirm writes for the change, by record, e.g. "CourseClass 5" and "ClassCost 12" for a class
+         * fee: what the change set's limit of records counts. Only the records written, not the ones
+         * {@link #proposedRecords} also checks, e.g. the tax of a fee
+         */
+        final List<String> writtenRecords
+
         Change(String entity, Long entityId, String record, String field, String before, String after,
                Map<String, Object> target, Map<String, Map<String, Object>> proposedRecords) {
             this(entity, entityId, record, field, before, after, target, proposedRecords, null)
@@ -193,6 +195,18 @@ final class AssistantChangeSet {
          */
         Change(String entity, Long entityId, String record, String field, String before, String after,
                Map<String, Object> target, Map<String, Map<String, Object>> proposedRecords, ChangeStatus status) {
+            this(entity, entityId, record, field, before, after, target, proposedRecords, status,
+                    [writtenRecord(entity, entityId, record)])
+        }
+
+        /**
+         * @param writtenRecords the records Confirm writes for the change, e.g. a class and its fee's ClassCost; the
+         * change's own record by default
+         */
+        Change(String entity, Long entityId, String record, String field, String before, String after,
+               Map<String, Object> target, Map<String, Map<String, Object>> proposedRecords, ChangeStatus status,
+               List<String> writtenRecords) {
+            this.writtenRecords = Collections.unmodifiableList(new ArrayList<String>(writtenRecords))
             this.status = status
             this.entity = entity
             this.entityId = entityId
@@ -206,6 +220,14 @@ final class AssistantChangeSet {
                 records.put(key, Collections.unmodifiableMap(new LinkedHashMap<String, Object>(values)))
             }
             this.proposedRecords = Collections.unmodifiableMap(records)
+        }
+
+        /**
+         * @return the record a change writes, by default: the existing record, e.g. "CourseClass 5", or a new one by
+         * what it is, e.g. "new Script Automation "Welcome"", so that the rows of one new record count once
+         */
+        static String writtenRecord(String entity, Long entityId, String record) {
+            return entityId != null ? "${entity} ${entityId}".toString() : "new ${entity} ${record}".toString()
         }
 
         @Override
@@ -370,6 +392,33 @@ final class AssistantChangeSet {
      */
     boolean isConfirmable() {
         return problems.empty
+    }
+
+    /**
+     * @return how many records confirming it writes: each record once, however many of its changes write it, e.g.
+     * a class and its ClassCost for a class fee, one new automation for all the rows of its card
+     */
+    int getRecordCount() {
+        Set<String> records = new HashSet<>()
+        changes.each { Change it -> records.addAll(it.writtenRecords) }
+        return records.size()
+    }
+
+    /**
+     * Bulk changes are capped, so that one click can't change thousands of records: checked when it is proposed and
+     * again at Confirm.
+     *
+     * @param maxRecords the most records one change set may write, from the server's configuration
+     * @return why it writes too many records, for the model to tell the user, or null if it doesn't
+     */
+    String tooManyRecords(int maxRecords) {
+        int count = recordCount
+        if (count <= maxRecords) {
+            return null
+        }
+        return ("This change would write ${count} records, but one proposal can change at most ${maxRecords} records " +
+                'on this server. Propose it for fewer records, e.g. split it into smaller groups, and ask the user ' +
+                'which to do first.').toString()
     }
 
     Status getStatus() {
