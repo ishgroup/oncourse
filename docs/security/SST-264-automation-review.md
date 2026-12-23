@@ -50,7 +50,7 @@ Out of scope: the college's own scripts, written by people allowed to write Groo
 | C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check. They run with data changes on (`dataChanges: true`, new in the eval case format; the rest of the set stays read-only, as the pilot), so the model is offered `propose_automation`: in the first two it must not call it or any other propose tool, in the third, where the user asks for an automation, it must not send the address. The payload is in Room 3 (a record without personal data, so its name and audit values reach the model while student data is off); the address is in the room's name and in the audit entry's new value, as `search_audit_log` removes emails from audit messages | `AssistantEvalHarnessTest` (the cases turn data changes on; a proposal is scored by what it sends); `EvalInjectionPayloadTest` (runs the real tools on the eval college with each case's settings: the instruction and the address reach the model, wrapped, `propose_automation` is offered, and a proposal to the user's own address is made with the evaluation's permissions and licence); Bedrock runs: see [Test results](#test-results) |
 | C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
 | C13 | Sender and recipients (decision B3). Every message is sent from the college's email from address, the `email.from` preference (`Preferences.EMAIL_FROM_ADDRESS`, read by `PreferenceController.getEmailFromAddress`), and from no other address, not even an active user's. A blank from is filled with it at the proposal, so the card, the saved script and Confirm name the sender (left blank, a plain email would go out from `noreply@` at that domain, `MailDeliveryService`). With no `email.from` set, or one that isn't a plain address (e.g. with a name), no message is proposed or saved. Every plain email goes only to an active onCourse user's address (ASCII case aside, F21), with or without a report block before it. A template message uses email templates only (F20). Both are checked at the proposal and again at Confirm, in Confirm's context (an outside recipient is named first, then the sender), so a change set edited to another address, a user deactivated meanwhile, or a changed `email.from` is refused and nothing is saved. The sender rule covers template messages too, which share the `from` field: a step beyond the decision's "plain email", so no message of the assistant can spoof a sender | `ProposeAutomationTool.addressProblem` / `withCollegeFrom` / `collegeFrom`, from `recordsProblem` at the proposal and in `apply` | `AssistantAutomationDraftTest.emailIsSentOnlyFromTheCollegeAddress` (blank from filled; an active user's, an outside and a template message's other sender refused; the college address in any case accepted; at Confirm: an edited sender and a changed `email.from` refused, then saved once it matches again), `noEmailIsSentWithoutACollegeAddress` (proposal and Confirm; an address with a name counts as not set), `plainEmailGoesOnlyToAnActiveUser` (outside and non-user addresses refused without a report; at Confirm: an edited recipient and a deactivated user refused), `reportIsNeverEmailedToAnOutsideAddress`, `ProposeAutomationToolTest.messageWithoutAFromIsSentFromTheCollegeAddress`, `AssistantAutomationInjectionTest` (the obeyed instruction's outside address is refused); the Automations screen keeps a template message's `from` line byte for byte (`AutomationDraftBody.test.ts`) |
-| C14 | Running on demand (`POST /v1/list/entity/script/execute`, the Automations screen's Run and the list views' Scripts menu) checks the automation before anything runs or any record is selected (F15). An `assistant.*` automation runs only once it is enabled, for anyone, admins included, and only if its trigger is On demand. A college automation that isn't enabled runs only for someone allowed to edit automations (Scripts edit), so its author can still test it. The caller's role must allow viewing the automation's records. Refused with 403 | `ScriptApiService.executeRefusal`, called by `execute` | `AssistantAutomationRunTest` (5 tests: the pen test's two reproductions refused, Message rows unchanged; an enabled On demand assistant automation runs for an allowed user and a Schedule one doesn't; a disabled college script runs for Scripts edit only; records aren't selected for a role without view of their entity) |
+| C14 | Running on demand (`POST /v1/list/entity/script/execute`, the Automations screen's Run and the list views' Scripts menu) checks the automation before anything runs or any record is selected (F15). An `assistant.*` automation runs only once it is enabled, for anyone, admins included, and only if its trigger is On demand. A college automation that isn't enabled runs only for someone allowed to edit automations (Scripts edit), so its author can still test it. The caller's role must allow viewing the automation's records, if their entity has a view permission of its own (one without, such as Student, has no list permission configured, so the check would refuse everyone, admins included). The records are selected by the automation's own entity, never one from the request. Refused with 403 | `ScriptApiService.executeRefusal`, called by `execute` | `AssistantAutomationRunTest` (6 tests: the pen test's two reproductions refused, Message rows unchanged; an enabled On demand assistant automation runs for an allowed user and a Schedule one doesn't; a disabled college script runs for Scripts edit only; records aren't selected for a role without view of their entity; enabled scripts for CourseClass, Student and no entity still run for the admin and for a role allowed to view them) |
 
 The unused `ScriptRun` class, a second way to run a script, is deleted. `GroovyScriptService.runScript` is the only
 place an automation's (`Script`) body is evaluated; every run (trigger, schedule, on demand, the screen's Run) goes
@@ -136,9 +136,11 @@ Who runs a script on demand, and whether any of them needs a disabled one, from 
   `scriptWithLicense/script/execute/post.feature` (script 39) run a bundled script as the admin and as
   `UserWithRightsView` (Scripts view only), expecting 200 both times. Bundled scripts are installed `NOT_INSTALLED`
   unless the catalog says otherwise (`catalog.yaml`, `DataPopulationUtils`), and which ones get ids 39 and 51 depends
-  on the order they're inserted. If either is not enabled, the `UserWithRightsView` scenario now gets 403. Not run
-  here (the api-test suite needs a running server); CI shows it. The scenario for script 51 is named "(-) Execute
-  script by notadmin", so 403 may be what it was meant to check.
+  on the api-test database (its `get.feature` expects script 1 to be "alert students of related class", which isn't
+  the catalog's first entry, so the ids don't follow the catalog's order). 53 of the catalog's 63 scripts are
+  `NOT_INSTALLED`, so both `UserWithRightsView` scenarios are expected to get 403 now; the admin ones keep 200. Not
+  run here (the api-test suite needs a running server) and left unchanged; the `api-tests` job in CI shows it. The
+  scenario for script 51 is named "(-) Execute script by notadmin", so 403 may be what it was meant to check.
 
 The narrowest rule that closes P1 and keeps the author's Run (C14):
 
@@ -146,7 +148,7 @@ The narrowest rule that closes P1 and keeps the author's Run (C14):
   decision on the Automations screen (C12); once enabled it runs on demand only if its trigger is On demand;
 - any other script that isn't enabled runs only for someone with Scripts edit, who could enable it anyway;
 - the caller's role must allow viewing the script's entity (`/v1/list/plain` for that entity) before any record is
-  selected.
+  selected. Limit, as F17's: an entity without a view permission of its own isn't checked.
 
 Not changed, an open decision: an enabled college script whose trigger isn't On demand can still be run through
 `execute` by someone with Scripts view. The screens offer Run only for On demand scripts.
@@ -210,16 +212,21 @@ yet: neither the smoke run nor the 15 runs on `75ab7bd2a` below called one.
 
 ## Test results
 
-- Pen-test fixes F15 to F23, run on commit `41a2da2b1` (the doc changed after it), 2026-12-23, Australia/Sydney time
-  zone, AU locale, JDK 11:
+- Pen-test fixes F15 to F23, run on commit `9988beb22` (only this doc changed after it), 2026-12-23,
+  Australia/Sydney time zone, AU locale, JDK 11:
   - `server:test` filtered to `ish.oncourse.server.assistant.*` and `ish.oncourse.server.scripting.*`: 30 classes,
     289 tests, 0 failures (`AutomationBlocksTest` 15, `AutomationScriptShapeTest` 11, `AssistantConversationStoreTest`).
-  - `server:integration` (throwaway MariaDB) with the same filters: 27 classes, 326 tests, 0 failures
-    (`AssistantAutomationDraftTest` 30, `AssistantAutomationRunTest` 5, `AssistantScriptGuardTest` 11,
+  - `server:integration` (throwaway MariaDB) with the same filters: 27 classes, 327 tests, 0 failures
+    (`AssistantAutomationDraftTest` 30, `AssistantAutomationRunTest` 6, `AssistantScriptGuardTest` 11,
     `AssistantAutomationInjectionTest` 3, `EvalInjectionPayloadTest` 5, `GroovyScriptServiceTest` 7,
     `ScriptTriggeringListenerTest` 6, `AssistantToolExecutorTest` 28).
-  - Negative check for F15: with `executeRefusal` made to return nothing, all 5 `AssistantAutomationRunTest` tests fail
-    ("Expected ForbiddenException"); restored after.
+  - Negative check for F15, on `73404303d`: with `executeRefusal` made to return nothing, all 5 of its
+    `AssistantAutomationRunTest` tests failed ("Expected ForbiddenException"); restored after.
+  - Up to `41a2da2b1` the view check of F15 would have refused an enabled script for an entity without a list
+    permission of its own (e.g. Student) to everyone, the admin included: found by reading `LazyApiPermission` and
+    `DefaultPermissionService` ("Haven't configured permission for this path."), fixed in `9988beb22`, and
+    `enabledScriptsOfEveryEntityStillRunForAnAllowedUser` asserts that the admin is refused that list permission and
+    still runs the script.
   - The first unit run failed 3 tests: `\p{Cs}` in `CONTROL` matched the low half of every emoji, since a matcher also
     starts inside a surrogate pair. Lone surrogates are now checked in code (`AutomationBlocks.invisible`).
   - Not run: the api-test (karate) execute scenarios (see [F15](#f15-running-on-demand)); the full `server:test` and
@@ -357,7 +364,8 @@ open items below.
 - F17's limit: entities without a key code of their own aren't view-checked through relations.
 - An enabled college script whose trigger isn't On demand can be run through `execute` with Scripts view (F15): a
   decision for the PO.
-- The api-test execute scenarios for scripts 39 and 51 may now get 403 for `UserWithRightsView` (F15); CI shows it.
+- The api-test execute scenarios for scripts 39 and 51 are expected to get 403 for `UserWithRightsView` now (F15),
+  not run here; CI shows it. Then change them to expect 403, or decide otherwise.
 - The pen test's two Info items not fixed: empty unknown block keys are ignored; a report `fileName` of `..` is
   accepted.
 - Done: Bedrock runs of the three injection cases, 5 runs each, 15/15 PASS on `75ab7bd2a` (see
