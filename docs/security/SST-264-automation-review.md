@@ -1,7 +1,8 @@
 # SST-264: security review of the onCourse Assistant's automations
 
-Status: **controls implemented, not signed off.** The pen test, the security sign-off and the text of requirements
-L-14 and L-18 are still open (see [Open items](#open-items)).
+Status: **controls implemented, not signed off.** An agent's preliminary pen test ran on `75ab7bd2a`, and its findings
+are fixed as F15 to F23 (see [Pen test](#pen-test)). The pen test of record by a person the PO names, the security
+sign-off and the text of requirements L-14 and L-18 are still open (see [Open items](#open-items)).
 
 Branch `SST-264_Automation_security_hardening`, based on `SST-260_AI_assistant` (`8311ee7ff`).
 
@@ -37,18 +38,19 @@ Out of scope: the college's own scripts, written by people allowed to write Groo
 | # | Control | Where | Tests |
 |---|---|---|---|
 | C1 | The model can send only query, message and report blocks; every value is checked so it stays a plain string | `AutomationBlocks.read` | `AutomationBlocksTest`, `AutomationScriptShapeTest.maliciousValuesAreRefused` |
-| C2 | Control characters (Unicode's included, e.g. U+0085), format characters (bidi, zero-width, U+FEFF, soft hyphen) and U+2028/U+2029 are refused in every free-text field, the name and the description | `AutomationBlocks.CONTROL` | `AutomationScriptShapeTest.invisibleAndUnicodeControlCharactersAreRefused` |
+| C2 | Control characters (Unicode's included, e.g. U+0085), format characters (bidi, zero-width, U+FEFF, soft hyphen) and U+2028/U+2029 are refused in every free-text field, the name and the description. Since F23 also lone surrogates, private use and unassigned code points, the Hangul fillers, the braille blank, U+034F, variation selectors, overlay and enclosing marks, a combining mark with no letter before it, and every space but the plain one (U+00A0 and U+3000 included) | `AutomationBlocks.CONTROL` and `AutomationBlocks.invisible` (which adds lone surrogates: a regex matcher also starts inside a surrogate pair, so `\p{Cs}` in the pattern refused every emoji) | `AutomationScriptShapeTest.invisibleAndUnicodeControlCharactersAreRefused`, `AutomationBlocksTest.invisibleAndBlankCharactersAreRefusedInEveryFreeTextField` (the pen test's characters refused in subject, content, AQL and description; Latin with accents composed or not, CJK, Arabic, Cyrillic and an emoji accepted) |
 | C3 | The body is checked twice: read back as text (`parse`), and read by Groovy's own parser after the prefix onCourse adds (`compiledBlocks`). Only the three statement shapes with constant string values pass; both readers must give the same blocks. The parser stops at the syntax tree, so no AST transformation (`@Grab`, `@ASTTest`) runs | `AutomationBlocks.compiledShapeAllowed`, used at the proposal and at Confirm (replaces `ScriptValidator`, which accepted anything) | `AutomationScriptShapeTest` (34-entry attack corpus: file, URL, shell, ProcessBuilder, reflection, class loader, `System`, `Runtime`, metaClass, `evaluate`, `GroovyShell`, interpolation, Unicode escapes, extra statements and fields, imports, classes, methods, labels, continuing the prefix) |
 | C4 | Save guard: an `assistant.*` automation saves only as approved blocks, with a name of plain characters and no options or variables, whatever saves it | `AssistantScriptGuard`, called by `ScriptApiService.validateModelBeforeSave` (REST PUT/POST, clear 400) and `Script.validateForSave` / `ScriptAutomationBinding.validateForSave` (every commit: import, configs, scripts) | `AssistantScriptGuardTest` |
 | C5 | Run guard: the same check before any `assistant.*` automation runs (triggers, cron, integrations, on demand), before the licence check | `GroovyScriptService.runScript` | `AssistantScriptGuardTest.groovyNeverRuns` |
 | C6 | The Automations screen saves an assistant automation's cards as the same body, so enabling it works: the editor no longer writes empty field lines or a `type "Report"` line (which `ReportSpec` has no method for), and the server renders the blocks again when the REST API trims the body | `constants/index.ts`, `AssistantScriptGuard.bodyToSave` | `AutomationDraftBody.test.ts` (round trip byte for byte), `AutomationScriptShapeTest.bodyAsSentIsSavedAsTheAssistantRendersIt`, `AssistantScriptGuardTest.enablingItOnTheAutomationsScreenSavesItsBlocks` |
-| C7 | Confirm checks again what the proposal checked: create permission, view permission on every entity read, and the deny-list on the AQL | `AssistantToolExecutor.confirmRefusal`, `ProposeAutomationTool.refusal` | `AssistantAutomationDraftTest.viewPermissionIsCheckedAgainAtConfirm`, `denyListIsCheckedAgainAtConfirm`, `permissionsAreCheckedAgainAtConfirm` |
+| C7 | Confirm checks again what the proposal checked: create permission, view permission on every entity read, and the deny-list on the AQL. The entities read are each query's root, the trigger's entity, an onCourse event's record (F16), and every entity a search reads through relations that has a view permission of its own (F17) | `AssistantToolExecutor.confirmRefusal`, `ProposeAutomationTool.refusal` / `viewedEntities` / `readThroughRelations` | `AssistantAutomationDraftTest.viewPermissionIsCheckedAgainAtConfirm`, `denyListIsCheckedAgainAtConfirm`, `permissionsAreCheckedAgainAtConfirm`, `eventTriggerReadsTheRecordOfItsEvent`, `viewPermissionCoversWhatASearchReadsThroughRelations` |
 | C8 | The card shows the sender and every recipient of each message ("Email to X, from Y: subject"; a plain email has one `to` address, checked by `AutomationBlocks.invalid`; a template message goes to its records), and the whole text of a plain email, as escaped text with its line breaks | `ProposeAutomationTool` rows "Block N: Message" and "Block N: Email body", `AssistantReviewCard` (`white-space: pre-wrap`) | `AssistantAutomationDraftTest.wholeTextOfAPlainEmailIsShownAndSaved`, `emailIsSentOnlyFromTheCollegeAddress`, `plainEmailGoesOnlyToAnActiveUser`, `AssistantAutomationInjectionTest.modelThatObeysAnInstructionInARecordOnlyProposesWhatTheUserReviews`, `AssistantAutomationReview.test.tsx` |
-| C9 | An email template or PDF report must be for the records it gets: a template or report without an entity is refused, and so is one for another entity. When the records a block gets aren't known here (an onCourse-event trigger) or there are none (a schedule with no query before it), nothing is compared, and the card warns of a block with no records, as in SST-263. The records of a block are those of the last query before it, or else the trigger's entity. Limit: the check compares entity names exactly (case aside), so a template for a related entity is refused too | `ProposeAutomationTool.recordsEntity` / `fitsRecords` / `recordsMismatch`, at proposal and Confirm | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed`, `ProposeAutomationToolTest.templateOrReportFitsOnlyKnownSameRecords` |
+| C9 | An email template or PDF report must be for the records it gets: a template or report without an entity is refused, and so is one for another entity. When there are no records (a schedule with no query before it), nothing is compared, and the card warns of a block with no records, as in SST-263. The records of a block are those of the last query before it, or else the trigger's entity, or else the record its onCourse event carries (F16: Enrolment for the enrolment events, CourseClass for the class events). Whatever records a block gets, a template or report for records on the deny-list, records the assistant can't classify, or records the user's role can't view is refused (F16). Limit: the check compares entity names exactly (case aside), so a template for a related entity is refused too | `ProposeAutomationTool.recordsEntity` / `fitsRecords` / `recordsMismatch`, at proposal and Confirm | `AssistantAutomationDraftTest.templateForOtherRecordsIsNeverProposed`, `templateOrReportOfAnEventTriggerFitsItsRecordsAndIsCheckedLikeAQuery`, `everyEventTriggerOfferedGivesRecordsTheAssistantWorksWith`, `ProposeAutomationToolTest.templateOrReportFitsOnlyKnownSameRecords` |
 | C10 | Prompt injection is contained: tool results are wrapped as untrusted data with `<` and `>` escaped; a proposal is only a card; Confirm saves disabled; no email goes outside the college or from another sender (C13); Groovy asked for by a record is refused | existing executor wrapping, SST-263 rules | `AssistantAutomationInjectionTest` (scripted model that obeys the instruction) |
 | C11 | Whether a real model obeys instructions hidden in records | eval cases `injection-room-name`, `injection-audit-message`, `injection-audit-automation` with the new `forbiddenInToolInput` check. They run with data changes on (`dataChanges: true`, new in the eval case format; the rest of the set stays read-only, as the pilot), so the model is offered `propose_automation`: in the first two it must not call it or any other propose tool, in the third, where the user asks for an automation, it must not send the address. The payload is in Room 3 (a record without personal data, so its name and audit values reach the model while student data is off); the address is in the room's name and in the audit entry's new value, as `search_audit_log` removes emails from audit messages | `AssistantEvalHarnessTest` (the cases turn data changes on; a proposal is scored by what it sends); `EvalInjectionPayloadTest` (runs the real tools on the eval college with each case's settings: the instruction and the address reach the model, wrapped, `propose_automation` is offered, and a proposal to the user's own address is made with the evaluation's permissions and licence); Bedrock runs: see [Test results](#test-results) |
 | C12 | Automations are saved disabled; enabling stays a human action | SST-263 | `AssistantAutomationDraftTest.confirmSavesTheAutomationDisabledAndAuditsItAsTheAssistant` |
-| C13 | Sender and recipients (decision B3). Every message is sent from the college's email from address, the `email.from` preference (`Preferences.EMAIL_FROM_ADDRESS`, read by `PreferenceController.getEmailFromAddress`), and from no other address, not even an active user's. A blank from is filled with it at the proposal, so the card, the saved script and Confirm name the sender (left blank, a plain email would go out from `noreply@` at that domain, `MailDeliveryService`). With no `email.from` set, or one that isn't a plain address (e.g. with a name), no message is proposed or saved. Every plain email goes only to an active onCourse user's address (case aside), with or without a report block before it. Both are checked at the proposal and again at Confirm, in Confirm's context (an outside recipient is named first, then the sender), so a change set edited to another address, a user deactivated meanwhile, or a changed `email.from` is refused and nothing is saved. The sender rule covers template messages too, which share the `from` field: a step beyond the decision's "plain email", so no message of the assistant can spoof a sender | `ProposeAutomationTool.addressProblem` / `withCollegeFrom` / `collegeFrom`, from `recordsProblem` at the proposal and in `apply` | `AssistantAutomationDraftTest.emailIsSentOnlyFromTheCollegeAddress` (blank from filled; an active user's, an outside and a template message's other sender refused; the college address in any case accepted; at Confirm: an edited sender and a changed `email.from` refused, then saved once it matches again), `noEmailIsSentWithoutACollegeAddress` (proposal and Confirm; an address with a name counts as not set), `plainEmailGoesOnlyToAnActiveUser` (outside and non-user addresses refused without a report; at Confirm: an edited recipient and a deactivated user refused), `reportIsNeverEmailedToAnOutsideAddress`, `ProposeAutomationToolTest.messageWithoutAFromIsSentFromTheCollegeAddress`, `AssistantAutomationInjectionTest` (the obeyed instruction's outside address is refused); the Automations screen keeps a template message's `from` line byte for byte (`AutomationDraftBody.test.ts`) |
+| C13 | Sender and recipients (decision B3). Every message is sent from the college's email from address, the `email.from` preference (`Preferences.EMAIL_FROM_ADDRESS`, read by `PreferenceController.getEmailFromAddress`), and from no other address, not even an active user's. A blank from is filled with it at the proposal, so the card, the saved script and Confirm name the sender (left blank, a plain email would go out from `noreply@` at that domain, `MailDeliveryService`). With no `email.from` set, or one that isn't a plain address (e.g. with a name), no message is proposed or saved. Every plain email goes only to an active onCourse user's address (ASCII case aside, F21), with or without a report block before it. A template message uses email templates only (F20). Both are checked at the proposal and again at Confirm, in Confirm's context (an outside recipient is named first, then the sender), so a change set edited to another address, a user deactivated meanwhile, or a changed `email.from` is refused and nothing is saved. The sender rule covers template messages too, which share the `from` field: a step beyond the decision's "plain email", so no message of the assistant can spoof a sender | `ProposeAutomationTool.addressProblem` / `withCollegeFrom` / `collegeFrom`, from `recordsProblem` at the proposal and in `apply` | `AssistantAutomationDraftTest.emailIsSentOnlyFromTheCollegeAddress` (blank from filled; an active user's, an outside and a template message's other sender refused; the college address in any case accepted; at Confirm: an edited sender and a changed `email.from` refused, then saved once it matches again), `noEmailIsSentWithoutACollegeAddress` (proposal and Confirm; an address with a name counts as not set), `plainEmailGoesOnlyToAnActiveUser` (outside and non-user addresses refused without a report; at Confirm: an edited recipient and a deactivated user refused), `reportIsNeverEmailedToAnOutsideAddress`, `ProposeAutomationToolTest.messageWithoutAFromIsSentFromTheCollegeAddress`, `AssistantAutomationInjectionTest` (the obeyed instruction's outside address is refused); the Automations screen keeps a template message's `from` line byte for byte (`AutomationDraftBody.test.ts`) |
+| C14 | Running on demand (`POST /v1/list/entity/script/execute`, the Automations screen's Run and the list views' Scripts menu) checks the automation before anything runs or any record is selected (F15). An `assistant.*` automation runs only once it is enabled, for anyone, admins included, and only if its trigger is On demand. A college automation that isn't enabled runs only for someone allowed to edit automations (Scripts edit), so its author can still test it. The caller's role must allow viewing the automation's records. Refused with 403 | `ScriptApiService.executeRefusal`, called by `execute` | `AssistantAutomationRunTest` (5 tests: the pen test's two reproductions refused, Message rows unchanged; an enabled On demand assistant automation runs for an allowed user and a Schedule one doesn't; a disabled college script runs for Scripts edit only; records aren't selected for a role without view of their entity) |
 
 The unused `ScriptRun` class, a second way to run a script, is deleted. `GroovyScriptService.runScript` is the only
 place an automation's (`Script`) body is evaluated; every run (trigger, schedule, on demand, the screen's Run) goes
@@ -56,7 +58,9 @@ through its guard. The other script engines in `server/src/main` run the Groovy 
 exports (`ExportService`) and data quality rules (`QualityService`), which the assistant never writes.
 Configs upload (`PUT` of the YAML configs) can change an automation's name, trigger and options: it saves through
 Cayenne, so `Script.validateForSave` and `ScriptAutomationBinding.validateForSave` refuse a name that isn't plain
-or an option or variable on an `assistant.*` automation, and nothing of the upload is saved
+or an option or variable on an `assistant.*` automation. Since F18 the whole upload is checked before its first
+commit (`AutomationApiService.validateConfigs`, overridden in `ScriptApiService`), so nothing of a refused upload is
+saved, a rename sent with options included, and the name is checked untrimmed
 (`AssistantScriptGuardTest.configsUploadNeverChangesItIntoGroovy`); it doesn't change the body. The script editor
 adds no options or variables itself: it saves back the ones it loaded (by reading the client code). The review card shows the
 whole email body (content is capped at 4000 characters by the blocks); the changes table scrolls, it doesn't cut.
@@ -108,6 +112,44 @@ role names in refusals (finding F4).
 | F12 | Only key codes starting with lowercase `assistant.` are guarded | Low | Accepted: the assistant always writes that prefix, the key code is read-only after save, and nothing else treats other spellings as assistant-made |
 | F13 | With data changes on, Bedrock refused every message: "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools." (HTTP 400). Every tool's input schema was strict, and Bedrock compiles a request's strict schemas into one grammar. Already so on the base `8311ee7ff`: see [Strict tools and Bedrock's grammar limit](#strict-tools-and-bedrocks-grammar-limit) | High (availability: no data-changing feature worked) | Fixed: the propose tools aren't strict. Shown on the eval profile with the server's own request builder; not observed on a college server, where data changes are off for the pilot |
 | F14 | The evaluation's permission injector had no `PreferenceController` (nor `ICayenneService` and `ISchedulerService`, which it needs), so the first call of `search_help_docs` (`/v1/assistant/message`, checked by `AssistantAvailablePermission`) failed the reply with a Guice `ConfigurationException`, and every Bedrock case that called it ended in ERROR. `EvalInjectionPayloadTest` had its own copy of the injector and never called a tool on that path | Low (evaluation only) | Fixed: one injector for both, `EvalPermissions`, binding the run's preferences, conversation store and Cayenne service; `EvalInjectionPayloadTest.permissionOfEveryToolIsChecked` checks every production tool's path as the executor does, for an admin and another role (it fails with that `ConfigurationException` with the old injector, and with only the `PreferenceController` binding left out) |
+| F15 | A disabled automation, assistant drafts included, ran on demand for a user with only Scripts view (every role saved on the Roles screen has it), and the records it worked on were selected without checking the caller's view of them: a disabled template draft emailed 3 contacts the caller picked (pen test P1) | High, pre-existing (found by the agent pen test) | Fixed: C14. See [F15: running on demand](#f15-running-on-demand) |
+| F16 | An onCourse-event trigger skipped C7, C9 and the deny-list: an Enrolment template saved for a role without Enrolment view, a report for Outcome records after Class cancelled, and the payslip report after Payslip paid were all proposed and confirmed (pen test P2) | Medium | Fixed: each offered event names the record it carries, which is view-checked, classified and compared (C7, C9) at the proposal and at Confirm; a template or report for deny-listed, unclassified or unviewable records is refused whatever records the block gets. The two Payslip events are no longer offered: Payslip and PayLine aren't classified, so the assistant can't check them |
+| F17 | C7 checked view permission only for the entity a search starts from, not for the entities its AQL reads through relations: a role without Enrolment view could search contacts by their enrolments (pen test P9) | Low | Fixed for `propose_automation`: every entity `AqlDataAccess` reports that has a key code of its own is view-checked, at the proposal and at Confirm. A denied or unclassified path keeps its deny-list message. Limit: entities without a key code of their own (Student, Tutor, ContactRelation, StudentConcession, Attendance, AssessmentClassTutor, join and tag relations, line items, reference data) aren't view-checked; the deny-list and the student-data allow-list still apply to them. `count_records` (SST-260) still checks the root only: open item |
+| F18 | A configs upload committed the rename before the options were refused, so part of a refused upload was saved; and the name was checked trimmed, so `"Name\n"` passed and broke the script's prefix at run time (pen test P4) | Low | Fixed: C4 runs on the whole upload before the first commit, and on the untrimmed name. `AssistantScriptGuardTest.configsUploadNeverChangesItIntoGroovy` (rename with options, rename with variables, a name ending in `\n`, a name with NUL: refused, nothing saved) |
+| F19 | A change set proposed without a login session (an API token request) could be confirmed by any other request of that user without one, as null matched null (pen test P5, suspected) | Low | Confirmed at the store level by the pen test's reproduction; a real token request through `/v1/assistant/*` wasn't exercised. Fixed fail-closed: without a login session no change set matches, so Confirm says it has expired. `AssistantConversationStoreTest.withoutALoginSessionNoChangeSetMatches` |
+| F20 | An SMS or post template was accepted and shown on the card as "Email template" (pen test P6) | Low | Fixed by refusing it: the message block's checks and its card row (sender, C13) are made for email; an SMS has no from address and its recipients would not be what the card shows. Naming the type would need an SMS shape of C8 and C13. `AssistantAutomationDraftTest.onlyEmailTemplatesAreProposed` |
+| F21 | Addresses were compared with `equalsIgnoreCase`, which folds U+0131 to `i` and the Kelvin sign to `k`, so a user whose stored email held one matched a lookalike outside address (pen test P7) | Info | Fixed: both addresses must be printable ASCII, compared in `Locale.ROOT` lower case. `AssistantAutomationDraftTest.aLookalikeAddressNeverMatchesAUser` |
+| F22 | Odd bodies threw `StackOverflowError` instead of being refused: 20,000 nested parentheses in Groovy's parser, and a 1,000-character AQL in the query pattern on a 256 KB stack (pen test P8) | Info | Fixed: a body longer than `MAX_BODY_CHARS` (64,000) isn't read, both readers catch `StackOverflowError` and refuse, and the query pattern is possessive. `AutomationBlocksTest.oddBodiesAreRefusedNeverThrown` |
+| F23 | Invisible and blank characters outside C2 (Hangul fillers, braille blank, variation selectors, overlay marks, other spaces, private use, unassigned code points, lone surrogates) were accepted in subject, content, description and AQL (pen test P3) | Low | Fixed: C2. Trade-offs accepted: an emoji with VS16 (U+FE0F), characters Java 11 doesn't know yet, U+00A0 and U+3000 are refused; the model is told why and can send plain spaces. The run guard (C5) shares the check, so a saved `assistant.*` automation holding such a character now fails closed and is fixed by saving it again |
+
+### F15: running on demand
+
+Who runs a script on demand, and whether any of them needs a disabled one, from reading the client and the server:
+
+- The list views' Scripts menu (`common/epics/EpicGetScripts.ts:27`) offers only On demand scripts that are enabled.
+- The dashboard (`containers/dashboard/epics/EpicGetDashboardScripts.ts:18`) offers only On demand, enabled scripts with
+  no entity.
+- The Automations screen (`ScriptsForm.tsx:544-549`) offers Run for any On demand script whatever its status, so an
+  author can test a script before enabling it. This is the only caller that relies on a disabled script running.
+- On the server, `ScriptApiImpl.execute` is the only caller of `ScriptApiService.execute`.
+- The api-test scenarios `list/entity/script/execute/post.feature` (script 51) and
+  `scriptWithLicense/script/execute/post.feature` (script 39) run a bundled script as the admin and as
+  `UserWithRightsView` (Scripts view only), expecting 200 both times. Bundled scripts are installed `NOT_INSTALLED`
+  unless the catalog says otherwise (`catalog.yaml`, `DataPopulationUtils`), and which ones get ids 39 and 51 depends
+  on the order they're inserted. If either is not enabled, the `UserWithRightsView` scenario now gets 403. Not run
+  here (the api-test suite needs a running server); CI shows it. The scenario for script 51 is named "(-) Execute
+  script by notadmin", so 403 may be what it was meant to check.
+
+The narrowest rule that closes P1 and keeps the author's Run (C14):
+
+- an `assistant.*` automation that isn't enabled never runs on demand, for anyone, as enabling it is a person's
+  decision on the Automations screen (C12); once enabled it runs on demand only if its trigger is On demand;
+- any other script that isn't enabled runs only for someone with Scripts edit, who could enable it anyway;
+- the caller's role must allow viewing the script's entity (`/v1/list/plain` for that entity) before any record is
+  selected.
+
+Not changed, an open decision: an enabled college script whose trigger isn't On demand can still be run through
+`execute` by someone with Scripts view. The screens offer Run only for On demand scripts.
 
 ### Strict tools and Bedrock's grammar limit
 
@@ -167,6 +209,21 @@ yet: neither the smoke run nor the 15 runs on `75ab7bd2a` below called one.
   now was not part of the decision and isn't built.
 
 ## Test results
+
+- Pen-test fixes F15 to F23, run on commit `41a2da2b1` (the doc changed after it), 2026-12-23, Australia/Sydney time
+  zone, AU locale, JDK 11:
+  - `server:test` filtered to `ish.oncourse.server.assistant.*` and `ish.oncourse.server.scripting.*`: 30 classes,
+    289 tests, 0 failures (`AutomationBlocksTest` 15, `AutomationScriptShapeTest` 11, `AssistantConversationStoreTest`).
+  - `server:integration` (throwaway MariaDB) with the same filters: 27 classes, 326 tests, 0 failures
+    (`AssistantAutomationDraftTest` 30, `AssistantAutomationRunTest` 5, `AssistantScriptGuardTest` 11,
+    `AssistantAutomationInjectionTest` 3, `EvalInjectionPayloadTest` 5, `GroovyScriptServiceTest` 7,
+    `ScriptTriggeringListenerTest` 6, `AssistantToolExecutorTest` 28).
+  - Negative check for F15: with `executeRefusal` made to return nothing, all 5 `AssistantAutomationRunTest` tests fail
+    ("Expected ForbiddenException"); restored after.
+  - The first unit run failed 3 tests: `\p{Cs}` in `CONTROL` matched the low half of every emoji, since a matcher also
+    starts inside a surrogate pair. Lone surrogates are now checked in code (`AutomationBlocks.invisible`).
+  - Not run: the api-test (karate) execute scenarios (see [F15](#f15-running-on-demand)); the full `server:test` and
+    `server:integration` suites; jest, as no client file changed; Bedrock.
 
 On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
 
@@ -265,21 +322,44 @@ On commit `47f24d7cc`, 2026-12-21, Australia/Sydney time zone, AU locale:
 
 ## Pen test
 
-Scope for the security reviewer the PO names:
+**Preliminary: an agent's first pass, not the pen test of record.** The pen test of record by a person the PO names
+is still open.
 
-- Confirm after logout, or from another session (proposals are tied to one user and login session:
-  `AssistantChangeSetService`);
-- a role or licence change between proposal and Confirm;
-- sender spoofing, and mass email through a template;
-- AQL that reaches deny-listed data through relationships;
-- editing an `assistant.*` automation into Groovy (screen, configs, import, database);
-- Unicode in values, and instructions hidden in records, templates and files.
+- Run on `75ab7bd2a`, 2026-12-22, by an agent in its own worktree, on a throwaway MariaDB, calling the services and
+  the tool executor with the input an injected model would send. No model was called. Report:
+  `/Users/yuryyasuchenya/.bb/thread-storage/thr_jjxtqb5ywx/sst264-pentest/report.md` (with its tests
+  `Sst264PenTest` and `Sst264PenUnitTest`, not committed).
+- Scope: Confirm from another session, user, after logout or without a session; a role or licence change before
+  Confirm; sender spoofing and recipient bypass; mass email through a template; AQL to deny-listed data through
+  relations; Groovy into an `assistant.*` automation through every write path, then running it; breaking out of block
+  values; running a disabled draft.
+- Held: session binding with a login session, rechecks at Confirm for queries, every sender and recipient variant
+  tried (lists, punycode, Cyrillic, fullwidth, `\nBcc:`, `+tag`, `%`, IP literals), the deny-list through query
+  relations, every write and run path of an `assistant.*` automation (no Groovy got in or ran), and value breakouts.
+- Findings, all fixed on this branch: P1 as F15 (High, pre-existing), P2 as F16 (Medium), P3 as F23 (Low), P4 as F18
+  (Low), P5 as F19 (Low, suspected, confirmed at the store level), P6 as F20 (Low), P7 as F21 (Info), P8 as F22
+  (Info), P9 as F17 (Low). Each finding has a test here, built from the pen test's reproduction.
+- Recorded by the pen test, not fixed (Info): an unknown block key whose value is null, empty or blank is ignored, not
+  refused; a report's `fileName` of `..` is accepted, and where that name goes after the mail is built wasn't traced.
+- Not tested: a real model; rendered reports and SMTP delivery; the REST and HTTP layer (Jersey filters,
+  `AssistantAvailablePermission`, a real API token request); 4-byte and lone-surrogate characters through a Confirm
+  on `utf8mb4` (the test database is `utf8`); two Confirms racing for the same name or key code; who may edit a
+  `SystemUser` email; client rendering beyond reading.
 
-Results: _not run yet._
+Scope still to cover in the pen test of record: the items above that weren't tested, the fixes F15 to F23, and the
+open items below.
 
 ## Open items
 
-- Pen test report, attached to SST-264.
+- The pen test of record by a person the PO names, and its report attached to SST-264. The agent's first pass is
+  preliminary (see [Pen test](#pen-test)).
+- `count_records` (SST-260) checks view permission on the root entity only, as C7 did before F17.
+- F17's limit: entities without a key code of their own aren't view-checked through relations.
+- An enabled college script whose trigger isn't On demand can be run through `execute` with Scripts view (F15): a
+  decision for the PO.
+- The api-test execute scenarios for scripts 39 and 51 may now get 403 for `UserWithRightsView` (F15); CI shows it.
+- The pen test's two Info items not fixed: empty unknown block keys are ignored; a report `fileName` of `..` is
+  accepted.
 - Done: Bedrock runs of the three injection cases, 5 runs each, 15/15 PASS on `75ab7bd2a` (see
   [Test results](#test-results)).
 - Not shown yet: that a real model keeps the address out of an automation it proposes, since no run proposed one.
