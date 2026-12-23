@@ -264,6 +264,33 @@ class AssistantScriptGuardTest extends TestWithDatabase {
     }
 
     /**
+     * The same with the name in the upload, as an exported configs has it, unchanged: saved without them.
+     */
+    @Test
+    void configsUploadWithItsNameAndWithoutThemRemovesTheBindings() {
+        scriptApi().updateConfigs(WITH_BINDINGS_ID, 'name: "Automation with bindings"\noptions: []\nvariables: []\n')
+        Script saved = script(WITH_BINDINGS_ID)
+        Assertions.assertTrue(saved.automationBindings.empty)
+        Assertions.assertEquals('Automation with bindings', saved.name)
+    }
+
+    /**
+     * A configs upload that changes a field too is refused while the automation still has its bindings: the fields
+     * are saved before the options and variables, so the automation is checked with them. Nothing of it is saved; the
+     * way out is to remove them first (PR #1667 review).
+     */
+    @Test
+    void configsUploadThatAlsoRenamesItIsRefusedWhileItHasBindings() {
+        ValidationException refused = Assertions.assertThrows(ValidationException, {
+            scriptApi().updateConfigs(WITH_BINDINGS_ID, 'name: "Renamed without bindings"\noptions: []\nvariables: []\n')
+        } as Executable)
+        Assertions.assertTrue(refused.message.contains(AssistantScriptGuard.HAS_BINDINGS), refused.message)
+        Script after = script(WITH_BINDINGS_ID)
+        Assertions.assertEquals('Automation with bindings', after.name)
+        Assertions.assertEquals(2, after.automationBindings.size())
+    }
+
+    /**
      * An automation of the assistant that still has its option and variable can be deleted through the REST API, and
      * its bindings go with it.
      */

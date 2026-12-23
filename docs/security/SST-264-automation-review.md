@@ -74,10 +74,14 @@ Duplicate and import (plan A4): the Scripts screen has no Duplicate action, and 
 `AssistantScriptGuard.isAssistantScript` matches the lowercase prefix only, as the assistant writes it; no other code
 treats a key code as assistant-made, so `Assistant.x` is an ordinary college automation (accepted, finding F12).
 An `assistant.*` automation that already has options or variables (as a build before the guard could have left it)
-is refused at every save that keeps them, enabling included, by design (A4, C4); the way out is to remove them, on the
-Automations screen (Technical info, by reading the client), through the REST API or through configs, which saves it
-without them, or to delete the automation (`AssistantScriptGuardTest.automationWithBindingsIsRefusedUntilTheyAreRemoved`,
-`configsUploadWithoutThemRemovesTheBindings`, `automationWithBindingsCanBeDeleted`; PR #1667 review).
+is refused at every save that keeps them, enabling included, by design (A4, C4). The way out is to remove them or
+to delete the automation. Removing them through the REST API (as the Automations screen's Save sends it, with options
+and variables deleted under Technical info; runtime variables show there only for an On demand trigger, by reading the
+client) saves it without them, other changes included. Through configs they are removed only by an upload that changes
+nothing else: one that also renames it is refused while the bindings exist, as `updateConfigs` saves the fields before
+the bindings; nothing of it is saved. Tests: `AssistantScriptGuardTest.automationWithBindingsIsRefusedUntilTheyAreRemoved`,
+`configsUploadWithoutThemRemovesTheBindings`, `configsUploadWithItsNameAndWithoutThemRemovesTheBindings`,
+`configsUploadThatAlsoRenamesItIsRefusedWhileItHasBindings`, `automationWithBindingsCanBeDeleted` (PR #1667 review).
 
 ### Where record text reaches the model
 
