@@ -151,6 +151,31 @@ class AssistantSuggestionsTest {
         Assertions.assertEquals(['Show these classes'], parsed.suggestions)
     }
 
+    /**
+     * A literal tag that starts a line doesn't pair with the closing tag of a later real block.
+     */
+    @Test
+    void literalTagStartingALineBeforeARealBlockKeepsTheTextBetween() {
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(
+                '<suggestions> tags hold chips.\nHere are 3 classes.\n<suggestions>A|B</suggestions>')
+
+        Assertions.assertEquals('<suggestions> tags hold chips.\nHere are 3 classes.', parsed.text)
+        Assertions.assertEquals(['A', 'B'], parsed.suggestions)
+    }
+
+    /**
+     * A literal tag that starts a line, with more prose after a blank line or longer than a block, isn't an
+     * unfinished block: the reply keeps all its text.
+     */
+    @Test
+    void literalTagStartingALineBeforeMoreProseKeepsTheRestOfTheReply() {
+        String reply = 'Use the format:\n<suggestions> a|b\n\nThen continue with several more paragraphs.'
+        Assertions.assertEquals(reply, AssistantSuggestions.parse(reply).text)
+
+        String longer = 'Use the format:\n<suggestions> a|b\n' + ('Then continue with a long paragraph. ' * 20).trim()
+        Assertions.assertEquals(longer, AssistantSuggestions.parse(longer).text)
+    }
+
     @Test
     void closingTagWithoutBlockStays() {
         AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse('Use </suggestions> as you like.')

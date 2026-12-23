@@ -32,6 +32,9 @@ class AssistantSuggestions {
     static final int MAX_SUGGESTIONS = 3
     static final int MAX_LENGTH = 80
 
+    // what an unfinished block may hold: the longest suggestions with their separators, and some room
+    private static final int UNFINISHED_MAX = 2 * MAX_SUGGESTIONS * (MAX_LENGTH + 1)
+
     // markup and links aren't for a message the user sends
     private static final List<String> FORBIDDEN = ['<', '>', '`', '[', ']', '{', '}', '*', 'http://', 'https://', 'www.']
 
@@ -50,17 +53,23 @@ class AssistantSuggestions {
 
     /**
      * A complete block: one closed on the line it opens on, wherever it is, or one that starts a line and closes on a
-     * later one (e.g. a suggestion per line). A literal tag in the prose, e.g. explaining the format, isn't one: it
-     * doesn't start a line, and nothing closes it on its line
+     * later one (e.g. a suggestion per line) with no blank line and no other opening tag before it closes. A literal tag
+     * in the prose, e.g. explaining the format, isn't one: it doesn't start a line and nothing closes it on its line, or
+     * the next tag that starts a line opens the real block
      */
     private static final Pattern BLOCK = Pattern.compile(
-            '<suggestions>([^\\n]*?)</suggestions>|(?:(?<=\\n)|^)[ \\t]*<suggestions>(.*?)</suggestions>', Pattern.DOTALL)
+            '<suggestions>([^\\n]*?)</suggestions>' +
+                    '|(?:(?<=\\n)|^)[ \\t]*<suggestions>((?:(?!<suggestions>|\\n[ \\t]*\\n).)*?)</suggestions>',
+            Pattern.DOTALL)
 
     /**
-     * An unfinished block, e.g. of a reply cut short: a tag that starts a line, with nothing closing it up to the end
+     * An unfinished block, e.g. of a reply cut short: a tag that starts a line, with nothing closing it up to the end.
+     * It is as short as the suggestions are, with no blank line and no other tag in it: a literal tag before more prose
+     * isn't one
      */
     private static final Pattern UNFINISHED = Pattern.compile(
-            '(?:^|\\n)[ \\t]*<suggestions>(?:(?!</suggestions>).)*$', Pattern.DOTALL)
+            '(?:^|\\n)[ \\t]*<suggestions>(?:(?!</?suggestions>|\\n[ \\t]*\\n).){0,' + UNFINISHED_MAX + '}$',
+            Pattern.DOTALL)
 
     /**
      * Takes the suggestions blocks out of the model's reply. The suggestions come from the last complete block; an
