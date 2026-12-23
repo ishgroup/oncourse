@@ -176,6 +176,66 @@ class AssistantSuggestionsTest {
         Assertions.assertEquals(longer, AssistantSuggestions.parse(longer).text)
     }
 
+    /**
+     * Each kind of tag, followed by each kind of text: the reply keeps all its prose, loses every block, and gets the
+     * suggestions of the last complete block. Each row is the reply, the text left and the suggestions.
+     */
+    @Test
+    void everyKindOfTagFollowedByEveryKindOfText() {
+        List<List<Object>> rows = [
+                // a literal tag in the middle of a line
+                ['Use the <suggestions> tag.', 'Use the <suggestions> tag.', []],
+                ['Use the <suggestions> tag.\nMore.', 'Use the <suggestions> tag.\nMore.', []],
+                ['Use the <suggestions> tag.\n\nMore.', 'Use the <suggestions> tag.\n\nMore.', []],
+                ['Use the <suggestions> tag. <suggestions>A|B</suggestions>', 'Use the <suggestions> tag.', ['A', 'B']],
+                ['Use the <suggestions> tag.\n<suggestions>A|B</suggestions>', 'Use the <suggestions> tag.', ['A', 'B']],
+                // a literal tag that starts a line
+                ['<suggestions> tags hold chips.\n\nMore.', '<suggestions> tags hold chips.\n\nMore.', []],
+                ['<suggestions> tags hold chips. <suggestions>A|B</suggestions>', '<suggestions> tags hold chips.', ['A', 'B']],
+                ['<suggestions> tags hold chips.\n<suggestions>A|B</suggestions>', '<suggestions> tags hold chips.', ['A', 'B']],
+                // a block closed on its line, in the middle of the reply
+                ['First.<suggestions>Old</suggestions>', 'First.', ['Old']],
+                ['First.<suggestions>Old</suggestions>\nMore.', 'First.\nMore.', ['Old']],
+                ['First.<suggestions>Old</suggestions>\n\nMore.', 'First.\n\nMore.', ['Old']],
+                ['First.<suggestions>Old</suggestions> <suggestions>New</suggestions>', 'First.', ['New']],
+                ['First.<suggestions>Old</suggestions>\n<suggestions>New</suggestions>', 'First.', ['New']],
+                ['First.<suggestions>Old</suggestions> then <suggestions> as a word', 'First. then <suggestions> as a word', ['Old']],
+                // an unclosed tag right after a block on the same line doesn't start a line: it stays
+                ['First.<suggestions>Old</suggestions><suggestions>Ne', 'First.<suggestions>Ne', ['Old']],
+                // a block over several lines
+                ['Hi.\n<suggestions>A|\nB</suggestions>', 'Hi.', ['A', 'B']],
+                ['Hi.\n<suggestions>A|\nB</suggestions>\nMore.', 'Hi.\n\nMore.', ['A', 'B']],
+                // ... which closes at the end of a line: a literal closing tag in a sentence doesn't close it
+                ['Hi.\n<suggestions>A|\nB</suggestions> <suggestions>C</suggestions>', 'Hi.\n<suggestions>A|\nB</suggestions>', ['C']],
+                ['Format:\n<suggestions> a|b\nand close it with </suggestions> when done',
+                 'Format:\n<suggestions> a|b\nand close it with </suggestions> when done', []],
+                // a reply cut short inside a block
+                ['Hi.\n\n<suggestions>A|B', 'Hi.', []],
+                ['Hi.\n<suggestions>A|\nB', 'Hi.', []],
+                ['First.<suggestions>Old</suggestions>\n<suggestions>Ne', 'First.', ['Old']],
+        ]
+        rows.each { List<Object> row ->
+            AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(row[0] as String)
+            Assertions.assertEquals(row[1], parsed.text, "text of ${row[0]}".toString())
+            Assertions.assertEquals(row[2], parsed.suggestions, "suggestions of ${row[0]}".toString())
+        }
+    }
+
+    /**
+     * A long reply after a literal tag that starts a line stays as it was, and doesn't overflow the stack.
+     */
+    @Test
+    void longReplyAfterALiteralTagStays() {
+        String unclosed = 'Hi.\n<suggestions> ' + ('word ' * 20000).trim()
+        Assertions.assertEquals(unclosed, AssistantSuggestions.parse(unclosed).text)
+
+        // over many lines, longer than a block
+        String closed = 'Hi.\n<suggestions> ' + ('word\n' * 5000) + '</suggestions>'
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(closed)
+        Assertions.assertEquals(closed, parsed.text)
+        Assertions.assertEquals([], parsed.suggestions)
+    }
+
     @Test
     void closingTagWithoutBlockStays() {
         AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse('Use </suggestions> as you like.')

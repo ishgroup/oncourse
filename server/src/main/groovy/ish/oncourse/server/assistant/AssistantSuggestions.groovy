@@ -13,9 +13,6 @@ package ish.oncourse.server.assistant
 
 import groovy.transform.CompileStatic
 
-import java.util.regex.Matcher
-import java.util.regex.Pattern
-
 /**
  * The next steps the AI model suggests at the end of its reply, in a block such as
  * {@code <suggestions>Show the class|Check its conflicts</suggestions>}. They are shown as chips under the reply, and
@@ -32,8 +29,9 @@ class AssistantSuggestions {
     static final int MAX_SUGGESTIONS = 3
     static final int MAX_LENGTH = 80
 
-    // what an unfinished block may hold: the longest suggestions with their separators, and some room
-    private static final int UNFINISHED_MAX = 2 * MAX_SUGGESTIONS * (MAX_LENGTH + 1)
+    // what a block over several lines, or an unfinished one, may hold: the longest suggestions with their separators,
+    // and some room
+    private static final int BLOCK_MAX = 2 * MAX_SUGGESTIONS * (MAX_LENGTH + 1)
 
     // markup and links aren't for a message the user sends
     private static final List<String> FORBIDDEN = ['<', '>', '`', '[', ']', '{', '}', '*', 'http://', 'https://', 'www.']
@@ -52,29 +50,18 @@ class AssistantSuggestions {
     }
 
     /**
-     * A complete block: one closed on the line it opens on, wherever it is, or one that starts a line and closes on a
-     * later one (e.g. a suggestion per line) with no blank line and no other opening tag before it closes. A literal tag
-     * in the prose, e.g. explaining the format, isn't one: it doesn't start a line and nothing closes it on its line, or
-     * the next tag that starts a line opens the real block
-     */
-    private static final Pattern BLOCK = Pattern.compile(
-            '<suggestions>([^\\n]*?)</suggestions>' +
-                    '|(?:(?<=\\n)|^)[ \\t]*<suggestions>((?:(?!<suggestions>|\\n[ \\t]*\\n).)*?)</suggestions>',
-            Pattern.DOTALL)
-
-    /**
-     * An unfinished block, e.g. of a reply cut short: a tag that starts a line, with nothing closing it up to the end.
-     * It is as short as the suggestions are, with no blank line and no other tag in it: a literal tag before more prose
-     * isn't one
-     */
-    private static final Pattern UNFINISHED = Pattern.compile(
-            '(?:^|\\n)[ \\t]*<suggestions>(?:(?!</?suggestions>|\\n[ \\t]*\\n).){0,' + UNFINISHED_MAX + '}$',
-            Pattern.DOTALL)
-
-    /**
      * Takes the suggestions blocks out of the model's reply. The suggestions come from the last complete block; an
      * unfinished block at the end is taken out too and gives none. Anything else, a literal tag in the prose included,
      * stays in the reply text as it was.
+     * <p>
+     * A complete block is closed on the line it opens on, wherever it is, or starts a line and closes at the end of a
+     * later one (e.g. a suggestion per line), as short as a block and with no blank line in it. Neither has another
+     * opening tag in it, so a literal tag in the prose, e.g. explaining the format, never pairs with the closing tag of a
+     * block after it. An unfinished block, e.g. of a reply cut short, is the last tag of the reply that starts a line,
+     * with nothing closing it, as short as a block and with no blank line up to the end.
+     * <p>
+     * The tags are found with plain string search, not a regular expression: a reply of any length can't overflow the
+     * stack.
      *
      * @param reply the model's reply
      * @return the reply without the blocks, and at most {@link #MAX_SUGGESTIONS} valid suggestions; none when the
@@ -87,16 +74,71 @@ class AssistantSuggestions {
         StringBuilder text = new StringBuilder()
         String last = null
         int from = 0
-        Matcher block = BLOCK.matcher(reply)
-        while (block.find()) {
-            text.append(reply, from, block.start())
-            last = block.group(1) != null ? block.group(1) : block.group(2)
-            from = block.end()
+        int open = reply.indexOf(OPEN_TAG)
+        while (open >= 0) {
+            int inside = open + OPEN_TAG.length()
+            int next = reply.indexOf(OPEN_TAG, inside)
+            int close = reply.indexOf(CLOSE_TAG, inside)
+            if (close >= 0 && (next < 0 || close < next) && isBlock(reply, open, close)) {
+                int start = startsLine(reply, open) ? lineStart(reply, open) : open
+                text.append(reply, from, start)
+                last = reply.substring(inside, close)
+                from = close + CLOSE_TAG.length()
+            }
+            open = next
         }
-        String rest = reply.substring(from)
-        Matcher unfinished = UNFINISHED.matcher(rest)
-        text.append(unfinished.find() ? rest.substring(0, unfinished.start()) : rest)
+        int unfinished = reply.lastIndexOf(OPEN_TAG)
+        int end = reply.length()
+        if (unfinished >= from && startsLine(reply, unfinished)
+                && reply.indexOf(CLOSE_TAG, unfinished) < 0
+                && end - unfinished - OPEN_TAG.length() <= BLOCK_MAX
+                && !hasBlankLine(reply, unfinished, end)) {
+            end = lineStart(reply, unfinished)
+        }
+        text.append(reply, from, end)
         return new Parsed(text.toString().stripTrailing(), validate(last))
+    }
+
+    // closed on its line, or starts a line and closes at the end of a later one, short and with no blank line
+    private static boolean isBlock(String reply, int open, int close) {
+        if (reply.indexOf('\n', open) < 0 || reply.indexOf('\n', open) > close) {
+            return true
+        }
+        int after = close + CLOSE_TAG.length()
+        int lineEnd = reply.indexOf('\n', after)
+        return startsLine(reply, open) &&
+                close - open - OPEN_TAG.length() <= BLOCK_MAX &&
+                !hasBlankLine(reply, open, close) &&
+                reply.substring(after, lineEnd < 0 ? reply.length() : lineEnd).trim().isEmpty()
+    }
+
+    // only spaces or tabs between the start of its line and the index
+    private static boolean startsLine(String reply, int index) {
+        int i = index - 1
+        while (i >= 0 && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t')) {
+            i--
+        }
+        return i < 0 || reply.charAt(i) == (char) '\n'
+    }
+
+    private static int lineStart(String reply, int index) {
+        return reply.lastIndexOf('\n', index - 1) + 1
+    }
+
+    // a line with nothing but spaces or tabs between the two indexes
+    private static boolean hasBlankLine(String reply, int from, int to) {
+        int newLine = reply.indexOf('\n', from)
+        while (newLine >= 0 && newLine < to) {
+            int i = newLine + 1
+            while (i < to && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t')) {
+                i++
+            }
+            if (i < to && reply.charAt(i) == (char) '\n') {
+                return true
+            }
+            newLine = reply.indexOf('\n', newLine + 1)
+        }
+        return false
     }
 
     /**
