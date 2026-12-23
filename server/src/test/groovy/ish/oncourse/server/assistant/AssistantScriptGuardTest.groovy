@@ -175,6 +175,12 @@ class AssistantScriptGuardTest extends TestWithDatabase {
                 'name: "${System.setProperty(\'sst264.ran\', \'yes\')}"\n',
                 'options:\n  - name: records\n    dataType: TEXT\n    value: "x"\n',
                 'variables:\n  - name: records\n    label: Records\n    dataType: TEXT\n',
+                // pen test P4: the rename was saved before the options were refused
+                'name: "Renamed by configs"\noptions:\n  - name: records\n    dataType: TEXT\n    value: "x"\n',
+                'name: "Renamed by configs"\nvariables:\n  - name: records\n    label: Records\n    dataType: TEXT\n',
+                // pen test P4: a name ending in a line break passed the guard, trimmed, and broke the script's prefix
+                'name: "Weekly enrolment confirmations\\n"\n',
+                'name: "Weekly enrolment confirmations\\0"\n',
         ] as String[]
         for (String config : configs) {
             Assertions.assertThrows(ValidationException, { api.updateConfigs(ASSISTANT_ID, config) } as Executable, config)

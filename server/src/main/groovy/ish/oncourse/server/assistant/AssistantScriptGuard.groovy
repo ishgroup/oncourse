@@ -66,7 +66,8 @@ final class AssistantScriptGuard {
         if (!isAssistantScript(keyCode)) {
             return null
         }
-        if (name == null || !(name.trim() ==~ ProposeAutomationTool.NAME_PATTERN)) {
+        // untrimmed, as the prefix of the script names it: a name ending in a line break is refused (SST-264, F18)
+        if (name == null || !(name ==~ ProposeAutomationTool.NAME_PATTERN)) {
             return NOT_PLAIN_NAME
         }
         if (bindings > 0) {

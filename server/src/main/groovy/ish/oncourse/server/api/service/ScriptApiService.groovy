@@ -42,6 +42,7 @@ import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.cayenne.query.SelectById
 import org.apache.cayenne.query.SortOrder
+import org.apache.cayenne.validation.ValidationException
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
@@ -440,6 +441,19 @@ class ScriptApiService extends AutomationApiService<ScriptDTO, Script, ScriptDao
         } else {
             return executeScript(script, variables)
 
+        }
+    }
+
+    /**
+     * An automation of the assistant is checked with what the upload would add: options and variables are saved after
+     * the fields, so the guard at their save would refuse them only once the fields are saved (SST-264, F18).
+     */
+    @Override
+    protected void validateConfigs(Script script, Map<String, Object> props) {
+        int bindings = ((props?.get('options') as List)?.size() ?: 0) + ((props?.get('variables') as List)?.size() ?: 0)
+        String problem = AssistantScriptGuard.problem(script.keyCode, script.name, script.script, bindings)
+        if (problem) {
+            throw new ValidationException(problem)
         }
     }
 
