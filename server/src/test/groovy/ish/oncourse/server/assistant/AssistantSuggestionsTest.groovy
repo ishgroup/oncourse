@@ -121,6 +121,27 @@ class AssistantSuggestionsTest {
         Assertions.assertEquals('Wrap them in <suggestions> tags.', AssistantSuggestions.parse('Wrap them in <suggestions> tags.').text)
     }
 
+    /**
+     * A block that starts a line may go on over the next lines, e.g. a suggestion per line.
+     */
+    @Test
+    void multiLineBlockIsTakenOutAndGivesItsSuggestions() {
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(
+                'There are 3 classes.\n\n<suggestions>Show the class|\nCheck conflicts\nEmail the tutor</suggestions>')
+
+        Assertions.assertEquals('There are 3 classes.', parsed.text)
+        Assertions.assertEquals(['Show the class', 'Check conflicts', 'Email the tutor'], parsed.suggestions)
+    }
+
+    @Test
+    void replyCutShortInsideAMultiLineBlockLosesOnlyTheBlock() {
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(
+                'There are 3 classes.\n\n<suggestions>Show class|\nCheck')
+
+        Assertions.assertEquals('There are 3 classes.', parsed.text)
+        Assertions.assertEquals([], parsed.suggestions)
+    }
+
     @Test
     void literalTagBeforeARealBlockKeepsTheTextBetween() {
         AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(

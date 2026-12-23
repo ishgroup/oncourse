@@ -49,20 +49,23 @@ class AssistantSuggestions {
     }
 
     /**
-     * A complete block: the model writes it on one line, so its closing tag is on the same line. A literal tag in the
-     * reply's prose, e.g. explaining the format, isn't one
+     * A complete block: one closed on the line it opens on, wherever it is, or one that starts a line and closes on a
+     * later one (e.g. a suggestion per line). A literal tag in the prose, e.g. explaining the format, isn't one: it
+     * doesn't start a line, and nothing closes it on its line
      */
-    private static final Pattern BLOCK = ~/<suggestions>([^\n]*?)<\/suggestions>/
+    private static final Pattern BLOCK = Pattern.compile(
+            '<suggestions>([^\\n]*?)</suggestions>|(?:(?<=\\n)|^)[ \\t]*<suggestions>(.*?)</suggestions>', Pattern.DOTALL)
 
     /**
-     * An unfinished block, e.g. of a reply cut short: the tag starts the reply's last line, and nothing closes it
+     * An unfinished block, e.g. of a reply cut short: a tag that starts a line, with nothing closing it up to the end
      */
-    private static final Pattern UNFINISHED = ~/(?:^|\n)[ \t]*<suggestions>[^\n]*$/
+    private static final Pattern UNFINISHED = Pattern.compile(
+            '(?:^|\\n)[ \\t]*<suggestions>(?:(?!</suggestions>).)*$', Pattern.DOTALL)
 
     /**
      * Takes the suggestions blocks out of the model's reply. The suggestions come from the last complete block; an
-     * unfinished block on the reply's last line is taken out too and gives none. Anything else, a literal tag in the
-     * prose included, stays in the reply text as it was.
+     * unfinished block at the end is taken out too and gives none. Anything else, a literal tag in the prose included,
+     * stays in the reply text as it was.
      *
      * @param reply the model's reply
      * @return the reply without the blocks, and at most {@link #MAX_SUGGESTIONS} valid suggestions; none when the
@@ -78,7 +81,7 @@ class AssistantSuggestions {
         Matcher block = BLOCK.matcher(reply)
         while (block.find()) {
             text.append(reply, from, block.start())
-            last = block.group(1)
+            last = block.group(1) != null ? block.group(1) : block.group(2)
             from = block.end()
         }
         String rest = reply.substring(from)
@@ -98,7 +101,8 @@ class AssistantSuggestions {
             return valid
         }
         Set<String> seen = new HashSet<>()
-        for (String part : block.split(/\|/)) {
+        // the model may also write a suggestion per line
+        for (String part : block.split(/[|\n]/)) {
             String suggestion = part.trim()
             if (!suggestion || suggestion.length() > MAX_LENGTH
                     || suggestion.chars().anyMatch { int c -> Character.isISOControl(c) }
