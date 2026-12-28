@@ -32,6 +32,9 @@ export interface AssistantPrefill {
   pathname: string;
   screen: string;
   fields: string[];
+  // the values a new-record screen is prefilled with, by the name of its field, until the screen takes them; a link
+  // prefilled from a record has none, its screen reads the record from the route
+  values?: Record<string, string>;
 }
 
 // the check of the edited search of a filter card, before it is applied to the list

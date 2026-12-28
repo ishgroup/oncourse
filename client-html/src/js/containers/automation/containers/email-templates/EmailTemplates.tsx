@@ -14,7 +14,14 @@ import { useParams } from "react-router-dom";
 import { Dispatch } from "redux";
 import { getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { onSubmitFail } from "../../../../common/utils/highlightFormErrors";
+import { useAppSelector } from "../../../../common/utils/hooks/redux";
 import { State } from "../../../../reducers/state";
+import { consumeAssistantPrefillValues } from "../../../assistant/actions";
+import {
+  assistantPrefillValues,
+  emailTemplateFromAssistant,
+  NEW_EMAIL_TEMPLATE_SCREEN
+} from "../../../assistant/utils/prefillValues";
 import {
   createEmailTemplate,
   getEmailTemplate,
@@ -53,10 +60,17 @@ const EmailTemplates = React.memo<any>(props => {
 
   const isNew = useMemo(() => id === "new", [id]);
 
+  // a link of the onCourse Assistant opened the new template prefilled with values it drafted: they fill this new
+  // template once
+  const prefillValues = useAppSelector(state => assistantPrefillValues(state, NEW_EMAIL_TEMPLATE_SCREEN));
+
   useEffect(() => {
     if (id && prevId !== id) {
       if (isNew) {
-        dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, initialDefault));
+        dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, emailTemplateFromAssistant(initialDefault, prefillValues)));
+        if (prefillValues) {
+          dispatch(consumeAssistantPrefillValues());
+        }
       } else {
         getEmailTemplate(id);
       }

@@ -34,6 +34,16 @@ properties:
     description: Names of the fields the screen prefills, so that it marks them. Empty for a link to a record.
     items:
       type: string
+  prefillValues:
+    type: object
+    description: >
+      For a link to a new-record screen prefilled with values the AI model drafted (e.g. new_course or
+      new_email_template): the values by the name of the screen's field, e.g. name. They travel on the card, never in
+      the route, so they stay out of browser history, logs and referrers: the client keeps them when the link is opened
+      and the screen reads them once. onCourse checked them; the user reviews them and saves. Absent or empty for other
+      cards.
+    additionalProperties:
+      type: string
   steps:
     type: array
     description: >

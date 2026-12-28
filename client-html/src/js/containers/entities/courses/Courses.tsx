@@ -16,8 +16,11 @@ import { getFilters, setListEditRecord } from '../../../common/components/list-v
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import ListView from '../../../common/components/list-view/ListView';
 import { getManualLink } from '../../../common/utils/getManualLink';
+import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { CourseExtended } from '../../../model/entities/Course';
+import { consumeAssistantPrefillValues } from '../../assistant/actions';
+import { assistantPrefillValues, courseFromAssistant, NEW_COURSE_SCREEN } from '../../assistant/utils/prefillValues';
 import { getDataCollectionRules, getEntityRelationTypes } from '../../preferences/actions';
 import { getEntitySpecialTags, getListTags } from '../../tags/actions';
 import CourseCogWheel from './components/CourseCogWheel';
@@ -30,7 +33,7 @@ const manualLink = getManualLink("working-with-courses");
 interface CoursesProps {
   getArticleProductRecord?: () => void;
   getDataCollectionRules?: () => void;
-  onInit?: () => void;
+  onInit?: (course?: Course) => void;
   getFilters?: () => void;
   getPermissions?: () => void;
   getTags?: () => void;
@@ -190,6 +193,19 @@ const Courses: React.FC<CoursesProps> = props => {
     getRelationTypes
   } = props;
 
+  const dispatch = useAppDispatch();
+
+  // a link of the onCourse Assistant opened the new course prefilled with values it drafted: they fill this new course
+  // once, a new course started again here is empty
+  const prefillValues = useAppSelector(state => assistantPrefillValues(state, NEW_COURSE_SCREEN));
+
+  const onCreate = () => {
+    onInit(courseFromAssistant(Initial, prefillValues));
+    if (prefillValues) {
+      dispatch(consumeAssistantPrefillValues());
+    }
+  };
+
   useEffect(() => {
     getDataCollectionRules();
     getFilters();
@@ -213,7 +229,7 @@ const Courses: React.FC<CoursesProps> = props => {
       }}
       EditViewContent={CourseEditView}
       rootEntity={ENTITY_NAME}
-      onInit={onInit}
+      onInit={onCreate}
       findRelated={findRelatedGroup}
       filterGroupsInitial={filterGroups}
       preformatBeforeSubmit={preformatBeforeSubmit}
@@ -223,9 +239,9 @@ const Courses: React.FC<CoursesProps> = props => {
 };
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
-  onInit: () => {
-    dispatch(setListEditRecord(Initial));
-    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, Initial));
+  onInit: (course: Course = Initial) => {
+    dispatch(setListEditRecord(course));
+    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, course));
   },
   getTags: () => {
     dispatch(getListTags(ENTITY_NAME));

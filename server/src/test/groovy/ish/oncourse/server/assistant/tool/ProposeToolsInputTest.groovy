@@ -30,7 +30,9 @@ class ProposeToolsInputTest {
     void inputOfTheWrongShapeIsRefusedWithAMessage() {
         AssistantConfig config = new AssistantConfig(dataChanges: true)
         List<AssistantTool> tools = [new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                                     new ProposeAutomationTool(null, null, null, null, config)] as List<AssistantTool>
+                                     new ProposeAutomationTool(null, null, null, null, config),
+                                     // the prefill tools aren't strict either, so they check the shape of their input too
+                                     new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null)] as List<AssistantTool>
 
         tools.each { AssistantTool tool ->
             List<String> properties = tool.inputProperties.keySet().toList()
@@ -64,6 +66,10 @@ class ProposeToolsInputTest {
                  trigger: [type: 'Schedule', entity: '', schedule: 'Weekly (Monday about 7am)'],
                  blocks : [[type: 'query', entity: 'Enrolment', query: 'createdOn last week'],
                            [type: 'message', to: 'sam@example.edu', subject: 'Enrolments', content: 'Attached.']]] as Map<String, Object>)
+        valid.put(new PrefillNewCourseTool(null),
+                [name: 'Fashion Design Traineeship', code: 'FD1', traineeship: true, qualification: 'MST40519'] as Map<String, Object>)
+        valid.put(new PrefillNewEmailTemplateTool(null),
+                [name: 'Class reminder', entity: 'Enrolment', subject: 'Your class starts soon', body: 'Hi ${to.firstName}'] as Map<String, Object>)
 
         valid.each { AssistantTool tool, Map<String, Object> input ->
             Assertions.assertNull(tool.invalidInput(input), tool.name)

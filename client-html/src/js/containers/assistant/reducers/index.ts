@@ -19,6 +19,7 @@ import {
   CHECK_ASSISTANT_FILTER,
   CHECK_ASSISTANT_FILTER_FULFILLED,
   CLEAR_ASSISTANT_PREFILL,
+  CONSUME_ASSISTANT_PREFILL_VALUES,
   CONFIRM_ASSISTANT_CHANGE_SET,
   GET_ASSISTANT_CONVERSATION_FULFILLED,
   RESTART_ASSISTANT_CONVERSATION,
@@ -311,7 +312,12 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
         ...state,
         // a link to a record prefills nothing, nor does a card without a route, e.g. steps
         prefill: card.route && card.screen && card.prefilledFields?.length
-          ? { pathname: assistantRoutePath(card.route), screen: card.screen, fields: card.prefilledFields }
+          ? {
+            pathname: assistantRoutePath(card.route),
+            screen: card.screen,
+            fields: card.prefilledFields,
+            ...card.prefillValues && Object.keys(card.prefillValues).length ? { values: { ...card.prefillValues } } : {}
+          }
           : null,
         linksOpened: state.linksOpened + 1
       };
@@ -356,6 +362,14 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
 
     case CLEAR_ASSISTANT_PREFILL:
       return state.prefill ? { ...state, prefill: null } : state;
+
+    case CONSUME_ASSISTANT_PREFILL_VALUES: {
+      if (!state.prefill?.values) {
+        return state;
+      }
+      const { values, ...marks } = state.prefill;
+      return { ...state, prefill: marks };
+    }
 
     case CONFIRM_ASSISTANT_CHANGE_SET:
     case CANCEL_ASSISTANT_CHANGE_SET:

@@ -189,8 +189,9 @@ class AssistantToolExecutor {
             // the name isn't quoted: it comes from the model, which may have read it in untrusted data
             return error(call, "There is no such tool. The tools are: ${registry.tools.findAll { AssistantTool it -> AssistantToolRegistry.offered(it, guidanceOnly) }*.name.join(', ')}.".toString())
         }
-        // propose tools aren't offered with Guidance only on, and are refused like the tools that change records
-        if (guidanceOnly && !tool.kind.allowedInGuidanceOnly) {
+        // propose tools aren't offered with Guidance only on, and are refused like the tools that change records; so
+        // are the tools that prefill a new record with values the model drafts: the user wants to do it themselves
+        if (guidanceOnly && (!tool.kind.allowedInGuidanceOnly || tool instanceof AssistantPrefillTool)) {
             log(tool.name, null, 'refused: guidance only')
             return error(call, GUIDANCE_ONLY_REFUSED)
         }
@@ -324,6 +325,11 @@ class AssistantToolExecutor {
             log(tool.name, null, "failed: ${e.class.simpleName}".toString())
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't make the link.".toString())
+        }
+        // a screen prefilled with drafted values again replaces the earlier card of that screen: the route is the same,
+        // the values may not be
+        if (tool instanceof AssistantPrefillTool) {
+            cards.removeAll { AssistantCard it -> it.type == AssistantCard.LINK && it.route == link.card.route }
         }
         // the same link again is shown once, so repeated calls don't use up the links of the reply
         if (!cards.any { AssistantCard it -> it.route == link.card.route }) {

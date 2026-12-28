@@ -34,6 +34,8 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.PrefillNewCourseTool
+import ish.oncourse.server.assistant.tool.PrefillNewEmailTemplateTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
@@ -294,23 +296,29 @@ class AssistantToolLoopTest {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config),
+                new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null))
 
         List<ModelTool> offered = production.definitions(false, true)
 
-        Assertions.assertEquals(17, offered.size())
+        Assertions.assertEquals(19, offered.size())
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 offered.findAll { ModelTool it -> it.strict }*.name)
-        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+        // the prefill tools check their input themselves too, so they add nothing to the grammar
+        Assertions.assertEquals([PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME, ProposeClassFeeTool.NAME,
+                                 ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
                 offered.findAll { ModelTool it -> !it.strict }*.name)
         // the schema stays as it was: every property required, no others
         offered.each { ModelTool it -> Assertions.assertEquals(it.properties.keySet().toList(), it.required, it.name) }
-        // with data changes off, every tool offered is strict, as before
+        // with data changes off, the tools offered strict are the same 14 as before the prefill tools
         config.dataChanges = false
-        Assertions.assertTrue(production.definitions(false, true).every { ModelTool it -> it.strict })
+        List<ModelTool> offeredOff = production.definitions(false, true)
+        Assertions.assertEquals(14, offeredOff.count { ModelTool it -> it.strict })
+        Assertions.assertEquals([PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME],
+                offeredOff.findAll { ModelTool it -> !it.strict }*.name)
     }
 
     @Test
@@ -323,9 +331,11 @@ class AssistantToolLoopTest {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config),
+                new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME,
+                                 PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME,

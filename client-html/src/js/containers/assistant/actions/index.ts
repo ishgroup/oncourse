@@ -19,6 +19,8 @@ export const ASSISTANT_LINK_OPENED = "assistant/linkOpened";
 
 export const CLEAR_ASSISTANT_PREFILL = "assistant/clearPrefill";
 
+export const CONSUME_ASSISTANT_PREFILL_VALUES = "assistant/consumePrefillValues";
+
 export const SEND_ASSISTANT_MESSAGE = _toRequestType("post/assistant/message");
 export const SEND_ASSISTANT_MESSAGE_FULFILLED = FULFILLED(SEND_ASSISTANT_MESSAGE);
 export const SEND_ASSISTANT_MESSAGE_REJECTED = REJECTED(SEND_ASSISTANT_MESSAGE);
@@ -90,6 +92,14 @@ export const assistantLinkOpened = (card: AssistantCard) => ({
 
 export const clearAssistantPrefill = () => ({
   type: CLEAR_ASSISTANT_PREFILL
+});
+
+/**
+ * The screen a link opened took the values it was prefilled with: they are used once, so a new record started again on
+ * the screen is empty. Its prefilled fields stay marked until the user leaves it.
+ */
+export const consumeAssistantPrefillValues = () => ({
+  type: CONSUME_ASSISTANT_PREFILL_VALUES
 });
 
 export const SEND_ASSISTANT_FEEDBACK = _toRequestType("post/assistant/feedback");

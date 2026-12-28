@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  The prefill tools' college (prefill_new_course, prefill_new_email_template).
+  Users: 1 admin (Admin toggle on), 2 Tina with the role Room booker (Room view only: she can't create courses or
+  email templates).
+  Course 1 ATT1. Email template 1 "Enrolment reminder".
+  Qualifications: 1 MST40519 and 3 MST40516, both Certificate IV in Fashion Design (two releases); 2 MST50119 Diploma of
+  Applied Fashion Design and Technology; 4 BSB50120 Diploma of Business.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="tina" firstName="Tina" surname="Booker" email="tina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Room booker" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="100" role_id="10" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="8" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="102" role_id="10" keycode="87" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRoleSystemUser role_id="10" user_id="2"/>
+
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Course id="1" code="ATT1" willowId="1" name="Basic computer skills" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Qualification id="1" nationalCode="MST40519" title="Fashion Design" qualLevel="Certificate IV in" isAccreditedCourse="1"
+                 isOffered="1" fieldOfEducation="0303" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Qualification id="2" nationalCode="MST50119" title="Applied Fashion Design and Technology" qualLevel="Diploma of"
+                 isAccreditedCourse="1" isOffered="1" fieldOfEducation="0303" createdOn="2026-11-01 12:00:00.0"
+                 modifiedOn="2026-11-01 12:00:00.0"/>
+  <Qualification id="3" nationalCode="MST40516" title="Fashion Design" qualLevel="Certificate IV in" isAccreditedCourse="1"
+                 isOffered="0" fieldOfEducation="0303" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Qualification id="4" nationalCode="BSB50120" title="Business" qualLevel="Diploma of" isAccreditedCourse="1"
+                 isOffered="1" fieldOfEducation="0801" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <EmailTemplate id="1" type="1" keycode="custom.enrolment-reminder" name="Enrolment reminder" enabled="1"
+                 entity="Enrolment" subject="Reminder" bodyPlain="See you soon."
+                 createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

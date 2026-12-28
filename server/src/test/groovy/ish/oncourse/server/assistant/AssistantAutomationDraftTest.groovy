@@ -48,6 +48,8 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.PrefillNewCourseTool
+import ish.oncourse.server.assistant.tool.PrefillNewEmailTemplateTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
@@ -1001,7 +1003,8 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
-                new ProposeAutomationTool(null, null, null, null, on))
+                new ProposeAutomationTool(null, null, null, null, on),
+                new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null))
 
         Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
                 AssistantDenyList.denied('/v1/list/entity/script/execute', HttpMethod.POST, [:]))
