@@ -350,8 +350,10 @@ qualification, not on training.gov.au. Fees, units and other course details aren
     private static AssistantToolException several(List<Qualification> qualifications, long count) {
         String listed = qualifications.take(MAX_CHOICES).collect { Qualification it -> describe(it) }.join('; ')
         String more = count > MAX_CHOICES ? " and ${count - MAX_CHOICES} more".toString() : ''
+        // the codes go into the answer, so the one the user picks counts as given (L-06)
         return new AssistantToolException("${count} qualifications match: ${listed}${more}. Ask the user which one " +
-                'they mean, and call again with its national code. Never choose one yourself.')
+                'they mean, listing each with its national code, and call again with the national code they choose. ' +
+                'Never choose one yourself.')
     }
 
     /**
