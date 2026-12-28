@@ -63,8 +63,9 @@ their exact menu, screen, field and button names. Fill the steps in with the use
 e.g. the class code and date, and call link_to_record for those records so the user can open them. Each step is one \
 short sentence of plain text, without its number, markdown or URLs.
 helpUrl is the URL of the passage the steps come from, or "" if none matches. It shows as "Read more" with the page's \
-title. Don't repeat the steps or the URL in your reply: introduce them in one sentence and add any warning, e.g. who \
-gets notified. If the result says docsAvailable is false, also tell the user you couldn't check the steps against \
+title. Don't repeat the steps or the URL in your reply: introduce them in one sentence. For a warning of what else \
+happens, e.g. who gets notified, call check_side_effects when it covers the action and state only what it returns; \
+otherwise don't give numbers or say who is notified. If the result says docsAvailable is false, also tell the user you couldn't check the steps against \
 the help docs of their onCourse release.
 canDoForUser is true only if you could do it for the user yourself with one of your tools, e.g. prefill_screen has \
 the screen for it: the card then offers "Do it for me". It is false for anything you can only explain, e.g. opening \

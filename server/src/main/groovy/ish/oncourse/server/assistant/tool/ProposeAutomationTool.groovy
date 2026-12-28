@@ -24,6 +24,9 @@ import ish.oncourse.aql.AqlService
 import ish.oncourse.aql.CompilationError
 import ish.oncourse.aql.CompilationResult
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.function.EntityFunctions
+import ish.oncourse.server.api.v1.model.SearchCountDTO
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.Preference
@@ -196,6 +199,8 @@ class ProposeAutomationTool implements AssistantUndoableTool, AssistantViewingTo
     private final CountRecordsTool countRecords
     private final AssistantConfig config
     private final Clock clock
+    // whether the college allows the assistant student data, for the counts of the card's warnings; none without it
+    private PreferenceController preferenceController
 
     @Inject
     ProposeAutomationTool(ICayenneService cayenneService, AqlService aqlService, IPermissionService permissionService,
@@ -362,7 +367,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
     /**
      * What the queries read, checked as count_records checks a search: deny-listed data and data it can't check are
      * refused. The proposal reads no records itself, so student data isn't refused here: the automation reads it only
-     * once a person enables it.
+     * once a person enables it. The counts of its warnings (G-07) are left out instead while the college doesn't allow
+     * the assistant student data.
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
@@ -427,6 +433,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         warnings.addAll(attachmentWarnings(draft))
         warnings.addAll(noRecordsWarnings(draft))
+        warnings.addAll(recipientsNowWarnings(draft, context))
         List<String> notAffected = [SAVED_DISABLED,
                                     'No records change: it only saves the automation.',
                                     'Your other automations.']
@@ -1062,6 +1069,57 @@ proposes and that it is saved disabled, and never say the automation was saved o
             }
         }
         return warnings
+    }
+
+    /**
+     * Who a template message would go to, counted from the records as they are now (G-07): a template message after a
+     * query block is sent for each record the query finds. The query is checked against the records the user may view
+     * before the proposal; a query that can't be counted gets no warning here, as its block's own check refuses it.
+     * A count is student data as count_records gives it: a query that reads student data is counted only while the
+     * college allows the assistant student data.
+     *
+     * @return a warning for every template message block after a query block
+     */
+    private List<String> recipientsNowWarnings(Draft draft, ObjectContext context) {
+        List<String> warnings = []
+        AutomationBlocks.Block query = null
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            if (block.type == AutomationBlocks.QUERY) {
+                query = block
+            } else if (block.templateMessage && query != null) {
+                Long found = countNow(query, context)
+                if (found != null) {
+                    warnings.add(("Once enabled, block ${index + 1} sends the template \"${block.get(AutomationBlocks.TEMPLATE)}\" " +
+                            "for each record its query finds: run now, that is ${found} ${query.get(AutomationBlocks.ENTITY)} " +
+                            "record${found == 1L ? '' : 's'}.").toString())
+                }
+            }
+        }
+        return warnings
+    }
+
+    private Long countNow(AutomationBlocks.Block query, ObjectContext context) {
+        try {
+            ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): query.get(AutomationBlocks.ENTITY),
+                                                             (CountRecordsTool.AQL)   : query.get(AutomationBlocks.AQL)] as Map<String, Object>)
+            if (access.denied || access.unsupported ||
+                    (access.studentData && !(preferenceController?.assistantStudentDataAllowed))) {
+                return null
+            }
+            SearchCountDTO count = EntityFunctions.validateAndCount(query.get(AutomationBlocks.ENTITY), query.get(AutomationBlocks.AQL),
+                    context, aqlService)
+            return count.valid ? count.count : null
+        } catch (RuntimeException ignored) {
+            return null
+        }
+    }
+
+    /**
+     * For the counts of the card's warnings: without it, only queries that read no student data are counted.
+     */
+    @Inject(optional = true)
+    void setPreferenceController(PreferenceController preferenceController) {
+        this.preferenceController = preferenceController
     }
 
     private static Script existingByName(String name, ObjectContext context) {

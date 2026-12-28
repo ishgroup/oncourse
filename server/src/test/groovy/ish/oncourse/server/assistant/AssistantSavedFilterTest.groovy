@@ -323,7 +323,12 @@ class AssistantSavedFilterTest extends TestWithDatabase {
     @Test
     void sharedFilterIsShownToAllUsers() {
         AssistantChangeSet changeSet = proposed(FIONA_ID, AQL, NAME, true)
-        Assertions.assertTrue(changeSet.warnings.contains('All users who can view Classes will see this filter.'), changeSet.warnings.toString())
+        // who else sees it is counted from the users as they are now (G-07): the other active users
+        long others = ObjectSelect.query(SystemUser).where(SystemUser.IS_ACTIVE.isTrue()).and(SystemUser.ID.ne(FIONA_ID))
+                .selectCount(cayenneService.newContext)
+        Assertions.assertTrue(others > 0L)
+        Assertions.assertTrue(changeSet.warnings.contains("All users who can view Classes will see this filter: onCourse has ${others} other active user${others == 1L ? "" : "s"} now.".toString()),
+                changeSet.warnings.toString())
 
         service.confirm(changeSet.id)
 

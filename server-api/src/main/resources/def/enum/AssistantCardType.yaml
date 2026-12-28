@@ -9,7 +9,8 @@ description: >
   students a name matches; a choice clicked is sent as the user's next message. refusal: why the assistant won't do
   something, the access right and roles that can, and the steps to do it themselves. draft: a message the assistant
   drafted for the user to copy and send themselves; nothing is sent. review: a change the assistant proposed, with the
-  records before and after, for the user to confirm or cancel.
+  records before and after, for the user to confirm or cancel. side_effects: what else happens when the user does an
+  action themselves, e.g. cancels a class, worked out by onCourse from the records as they are now.
 enum:
   - link
   - steps
@@ -20,3 +21,4 @@ enum:
   - refusal
   - draft
   - review
+  - side_effects

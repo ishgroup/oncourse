@@ -153,7 +153,8 @@ properties:
     description: For a table card, the records it comes from, e.g. "Jane Smith contact record".
   asOf:
     type: string
-    description: For a table card, the time it is as of, as an ISO 8601 date and time with its offset.
+    description: >
+      For a table or side_effects card, the time it is as of, as an ISO 8601 date and time with its offset.
   choices:
     type: array
     description: >
@@ -185,13 +186,14 @@ properties:
       For a review card, what else happens when the change is confirmed, which can't be undone, e.g. "Automation
       "Fee change notice" runs when the class is saved and sends messages: it may notify up to 11 enrolled students."
       or a website listing that will show the change. onCourse lists only effects that will actually happen, e.g. an
-      automation only while it is enabled. Empty for none.
+      automation only while it is enabled. Empty for none. For a side_effects card, what else happens when the user
+      does the action themselves, worked out by onCourse from the records as they are now, never the AI model's text.
     items:
       type: string
   sideEffectTypes:
     type: array
     description: >
-      For a review card, the kind of each side effect, in the order of sideEffects and as many, e.g. website for a
+      For a review or side_effects card, the kind of each side effect, in the order of sideEffects and as many, e.g. website for a
       website listing. Empty when the server doesn't send them; a client then shows the side effects without icons.
     items:
       $ref: '../../enum/AssistantSideEffectType.yaml'

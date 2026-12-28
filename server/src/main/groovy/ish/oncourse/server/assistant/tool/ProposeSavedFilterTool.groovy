@@ -243,7 +243,7 @@ proposes, and never say the filter was saved.""".toString()
         }
         List<String> warnings = []
         if (shared) {
-            warnings.add("All users who can view ${list(entity)} will see this filter.".toString())
+            warnings.add(sharedWarning(entity, request.userId))
         }
         if (count.count == 0L) {
             warnings.add(NO_RECORDS)
@@ -263,6 +263,20 @@ proposes, and never say the filter was saved.""".toString()
         String title = "Save the filter \"${filterName}\" of the ${list(entity)} list".toString()
         return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, [change], notAffected, warnings,
                 problems, clock.millis())
+    }
+
+    /**
+     * Who else sees a shared filter, counted from the users as they are now (G-07): the other active users, of whom
+     * those who may view the list see it.
+     */
+    private String sharedWarning(String entity, Long userId) {
+        ObjectSelect<SystemUser> users = ObjectSelect.query(SystemUser).where(SystemUser.IS_ACTIVE.isTrue())
+        if (userId != null) {
+            users = users.and(SystemUser.ID.ne(userId))
+        }
+        long others = users.selectCount(cayenneService.newReadonlyContext)
+        return "All users who can view ${list(entity)} will see this filter: onCourse has ${others} other active ".toString() +
+                "user${others == 1L ? '' : 's'} now.".toString()
     }
 
     /**

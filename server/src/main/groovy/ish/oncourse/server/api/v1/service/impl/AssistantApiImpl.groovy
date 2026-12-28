@@ -176,6 +176,12 @@ class AssistantApiImpl implements AssistantApi {
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
                         notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])
             }
+            if (card.sideEffectsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.SIDE_EFFECTS, title: card.title, entity: card.entity,
+                        entityId: card.entityId, sideEffects: new ArrayList<String>(card.sideEffects),
+                        sideEffectTypes: card.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it -> toDTO(it) },
+                        asOf: card.asOf, prefilledFields: [])
+            }
             if (card.type == AssistantCard.TABLE) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,
                         columns: new ArrayList<String>(card.columns),

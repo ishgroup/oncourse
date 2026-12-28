@@ -68,6 +68,7 @@ import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantStepsCard from './AssistantStepsCard';
+import AssistantSideEffectsCard from './AssistantSideEffectsCard';
 import AssistantTableCard from './AssistantTableCard';
 
 // steps and refusals show their steps; a refusal never offers to do it
@@ -83,8 +84,11 @@ const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflic
 
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
+// what else happens when the user does an action themselves, worked out by onCourse from the records
+const isSideEffectsCard = (card: AssistantCard): boolean => card.type === "side_effects";
+
 // a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
-// filter, conflicts, a table, choices or a review, also not a filter card that can't be shown
+// filter, conflicts, a table, choices, a review or side effects, also not a filter card that can't be shown
 const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 /**
@@ -731,6 +735,13 @@ const AssistantPanel = ({
               {message.cards?.filter(isTableCard).map((card, index) => (
                 <AssistantTableCard
                   key={`table-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isSideEffectsCard).map((card, index) => (
+                <AssistantSideEffectsCard
+                  key={`side-effects-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />

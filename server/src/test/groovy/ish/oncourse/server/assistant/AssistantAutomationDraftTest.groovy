@@ -24,6 +24,7 @@ import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.function.EntityFunctions
 import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
@@ -57,6 +58,7 @@ import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
 import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.ACLRole
@@ -167,6 +169,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         config = new AssistantConfig(dataChanges: true)
         AqlService aqlService = injector.getInstance(AqlService)
         tool = new ProposeAutomationTool(cayenneService, aqlService, permissionService, new CountRecordsTool(cayenneService, aqlService), config)
+        tool.preferenceController = preferences
         registry = new AssistantToolRegistry([tool as AssistantTool])
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
@@ -174,6 +177,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
 
     @Test
     void proposalShowsTheAutomationAndSavesNothing() {
+        preferences.setAssistantStudentDataAllowed(true)
         List<AssistantCard> cards = []
 
         ModelToolResult result = propose(SAM_ID, input(), false, cards)
@@ -203,6 +207,16 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals([ProposeAutomationTool.NOT_UNDOABLE], changeSet.notUndoable)
         Assertions.assertTrue(changeSet.warnings.any { String it -> it.contains('sends emails') }, changeSet.warnings.toString())
         Assertions.assertTrue(changeSet.warnings.contains('Once enabled, it runs weekly (monday about 7am).'), changeSet.warnings.toString())
+        // who the template goes to is counted from the records as they are now (G-07), as the query block finds them
+        long found = EntityFunctions.validateAndCount('Enrolment', 'createdOn last week', cayenneService.newContext,
+                injector.getInstance(AqlService)).count
+        Assertions.assertTrue(changeSet.warnings.contains(('Once enabled, block 2 sends the template "ish.email.enrolmentConfirmation" ' +
+                "for each record its query finds: run now, that is ${found} Enrolment record${found == 1L ? '' : 's'}.").toString()),
+                changeSet.warnings.toString())
+        // a count of enrolments is student data, as count_records gives it: none while the college doesn't allow it
+        preferences.setAssistantStudentDataAllowed(false)
+        Assertions.assertFalse(proposed(SAM_ID, input() + ([name: 'Another name'] as Map<String, Object>)).warnings
+                .any { String it -> it.contains('run now') })
         Assertions.assertSame(changeSet, store.findChangeSet(changeSet.id, SAM_ID, SESSION))
 
         // nothing is saved and nothing is audited until the user confirms
@@ -1068,7 +1082,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
-                new ProposeAutomationTool(null, null, null, null, on), new UndoLastChangeTool(on))
+                new ProposeAutomationTool(null, null, null, null, on), new UndoLastChangeTool(on), new CheckSideEffectsTool(null, null))
 
         Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
                 AssistantDenyList.denied('/v1/list/entity/script/execute', HttpMethod.POST, [:]))

@@ -33,13 +33,15 @@ class AssistantToolRegistry {
                           CheckConflictsTool checkConflicts, StudentLookupTool studentLookup,
                           RefuseWithStepsTool refuseWithSteps, DraftMessageTool draftMessage,
                           ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
-                          ProposeAutomationTool proposeAutomation, UndoLastChangeTool undoLastChange) {
+                          ProposeAutomationTool proposeAutomation, UndoLastChangeTool undoLastChange,
+                          CheckSideEffectsTool checkSideEffects) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
               searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
               filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
               refuseWithSteps as AssistantTool, draftMessage as AssistantTool, proposeClassFee as AssistantTool,
-              proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool, undoLastChange as AssistantTool])
+              proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool, undoLastChange as AssistantTool,
+              checkSideEffects as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {
@@ -115,6 +117,15 @@ class AssistantToolRegistry {
      */
     static ModelTool definition(AssistantTool tool) {
         return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()),
-                tool.kind != AssistantToolKind.PROPOSE)
+                strict(tool))
+    }
+
+    /**
+     * @return true if Bedrock holds the tool's input to its schema: every tool but the propose tools and the tools added
+     * since F13 that check their input themselves ({@link AssistantNonStrictTool}), so that the strict grammar doesn't
+     * grow
+     */
+    static boolean strict(AssistantTool tool) {
+        return tool.kind != AssistantToolKind.PROPOSE && !(tool instanceof AssistantNonStrictTool)
     }
 }

@@ -37,6 +37,9 @@ import java.time.LocalDate
  * A conflicts card ({@link #forConflicts}) lists the timetable clashes of a date range that onCourse found, each with
  * links to its classes, which the user may view.
  * <p>
+ * A side effects card ({@link #forSideEffects}) lists what else happens when the user does an action themselves, e.g.
+ * cancels a class, worked out from the records as they are now (G-07).
+ * <p>
  * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
  * confirm or cancel. Its status is the change set's current one. The same card is shown again under a later reply to
  * offer Undo ({@link #forUndo}), when the user asks to undo the latest change.
@@ -62,6 +65,8 @@ final class AssistantCard {
     static final String DRAFT = 'draft'
 
     static final String REVIEW = 'review'
+
+    static final String SIDE_EFFECTS = 'side_effects'
 
     final String type
 
@@ -239,6 +244,17 @@ final class AssistantCard {
      * For a conflicts card: its clashes by date and time. Empty for other cards
      */
     final List<AssistantConflict> conflicts
+
+    /**
+     * For a side effects card: what else happens when the user does the action, each worked out from the records as
+     * they are now. Null for other cards; a review card's are its change set's
+     */
+    final List<String> sideEffects
+
+    /**
+     * For a side effects card: the kind of each side effect, in the order of {@link #sideEffects}, for its icon
+     */
+    final List<AssistantChangeSet.SideEffectType> sideEffectTypes
 
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
@@ -461,6 +477,40 @@ final class AssistantCard {
         return new AssistantCard(recipients, subject, body)
     }
 
+    private AssistantCard(String title, String entity, Long entityId, List<AssistantChangeSet.SideEffect> effects, String asOf) {
+        this.type = SIDE_EFFECTS
+        this.title = title
+        this.entity = entity
+        this.entityId = entityId
+        this.asOf = asOf
+        this.sideEffects = Collections.unmodifiableList(effects.collect { AssistantChangeSet.SideEffect it -> it.text })
+        this.sideEffectTypes = Collections.unmodifiableList(effects.collect { AssistantChangeSet.SideEffect it ->
+            it.type ?: AssistantChangeSet.SideEffectType.OTHER
+        })
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+    }
+
+    /**
+     * A card of what else happens when the user does an action themselves, e.g. "If you cancel ATT1-123", each side
+     * effect worked out from the records as they are now, never the AI model's text.
+     *
+     * @param asOf when the records were read, ISO 8601 with its offset
+     */
+    static AssistantCard forSideEffects(String title, String entity, Long entityId, List<AssistantChangeSet.SideEffect> effects,
+                                        String asOf) {
+        return new AssistantCard(title, entity, entityId, effects, asOf)
+    }
+
+    boolean isSideEffectsCard() {
+        return type == SIDE_EFFECTS
+    }
+
     private AssistantCard(AssistantChangeSet changeSet, boolean undoOffer) {
         this.type = REVIEW
         this.undoOffer = undoOffer
@@ -542,6 +592,9 @@ final class AssistantCard {
         }
         if (reviewCard) {
             return "AssistantCard{review, ${changeSet.changes.size()}}"
+        }
+        if (sideEffectsCard) {
+            return "AssistantCard{side effects, ${sideEffects.size()}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }
