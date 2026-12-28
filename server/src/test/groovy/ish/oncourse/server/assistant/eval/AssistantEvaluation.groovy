@@ -41,6 +41,7 @@ import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
+import ish.oncourse.server.assistant.tool.PlanScheduleTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
@@ -53,6 +54,7 @@ import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.services.ISystemUserService
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
+import ish.oncourse.server.timetable.ScheduleProposalService
 import ish.oncourse.server.timetable.TimetableClashService
 import ish.util.EntityUtil
 import org.apache.cayenne.Cayenne
@@ -139,7 +141,9 @@ class AssistantEvaluation extends TestWithDatabase {
                 new FilterListTool(cayenneService, aqlService, countRecords),
                 new CheckConflictsTool(cayenneService, injector.getInstance(TimetableClashService), permissionService, preferences),
                 new StudentLookupTool(cayenneService, permissionService), new RefuseWithStepsTool(showSteps),
-                new DraftMessageTool(preferences), new ProposeClassFeeTool(cayenneService, permissionService, config),
+                new DraftMessageTool(preferences),
+                new PlanScheduleTool(cayenneService, injector.getInstance(ScheduleProposalService), permissionService, preferences),
+                new ProposeClassFeeTool(cayenneService, permissionService, config),
                 new ProposeSavedFilterTool(cayenneService, aqlService, permissionService, countRecords, config),
                 new ProposeAutomationTool(cayenneService, aqlService, permissionService, countRecords, config))
 

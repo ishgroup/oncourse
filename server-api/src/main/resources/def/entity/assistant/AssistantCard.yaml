@@ -220,3 +220,5 @@ properties:
       before Confirm and with Undo. Empty for other cards.
     items:
       type: string
+  schedule:
+    $ref: './AssistantSchedule.yaml'

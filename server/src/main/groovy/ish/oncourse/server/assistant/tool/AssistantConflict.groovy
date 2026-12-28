@@ -27,9 +27,13 @@ final class AssistantConflict {
     static final String ROOM = 'room'
     static final String TUTOR = 'tutor'
     static final String HOLIDAY = 'holiday'
+    /**
+     * Only on a schedule card: a room, a tutor, the site or the course is unavailable
+     */
+    static final String UNAVAILABLE = 'unavailable'
 
     /**
-     * room, tutor or holiday
+     * room, tutor, holiday or unavailable
      */
     final String type
 
@@ -39,12 +43,13 @@ final class AssistantConflict {
     final LocalDate date
 
     /**
-     * The room's name, the tutor's name or the holiday's description
+     * The room's name, the tutor's name or the holiday's description; for unavailable, what is unavailable
      */
     final String name
 
     /**
-     * The sessions that clash, the one that starts first first: two for a room or tutor clash, one for a holiday
+     * The sessions that clash, the one that starts first first: two for a room or tutor clash, one for a holiday. On a
+     * schedule card, only the saved session a proposed one clashes with: none for a holiday or unavailability
      */
     final List<Session> sessions
 

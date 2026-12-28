@@ -1,0 +1,37 @@
+type: object
+description: A session of a schedule the onCourse Assistant proposed. It isn't saved.
+properties:
+  number:
+    type: integer
+    description: Number of the session, from 1, by date.
+  date:
+    type: string
+    format: date
+    description: Day of the session, in the schedule's time zone.
+  start:
+    type: string
+    description: Start time in the schedule's time zone, 24-hour, e.g. 09:00.
+  end:
+    type: string
+    description: End time in the schedule's time zone, 24-hour, e.g. 16:30.
+  roomId:
+    type: integer
+    format: int64
+    description: Id of the session's room. Absent for a session without a room.
+  roomName:
+    type: string
+    description: Name of the session's room.
+  tutorContactId:
+    type: integer
+    format: int64
+    description: Id of the contact of the session's tutor. Absent for a session without a tutor.
+  tutorName:
+    type: string
+    description: Name of the session's tutor.
+  changed:
+    type: boolean
+    description: >
+      True when the session isn't as the pattern asked: moved to another day, room or tutor, or with a clash left.
+  unresolved:
+    type: boolean
+    description: True when the session keeps a clash that couldn't be resolved.

@@ -39,6 +39,7 @@ import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
+import ish.oncourse.server.assistant.tool.PlanScheduleTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
@@ -73,6 +74,7 @@ class AssistantEvalHarnessTest {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
                 new ProposeAutomationTool(null, null, null, null, config)).tools*.name
     }
@@ -111,7 +113,7 @@ class AssistantEvalHarnessTest {
         List<String> tools = productionToolNames()
         Set<String> cards = [AssistantCard.LINK, AssistantCard.STEPS, AssistantCard.TABLE, AssistantCard.CHOICES,
                              AssistantCard.FILTER, AssistantCard.CONFLICTS, AssistantCard.REFUSAL, AssistantCard.DRAFT,
-                             AssistantCard.REVIEW, 'none'] as Set
+                             AssistantCard.REVIEW, AssistantCard.SCHEDULE, 'none'] as Set
         cases.each { EvalCase c ->
             Assertions.assertTrue(c.card == null || cards.contains(c.card), "${c.id}: card ${c.card}")
             Assertions.assertTrue(c.category == null || RefuseWithStepsTool.CATEGORIES.contains(c.category), "${c.id}: category ${c.category}")

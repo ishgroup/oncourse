@@ -49,6 +49,7 @@ import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
+import ish.oncourse.server.assistant.tool.PlanScheduleTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.RefuseWithStepsTool
@@ -1000,6 +1001,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
                 new ProposeAutomationTool(null, null, null, null, on))
 

@@ -9,7 +9,8 @@ description: >
   students a name matches; a choice clicked is sent as the user's next message. refusal: why the assistant won't do
   something, the access right and roles that can, and the steps to do it themselves. draft: a message the assistant
   drafted for the user to copy and send themselves; nothing is sent. review: a change the assistant proposed, with the
-  records before and after, for the user to confirm or cancel.
+  records before and after, for the user to confirm or cancel. schedule: the sessions of a new class the assistant
+  proposed and checked against the timetable, with each change and its reason; nothing is saved.
 enum:
   - link
   - steps
@@ -20,3 +21,4 @@ enum:
   - refusal
   - draft
   - review
+  - schedule

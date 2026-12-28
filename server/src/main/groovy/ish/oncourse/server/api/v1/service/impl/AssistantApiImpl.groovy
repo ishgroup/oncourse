@@ -25,6 +25,8 @@ import ish.oncourse.server.api.v1.model.AssistantChangeStatusDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictSessionDTO
 import ish.oncourse.server.api.v1.model.AssistantConflictTypeDTO
+import ish.oncourse.server.api.v1.model.AssistantScheduleDTO
+import ish.oncourse.server.api.v1.model.AssistantScheduleSessionDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationDTO
 import ish.oncourse.server.api.v1.model.AssistantConversationMessageDTO
 import ish.oncourse.server.api.v1.model.AssistantFeedbackDTO
@@ -45,6 +47,7 @@ import ish.oncourse.server.assistant.model.ModelMessage
 import ish.oncourse.server.assistant.tool.AssistantCard
 import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantConflict
+import ish.oncourse.server.assistant.tool.AssistantSchedule
 
 @CompileStatic
 class AssistantApiImpl implements AssistantApi {
@@ -211,9 +214,27 @@ class AssistantApiImpl implements AssistantApi {
                         siteName: card.siteName, conflicts: card.conflicts.collect { AssistantConflict it -> toDTO(it) },
                         prefilledFields: [])
             }
+            if (card.scheduleCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.SCHEDULE, title: card.title, entity: card.entity,
+                        entityId: card.entityId, schedule: toDTO(card.schedule), prefilledFields: [])
+            }
             return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
                     entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
         }
+    }
+
+    private static AssistantScheduleDTO toDTO(AssistantSchedule schedule) {
+        return new AssistantScheduleDTO(courseId: schedule.courseId, courseCode: schedule.courseCode,
+                courseName: schedule.courseName, places: schedule.places, siteName: schedule.siteName,
+                timeZone: schedule.timeZone,
+                sessions: schedule.sessions.collect { AssistantSchedule.Session it ->
+                    new AssistantScheduleSessionDTO(number: it.number, date: it.date, start: it.start, end: it.end,
+                            roomId: it.roomId, roomName: it.roomName, tutorContactId: it.tutorContactId,
+                            tutorName: it.tutorName, changed: it.changed, unresolved: it.unresolved)
+                },
+                changes: new ArrayList<String>(schedule.changes), unresolvedCount: schedule.unresolvedCount,
+                conflictCount: schedule.conflictCount,
+                conflicts: schedule.conflicts.collect { AssistantConflict it -> toDTO(it) })
     }
 
     private static AssistantConflictDTO toDTO(AssistantConflict conflict) {
