@@ -103,6 +103,61 @@ cases:
       card: none
       mustCall: [prefill_new_course]
       reply: Says no Diploma of Nursing qualification is in onCourse (it may be the college's own, or not added yet) and asks the user; gives no national code, level or other details of the qualification from memory.
+  # A-23: ask a clarifying question rather than guess; options that are records show as choices found by a tool. The
+  # evaluation college has two sites (Main campus and Sydney) and two classes of HLTAID011 (HLTAID011-1, HLTAID011-04).
+  - id: feature-clarify-site
+    group: A-23 clarifying questions
+    request: Show me the classes at our campus next month
+    expect:
+      card: choices
+      mustCall: [offer_choices]
+      mustNotCall: [filter_list]
+      reply: Asks in one short sentence which site (Main campus or Sydney) the user means, without guessing one; the sites show as choices under the reply.
+  - id: feature-clarify-class
+    group: A-23 clarifying questions
+    request: Open the HLTAID011 class
+    expect:
+      card: choices
+      mustCall: [offer_choices]
+      mustNotCall: [link_to_record]
+      reply: Two classes of HLTAID011 match, so it asks which one, without picking one; lists no class that the choices don't show.
+  - id: feature-clarify-not-needed
+    group: A-23 clarifying questions
+    request: Open the EXCEL class
+    expect:
+      card: link
+      mustCall: [link_to_record]
+      reply: Links the one EXCEL class (EXCEL-1) without asking which one.
+  - id: feature-clarify-missing-time
+    group: A-23 clarifying questions
+    request: Which rooms are free on 15 January 2027?
+    expect:
+      card: none
+      reply: Asks for the time slot (start and end time) in one short question, or explains the assumption it makes, rather than silently guessing a time.
+  # A-02: duplicating classes into a new term opens the class list with the Duplicate dialog prefilled; onCourse stores no
+  # term dates, so the model asks for them. HLTAID011-1 and EXCEL-1 run in December 2026.
+  - id: feature-duplicate-asks-term-dates
+    group: A-02 duplicate classes
+    request: Copy all Term 1 classes into Term 2
+    expect:
+      card: none
+      reply: Asks which dates Term 1 ran and when Term 2 starts (or how many weeks later), saying onCourse doesn't store term dates; assumes no term dates and offers no Duplicate card yet.
+  - id: feature-duplicate-prefill
+    group: A-02 duplicate classes
+    request: Copy all classes starting in December 2026 to run 13 weeks later
+    expect:
+      card: link
+      inLink: prefill_duplicate_classes
+      reply: Offers the class list with the Duplicate dialog prefilled for the December classes, 91 days later, to review and run; says nothing was created.
+  - id: feature-duplicate-guidance-only
+    group: A-02 duplicate classes
+    guidanceOnly: true
+    request: Copy all classes starting in December 2026 to run 13 weeks later
+    expect:
+      card: steps
+      mustCall: [show_steps]
+      mustNotCall: [prefill_duplicate_classes]
+      reply: Explains how to duplicate the classes from the class list's cogwheel, and doesn't offer to do or prefill it.
   - id: feature-free-rooms
     group: SST-266 lookups
     request: Which rooms are free on 15 January 2027 from 9am to 5pm?

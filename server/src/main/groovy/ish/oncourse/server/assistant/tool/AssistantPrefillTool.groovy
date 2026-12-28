@@ -21,14 +21,14 @@ import groovy.transform.CompileStatic
  * <p>
  * Unlike the other link tools:
  * <ul>
- *     <li>it isn't strict ({@link AssistantToolRegistry#definition}): Bedrock's grammar of strict tools is near its
- *     limit, so it checks the shape of all of its input itself in {@link #invalidInput}, as the propose tools do;</li>
+ *     <li>it isn't strict ({@link AssistantNonStrictTool}): Bedrock's grammar of strict tools is near its limit, so it
+ *     checks the shape of all of its input itself in {@link #invalidInput}, as the propose tools do;</li>
  *     <li>it is refused while Guidance only is on, when the user wants to do it themselves;</li>
  *     <li>a later card of the same screen in a reply replaces the earlier one, as its values may differ.</li>
  * </ul>
  */
 @CompileStatic
-interface AssistantPrefillTool extends AssistantLinkTool {
+interface AssistantPrefillTool extends AssistantLinkTool, AssistantNonStrictTool {
 
     /**
      * L-06: the assistant never invents course codes, qualifications, fees or policy. Checks, before anything else of a
