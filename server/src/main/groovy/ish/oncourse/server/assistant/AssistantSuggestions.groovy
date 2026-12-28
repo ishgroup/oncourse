@@ -29,6 +29,10 @@ class AssistantSuggestions {
     static final int MAX_SUGGESTIONS = 3
     static final int MAX_LENGTH = 80
 
+    // what a block over several lines, or an unfinished one, may hold: the longest suggestions with their separators,
+    // and some room
+    private static final int BLOCK_MAX = 2 * MAX_SUGGESTIONS * (MAX_LENGTH + 1)
+
     // markup and links aren't for a message the user sends
     private static final List<String> FORBIDDEN = ['<', '>', '`', '[', ']', '{', '}', '*', 'http://', 'https://', 'www.']
 
@@ -47,8 +51,17 @@ class AssistantSuggestions {
 
     /**
      * Takes the suggestions blocks out of the model's reply. The suggestions come from the last complete block; an
-     * unfinished block at the end, e.g. of a reply cut short, is taken out too and gives none. The reply text keeps
-     * everything else as it was.
+     * unfinished block at the end is taken out too and gives none. Anything else, a literal tag in the prose included,
+     * stays in the reply text as it was.
+     * <p>
+     * A complete block is closed on the line it opens on, wherever it is, or starts a line and closes at the end of a
+     * later one (e.g. a suggestion per line), as short as a block and with no blank line in it. Neither has another
+     * opening tag in it, so a literal tag in the prose, e.g. explaining the format, never pairs with the closing tag of a
+     * block after it. An unfinished block, e.g. of a reply cut short, is the last tag of the reply that starts a line,
+     * with nothing closing it, as short as a block and with no blank line up to the end.
+     * <p>
+     * The tags are found with plain string search, not a regular expression: a reply of any length can't overflow the
+     * stack.
      *
      * @param reply the model's reply
      * @return the reply without the blocks, and at most {@link #MAX_SUGGESTIONS} valid suggestions; none when the
@@ -61,22 +74,73 @@ class AssistantSuggestions {
         StringBuilder text = new StringBuilder()
         String last = null
         int from = 0
-        while (true) {
-            int open = reply.indexOf(OPEN_TAG, from)
-            if (open < 0) {
-                text.append(reply, from, reply.length())
-                break
+        int open = reply.indexOf(OPEN_TAG)
+        while (open >= 0) {
+            int inside = open + OPEN_TAG.length()
+            int next = reply.indexOf(OPEN_TAG, inside)
+            int close = reply.indexOf(CLOSE_TAG, inside)
+            if (close >= 0 && (next < 0 || close < next) && isBlock(reply, open, close)) {
+                int start = startsLine(reply, open) ? lineStart(reply, open) : open
+                text.append(reply, from, start)
+                last = reply.substring(inside, close)
+                from = close + CLOSE_TAG.length()
             }
-            text.append(reply, from, open)
-            int close = reply.indexOf(CLOSE_TAG, open + OPEN_TAG.length())
-            if (close < 0) {
-                // unfinished: the rest of the reply is the block
-                break
-            }
-            last = reply.substring(open + OPEN_TAG.length(), close)
-            from = close + CLOSE_TAG.length()
+            open = next
         }
+        int unfinished = reply.lastIndexOf(OPEN_TAG)
+        int end = reply.length()
+        if (unfinished >= from && startsLine(reply, unfinished)
+                && reply.indexOf(CLOSE_TAG, unfinished) < 0
+                && end - unfinished - OPEN_TAG.length() <= BLOCK_MAX
+                && !hasBlankLine(reply, unfinished, end)) {
+            end = lineStart(reply, unfinished)
+        }
+        text.append(reply, from, end)
         return new Parsed(text.toString().stripTrailing(), validate(last))
+    }
+
+    // closed on its line, or starts a line and closes at the end of a later one, short and with no blank line
+    private static boolean isBlock(String reply, int open, int close) {
+        if (reply.indexOf('\n', open) < 0 || reply.indexOf('\n', open) > close) {
+            return true
+        }
+        int after = close + CLOSE_TAG.length()
+        int lineEnd = reply.indexOf('\n', after)
+        return startsLine(reply, open) &&
+                close - open - OPEN_TAG.length() <= BLOCK_MAX &&
+                !hasBlankLine(reply, open, close) &&
+                reply.substring(after, lineEnd < 0 ? reply.length() : lineEnd).trim().isEmpty()
+    }
+
+    // only spaces or tabs between the start of its line and the index
+    private static boolean startsLine(String reply, int index) {
+        int i = index - 1
+        while (i >= 0 && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t')) {
+            i--
+        }
+        return i < 0 || reply.charAt(i) == (char) '\n'
+    }
+
+    private static int lineStart(String reply, int index) {
+        return reply.lastIndexOf('\n', index - 1) + 1
+    }
+
+    // a line with nothing but spaces, tabs or a carriage return between the two indexes
+    private static boolean hasBlankLine(String reply, int from, int to) {
+        int newLine = reply.indexOf('\n', from)
+        while (newLine >= 0 && newLine < to) {
+            int i = newLine + 1
+            // a Windows line break puts \r before the \n
+            while (i < to && (reply.charAt(i) == (char) ' ' || reply.charAt(i) == (char) '\t'
+                    || reply.charAt(i) == (char) '\r')) {
+                i++
+            }
+            if (i < to && reply.charAt(i) == (char) '\n') {
+                return true
+            }
+            newLine = reply.indexOf('\n', newLine + 1)
+        }
+        return false
     }
 
     /**
@@ -90,7 +154,8 @@ class AssistantSuggestions {
             return valid
         }
         Set<String> seen = new HashSet<>()
-        for (String part : block.split(/\|/)) {
+        // the model may also write a suggestion per line
+        for (String part : block.split(/[|\n]/)) {
             String suggestion = part.trim()
             if (!suggestion || suggestion.length() > MAX_LENGTH
                     || suggestion.chars().anyMatch { int c -> Character.isISOControl(c) }
