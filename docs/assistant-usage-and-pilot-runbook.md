@@ -148,8 +148,11 @@ Pilot instances: Sttrinians, Testish and the TAFE, admin users only. For each in
    only within the user's other access rights. Roles saved before this setting existed have no value for it and get
    **Edit**, what all users had before, so turning **Available to** off still opens the assistant to everyone; lower
    the roles that shouldn't have it first. A new role starts at Hide, like its other rights. A user with several roles
-   gets the setting of one of them, as for every other access right. The button follows the role at the next page
-   load; the API checks the role on every request.
+   gets the setting of one of them, as for every other access right. Like every other access right, a role change
+   applies as the user's login session picks it up; the check after each reply reads the role again from the
+   database. The button follows at the next page load. Users without a role get Edit too, while the assistant is open
+   to all users: give them a role to restrict them. A role lowered to Hide drops the user's conversations at their
+   next request.
 3. **Data changes off.** Leave `assistant.dataChanges` out of `onCourse.yml` or set it to `false` (the default). With it off, the AI model isn't offered the tools that propose changes (`propose_class_fee` for class fees, `propose_saved_filter` for saving a list search as a filter, `propose_automation` for a new automation built only from approved blocks and saved disabled), a call of them is refused, and no change can be confirmed or undone: `POST /a/v1/assistant/changeSet/confirm` and `.../undo` answer 403. The assistant then only reads and explains how to make a change. Turn it on only after the go/no-go, and restart the instance.
 
    With it on, a proposed change shows on a review card with the values before and after, what it doesn't affect and any warnings. Nothing changes until the user clicks **Confirm** on the card, which is offered only when their role allows every change. Confirm checks the permissions again, refuses the change when a record changed since the proposal, and saves all the changes in one transaction or none. The audit log shows them with source `ASSISTANT`, the user's message, the values before and after, and the change set's id (`changeSetRef`). Proposals expire with the login session, and when the user restarts the chat. Guidance only is enforced by the server: with it on, nothing is proposed.

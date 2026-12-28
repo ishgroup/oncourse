@@ -76,10 +76,8 @@ class AssistantToolExecutor {
 
     static final String STUDENT_DATA_REFUSED = "Refused: this college doesn't allow the onCourse Assistant to read " +
             "student data, so it can't use this tool. An administrator can allow it in the onCourse Assistant preferences."
-    // also when the user's role lets them use the assistant only to look things up, which uses the tools of Guidance only
-    static final String GUIDANCE_ONLY_REFUSED = "Refused: Guidance only is on, or the user's role lets them use the " +
-            "onCourse Assistant only to look things up, so it can't use this tool. Explain how the user can do it " +
-            "themselves instead."
+    static final String GUIDANCE_ONLY_REFUSED = "Refused: Guidance only is on, so the onCourse Assistant can't use " +
+            "this tool. Explain how the user can do it themselves instead."
     static final String ROLES_UNKNOWN = 'An administrator can tell which roles can do it.'
     static final String INPUT_UNCHECKED = "Refused: the onCourse Assistant couldn't check which records this call " +
             'reads. Try a simpler search.'
