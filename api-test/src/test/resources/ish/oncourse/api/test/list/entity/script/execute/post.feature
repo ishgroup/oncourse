@@ -30,11 +30,12 @@ Feature: Main feature for all POST requests with path 'list/entity/script/execut
         
 
 
+#       script 51 is disabled: only a user allowed to edit automations can run it (SST-264 F15)
         * def requiredBody = {"scriptId":51,"variables":{},"searchQuery":{"search":"","filter":"","pageSize":50,"offset":0,"tagGroups":[]}}
 
         Given path ishPath
         And request requiredBody
         When method POST
-        Then status 200
+        Then status 403
 
-        * match $ == "#string"
+        * match $.errorMessage == "This automation isn't enabled. Only someone allowed to edit automations can run it."
