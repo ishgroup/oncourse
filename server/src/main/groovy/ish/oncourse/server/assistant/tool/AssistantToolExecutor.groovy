@@ -91,6 +91,10 @@ class AssistantToolExecutor {
             'cancels it. Never say the change was made.'
     static final String NOT_CONFIRMABLE_MESSAGE = "The card has no Confirm, so the change can't be made as it is. " +
             'Tell the user why:'
+    static final String BATCHES_MESSAGE = 'Nothing has changed yet: the change is too large for one card, so it is split ' +
+            'into batches, a card each, which the user confirms one at a time, in order, or cancels. Say how many ' +
+            'batches there are, and that each is confirmed on its own. Never say the change was made.'
+    static final String UNDO_BATCH_NOTE = 'It undoes only this batch: the other batches of the change stay as they are.'
 
     static final String NOTHING_TO_UNDO = 'Nothing to undo: no change proposed by the onCourse Assistant was confirmed in ' +
             'this conversation. Only changes confirmed on a review card in this conversation can be undone; tell the user.'
@@ -359,9 +363,12 @@ class AssistantToolExecutor {
             log(tool.name, entity, 'refused: no request')
             return error(call, NO_REQUEST_REFUSED)
         }
-        AssistantChangeSet changeSet
+        List<AssistantChangeSet> changeSets
         try {
-            changeSet = tool.propose(call.input, request)
+            // a job larger than one card is split into batches (L-10), a card each
+            changeSets = tool instanceof AssistantBatchedProposeTool
+                    ? (tool as AssistantBatchedProposeTool).proposeInBatches(call.input, request)
+                    : [tool.propose(call.input, request)]
         } catch (AssistantToolException e) {
             log(tool.name, entity, 'invalid input')
             // the message may quote the input or the record's data
@@ -371,21 +378,28 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before it is kept: the proposal before it in the reply stays as it was
-        String tooMany = changeSet.tooManyRecords(config.maxRecordsPerChangeSet)
-        if (tooMany) {
-            log(tool.name, entity, "refused: ${changeSet.recordCount} records".toString())
-            return error(call, tooMany)
+        // refused before it is kept: the proposal before it in the reply stays as it was. Each batch is checked: none
+        // may write more records than one card
+        for (AssistantChangeSet batch : changeSets) {
+            String tooMany = batch.tooManyRecords(config.maxRecordsPerChangeSet)
+            if (tooMany) {
+                log(tool.name, entity, "refused: ${batch.recordCount} records".toString())
+                return error(call, tooMany)
+            }
         }
         // kept first: if it can't be, the proposal before it in the reply stays as it was
-        conversationStore.addChangeSet(changeSet)
+        changeSets.each { AssistantChangeSet it -> conversationStore.addChangeSet(it) }
         // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed. A card
         // offering to undo an earlier change stays
         discardProposals(cards)
         cards.removeAll { AssistantCard it -> it.proposalCard }
-        cards.add(AssistantCard.forReview(changeSet))
-        log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
+        changeSets.each { AssistantChangeSet it -> cards.add(AssistantCard.forReview(it)) }
+        log(tool.name, entity, "proposed ${changeSets.sum { AssistantChangeSet it -> it.changes.size() }} changes in ${changeSets.size()} cards".toString())
+        if (changeSets.size() > 1) {
+            return new ModelToolResult(call.id, untrustedData(tool.name, batchesResult(changeSets)), false)
+        }
 
+        AssistantChangeSet changeSet = changeSets[0]
         Map<String, Object> result = [
                 shown      : "review card with ${changeSet.changes.size()} changes".toString(),
                 changes    : changeSet.changes.collect { AssistantChangeSet.Change it ->
@@ -398,6 +412,28 @@ class AssistantToolExecutor {
                 message    : changeSet.confirmable ? PROPOSED_MESSAGE : "${NOT_CONFIRMABLE_MESSAGE} ${changeSet.problems.join(' ')}".toString(),
         ] as Map<String, Object>
         return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * What the model is told of a job split into batches: each batch's summary, warnings and side effects, not each
+     * record, which its card shows.
+     */
+    private static Map<String, Object> batchesResult(List<AssistantChangeSet> changeSets) {
+        return [shown  : "${changeSets.size()} review cards, one for each batch, confirmed one at a time in order".toString(),
+                batches: changeSets.collect { AssistantChangeSet it ->
+                    [batch      : it.batchNumber,
+                     title      : it.title,
+                     summary    : it.batchSummary,
+                     changes    : it.changes.size(),
+                     notAffected: it.notAffected,
+                     warnings   : it.warnings,
+                     sideEffects: it.sideEffects,
+                     canConfirm : it.confirmable,
+                     problems   : it.problems] as Map<String, Object>
+                },
+                message: changeSets.every { AssistantChangeSet it -> it.confirmable } ? BATCHES_MESSAGE
+                        : "${BATCHES_MESSAGE} ${NOT_CONFIRMABLE_MESSAGE} see the problems of each batch.".toString()
+        ] as Map<String, Object>
     }
 
     /**
@@ -443,7 +479,7 @@ class AssistantToolExecutor {
         log(tool.name, null, 'undo offered')
         result.putAll([undoable   : true,
                        shown      : 'the review card of the change, with Undo',
-                       notUndoable: latest.notUndoable,
+                       notUndoable: latest.batch ? latest.notUndoable + [UNDO_BATCH_NOTE] : latest.notUndoable,
                        message    : UNDO_OFFERED] as Map<String, Object>)
         return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
     }

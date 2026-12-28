@@ -71,6 +71,8 @@ class AssistantChangeSetService {
     static final String TOO_MANY_RECORDS_MSG = "This proposal can't be confirmed: it changes %d records, more than the " +
             '%d one proposal may change on this server. Ask the onCourse Assistant for fewer records at a time.'
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
+    static final String EARLIER_BATCH_MSG = 'Confirm or cancel batch %d first: the batches of this change are confirmed ' +
+            'one at a time, in order.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
     static final String APPLYING_MSG = 'This change is still being saved. Check again in a moment.'
@@ -134,6 +136,12 @@ class AssistantChangeSetService {
         if (changeSet.tooManyRecords(config.maxRecordsPerChangeSet)) {
             EntityValidator.throwForbiddenErrorException(null, null,
                     String.format(TOO_MANY_RECORDS_MSG, changeSet.recordCount, config.maxRecordsPerChangeSet))
+        }
+        // a batch of a larger change (L-10) waits for the batch before it to be decided: one at a time, in order.
+        // Refused as Confirm isn't allowed yet, not as a conflict: the card keeps waiting for the user
+        AssistantChangeSet earlier = changeSet.waitingPreviousBatch
+        if (earlier != null) {
+            EntityValidator.throwForbiddenErrorException(null, null, String.format(EARLIER_BATCH_MSG, earlier.batchNumber))
         }
         return decide(changeSet) {
             // expired meanwhile, e.g. by the user's logout

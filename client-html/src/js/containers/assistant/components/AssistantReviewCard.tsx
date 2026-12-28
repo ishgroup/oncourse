@@ -139,6 +139,13 @@ const useStyles = makeAppStyles()(theme => ({
   statusIcon: assistantInlineIconStyle,
   // the reassurance that nothing changes before Confirm, after a lock
   confirmNote: assistantNoteStyle(theme),
+  // of a change split into batches: what this batch changes of the whole change
+  batchSummary: {
+    margin: 0,
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.secondary
+  },
   noteIcon: assistantInlineIconStyle,
   error: {
     fontSize: "0.8125rem",
@@ -194,6 +201,8 @@ interface Props {
   onCancel: () => void;
   // Undo on a card whose change was applied, while the server says it can still be undone
   onUndo?: () => void;
+  // of a change split into batches: the earlier batch still waiting for the user, which they confirm or cancel first
+  earlierBatch?: number;
 }
 
 /**
@@ -203,7 +212,7 @@ interface Props {
  * applied, only the user undoes it, here, while the server says it can still be undone.
  */
 const AssistantReviewCard = ({
-  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel, onUndo
+  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel, onUndo, earlierBatch
 }: Props) => {
   const { classes } = useStyles();
 
@@ -224,6 +233,7 @@ const AssistantReviewCard = ({
     <section aria-label={card.title || $t("assistant_review")} className={clsx(classes.card, className)}>
       <span className={classes.label}>{$t("assistant_review")}</span>
       {card.title && <h3 className={classes.title}>{card.title}</h3>}
+      {card.batchSummary && <p className={classes.batchSummary}>{card.batchSummary}</p>}
       {changes.length > 0 && (
         <div className={classes.changes}>
           <table className={classes.table} aria-label={$t("assistant_review_changes")}>
@@ -322,7 +332,7 @@ const AssistantReviewCard = ({
       {waiting && card.canConfirm && (
         <span className={classes.confirmNote}>
           <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
-          {$t("assistant_review_nothing_changes")}
+          {earlierBatch ? $t("assistant_review_earlier_batch", [earlierBatch]) : $t("assistant_review_nothing_changes")}
         </span>
       )}
       {waiting && (
@@ -332,7 +342,7 @@ const AssistantReviewCard = ({
               size="small"
               variant="contained"
               color="primary"
-              disabled={busy}
+              disabled={busy || Boolean(earlierBatch)}
               disableElevation
               onClick={onConfirm}
               className={classes.primaryButton}

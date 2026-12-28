@@ -84,6 +84,21 @@ const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflic
 
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
+/**
+ * @return of a batch of a change split into batches, the nearest batch before it that still waits for the user, who
+ * confirms or cancels it first, as the server requires; otherwise undefined
+ */
+const earlierBatchOf = (cards: AssistantCard[], card: AssistantCard): number => {
+  if (!card.batch || card.batch <= 1) {
+    return undefined;
+  }
+  const waiting = cards
+    .filter(other => isReviewCard(other) && other.batchCount === card.batchCount && other.batch < card.batch
+      && (!other.status || other.status === "proposed" || other.status === "applying"))
+    .map(other => other.batch);
+  return waiting.length ? Math.max(...waiting) : undefined;
+};
+
 // what else happens when the user does an action themselves, worked out by onCourse from the records
 const isSideEffectsCard = (card: AssistantCard): boolean => card.type === "side_effects";
 
@@ -771,6 +786,7 @@ const AssistantPanel = ({
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
                   // undone only here, by the user: the assistant can't
                   onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
+                  earlierBatch={earlierBatchOf(message.cards, card)}
                 />
               ))}
               {message.cards?.some(isLinkCard) && (

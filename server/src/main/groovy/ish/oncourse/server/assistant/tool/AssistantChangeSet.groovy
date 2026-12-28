@@ -331,6 +331,22 @@ final class AssistantChangeSet {
     private volatile String undoRefusal
 
     /**
+     * Of a job split into batches (L-10): its number, from 1, and how many batches the job has; 0 when it isn't a batch
+     */
+    private volatile int batchNumber
+    private volatile int batchCount
+
+    /**
+     * Of a batch: what it changes of the whole job, shown before its changes
+     */
+    private volatile String batchSummary
+
+    /**
+     * Of a batch after the first: the batch before it, which the user confirms or cancels first
+     */
+    private volatile AssistantChangeSet previousBatch
+
+    /**
      * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
      */
     final ReentrantLock decision = new ReentrantLock()
@@ -502,6 +518,57 @@ final class AssistantChangeSet {
      */
     String getUndoRefusal() {
         return undoRefusal
+    }
+
+    /**
+     * Makes it a batch of a job split into batches (L-10), before it is kept.
+     *
+     * @param number its number, from 1
+     * @param count how many batches the job has
+     * @param summary what it changes of the whole job
+     * @param previous the batch before it, null for the first
+     */
+    void inBatch(int number, int count, String summary, AssistantChangeSet previous) {
+        this.batchNumber = number
+        this.batchCount = count
+        this.batchSummary = summary
+        this.previousBatch = previous
+    }
+
+    int getBatchNumber() {
+        return batchNumber
+    }
+
+    int getBatchCount() {
+        return batchCount
+    }
+
+    String getBatchSummary() {
+        return batchSummary
+    }
+
+    AssistantChangeSet getPreviousBatch() {
+        return previousBatch
+    }
+
+    /**
+     * @return true if it is a batch of a job split into batches
+     */
+    boolean isBatch() {
+        return batchCount > 1
+    }
+
+    /**
+     * @return the nearest batch before it that the user still has to confirm or cancel first, otherwise null: a batch
+     * is confirmed only once every batch before it is decided, e.g. applied, cancelled or expired
+     */
+    AssistantChangeSet getWaitingPreviousBatch() {
+        for (AssistantChangeSet previous = previousBatch; previous != null; previous = previous.previousBatch) {
+            if (previous.status == Status.PROPOSED || previous.status == Status.APPLYING) {
+                return previous
+            }
+        }
+        return null
     }
 
     /**

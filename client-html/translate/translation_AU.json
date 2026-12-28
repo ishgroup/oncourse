@@ -233,6 +233,7 @@
   "assistant_review_undo": "Undo",
   "assistant_review_not_undoable": "Undo can't reverse",
   "assistant_review_nothing_changes": "Nothing changes until you click Confirm.",
+  "assistant_review_earlier_batch": "Confirm or cancel batch {{batch}} first: the batches are confirmed one at a time, in order.",
   "assistant_change_applying": "This change is still being saved.",
   "assistant_change_applied": "Done: the changes are saved.",
   "assistant_change_cancelled": "Cancelled: nothing was changed.",
