@@ -12,7 +12,7 @@ import React, { useEffect, useMemo } from "react";
 import { connect } from "react-redux";
 import { useParams } from "react-router-dom";
 import { Dispatch } from "redux";
-import { getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
+import { change, getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { onSubmitFail } from "../../../../common/utils/highlightFormErrors";
 import { useAppSelector } from "../../../../common/utils/hooks/redux";
 import { State } from "../../../../reducers/state";
@@ -67,8 +67,13 @@ const EmailTemplates = React.memo<any>(props => {
   useEffect(() => {
     if (id && prevId !== id) {
       if (isNew) {
-        dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, emailTemplateFromAssistant(initialDefault, prefillValues)));
+        dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, initialDefault));
         if (prefillValues) {
+          // changed rather than initial values: the screen saves only a changed form, and the user saves the draft
+          const prefilled = emailTemplateFromAssistant(initialDefault, prefillValues);
+          Object.keys(prefilled)
+            .filter(field => prefilled[field] !== initialDefault[field])
+            .forEach(field => dispatch(change(EMAIL_TEMPLATES_FORM_NAME, field, prefilled[field])));
           dispatch(consumeAssistantPrefillValues());
         }
       } else {
