@@ -99,7 +99,8 @@ change the card shows and that they click Undo to undo it, and never say it was 
      */
     @Override
     String invalidInput(Map<String, Object> input) {
-        return input == null || input.empty ? null : 'Give no input: call undo_last_change with an empty object.'
+        // isEmpty(), not .empty: on a Map, .empty reads the key "empty"
+        return input == null || input.isEmpty() ? null : 'Give no input: call undo_last_change with an empty object.'
     }
 
     @Override
