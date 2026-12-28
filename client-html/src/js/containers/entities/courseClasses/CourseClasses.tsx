@@ -39,6 +39,7 @@ import { UserPreferencesState } from '../../../common/reducers/userPreferencesRe
 import EntityService from '../../../common/services/EntityService';
 import { fieldUpdateHandler } from '../../../common/utils/actionsQueue';
 import { getManualLink } from '../../../common/utils/getManualLink';
+import { useAppSelector } from '../../../common/utils/hooks/redux';
 import uniqid from '../../../common/utils/uniqid';
 import { instantAsyncValidateFieldArrayItemCallback } from '../../../common/utils/validation';
 import { courseClassCancelPath, courseClassTimetablePath } from '../../../constants/Api';
@@ -53,6 +54,13 @@ import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { CourseClassExtended } from '../../../model/entities/CourseClass';
 import { TimetableSession } from '../../../model/timetable';
 import { State } from '../../../reducers/state';
+import { clearAssistantPrefill, consumeAssistantPrefillValues } from '../../assistant/actions';
+import {
+  AssistantDuplicatePrefill,
+  assistantPrefillValues,
+  DUPLICATE_CLASSES_SCREEN,
+  duplicateFromAssistant
+} from '../../assistant/utils/prefillValues';
 import { getActiveFundingContracts } from '../../avetmiss-export/actions';
 import { getGradingTypes, getTutorRoles } from '../../preferences/actions';
 import PreferencesService from '../../preferences/services/PreferencesService';
@@ -65,6 +73,7 @@ import { createCourseClassAssessment, updateCourseClassAssessment } from './comp
 import { validateAssesmentCreate, validateAssesmentUpdate } from './components/assessments/utils';
 import CourseClassCogWheel from './components/CourseClassCogWheel';
 import CourseClassEditView from './components/CourseClassEditView';
+import DuplicateCourseClassModal from './components/duplicate-courseClass/DuplicateCourseClassModal';
 import { postCourseClassSessions } from './components/timetable/actions';
 import CourseClassTimetableService from './components/timetable/services/CourseClassTimetableService';
 import { postCourseClassTutor, putCourseClassTutor } from './components/tutors/actions';
@@ -493,6 +502,29 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
   const [populatedInitial, setPopulatedInitial] = useState<CourseClassExtended>({ ...Initial });
   const [changedFields, setChangedFields] = useState([]);
 
+  // a link of the onCourse Assistant opened the list with classes to copy: their Duplicate dialog opens prefilled,
+  // once; the user reviews it and runs it themselves
+  const assistantValues = useAppSelector(state => assistantPrefillValues(state, DUPLICATE_CLASSES_SCREEN));
+  const [assistantDuplicate, setAssistantDuplicate] = useState<AssistantDuplicatePrefill>(null);
+  // opened after it is mounted, as the cogwheel's dialog is, so its form is initialised first
+  const [assistantDuplicateOpened, setAssistantDuplicateOpened] = useState(false);
+
+  useEffect(() => {
+    if (assistantValues) {
+      setAssistantDuplicate(duplicateFromAssistant(assistantValues));
+      dispatch(consumeAssistantPrefillValues());
+    }
+  }, [assistantValues]);
+
+  useEffect(() => {
+    setAssistantDuplicateOpened(Boolean(assistantDuplicate));
+  }, [assistantDuplicate]);
+
+  const closeAssistantDuplicate = useCallback(() => {
+    setAssistantDuplicate(null);
+    dispatch(clearAssistantPrefill());
+  }, []);
+
   useEffect(() => {
     onFirstRender();
   }, []);
@@ -688,6 +720,20 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
         preformatBeforeSubmit={preformatBeforeSubmit}
         alwaysFullScreenCreateView
       />
+
+      {assistantDuplicate && (
+        <DuplicateCourseClassModal
+          selection={assistantDuplicate.classIds}
+          opened={assistantDuplicateOpened}
+          setDialogOpened={opened => {
+            if (!opened) {
+              closeAssistantDuplicate();
+            }
+          }}
+          closeMenu={closeAssistantDuplicate}
+          prefill={assistantDuplicate}
+        />
+      )}
 
       <Dialog maxWidth="md" open={Boolean(changedFields.length)}>
         <DialogTitle classes={{

@@ -25,6 +25,8 @@ import { withStyles } from 'tss-react/mui';
 import FormField from '../../../../../common/components/form/formFields/FormField';
 import { TimetableMonth, TimetableSession } from '../../../../../model/timetable';
 import { State } from '../../../../../reducers/state';
+import { AssistantPrefilledMark } from '../../../../assistant/components/AssistantPrefilled';
+import { AssistantDuplicatePrefill } from '../../../../assistant/utils/prefillValues';
 import { getAllMonthsWithSessions } from '../../../../timetable/utils';
 import CourseItemRenderer from '../../../courses/components/CourseItemRenderer';
 import { courseFilterCondition } from '../../../courses/utils';
@@ -56,6 +58,8 @@ interface Props {
   disableClose?: boolean;
   hasZeroWages?: boolean;
   clearCourses?: any;
+  // what a link of the onCourse Assistant prefilled: the days and the parts left out, applied once the sessions load
+  prefill?: AssistantDuplicatePrefill;
 }
 
 const initialValues: CourseClassDuplicate & { toDate: string } = {
@@ -94,7 +98,8 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
     values,
     invalid,
     disableClose,
-    hasZeroWages
+    hasZeroWages,
+    prefill
   } = props;
 
   const [months, setMonths] = useState<TimetableMonth[]>([]);
@@ -115,12 +120,6 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
       formattedSessions.current = [...sessions];
     }
   }, [sessions, earliest]);
-
-  useEffect(() => {
-    if (earliest) {
-      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", earliest.toISOString()));
-    }
-  }, [earliest]);
 
   const onChangeCourseSelect = (e, v) => {
     if (v) {
@@ -156,6 +155,37 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
     },
     [sessions]
   );
+
+  useEffect(() => {
+    if (!earliest) {
+      return;
+    }
+    // a link of the onCourse Assistant prefilled the dialog: the parts the user asked to leave out are unticked, and
+    // the days show as if the user typed them, with the timetable of the copies without those tutors, sites and rooms
+    if (prefill) {
+      Object.keys(prefill.options).forEach(field => dispatch(change(DUPLICATE_COURSE_CLASS_FORM, field, prefill.options[field])));
+    }
+    if (prefill && Number.isInteger(prefill.daysTo) && sessions.length) {
+      const days = prefill.daysTo;
+      const start = addDays(earliest, days);
+      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "daysTo", days));
+      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", start.toISOString()));
+      updateValues(sessions.map(s => ({
+        ...s,
+        start: addDays(new Date(s.start), days).toISOString(),
+        end: addDays(new Date(s.end), days).toISOString(),
+        ...prefill.options.copyTutors === false ? { tutors: [] } : {},
+        ...prefill.options.copySitesAndRooms === false ? { room: null, site: null } : {}
+      })), start);
+      return;
+    }
+    dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", earliest.toISOString()));
+  }, [earliest]);
+
+  // a field a link of the onCourse Assistant prefilled is marked, in this dialog only
+  const markPrefilled = (field: string, node: React.ReactNode) => (prefill
+    ? <AssistantPrefilledMark field={field}>{node}</AssistantPrefilledMark>
+    : node);
 
   const onClose = useCallback(() => {
     setDialogOpened(false);
@@ -288,131 +318,149 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
               </div>
 
               {Boolean(sessions.length) && (
-                <div className="pb-2 pr-2">
-                  {$t('advance_all_classes_by')}
-                  {" "}
-                  <FormField
-                    type="number"
-                    name="daysTo"
-                    inline
-                    step="1"
-                    onChange={handleDaysToChange}
-                    debounced={false}
-                    disabled={fetching}
-                    required
-                  />
-                  {" "}
-                  {$t('days_so_that_the_earliest_class_starts_on')}
-                  {" "}
-                  <FormField
-                    type="date"
-                    name="toDate"
-                    onChange={handleDateChange}
-                    debounced={false}
-                    disabled={fetching}
-                    required
-                    inline
-                  />
-                </div>
+                markPrefilled("daysTo", (
+                  <div className="pb-2 pr-2">
+                    {$t('advance_all_classes_by')}
+                    {" "}
+                    <FormField
+                      type="number"
+                      name="daysTo"
+                      inline
+                      step="1"
+                      onChange={handleDaysToChange}
+                      debounced={false}
+                      disabled={fetching}
+                      required
+                    />
+                    {" "}
+                    {$t('days_so_that_the_earliest_class_starts_on')}
+                    {" "}
+                    <FormField
+                      type="date"
+                      name="toDate"
+                      onChange={handleDateChange}
+                      debounced={false}
+                      disabled={fetching}
+                      required
+                      inline
+                    />
+                  </div>
+                ))
               )}
 
               <div>{$t('copy_to_each_new_class')}</div>
               <FormGroup>
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(
-                    <FormField
-                      type="checkbox"
-                      name="copyTutors"
-                      color="secondary"
-                      onChange={onTutorsChange}
-                      debounced={false}
-                      disabled={fetching}
-                    />
-                  )}
-                  label={$t('tutors')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(
-                    <FormField
-                      type="checkbox"
-                      name="tutorRosterOverrides"
-                      color="secondary"
-                      disabled={fetching || !values.copyTutors}
-                    />
-                  )}
-                  label={$t('tutor_roster_overrides')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(
-                    <FormField
-                      type="checkbox"
-                      name="copySitesAndRooms"
-                      color="secondary"
-                      onChange={onSiteAndRoomsChange}
-                      debounced={false}
-                      disabled={fetching}
-                    />
-                  )}
-                  label={$t('site_and_room_for_each_session')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={<FormField type="checkbox" name="copyCosts" color="secondary" disabled={fetching} />}
-                  label={
-                    hasZeroWages ? (
-                      <Tooltip title={$t('found_one_or_more_classes_with_overridden_by_zero')}>
-                        <Typography variant="body2" color="error">
-                          {$t('budget')}
-                        </Typography>
-                      </Tooltip>
-                    ) : (
-                      "Budget"
-                  )
-                  }
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(
-                    <FormField type="checkbox" name="copyTrainingPlans" color="secondary" disabled={fetching || changeCourse} />
-                  )}
-                  label={$t('training_plan')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(
-                    <FormField type="checkbox" name="applyDiscounts" color="secondary" disabled={fetching} />
-                  )}
-                  label={$t('discounts')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={<FormField type="checkbox" name="copyVetData" color="secondary" disabled={fetching} />}
-                  label={$t('vet_fields')}
-                />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={<FormField type="checkbox" name="copyAssessments" color="secondary" disabled={fetching} />}
-                  label={$t('assessment_task')}
-                />
+                {markPrefilled("copyTutors", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(
+                      <FormField
+                        type="checkbox"
+                        name="copyTutors"
+                        color="secondary"
+                        onChange={onTutorsChange}
+                        debounced={false}
+                        disabled={fetching}
+                      />
+                    )}
+                    label={$t('tutors')}
+                  />
+                ))}
+                {markPrefilled("tutorRosterOverrides", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(
+                      <FormField
+                        type="checkbox"
+                        name="tutorRosterOverrides"
+                        color="secondary"
+                        disabled={fetching || !values.copyTutors}
+                      />
+                    )}
+                    label={$t('tutor_roster_overrides')}
+                  />
+                ))}
+                {markPrefilled("copySitesAndRooms", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(
+                      <FormField
+                        type="checkbox"
+                        name="copySitesAndRooms"
+                        color="secondary"
+                        onChange={onSiteAndRoomsChange}
+                        debounced={false}
+                        disabled={fetching}
+                      />
+                    )}
+                    label={$t('site_and_room_for_each_session')}
+                  />
+                ))}
+                {markPrefilled("copyCosts", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={<FormField type="checkbox" name="copyCosts" color="secondary" disabled={fetching} />}
+                    label={
+                      hasZeroWages ? (
+                        <Tooltip title={$t('found_one_or_more_classes_with_overridden_by_zero')}>
+                          <Typography variant="body2" color="error">
+                            {$t('budget')}
+                          </Typography>
+                        </Tooltip>
+                      ) : (
+                        "Budget"
+                    )
+                    }
+                  />
+                ))}
+                {markPrefilled("copyTrainingPlans", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(
+                      <FormField type="checkbox" name="copyTrainingPlans" color="secondary" disabled={fetching || changeCourse} />
+                    )}
+                    label={$t('training_plan')}
+                  />
+                ))}
+                {markPrefilled("applyDiscounts", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(
+                      <FormField type="checkbox" name="applyDiscounts" color="secondary" disabled={fetching} />
+                    )}
+                    label={$t('discounts')}
+                  />
+                ))}
+                {markPrefilled("copyVetData", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={<FormField type="checkbox" name="copyVetData" color="secondary" disabled={fetching} />}
+                    label={$t('vet_fields')}
+                  />
+                ))}
+                {markPrefilled("copyAssessments", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={<FormField type="checkbox" name="copyAssessments" color="secondary" disabled={fetching} />}
+                    label={$t('assessment_task')}
+                  />
+                ))}
                 <FormControlLabel
                   classes={{
                     root: "checkbox"
@@ -422,13 +470,15 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
                   )}
                   label={$t('tags')}
                 />
-                <FormControlLabel
-                  classes={{
-                    root: "checkbox"
-                  }}
-                  control={(<FormField type="checkbox" name="copyNotes" color="secondary" disabled={fetching} />)}
-                  label={$t('class_notes')}
-                />
+                {markPrefilled("copyNotes", (
+                  <FormControlLabel
+                    classes={{
+                      root: "checkbox"
+                    }}
+                    control={(<FormField type="checkbox" name="copyNotes" color="secondary" disabled={fetching} />)}
+                    label={$t('class_notes')}
+                  />
+                ))}
 
                 <FormControlLabel
                   classes={{
