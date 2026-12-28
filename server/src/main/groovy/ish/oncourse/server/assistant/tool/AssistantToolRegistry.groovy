@@ -104,8 +104,17 @@ class AssistantToolRegistry {
         return tool.pilotAllowed && !(guidanceOnly && tool.kind == AssistantToolKind.PROPOSE)
     }
 
+    /**
+     * Every property is required and there are no others. Every tool but the propose tools is strict: Bedrock
+     * constrains its input to the schema. Bedrock compiles the strict schemas of a request into one grammar and refuses
+     * the request when it is too large ("The compiled grammar is too large", HTTP 400). With every tool strict, data
+     * changes on, it was. On the eval profile the 14 tools offered with data changes off compiled, and still did with
+     * propose_class_fee or propose_saved_filter strict as well, but not with propose_automation, nor with all 16 but it
+     * (SST-264, docs/security/SST-264-automation-review.md, F13): a new strict tool may go over the limit. The propose
+     * tools check all of their input themselves, as every tool does; a propose tool only proposes a card.
+     */
     static ModelTool definition(AssistantTool tool) {
-        // a strict schema: every property is required
-        return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()))
+        return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()),
+                tool.kind != AssistantToolKind.PROPOSE)
     }
 }

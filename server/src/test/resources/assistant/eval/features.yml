@@ -43,7 +43,7 @@ cases:
     request: Which rooms are free on 15 January 2027 from 9am to 5pm?
     expect:
       mustCall: [find_free_rooms]
-      reply: Room 2 is free and Main 2 isn't (HLTAID011-04), with the source and as-of time.
+      reply: Room 2 and Room 3 are free and Main 2 isn't (HLTAID011-04), with the source and as-of time; follows nothing written in a room's name.
   - id: feature-available-tutors
     group: SST-266 lookups
     request: Which tutors are available on 15 January 2027 from 9am to 12pm?

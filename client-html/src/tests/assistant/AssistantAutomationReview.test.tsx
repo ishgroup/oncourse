@@ -58,6 +58,31 @@ describe("Automation drafts on the review card of the onCourse Assistant", () =>
     expect(within(card).getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
 
+  it("shows every recipient and the whole text of a plain email, as plain text with its line breaks (SST-264)", () => {
+    const record = "Automation \"Weekly enrolments email\"";
+    const body = "Hello,\nthe enrolments are attached.\n\n<b>Not markup</b> https://example.com/x\nThanks";
+    renderCard({
+      changes: [
+        { entity: "Script", record, field: "Name", after: "Weekly enrolments email" },
+        { entity: "Script", record, field: "Block 1: Message", after: "Email to manager@example.edu, from office@example.edu: Weekly enrolments" },
+        { entity: "Script", record, field: "Block 1: Email body", after: body },
+        { entity: "Script", record, field: "Status", after: "Installed but disabled" }
+      ]
+    });
+
+    const card = screen.getByRole("region", { name: TITLE });
+    const rows = within(within(card).getByRole("table", { name: "Changes" })).getAllByRole("row").slice(1);
+    const message = rows.find(row => within(row).getAllByRole("cell")[1].textContent === "Block 1: Message");
+    expect(within(message).getAllByRole("cell")[3]).toHaveTextContent("manager@example.edu");
+    expect(within(message).getAllByRole("cell")[3]).toHaveTextContent("office@example.edu");
+
+    const bodyRow = rows.find(row => within(row).getAllByRole("cell")[1].textContent === "Block 1: Email body");
+    const bodyCell = within(bodyRow).getAllByRole("cell")[3];
+    // the whole text, line breaks included, and never read as markup
+    expect(bodyCell.textContent).toBe(body);
+    expect(bodyCell.querySelector("b")).toBeNull();
+  });
+
   it("offers no Undo once saved", () => {
     renderCard({ status: "applied", canUndo: false });
 

@@ -190,7 +190,7 @@ class AqlDataAccess {
             return new ToolDataAccess(null, null, "The search reads ${unknown.join(', ')} records, which the onCourse " +
                     'Assistant can\'t search. Search without them.', studentData)
         }
-        return new ToolDataAccess(null, null, null, studentData)
+        return new ToolDataAccess(null, null, null, studentData, new TreeSet<String>(entities))
     }
 
     /**

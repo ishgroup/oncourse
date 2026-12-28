@@ -155,6 +155,13 @@ class AssistantConfigTest {
         Assertions.assertTrue(sent.strict().get(), 'strict input schema')
         Assertions.assertEquals(['entity', 'aql'], sent.inputSchema().required().get())
         Assertions.assertEquals(JsonValue.from(false), sent.inputSchema()._additionalProperties().get('additionalProperties'))
+        // a tool that isn't strict keeps its schema, unconstrained by Bedrock (SST-264, F13)
+        ModelTool loose = new ModelTool('propose_saved_filter', 'Proposes a filter', tool.properties, tool.required, false)
+        Tool sentLoose = BedrockModelProvider.buildParams(new AssistantConfig(),
+                new ModelRequest('system', [ModelMessage.user('Save it')], [loose])).tools().get()[0].asTool()
+        Assertions.assertFalse(sentLoose.strict().get())
+        Assertions.assertEquals(['entity', 'aql'], sentLoose.inputSchema().required().get())
+        Assertions.assertEquals(JsonValue.from(false), sentLoose.inputSchema()._additionalProperties().get('additionalProperties'))
 
         List<MessageParam> messages = params.messages()
         Assertions.assertEquals([MessageParam.Role.USER, MessageParam.Role.ASSISTANT, MessageParam.Role.USER], messages*.role())

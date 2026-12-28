@@ -221,16 +221,12 @@ class AssistantToolExecutor {
             log(tool.name, entity, 'refused: no permission')
             return error(call, "Refused: the user's role doesn't allow this. ${rolesThatCan(apiPath, tool.httpMethod, roles)}")
         }
-        if (tool instanceof AssistantViewingTool) {
-            for (String viewed : (tool as AssistantViewingTool).viewedEntities(call.input)) {
-                String viewPath = PermissionServiceFactory.ROOT_API + LIST_COUNT_PATH + queryString([(AssistantDenyList.ENTITY_PARAM): viewed])
-                if (!permissionService.hasAccess(viewPath, HttpMethod.GET).successful) {
-                    log(tool.name, entity, "refused: no permission to view ${safe(viewed)}".toString())
-                    // the entity comes from the tool's own list, not from the input
-                    return error(call, "Refused: the user's role doesn't allow viewing ${safe(viewed)} records, which " +
-                            "this call reads. ${rolesThatCan(viewPath, HttpMethod.GET, roles)}")
-                }
-            }
+        String hidden = notViewable(permissionService, tool, call.input)
+        if (hidden != null) {
+            log(tool.name, entity, "refused: no permission to view ${safe(hidden)}".toString())
+            // the entity comes from the tool's own list, not from the input
+            return error(call, "Refused: the user's role doesn't allow viewing ${safe(hidden)} records, which " +
+                    "this call reads. ${rolesThatCan(viewPath(hidden), HttpMethod.GET, roles)}")
         }
 
         ToolDataAccess access
@@ -518,6 +514,59 @@ class AssistantToolExecutor {
         ACLAccessKey key = role.getAccessKeyForKeyCode(access.keyCode)
         int mask = key == null ? access.keyCode.defaultValueMask : key.mask
         return (mask & access.mask) == access.mask
+    }
+
+    /**
+     * The check of what a viewing tool's input reads, for the call and again for a change set's Confirm: the user's
+     * role must allow viewing every entity it reads.
+     *
+     * @return the first entity the input reads that the user's role doesn't allow viewing, or null
+     */
+    static String notViewable(IPermissionService permissionService, AssistantTool tool, Map<String, Object> input) {
+        if (!(tool instanceof AssistantViewingTool)) {
+            return null
+        }
+        for (String viewed : (tool as AssistantViewingTool).viewedEntities(input)) {
+            if (!permissionService.hasAccess(viewPath(viewed), HttpMethod.GET).successful) {
+                return viewed
+            }
+        }
+        return null
+    }
+
+    /**
+     * The checks of the call that a change set's Confirm makes again, on the input the change set was proposed from:
+     * the user's role still allows viewing every entity it reads ({@link #notViewable}), and it reads no deny-listed data
+     * and nothing that can't be checked ({@link AssistantTool#dataAccess}). The user's role may have changed since the
+     * proposal.
+     *
+     * @return why Confirm is refused, or null
+     */
+    static String confirmRefusal(IPermissionService permissionService, AssistantTool tool, Map<String, Object> input) {
+        String hidden
+        ToolDataAccess access
+        try {
+            hidden = notViewable(permissionService, tool, input)
+            access = hidden == null ? tool.dataAccess(input) : null
+        } catch (Exception e) {
+            logger.debug("onCourse Assistant couldn't check the input of tool {} at Confirm", tool.name, e)
+            return INPUT_UNCHECKED
+        }
+        if (hidden != null) {
+            // the entity comes from the tool's own list, not from the input
+            return "Refused: your role doesn't allow viewing ${safe(hidden)} records, which this reads.".toString()
+        }
+        if (access.denied) {
+            return "Refused: this reads ${access.denied}, which the onCourse Assistant never works with, for any user, admins included.".toString()
+        }
+        if (access.unsupported) {
+            return "Refused: ${access.unsupported}".toString()
+        }
+        return null
+    }
+
+    private static String viewPath(String entity) {
+        return PermissionServiceFactory.ROOT_API + LIST_COUNT_PATH + queryString([(AssistantDenyList.ENTITY_PARAM): entity])
     }
 
     private static String queryString(Map<String, String> query) {

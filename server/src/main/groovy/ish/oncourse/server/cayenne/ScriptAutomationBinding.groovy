@@ -11,9 +11,26 @@
 
 package ish.oncourse.server.cayenne
 
+import ish.oncourse.server.assistant.AssistantScriptGuard
 import ish.oncourse.server.cayenne.glue._ScriptAutomationBinding
+import org.apache.cayenne.validation.BeanValidationFailure
+import org.apache.cayenne.validation.ValidationResult
 
 class ScriptAutomationBinding extends _ScriptAutomationBinding {
+
+    /**
+     * An automation the onCourse Assistant drafted has no options or variables (SST-264), also when they are saved
+     * on their own, e.g. from its configs: see {@link AssistantScriptGuard}.
+     */
+    @Override
+    void validateForSave(ValidationResult validationResult) {
+        super.validateForSave(validationResult)
+        Script script = relatedObject
+        if (script != null && AssistantScriptGuard.isAssistantScript(script.keyCode)) {
+            validationResult.addFailure(new BeanValidationFailure(this, NAME.getName(), AssistantScriptGuard.HAS_BINDINGS))
+        }
+    }
+
     @Override
     void setAutomation(AutomationTrait automation) {
         super.setRelatedObject(automation as Script)
