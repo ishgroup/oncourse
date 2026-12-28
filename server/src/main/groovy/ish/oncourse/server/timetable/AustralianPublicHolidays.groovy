@@ -21,9 +21,10 @@ import java.time.temporal.TemporalAdjusters
 import static ish.oncourse.server.timetable.AustralianState.*
 
 /**
- * Works out the public holidays of an Australian state or territory from the rules of its public holidays law: fixed
- * dates, days counted from Easter, the nth weekday of a month, and the days a state adds or moves a holiday to when it
- * falls on a weekend.
+ * Works out the public holidays of an Australian state or territory from its rules: fixed dates, days counted from
+ * Easter, the nth weekday of a month, and the days a state adds or moves a holiday to when it falls on a weekend. The
+ * rules follow the lists and weekend rules the state governments publish; the tests pin them to the 2026 and 2027
+ * lists (see AustralianPublicHolidaysTest for the sources, and which of them couldn't be read directly).
  * <p>
  * Only state-wide, full-day public holidays are listed. Left out:
  * <ul>

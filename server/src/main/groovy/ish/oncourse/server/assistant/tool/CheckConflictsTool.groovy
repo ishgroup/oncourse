@@ -62,9 +62,10 @@ class CheckConflictsTool implements AssistantTool {
     static final int MAX_CARD_CONFLICTS = 100
     static final int MAX_MODEL_CONFLICTS = 20
 
-    static final String SOURCE = 'onCourse timetable: sessions of classes that aren\'t cancelled and haven\'t finished, ' +
-            'the holidays entered in onCourse and the public holidays of the college\'s state, checked with the rules of ' +
-            'the timetable clash check'
+    /**
+     * The source when the college's state isn't known: see {@link #source(PublicHolidays)}
+     */
+    static final String SOURCE = source(PublicHolidays.of(null))
 
     static final String INVALID_PERIOD = 'Unknown date range. Give a month name such as december (the next one that ' +
             'isn\'t over); this_week, next_week, this_month, next_month, this_quarter or this_year; a month such as ' +
@@ -262,9 +263,17 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
             result.note = 'The range has started: sessions that had finished by asOf aren\'t checked.'
         }
         result.publicHolidays = publicHolidays.describe()
-        result.source = SOURCE
+        result.source = source(publicHolidays)
         result.asOf = now.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         return new AssistantLink(card, result)
+    }
+
+    /**
+     * @return the source of the answer, which names the public holidays only when they were checked
+     */
+    static String source(PublicHolidays publicHolidays) {
+        return ('onCourse timetable: sessions of classes that aren\'t cancelled and haven\'t finished, and ' +
+                "${publicHolidays.source()}, checked with the rules of the timetable clash check").toString()
     }
 
     /**

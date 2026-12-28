@@ -38,9 +38,10 @@ class FindFreeRoomsTool implements AssistantTool {
     static final int MAX_FREE_ROOMS = 100
     static final int MAX_BUSY_ROOMS = 50
 
-    static final String SOURCE = 'onCourse timetable: sessions of classes that aren\'t cancelled, room and site ' +
-            'unavailability rules, college holidays and the public holidays of the college\'s state, checked with the rules ' +
-            'of the timetable clash check'
+    /**
+     * The source when the college's state isn't known: see {@link #source(PublicHolidays)}
+     */
+    static final String SOURCE = source(PublicHolidays.of(null))
 
     static final Map<TimetableClashType, String> REASONS = [
             (TimetableClashType.ROOM)            : 'booked for a session',
@@ -187,9 +188,17 @@ at most 5 links, so link only the few the user is most likely to open.'''
             result.note = site != null ? 'The site has no rooms.' : 'There are no rooms in onCourse.'
         }
         result.publicHolidays = publicHolidays.describe()
-        result.source = SOURCE
+        result.source = source(publicHolidays)
         result.asOf = TimeSlotInput.asOf()
         return result
+    }
+
+    /**
+     * @return the source of the answer, which names the public holidays only when they were checked
+     */
+    static String source(PublicHolidays publicHolidays) {
+        return ('onCourse timetable: sessions of classes that aren\'t cancelled, room and site unavailability rules, and ' +
+                "${publicHolidays.source()}, checked with the rules of the timetable clash check").toString()
     }
 
     private static Map<String, Object> roomResult(Room room) {

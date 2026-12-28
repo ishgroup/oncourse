@@ -88,6 +88,14 @@ final class PublicHolidays {
     }
 
     /**
+     * @return the holidays checked, for the source of an answer: the holidays entered in onCourse, with e.g. the NSW
+     * public holidays when the state is known
+     */
+    String source() {
+        return state == null ? 'the holidays entered in onCourse' : "the holidays entered in onCourse and the ${state} public holidays".toString()
+    }
+
+    /**
      * What the assistant tells the model about the public holidays it checked, so it can say which state they are of,
      * or why there are none.
      */

@@ -202,6 +202,9 @@ class CheckConflictsToolTest extends TestWithDatabase {
         Assertions.assertEquals(0, data.conflictCount)
         Assertions.assertTrue((data.publicHolidays as String).contains('Default server time zone in Preferences > College isn\'t set'),
                 data.publicHolidays as String)
+        // the source doesn't claim public holidays that weren't checked
+        Assertions.assertEquals(CheckConflictsTool.SOURCE, data.source)
+        Assertions.assertFalse((data.source as String).contains('public holidays'), data.source as String)
     }
 
     /**
@@ -224,7 +227,9 @@ class CheckConflictsToolTest extends TestWithDatabase {
             Assertions.assertTrue((january.publicHolidays as String).startsWith('Public holidays of NSW are checked too'),
                     january.publicHolidays as String)
             Assertions.assertTrue((january.publicHolidays as String).contains('Australia/Sydney'), january.publicHolidays as String)
-            Assertions.assertEquals(CheckConflictsTool.SOURCE, january.source)
+            Assertions.assertEquals('onCourse timetable: sessions of classes that aren\'t cancelled and haven\'t finished, and ' +
+                    'the holidays entered in onCourse and the NSW public holidays, checked with the rules of the timetable clash check',
+                    january.source)
             // the card links the class only: a public holiday has no record to open
             Assertions.assertEquals(['2121-01-27 holiday Australia Day (NSW public holiday): CLASH-1 /class/1 10:00-12:00 Room S2'],
                     cards[0].conflicts.collect { AssistantConflict it -> describe(it) })

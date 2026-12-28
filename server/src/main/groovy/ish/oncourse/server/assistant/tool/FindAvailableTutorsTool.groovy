@@ -40,9 +40,10 @@ class FindAvailableTutorsTool implements AssistantTool {
     static final int MAX_BUSY_TUTORS = 50
     static final int MAX_TUTOR_LENGTH = 100
 
-    static final String SOURCE = 'onCourse timetable: tutor rosters on sessions of classes that aren\'t cancelled, ' +
-            'tutor unavailability rules, college holidays and the public holidays of the college\'s state, checked with the ' +
-            'rules of the timetable clash check'
+    /**
+     * The source when the college's state isn't known: see {@link #source(PublicHolidays)}
+     */
+    static final String SOURCE = source(PublicHolidays.of(null))
 
     static final Map<TimetableClashType, String> REASONS = [
             (TimetableClashType.TUTOR)            : 'rostered on a session',
@@ -189,9 +190,17 @@ link only the few the user is most likely to open.'''
             result.note = 'No tutor matches the name.'
         }
         result.publicHolidays = publicHolidays.describe()
-        result.source = SOURCE
+        result.source = source(publicHolidays)
         result.asOf = TimeSlotInput.asOf()
         return result
+    }
+
+    /**
+     * @return the source of the answer, which names the public holidays only when they were checked
+     */
+    static String source(PublicHolidays publicHolidays) {
+        return ('onCourse timetable: tutor rosters on sessions of classes that aren\'t cancelled, tutor unavailability ' +
+                "rules, and ${publicHolidays.source()}, checked with the rules of the timetable clash check").toString()
     }
 
     private static boolean matches(Contact tutor, String name) {

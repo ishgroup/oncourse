@@ -32,6 +32,7 @@ import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.services.ISystemUserService
+import ish.oncourse.server.timetable.PublicHolidays
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.BeforeEach
@@ -227,11 +228,13 @@ class FreeRoomsAndTutorsToolsTest extends TestWithDatabase {
             Assertions.assertEquals([['Australia Day (NSW public holiday)']] * 3, (roomsData.sites as List<Map>)*.holidays)
             Assertions.assertTrue((roomsData.publicHolidays as String).startsWith('Public holidays of NSW are checked too'),
                     roomsData.publicHolidays as String)
-            Assertions.assertEquals(FindFreeRoomsTool.SOURCE, roomsData.source)
+            Assertions.assertEquals(FindFreeRoomsTool.source(PublicHolidays.of('Australia/Sydney')), roomsData.source)
+            Assertions.assertTrue((roomsData.source as String).contains('the NSW public holidays'), roomsData.source as String)
 
             Map tutorsData = data(tutors('2121-01-27', '09:00', '10:00', '', ''))
             Assertions.assertEquals(['Australia Day (NSW public holiday)'], tutorsData.holidays)
             Assertions.assertTrue((tutorsData.publicHolidays as String).contains('Australia/Sydney'), tutorsData.publicHolidays as String)
+            Assertions.assertEquals(FindAvailableTutorsTool.source(PublicHolidays.of('Australia/Sydney')), tutorsData.source)
 
             // Christmas Day is a college holiday too: given once, as the college's
             Assertions.assertEquals(['Christmas Day'], data(tutors('2120-12-25', '09:00', '10:00', '', '')).holidays)
@@ -248,6 +251,9 @@ class FreeRoomsAndTutorsToolsTest extends TestWithDatabase {
 
         Assertions.assertEquals([null] * 3, (roomsData.sites as List<Map>)*.holidays)
         Assertions.assertTrue((roomsData.publicHolidays as String).contains('isn\'t set'), roomsData.publicHolidays as String)
+        // the source doesn't claim public holidays that weren't checked
+        Assertions.assertEquals(FindFreeRoomsTool.SOURCE, roomsData.source)
+        Assertions.assertFalse((roomsData.source as String).contains('public holidays'), roomsData.source as String)
         Assertions.assertNull(data(tutors('2121-01-27', '09:00', '10:00', '', '')).holidays)
     }
 
