@@ -82,6 +82,13 @@ prefill_new_email_template. Use link_to_record for a record your answer is about
 under your reply: mention them briefly and never write URLs for them or for any onCourse screen. Never claim you have looked something up or made a change that no tool did. If you don't know how onCourse \
 works in some detail, say so rather than guess.
 
+Never invent unit codes, qualification codes or titles, other qualification details, course codes, fees, prices or \
+policy: use only what the user said or what a tool returned, and otherwise ask the user or say you don't know. Wrong \
+course data on a college's website is a compliance and consumer-law risk. Not every unit, qualification or module is \
+on training.gov.au: colleges create their own non-accredited or non-VET records, so don't fill in one from what you \
+know of the national register; when onCourse doesn't have it, say so and ask. Leave a field empty for the user rather \
+than guess it.
+
 For rooms that are free or tutors who can teach in a time slot, use find_free_rooms and find_available_tutors, and \
 give the source and as-of time they return.
 
@@ -377,8 +384,12 @@ that.'''
         List<AssistantCard> cards = []
         try {
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
+            // what the user and the assistant wrote before, so a prefill tool can tell what the user gave (L-06)
+            List<ModelMessage> earlier = conversation.messages
             reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
-                    new AssistantRequest(userId, conversation.sessionId, text, conversation.id))
+                    new AssistantRequest(userId, conversation.sessionId, text, conversation.id,
+                            earlier.findAll { ModelMessage it -> it.role == ModelMessage.Role.USER }*.text as List<String>,
+                            earlier.findAll { ModelMessage it -> it.role == ModelMessage.Role.ASSISTANT }*.text as List<String>))
             parsed = AssistantSuggestions.parse(reply.text)
             // like an empty reply of the model: nothing to show above the suggestions
             if (StringUtils.isBlank(parsed.text)) {

@@ -82,16 +82,31 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
         created[0] = permissionService
     }
 
-    private ModelToolResult call(String tool, Map<String, Object> input, List<AssistantCard> cards, boolean guidanceOnly = false) {
+    private ModelToolResult call(String tool, Map<String, Object> input, List<AssistantCard> cards, boolean guidanceOnly = false,
+                                 AssistantRequest request = new AssistantRequest(ADMIN_ID, null, 'Do it')) {
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences,
                 injector.getInstance(ICayenneService), new AssistantToolRegistry([course, template] as List<AssistantTool>))
-        return executor.execute(new ModelToolCall('call-1', tool, input), guidanceOnly, new AssistantToolExecutor.RoleCache(), cards)
+        return executor.execute(new ModelToolCall('call-1', tool, input), guidanceOnly, new AssistantToolExecutor.RoleCache(),
+                cards, request)
+    }
+
+    /**
+     * A new course, as a user who wrote its code and qualification asks for it
+     */
+    private ModelToolResult newCourse(String name, String code, boolean traineeship, String qualification,
+                                      List<AssistantCard> cards, boolean guidanceOnly = false) {
+        return newCourse(name, code, traineeship, qualification, cards, guidanceOnly,
+                request("Create the course ${code} with the ${qualification} qualification".toString()))
     }
 
     private ModelToolResult newCourse(String name, String code, boolean traineeship, String qualification,
-                                      List<AssistantCard> cards, boolean guidanceOnly = false) {
+                                      List<AssistantCard> cards, boolean guidanceOnly, AssistantRequest request) {
         return call(PrefillNewCourseTool.NAME, [name: name, code: code, traineeship: traineeship,
-                                                qualification: qualification] as Map<String, Object>, cards, guidanceOnly)
+                                                qualification: qualification] as Map<String, Object>, cards, guidanceOnly, request)
+    }
+
+    private static AssistantRequest request(String text, List<String> earlierUserTexts = [], List<String> earlierAnswers = []) {
+        return new AssistantRequest(ADMIN_ID, null, text, 'c1', earlierUserTexts, earlierAnswers)
     }
 
     private ModelToolResult newTemplate(String name, String entity, String subject, String body, List<AssistantCard> cards,
@@ -295,6 +310,69 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
 
         Assertions.assertEquals(1, cards.size())
         Assertions.assertEquals('Second name', cards[0].prefillValues.name)
+    }
+
+    /**
+     * L-06: a course code the user never wrote is refused, so the model leaves it for the user; one from an earlier
+     * message of the conversation is the user's.
+     */
+    @Test
+    void courseCodeIsOnlyTheUsers() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult invented = newCourse('Fashion Design', 'FASH01', false, '', cards, false,
+                request('Create a course called Fashion Design'))
+        Assertions.assertTrue(invented.error)
+        Assertions.assertEquals(PrefillNewCourseTool.CODE_NOT_GIVEN, invented.content)
+        Assertions.assertTrue(cards.isEmpty())
+
+        // without the conversation's texts, nothing counts as given
+        ModelToolResult unknown = newCourse('Fashion Design', 'FASH01', false, '', cards, false, null)
+        Assertions.assertEquals(PrefillNewCourseTool.CODE_NOT_GIVEN, unknown.content)
+
+        ModelToolResult left = newCourse('Fashion Design', '', false, '', cards, false, request('Create a course called Fashion Design'))
+        Assertions.assertFalse(left.error, left.content)
+        Assertions.assertFalse(cards[0].prefillValues.containsKey('code'))
+        Assertions.assertEquals('Left for the user to fill in.', data(left).code)
+
+        // written earlier, in another case, at the end of a sentence
+        cards.clear()
+        ModelToolResult given = newCourse('Fashion Design', 'FASH01', false, '', cards, false,
+                request('Yes, create it', ['Create a course called Fashion Design, code fash01.']))
+        Assertions.assertFalse(given.error, given.content)
+        Assertions.assertEquals('FASH01', cards[0].prefillValues.code)
+
+        // part of a longer code isn't the code
+        Assertions.assertFalse(PrefillNewCourseTool.writes('code FASH01X', 'FASH01'))
+        Assertions.assertFalse(PrefillNewCourseTool.writes('code FASH01.2', 'FASH01'))
+        Assertions.assertTrue(PrefillNewCourseTool.writes('(FASH01)', 'FASH01'))
+    }
+
+    /**
+     * L-06: a qualification the user never named is refused, even one that exists; the level words the model adds
+     * aren't counted, and the national code of a match the assistant listed is the user's choice.
+     */
+    @Test
+    void qualificationIsOnlyOneTheUserNamed() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult chosen = newCourse('Fashion', '', false, 'MST40519', cards, false, request('Create a fashion course'))
+        Assertions.assertTrue(chosen.error)
+        Assertions.assertEquals(PrefillNewCourseTool.QUALIFICATION_NOT_GIVEN, chosen.content)
+
+        ModelToolResult business = newCourse('Business', '', false, 'Diploma of Business', cards, false,
+                request('Create a course with the business qualification'))
+        Assertions.assertFalse(business.error, business.content)
+
+        // the user picks one of the matches the answer listed
+        cards.clear()
+        ModelToolResult picked = newCourse('Fashion Design Traineeship', '', true, 'MST40519', cards, false,
+                request('The 2019 one', ['create new traineeship course with Fashion Design qualification'],
+                        ['Two qualifications match: MST40519 Certificate IV in Fashion Design and MST40516 Certificate IV in Fashion Design. Which one?']))
+        Assertions.assertFalse(picked.error, picked.content)
+        Assertions.assertEquals('1', cards[0].prefillValues.qualificationId)
     }
 
     @Test

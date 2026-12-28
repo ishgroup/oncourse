@@ -39,11 +39,40 @@ final class AssistantRequest {
         this(userId, sessionId, text, null)
     }
 
+    /**
+     * The texts of the user's earlier messages in the conversation, oldest first, as the user wrote them
+     */
+    final List<String> earlierUserTexts
+
+    /**
+     * The texts of the assistant's earlier answers in the conversation, oldest first: they may repeat what a tool
+     * returned, e.g. the qualifications a search matched
+     */
+    final List<String> earlierAnswerTexts
+
     AssistantRequest(Long userId, String sessionId, String text, String conversationId) {
+        this(userId, sessionId, text, conversationId, null, null)
+    }
+
+    AssistantRequest(Long userId, String sessionId, String text, String conversationId, List<String> earlierUserTexts,
+                     List<String> earlierAnswerTexts) {
         this.userId = userId
         this.sessionId = sessionId
         this.text = text
         this.conversationId = conversationId
+        this.earlierUserTexts = Collections.unmodifiableList(earlierUserTexts == null ? new ArrayList<String>() : new ArrayList<String>(earlierUserTexts))
+        this.earlierAnswerTexts = Collections.unmodifiableList(earlierAnswerTexts == null ? new ArrayList<String>() : new ArrayList<String>(earlierAnswerTexts))
+    }
+
+    /**
+     * @return what the user wrote in the conversation: the earlier messages and this one (L-06: what the user gave)
+     */
+    List<String> getUserTexts() {
+        List<String> texts = new ArrayList<String>(earlierUserTexts)
+        if (text != null) {
+            texts.add(text)
+        }
+        return texts
     }
 
     @Override

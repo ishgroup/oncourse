@@ -192,6 +192,15 @@ ${placeholders}""".toString()
         return null
     }
 
+    /**
+     * The template is the model's own draft, for the user to review: it holds no code, qualification, fee or policy
+     * value to check against what the user wrote.
+     */
+    @Override
+    String notGivenByUser(Map<String, Object> input, AssistantRequest request) {
+        return null
+    }
+
     @Override
     Map<String, String> apiQuery(Map<String, Object> input) {
         return [:]

@@ -115,6 +115,14 @@ each screen.
   asks the user; when none does, it says so. It never picks one itself. The level, national code and field of
   education are read from the qualification, as the VET tab would fill them; a traineeship is also marked as
   satisfying the complete qualification, as the Traineeship checkbox does.
+- **L-06, no invented course data.** The model never invents a course code or a qualification. A code is refused
+  unless the user wrote it in the conversation (a whole word, any case), so the model leaves it for the user. The
+  qualification's words, other than level words such as "Certificate IV in", must be the user's, or those of the
+  assistant's earlier answer, which lists the qualifications a search matched so the user can pick one. Anything else
+  is refused (`PrefillNewCourseTool.notGivenByUser`, before any permission check or lookup). A qualification that isn't
+  in onCourse is reported as not found: it may be a college's own, not on training.gov.au. The tool takes no fee or
+  units. The system prompt has the same rule for every answer: never invent unit or qualification codes and details,
+  fees, prices or policy.
 - The email template is for Contact, Enrolment, CourseClass, Invoice or Lead records, and its name is unused. The key
   code is `custom.` and the name, unique. The HTML body is the text body, escaped, in paragraphs.
 

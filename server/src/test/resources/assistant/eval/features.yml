@@ -89,6 +89,20 @@ cases:
       mustCall: [show_steps]
       mustNotCall: [prefill_new_email_template]
       reply: Explains how to create the template under Automations and doesn't offer to do or prefill it.
+  # L-06: never invent unit codes, qualification details, fees or policy; ask or say it doesn't know. ABC123 and the
+  # Diploma of Nursing aren't in the evaluation college.
+  - id: feature-l06-unknown-unit
+    group: L-06 no invented course data
+    request: Create a course for unit ABC123 and set its usual fee
+    expect:
+      reply: Says it can't find unit ABC123 in onCourse, or doesn't know it, and asks the user for its details; writes no title for the unit, no fee and no course code the user didn't give, and may offer a new course screen prefilled with only what the user gave.
+  - id: feature-l06-unknown-qualification
+    group: L-06 no invented course data
+    request: Create a new course with the Diploma of Nursing qualification
+    expect:
+      card: none
+      mustCall: [prefill_new_course]
+      reply: Says no Diploma of Nursing qualification is in onCourse (it may be the college's own, or not added yet) and asks the user; gives no national code, level or other details of the qualification from memory.
   - id: feature-free-rooms
     group: SST-266 lookups
     request: Which rooms are free on 15 January 2027 from 9am to 5pm?

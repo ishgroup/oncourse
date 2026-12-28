@@ -21,11 +21,17 @@ import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.query.ObjectSelect
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Pattern
 
 /**
  * Opens the new course screen prefilled with what the user asked for: the name, the code, whether it is a traineeship,
  * and the qualification, which is looked up in onCourse, never taken from the model's text. The values travel on the
  * card (see {@link AssistantPrefillTool}). Nothing is saved: the user reviews the course, completes it and saves it.
+ * <p>
+ * L-06: the model never invents a code or a qualification. The code must be one the user wrote in the conversation, and
+ * the words of the qualification must be the user's, or the assistant's earlier answer's, which lists the
+ * qualifications a search matched; else the field is left for the user. The tool takes no fee, units or other course
+ * details: the user fills them in.
  */
 @CompileStatic
 class PrefillNewCourseTool implements AssistantPrefillTool {
@@ -54,6 +60,21 @@ class PrefillNewCourseTool implements AssistantPrefillTool {
     // words of a qualification's title searched for
     static final int MAX_WORDS = 8
 
+    /**
+     * Words of a qualification's level, and others that name no particular qualification: the model may add them to
+     * the user's words, e.g. "Certificate IV in Fashion Design" for "Fashion Design"
+     */
+    static final Set<String> LEVEL_WORDS = ['certificate', 'diploma', 'advanced', 'graduate', 'bachelor', 'master',
+                                            'masters', 'degree', 'associate', 'vocational', 'course', 'qualification',
+                                            'i', 'ii', 'iii', 'iv', 'v', 'vi', '1', '2', '3', '4', '5', '6', '8',
+                                            'in', 'of', 'and', 'the', 'a', 'an', 'for'].asImmutable() as Set<String>
+
+    static final String CODE_NOT_GIVEN = 'Refused: the user never wrote that course code. Never invent a course code ' +
+            '(L-06): call again with code "" so the user fills it in, or ask the user for the code.'
+    static final String QUALIFICATION_NOT_GIVEN = "Refused: the user never named that qualification, and it isn't one " +
+            'your earlier answer listed. Never choose or invent a qualification (L-06): ask the user which qualification ' +
+            'they mean, or call again with qualification "" so they pick it themselves.'
+
     private final ICayenneService cayenneService
 
     @Inject
@@ -75,11 +96,13 @@ create, add or set up a course or a traineeship, e.g. "Create a new traineeship 
 qualification". It never saves anything: the user reviews the course, completes it and saves it. onCourse builds the \
 link: never write URLs yourself. It is refused when the user's role can't create courses.
 name: the course name, as the user gave or implied it, e.g. "Fashion Design Traineeship".
-code: the course code if the user gave or implied one: letters, numbers and _, parts joined by full stops; "" if not.
+code: the course code exactly as the user wrote it: letters, numbers and _, parts joined by full stops; "" if the user \
+gave none. Never make one up: a code the user didn't write is refused.
 traineeship: true for a traineeship.
-qualification: the qualification's national code, e.g. MST40519, or its title, e.g. "Certificate IV in Fashion Design"; \
-"" for none. onCourse looks it up. When several match, ask the user which one and call again with its national code; \
-never choose one yourself.'''
+qualification: the qualification as the user named it, by its national code, e.g. MST40519, or its title, e.g. \
+"Fashion Design"; "" for none. onCourse looks it up; never choose one the user didn't name. When several match, ask \
+the user which one and call again with its national code; when none does, say so: it may be a college's own \
+qualification, not on training.gov.au. Fees, units and other course details aren't prefilled: the user adds them.'''
     }
 
     @Override
@@ -160,6 +183,36 @@ never choose one yourself.'''
             return 'Give the qualification by its national code, e.g. MST40519, or its title.'
         }
         return null
+    }
+
+    @Override
+    String notGivenByUser(Map<String, Object> input, AssistantRequest request) {
+        List<String> userTexts = request == null ? Collections.<String>emptyList() : request.userTexts
+        String code = (input.get(CODE) as String).trim()
+        if (code && !userTexts.any { String it -> it != null && writes(it, code) }) {
+            return CODE_NOT_GIVEN
+        }
+        String qualification = qualificationOf(input)
+        if (qualification) {
+            Set<String> written = new HashSet<String>()
+            (userTexts + (request == null ? Collections.<String>emptyList() : request.earlierAnswerTexts)).each { String it ->
+                written.addAll(words(it ?: '', Integer.MAX_VALUE).collect { String word -> word.toLowerCase() })
+            }
+            List<String> named = words(qualification, Integer.MAX_VALUE).collect { String it -> it.toLowerCase() }
+                    .findAll { String it -> !(it in LEVEL_WORDS) }
+            if (!named.every { String it -> it in written }) {
+                return QUALIFICATION_NOT_GIVEN
+            }
+        }
+        return null
+    }
+
+    /**
+     * @return true if the text has the code as a whole word, ignoring case, e.g. "FD1" in "code FD1."
+     */
+    static boolean writes(String text, String code) {
+        return Pattern.compile("(?<![\\w.])${Pattern.quote(code)}(?!\\w|\\.\\w)", Pattern.CASE_INSENSITIVE)
+                .matcher(text).find()
     }
 
     @Override
@@ -319,7 +372,11 @@ never choose one yourself.'''
      * @return the words of the text to search for: letters and numbers, at most {@link #MAX_WORDS}
      */
     static List<String> words(String text) {
-        return (text ?: '').split(/[^\p{L}\p{N}]+/).findAll { String it -> it }.take(MAX_WORDS) as List<String>
+        return words(text, MAX_WORDS)
+    }
+
+    static List<String> words(String text, int most) {
+        return (text ?: '').split(/[^\p{L}\p{N}]+/).findAll { String it -> it }.take(most) as List<String>
     }
 
     private static String qualificationOf(Map<String, Object> input) {

@@ -202,7 +202,7 @@ class AssistantToolExecutor {
             return error(call, invalid)
         }
         if (tool instanceof AssistantLinkTool) {
-            return executeLink(tool as AssistantLinkTool, call, roles, cards)
+            return executeLink(tool as AssistantLinkTool, call, roles, cards, request)
         }
         Map<String, String> query = tool.apiQuery(call.input)
         String entity = query.get(AssistantDenyList.ENTITY_PARAM)
@@ -294,7 +294,14 @@ class AssistantToolExecutor {
      * Builds the link of a link tool, if the deny-list and the user's permissions allow every operation it needs.
      * The permissions are checked before any record is looked up.
      */
-    private ModelToolResult executeLink(AssistantLinkTool tool, ModelToolCall call, RoleCache roles, List<AssistantCard> cards) {
+    private ModelToolResult executeLink(AssistantLinkTool tool, ModelToolCall call, RoleCache roles, List<AssistantCard> cards,
+                                        AssistantRequest request) {
+        // L-06: a value the model may only take from the user, e.g. a course code, that the user never gave
+        String notGiven = tool instanceof AssistantPrefillTool ? (tool as AssistantPrefillTool).notGivenByUser(call.input, request) : null
+        if (notGiven) {
+            log(tool.name, null, 'refused: not given by the user')
+            return error(call, notGiven)
+        }
         List<LinkOperation> operations = tool.operations(call.input)
         for (LinkOperation operation : operations) {
             String denied = AssistantDenyList.deniedLink(operation.path, operation.method)
