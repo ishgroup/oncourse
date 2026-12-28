@@ -228,7 +228,7 @@ class AssistantApiImpl implements AssistantApi {
                 courseName: schedule.courseName, places: schedule.places, siteName: schedule.siteName,
                 timeZone: schedule.timeZone,
                 sessions: schedule.sessions.collect { AssistantSchedule.Session it ->
-                    new AssistantScheduleSessionDTO(number: it.number, date: it.date, start: it.start, end: it.end,
+                    new AssistantScheduleSessionDTO(sessionNumber: it.number, date: it.date, start: it.start, end: it.end,
                             roomId: it.roomId, roomName: it.roomName, tutorContactId: it.tutorContactId,
                             tutorName: it.tutorName, changed: it.changed, unresolved: it.unresolved)
                 },

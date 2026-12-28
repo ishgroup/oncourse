@@ -1,7 +1,7 @@
 type: object
 description: A session of a schedule the onCourse Assistant proposed. It isn't saved.
 properties:
-  number:
+  sessionNumber:
     type: integer
     description: Number of the session, from 1, by date.
   date:

@@ -67,6 +67,7 @@ import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
+import AssistantScheduleCard from './AssistantScheduleCard';
 import AssistantStepsCard from './AssistantStepsCard';
 import AssistantTableCard from './AssistantTableCard';
 
@@ -82,6 +83,8 @@ const isChoicesCard = (card: AssistantCard): boolean => card.type === "choices";
 const isConflictsCard = (card: AssistantCard): boolean => card.type === "conflicts";
 
 const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
+
+const isScheduleCard = (card: AssistantCard): boolean => card.type === "schedule";
 
 // a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
 // filter, conflicts, a table, choices or a review, also not a filter card that can't be shown
@@ -724,6 +727,13 @@ const AssistantPanel = ({
               {message.cards?.filter(isConflictsCard).map((card, index) => (
                 <AssistantConflictsCard
                   key={`conflicts-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
+              {message.cards?.filter(isScheduleCard).map((card, index) => (
+                <AssistantScheduleCard
+                  key={`schedule-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />

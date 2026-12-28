@@ -236,6 +236,81 @@ export const mockDecemberConflicts = (): AssistantCard => ({
   prefilledFields: []
 });
 
+export const MOCK_SCHEDULE_REPLY = "I've proposed 4 Saturday sessions of HLTAID011 at Sydney campus, 5 Dec 2026 to 9 Jan "
+  + "2027. 26 Dec and 2 Jan are holidays, so session 4 moved to Sat 9 Jan, and on Sat 19 Dec Room 2 and the tutor are "
+  + "booked, so that session has another room and tutor. Nothing was created. Source: onCourse timetable, as of 4 Dec "
+  + "2026 9:00am.";
+
+/**
+ * The schedule card the server sends for "Schedule HLTAID011 in Sydney, Room 2, 9:00am-4:30pm, 4 Saturdays from 5 Dec,
+ * 12 places".
+ */
+export const mockSchedule = (): AssistantCard => ({
+  type: "schedule",
+  title: "Proposed schedule: HLTAID011 Provide First Aid",
+  entity: "Course",
+  entityId: 5,
+  schedule: {
+    courseId: 5,
+    courseCode: "HLTAID011",
+    courseName: "Provide First Aid",
+    places: 12,
+    siteName: "Sydney campus",
+    timeZone: "Australia/Sydney",
+    sessions: [
+      {
+        sessionNumber: 1, date: "2026-12-05", start: "09:00", end: "16:30", roomId: 2, roomName: "Room 2", tutorContactId: 10,
+        tutorName: "Jaya Patel", changed: false, unresolved: false
+      },
+      {
+        sessionNumber: 2, date: "2026-12-12", start: "09:00", end: "16:30", roomId: 2, roomName: "Room 2", tutorContactId: 10,
+        tutorName: "Jaya Patel", changed: false, unresolved: false
+      },
+      {
+        sessionNumber: 3, date: "2026-12-19", start: "09:00", end: "16:30", roomId: 3, roomName: "Room 3", tutorContactId: 11,
+        tutorName: "Minh Nguyen", changed: true, unresolved: false
+      },
+      {
+        sessionNumber: 4, date: "2027-01-09", start: "09:00", end: "16:30", roomId: 2, roomName: "Room 2", tutorContactId: 10,
+        tutorName: "Jaya Patel", changed: true, unresolved: false
+      }
+    ],
+    changes: [
+      "Sat 19 Dec: Room 2 is booked by HLTAID011-03 (09:00–12:00) → Room 3",
+      "Sat 19 Dec: Jaya Patel is rostered on BSBWHS-01 (13:00–16:00) → Minh Nguyen",
+      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan",
+      "Sat 2 Jan is a college holiday (Summer closedown) → session 4 moved to Sat 9 Jan"
+    ],
+    unresolvedCount: 0,
+    conflictCount: 4,
+    conflicts: [
+      {
+        type: "room",
+        date: "2026-12-19",
+        name: "Room 2",
+        sessions: [{
+          classId: 1, classCode: "HLTAID011-03", route: "/class/1", start: "09:00", end: "12:00", roomName: "Room 2"
+        }]
+      },
+      {
+        type: "tutor",
+        date: "2026-12-19",
+        name: "Jaya Patel",
+        sessions: [{
+          classId: 2, classCode: "BSBWHS-01", route: "/class/2", start: "13:00", end: "16:00", roomName: "Room 5"
+        }]
+      },
+      {
+        type: "holiday", date: "2026-12-26", name: "Boxing Day (NSW public holiday)", sessions: []
+      },
+      {
+        type: "holiday", date: "2027-01-02", name: "Summer closedown", sessions: []
+      }
+    ]
+  },
+  prefilledFields: []
+});
+
 // the status of a change set, for Check again: tests replace this handler by giving the same matcher
 export const MOCK_CHANGE_SET_STATUS_URL = /\/v1\/assistant\/changeSet\/[^/]+$/;
 
@@ -338,6 +413,7 @@ export function AssistantApiMock() {
     const student = /^show me jane smith'?s enrolments\??$/i.test(text?.trim() || "");
     const studentChosen = /\(contact \d+\)$/.test(text?.trim() || "");
     const conflicts = /^check conflicts for all december classes$/i.test(text?.trim() || "");
+    const schedule = /^schedule hltaid011 in sydney/i.test(text?.trim() || "");
     const fee = /^change the fee of (\S+) to \$?(\d+(?:\.\d{1,2})?)$/i.exec(text?.trim() || "");
     const automation = /^every monday,? email the enrolment confirmation/i.test(text?.trim() || "");
     let reply = `Mock reply to: ${text}`;
@@ -366,6 +442,9 @@ export function AssistantApiMock() {
     } else if (conflicts) {
       reply = MOCK_CONFLICTS_REPLY;
       cards = [mockDecemberConflicts()];
+    } else if (schedule) {
+      reply = MOCK_SCHEDULE_REPLY;
+      cards = [mockSchedule()];
     } else if (fee) {
       const changeSetId = `mock-change-set-${replyId + 1}`;
       changeSets[changeSetId] = "proposed";
