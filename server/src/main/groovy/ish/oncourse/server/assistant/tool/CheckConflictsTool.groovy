@@ -18,6 +18,7 @@ import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.cayenne.Site
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
+import ish.oncourse.server.timetable.PublicHolidays
 import ish.oncourse.server.timetable.TimetableClash
 import ish.oncourse.server.timetable.TimetableClashService
 import ish.oncourse.server.timetable.TimetableClashSession
@@ -37,7 +38,8 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Checks the timetable of the classes over a date range for conflicts, as a conflicts card under the reply: rooms
- * booked by two classes, tutors rostered twice and sessions on holidays the college entered, found by
+ * booked by two classes, tutors rostered twice and sessions on holidays the college entered or public holidays of its
+ * state (from the Default server time zone in Preferences > College), found by
  * {@link TimetableClashService}, each with links that open its classes. Needs the Class view permission, and the Site
  * view permission to check only a site's rooms. The model gets the counts and the classes and rooms of the conflicts,
  * never the tutors' names. Only the card shows them, and only to a user whose role allows viewing contacts: for others
@@ -61,7 +63,8 @@ class CheckConflictsTool implements AssistantTool {
     static final int MAX_MODEL_CONFLICTS = 20
 
     static final String SOURCE = 'onCourse timetable: sessions of classes that aren\'t cancelled and haven\'t finished, ' +
-            'and the holidays entered in onCourse, checked with the rules of the timetable clash check'
+            'the holidays entered in onCourse and the public holidays of the college\'s state, checked with the rules of ' +
+            'the timetable clash check'
 
     static final String INVALID_PERIOD = 'Unknown date range. Give a month name such as december (the next one that ' +
             'isn\'t over); this_week, next_week, this_month, next_month, this_quarter or this_year; a month such as ' +
@@ -108,12 +111,15 @@ class CheckConflictsTool implements AssistantTool {
 Checks the timetable of the classes over a date range for conflicts, as the current user, and shows them as a \
 conflicts card under your reply. Read-only. Use it for questions such as "Check conflicts for all December classes". \
 It lists three kinds of conflict: a room booked by two classes at the same time, a tutor rostered on two sessions at \
-the same time, and a session on a holiday the college entered in onCourse (not a state public holiday calendar). \
-Sessions of cancelled classes and sessions that have finished aren't checked.
+the same time, and a session on a holiday: one the college entered in onCourse, or a public holiday of the college's \
+state, worked out from the Default server time zone in Preferences > College. publicHolidays in the result says which \
+state that is, or why no public holidays were checked. Sessions of cancelled classes and sessions that have finished \
+aren't checked.
 Give period as a month name, e.g. december, meaning the next such month that isn't over; this_week, next_week, \
 this_month, next_month, this_quarter or this_year; a month (2026-12), a day (2026-12-03) or days \
 (2026-12-01..2026-12-31, both included). You don't know today's date: use a month name or a named range unless the \
 user gave the year.
+When you suggest moving a session off a public holiday, say why, e.g. "26 Dec is a public holiday (Boxing Day, NSW)".
 The card lists the conflicts with links to open their classes: don't list them all again or call link_to_record for \
 them. Answer in a sentence or two with the number of conflicts, the date range and how many of each kind, then the \
 source and the asOf time. If conflictCount is 0, say no conflicts were found in that range.'''
@@ -223,7 +229,8 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
 
         // the card names tutors only for a user who may view contacts
         boolean tutorNames = permissionService.hasAccess(CONTACT_VIEW_PATH, HttpMethod.GET).successful
-        List<TimetableClash> clashes = clashService.check(period.start, period.lastDay, site?.id)
+        PublicHolidays publicHolidays = clashService.publicHolidays()
+        List<TimetableClash> clashes = clashService.check(period.start, period.lastDay, site?.id, publicHolidays)
                 .findAll { TimetableClash it -> TYPES.containsKey(it.type) }
         List<AssistantConflict> conflicts = clashes.take(MAX_CARD_CONFLICTS).collect { TimetableClash it -> conflict(it, tutorNames) }
 
@@ -254,6 +261,7 @@ source and the asOf time. If conflictCount is 0, say no conflicts were found in 
         if (!period.start.isAfter(today)) {
             result.note = 'The range has started: sessions that had finished by asOf aren\'t checked.'
         }
+        result.publicHolidays = publicHolidays.describe()
         result.source = SOURCE
         result.asOf = now.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
         return new AssistantLink(card, result)

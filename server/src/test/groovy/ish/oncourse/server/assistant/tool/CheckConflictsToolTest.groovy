@@ -190,15 +190,68 @@ class CheckConflictsToolTest extends TestWithDatabase {
     }
 
     /**
-     * Only the holidays the college entered count, not a public holiday calendar: Australia Day isn't one of them.
+     * Without the Default server time zone in Preferences > College, the college's state isn't known: only the holidays
+     * the college entered count, and the model is told why.
      */
     @Test
-    void publicHolidayTheCollegeHasNotEnteredIsNoConflict() {
+    void noPublicHolidaysWithoutTheCollegeTimeZone() {
         loginAs(ADMIN_ID)
 
-        Map data = data(check('2121-01-26', '', []))
+        Map data = data(check('2121-01-26..2121-01-27', '', []))
 
         Assertions.assertEquals(0, data.conflictCount)
+        Assertions.assertTrue((data.publicHolidays as String).contains('Default server time zone in Preferences > College isn\'t set'),
+                data.publicHolidays as String)
+    }
+
+    /**
+     * Public holidays of the college's state, from the Default server time zone: Australia Day 2121 falls on a Sunday,
+     * so the NSW public holiday is on Monday 27 January. Sunday's session (130) doesn't clash, Monday's (140) does.
+     */
+    @Test
+    void publicHolidaysOfTheCollegeState() {
+        loginAs(ADMIN_ID)
+        try {
+            preferences.setOncourseServerDefaultTimezone('Australia/Sydney')
+            List<AssistantCard> cards = []
+
+            Map january = data(check('2121-01-26..2121-01-27', '', cards))
+
+            Assertions.assertEquals(1, january.conflictCount)
+            Assertions.assertEquals([roomDoubleBookings: 0, tutorsRosteredTwice: 0, sessionsOnHolidays: 1], january.byKind)
+            Assertions.assertEquals([[kind: 'holiday', date: '2121-01-27', classes: ['CLASH-1 10:00-12:00'],
+                                      holiday: 'Australia Day (NSW public holiday)']], january.conflicts)
+            Assertions.assertTrue((january.publicHolidays as String).startsWith('Public holidays of NSW are checked too'),
+                    january.publicHolidays as String)
+            Assertions.assertTrue((january.publicHolidays as String).contains('Australia/Sydney'), january.publicHolidays as String)
+            Assertions.assertEquals(CheckConflictsTool.SOURCE, january.source)
+            // the card links the class only: a public holiday has no record to open
+            Assertions.assertEquals(['2121-01-27 holiday Australia Day (NSW public holiday): CLASH-1 /class/1 10:00-12:00 Room S2'],
+                    cards[0].conflicts.collect { AssistantConflict it -> describe(it) })
+
+            // Christmas Day is a college holiday too: still listed once, as the college's
+            Map december = data(check('2120-12', '', []))
+            Assertions.assertEquals(11, december.conflictCount)
+            Assertions.assertEquals(4, (december.byKind as Map).sessionsOnHolidays)
+        } finally {
+            preferences.setOncourseServerDefaultTimezone(null)
+        }
+    }
+
+    @Test
+    void noPublicHolidaysOutsideAustralia() {
+        loginAs(ADMIN_ID)
+        try {
+            preferences.setOncourseServerDefaultTimezone('Europe/London')
+
+            Map data = data(check('2121-01-26..2121-01-27', '', []))
+
+            Assertions.assertEquals(0, data.conflictCount)
+            Assertions.assertTrue((data.publicHolidays as String).contains('Europe/London, which isn\'t in an Australian state or territory'),
+                    data.publicHolidays as String)
+        } finally {
+            preferences.setOncourseServerDefaultTimezone(null)
+        }
     }
 
     @Test

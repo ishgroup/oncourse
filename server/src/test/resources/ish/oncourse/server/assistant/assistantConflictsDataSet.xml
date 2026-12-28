@@ -12,11 +12,12 @@
 
 <!--
   Loaded after ish/oncourse/server/timetable/TimetableClashServiceTest.xml, whose classes, sessions and holidays the
-  conflict check finds: users and roles for the onCourse Assistant, and a session on a public holiday the college
-  hasn't entered.
+  conflict check finds: users and roles for the onCourse Assistant, and a session on the day of a public holiday that
+  moves to the Monday.
 -->
 <dataset>
-  <!-- Australia Day 2121, a public holiday that isn't among the college's holidays: no conflict -->
+  <!-- Sunday 26 Jan 2121: Australia Day falls on a Sunday, so the public holiday is on Monday 27 January (session 140 of
+       TimetableClashServiceTest.xml): no conflict -->
   <CourseSession ID="130" STARTDATETIME="2121-01-26 10:00:00.0" ENDDATETIME="2121-01-26 12:00:00.0" COURSECLASS_ID="1"
                  CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="2"/>
 

@@ -229,6 +229,10 @@
   <CourseSession ID="254" STARTDATETIME="2121-01-01 01:00:00.0" ENDDATETIME="2121-01-01 02:00:00.0" COURSECLASS_ID="2"
                  CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="3"/>
 
+  <!-- Monday 27 Jan 2121 in Sydney: Australia Day falls on a Sunday, so the NSW public holiday is on the Monday. The
+       college hasn't entered it as a holiday -->
+  <CourseSession ID="140" STARTDATETIME="2121-01-27 10:00:00.0" ENDDATETIME="2121-01-27 12:00:00.0" COURSECLASS_ID="1"
+                 CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="2"/>
   <!-- finished sessions are not checked -->
   <CourseSession ID="901" STARTDATETIME="2019-04-02 10:00:00.0" ENDDATETIME="2019-04-02 11:00:00.0" COURSECLASS_ID="1"
                  CREATEDON="2012-03-28 12:32:08.096" MODIFIEDON="2012-03-28 12:32:08.096" ROOMID="1"/>

@@ -14,6 +14,7 @@ package ish.oncourse.server.timetable
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.dao.UnavailableRuleDao
 import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.server.cayenne.ContactUnavailableRuleRelation
@@ -45,8 +46,9 @@ import static ish.oncourse.server.timetable.TimetableClashType.*
  *     <li>a tutor is busy when they are rostered on a session of a class that isn't cancelled, or one of their
  *     unavailability rules applies.</li>
  * </ul>
- * A period that starts when the slot ends, or ends when it starts, doesn't clash. Holidays the college has entered
- * apply to every room and tutor, so they are given beside the rooms and tutors rather than making them all busy.
+ * A period that starts when the slot ends, or ends when it starts, doesn't clash. Holidays the college has entered,
+ * and the public holidays of the college's state ({@link PublicHolidays}), apply to every room and tutor, so they are
+ * given beside the rooms and tutors rather than making them all busy.
  */
 @CompileStatic
 class TimeSlotAvailabilityService {
@@ -57,6 +59,16 @@ class TimeSlotAvailabilityService {
     @Inject
     private UnavailableRuleDao unavailableRuleDao
 
+    @Inject
+    private PreferenceController preferenceController
+
+    /**
+     * @return the public holidays of the college's state, from the Default server time zone in Preferences > College
+     */
+    PublicHolidays publicHolidays() {
+        return PublicHolidays.of(preferenceController.oncourseServerDefaultTimezone)
+    }
+
     /**
      * Checks every room, or the rooms of one site, in the slot. The slot's times are local times of each room's site:
      * 9:00 is 9:00 in Sydney for a Sydney room and 9:00 in Perth for a Perth room. A site without a time zone is taken
@@ -66,6 +78,13 @@ class TimeSlotAvailabilityService {
      * @return the sites with rooms, sorted by name, with their rooms sorted by name
      */
     List<SiteRooms> rooms(LocalDate date, LocalTime start, LocalTime end, Long siteId) {
+        return rooms(date, start, end, siteId, publicHolidays())
+    }
+
+    /**
+     * Checks the rooms as {@link #rooms(LocalDate, LocalTime, LocalTime, Long)} does, with the given public holidays.
+     */
+    List<SiteRooms> rooms(LocalDate date, LocalTime start, LocalTime end, Long siteId, PublicHolidays publicHolidays) {
         checkSlot(date, start, end)
         ObjectContext context = cayenneService.newContext
 
@@ -96,7 +115,7 @@ class TimeSlotAvailabilityService {
         List<UnavailableRule> holidays = unavailableRuleDao.getHolidays(context)
 
         sites.values().each { SiteRooms site ->
-            site.holidays.addAll(clashingRules(holidays, site.start, site.end, site.timeZone))
+            site.addHolidays(clashingRules(holidays, site.start, site.end, site.timeZone), publicHolidays)
             site.siteUnavailable = !clashingRules(siteRules[site.site], site.start, site.end, site.timeZone).empty
         }
         rooms.each { room ->
@@ -128,6 +147,13 @@ class TimeSlotAvailabilityService {
      * @return the tutors, available and busy, sorted by name
      */
     Tutors tutors(LocalDate date, LocalTime start, LocalTime end, TimeZone timeZone) {
+        return tutors(date, start, end, timeZone, publicHolidays())
+    }
+
+    /**
+     * Checks the tutors as {@link #tutors(LocalDate, LocalTime, LocalTime, TimeZone)} does, with the given public holidays.
+     */
+    Tutors tutors(LocalDate date, LocalTime start, LocalTime end, TimeZone timeZone, PublicHolidays publicHolidays) {
         checkSlot(date, start, end)
         ObjectContext context = cayenneService.newContext
         Tutors result = new Tutors(timeZone, date, start, end)
@@ -141,7 +167,7 @@ class TimeSlotAvailabilityService {
                 .unique(false) { Contact it -> it.id }
 
         List<UnavailableRule> holidays = unavailableRuleDao.getHolidays(context)
-        result.holidays.addAll(clashingRules(holidays, result.start, result.end, timeZone))
+        result.addHolidays(clashingRules(holidays, result.start, result.end, timeZone), publicHolidays)
         if (tutors.empty) {
             return result
         }
@@ -208,11 +234,23 @@ class TimeSlotAvailabilityService {
          * Holidays of the college a session in the slot would clash with
          */
         final List<UnavailableRule> holidays = []
+        /**
+         * Public holidays of the college's state a session in the slot would clash with. Empty when the college has
+         * entered an all-day holiday that the slot falls on, which is in {@link #holidays}
+         */
+        final List<PublicHoliday> publicHolidays = []
 
         Slot(TimeZone timeZone, LocalDate date, LocalTime start, LocalTime end) {
             this.timeZone = timeZone
             this.start = instant(date, start, timeZone)
             this.end = instant(date, end, timeZone)
+        }
+
+        void addHolidays(List<UnavailableRule> collegeHolidays, PublicHolidays publicHolidays) {
+            holidays.addAll(collegeHolidays)
+            if (!TimetableClashService.coversDay(collegeHolidays)) {
+                this.publicHolidays.addAll(publicHolidays.clashing(start, end, timeZone))
+            }
         }
     }
 

@@ -14,6 +14,7 @@ package ish.oncourse.server.timetable
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.v1.function.SessionValidator
 import ish.oncourse.server.api.v1.model.ClashTypeDTO
 import ish.oncourse.server.api.v1.model.SessionDTO
@@ -134,6 +135,61 @@ class TimetableClashServiceTest extends TestWithDatabase {
         // site time zone
         Assertions.assertTrue(christmas.isClashed(perthChristmasEvening.startDatetime, perthChristmasEvening.endDatetime, perth))
         Assertions.assertFalse(christmas.isClashed(perthChristmasEve.startDatetime, perthChristmasEve.endDatetime, perth))
+    }
+
+    @Test
+    void testPublicHolidaysOfTheCollegeState() {
+        LocalDate from = LocalDate.parse('2121-01-26')
+        LocalDate to = LocalDate.parse('2121-01-27')
+
+        List<TimetableClash> clashes = service.check(from, to, null, PublicHolidays.of('Australia/Sydney'))
+
+        // Australia Day 2121 falls on a Sunday, so the NSW public holiday is on Monday 27 January
+        Assertions.assertEquals([
+                '2121-01-27 HOLIDAY 140 Australia Day (NSW public holiday): Australia Day (NSW public holiday)',
+        ], clashes.collect { describe(it) })
+        TimetableClash clash = clashes[0]
+        // not a holiday the college entered: no rule
+        Assertions.assertNull(clash.referenceId)
+        Assertions.assertNull(clash.ruleId)
+        Assertions.assertEquals(LocalDate.parse('2121-01-27'), clash.publicHoliday.date)
+        Assertions.assertEquals(AustralianState.NSW, clash.publicHoliday.state)
+
+        // the state follows the time zone
+        Assertions.assertEquals(['Australia Day (QLD public holiday)'],
+                service.check(from, to, null, PublicHolidays.of('Australia/Brisbane'))*.referenceName)
+        // no state: only the holidays the college entered
+        Assertions.assertEquals([], service.check(from, to, null, PublicHolidays.of('Europe/London')))
+        Assertions.assertEquals([], service.check(from, to, null, PublicHolidays.of(null)))
+    }
+
+    @Test
+    void testPublicHolidayTheCollegeEnteredIsListedOnce() {
+        List<String> collegeHolidaysOnly = service.check(DECEMBER_START, DECEMBER_END, null, PublicHolidays.of(null)).collect { describe(it) }
+
+        List<TimetableClash> withPublicHolidays = service.check(DECEMBER_START, DECEMBER_END, null, PublicHolidays.of('Australia/Sydney'))
+
+        // Christmas Day is a college holiday too, so sessions 120 and 401 are listed once, with the college's holiday.
+        // The Perth sessions on 31 Dec are on 1 Jan in Sydney, but New Year's Day isn't their day in their own time zone
+        Assertions.assertEquals(collegeHolidaysOnly, withPublicHolidays.collect { describe(it) })
+        Assertions.assertTrue(withPublicHolidays.every { it.publicHoliday == null })
+    }
+
+    @Test
+    void testPublicHolidaysFromTheDefaultServerTimeZone() {
+        PreferenceController preferences = injector.getInstance(PreferenceController)
+        try {
+            preferences.setOncourseServerDefaultTimezone('Australia/Sydney')
+            Assertions.assertEquals(AustralianState.NSW, service.publicHolidays().state)
+            Assertions.assertEquals(['Australia Day (NSW public holiday)'],
+                    service.check(LocalDate.parse('2121-01-27'), LocalDate.parse('2121-01-27'), null)*.referenceName)
+
+            preferences.setOncourseServerDefaultTimezone('Europe/London')
+            Assertions.assertNull(service.publicHolidays().state)
+            Assertions.assertEquals([], service.check(LocalDate.parse('2121-01-27'), LocalDate.parse('2121-01-27'), null))
+        } finally {
+            preferences.setOncourseServerDefaultTimezone(null)
+        }
     }
 
     @Test

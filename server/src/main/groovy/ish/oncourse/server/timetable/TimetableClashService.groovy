@@ -14,6 +14,7 @@ package ish.oncourse.server.timetable
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.api.dao.UnavailableRuleDao
 import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.server.cayenne.ContactUnavailableRuleRelation
@@ -53,13 +54,24 @@ class TimetableClashService {
     @Inject
     private UnavailableRuleDao unavailableRuleDao
 
+    @Inject
+    private PreferenceController preferenceController
+
+    /**
+     * @return the public holidays of the college's state, from the Default server time zone in Preferences > College
+     */
+    PublicHolidays publicHolidays() {
+        return PublicHolidays.of(preferenceController.oncourseServerDefaultTimezone)
+    }
+
     /**
      * Finds the clashes of sessions that start between {@code from} and {@code to}, both included.
      * A session's day is taken in its site time zone.
      *
      * The rules are the class timetable ones (see {@link ish.oncourse.server.api.v1.function.SessionValidator}):
      * sessions of the same class that overlap, rooms booked by two classes, tutors rostered twice,
-     * holidays the college has entered, and tutor, room, site and course unavailability.
+     * holidays the college has entered and the public holidays of the college's state ({@link #publicHolidays()}), and
+     * tutor, room, site and course unavailability.
      * Sessions of cancelled classes and sessions that have already finished are not checked.
      * Unlike the timetable, there is no limit on the number of clashes.
      *
@@ -67,13 +79,20 @@ class TimetableClashService {
      * @return the clashes sorted by date and time; a clash between two sessions is listed once
      */
     List<TimetableClash> check(LocalDate from, LocalDate to, Long siteId) {
+        return check(from, to, siteId, publicHolidays())
+    }
+
+    /**
+     * Finds the clashes as {@link #check(LocalDate, LocalDate, Long)} does, with the given public holidays.
+     */
+    List<TimetableClash> check(LocalDate from, LocalDate to, Long siteId, PublicHolidays publicHolidays) {
         if (from == null || to == null || from.isAfter(to)) {
             throw new IllegalArgumentException("Date range ${from} - ${to} is not valid.")
         }
 
         ObjectContext context = cayenneService.newContext
         List<Session> sessions = getSessions(context, from, to, siteId)
-        Timetable timetable = new Timetable(context, sessions, unavailableRuleDao.getHolidays(context))
+        Timetable timetable = new Timetable(context, sessions, unavailableRuleDao.getHolidays(context), publicHolidays)
 
         Map<List<Object>, TimetableClash> clashes = new LinkedHashMap<>()
         sessions.each { session ->
@@ -161,10 +180,33 @@ class TimetableClashService {
         clashingRules(timetable.getRules(course), start, end, timeZone)
                 .each { result << ruleClash(COURSE_UNAVAILABLE, session, course.id, course.name, it) }
 
-        clashingRules(timetable.holidays, start, end, timeZone)
-                .each { result << ruleClash(HOLIDAY, session, it.id, it.explanation, it) }
+        List<UnavailableRule> holidays = clashingRules(timetable.holidays, start, end, timeZone)
+        holidays.each { result << ruleClash(HOLIDAY, session, it.id, it.explanation, it) }
+        // a public holiday the college has entered as an all-day holiday too is listed once, as the college's holiday
+        if (!coversDay(holidays)) {
+            timetable.publicHolidays.clashing(start, end, timeZone)
+                    .each { result << publicHolidayClash(session, it) }
+        }
 
         return result
+    }
+
+    /**
+     * @return true if one of the holidays the college entered is a whole day
+     */
+    static boolean coversDay(List<UnavailableRule> holidays) {
+        return holidays.any { it.allDay }
+    }
+
+    private static TimetableClash publicHolidayClash(Session session, PublicHoliday holiday) {
+        return new TimetableClash(
+                type: HOLIDAY,
+                date: startDate(session),
+                session: TimetableClashSession.of(session),
+                referenceName: holiday.description,
+                ruleDescription: holiday.description,
+                publicHoliday: holiday
+        )
     }
 
     private static List<UnavailableRule> clashingRules(List<UnavailableRule> rules, Date start, Date end, TimeZone timeZone) {
@@ -230,7 +272,7 @@ class TimetableClashService {
      * Two sessions clash with each other, so the same clash is found when either of them is checked.
      */
     private static List<Object> key(TimetableClash clash) {
-        return [clash.type, clash.referenceId, clash.ruleId, sessionIds(clash)] as List<Object>
+        return [clash.type, clash.referenceId, clash.ruleId, clash.publicHoliday?.date, sessionIds(clash)] as List<Object>
     }
 
     private static List<Long> sessionIds(TimetableClash clash) {
@@ -244,14 +286,16 @@ class TimetableClashService {
     private static class Timetable {
 
         final List<UnavailableRule> holidays
+        final PublicHolidays publicHolidays
 
         private final Set<Session> checked
         private final Map<Long, List<TutorAttendance>> rostersByTutor
         private final Map<Long, List<Session>> bookingsByRoom
         private final Map<Persistent, List<UnavailableRule>> rules = new HashMap<>()
 
-        Timetable(ObjectContext context, List<Session> sessions, List<UnavailableRule> holidays) {
+        Timetable(ObjectContext context, List<Session> sessions, List<UnavailableRule> holidays, PublicHolidays publicHolidays) {
             this.holidays = holidays
+            this.publicHolidays = publicHolidays
             this.checked = new HashSet<>(sessions)
 
             Set<Contact> tutors = new LinkedHashSet<>()

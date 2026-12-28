@@ -212,6 +212,45 @@ class FreeRoomsAndTutorsToolsTest extends TestWithDatabase {
         }
     }
 
+    /**
+     * Public holidays of the college's state, from the Default server time zone in Preferences > College, are given
+     * with the holidays the college entered: Australia Day 2121 falls on a Sunday, so the NSW public holiday is on
+     * Monday 27 January.
+     */
+    @Test
+    void publicHolidaysOfTheCollegeState() {
+        loginAs(ADMIN_ID)
+        try {
+            preferences.setOncourseServerDefaultTimezone('Australia/Sydney')
+
+            Map roomsData = data(rooms('2121-01-27', '09:00', '10:00', ''))
+            Assertions.assertEquals([['Australia Day (NSW public holiday)']] * 3, (roomsData.sites as List<Map>)*.holidays)
+            Assertions.assertTrue((roomsData.publicHolidays as String).startsWith('Public holidays of NSW are checked too'),
+                    roomsData.publicHolidays as String)
+            Assertions.assertEquals(FindFreeRoomsTool.SOURCE, roomsData.source)
+
+            Map tutorsData = data(tutors('2121-01-27', '09:00', '10:00', '', ''))
+            Assertions.assertEquals(['Australia Day (NSW public holiday)'], tutorsData.holidays)
+            Assertions.assertTrue((tutorsData.publicHolidays as String).contains('Australia/Sydney'), tutorsData.publicHolidays as String)
+
+            // Christmas Day is a college holiday too: given once, as the college's
+            Assertions.assertEquals(['Christmas Day'], data(tutors('2120-12-25', '09:00', '10:00', '', '')).holidays)
+        } finally {
+            preferences.setOncourseServerDefaultTimezone(null)
+        }
+    }
+
+    @Test
+    void noPublicHolidaysWithoutTheCollegeTimeZone() {
+        loginAs(ADMIN_ID)
+
+        Map roomsData = data(rooms('2121-01-27', '09:00', '10:00', ''))
+
+        Assertions.assertEquals([null] * 3, (roomsData.sites as List<Map>)*.holidays)
+        Assertions.assertTrue((roomsData.publicHolidays as String).contains('isn\'t set'), roomsData.publicHolidays as String)
+        Assertions.assertNull(data(tutors('2121-01-27', '09:00', '10:00', '', '')).holidays)
+    }
+
     @Test
     void tutorByNameInSiteTimeZone() {
         loginAs(ADMIN_ID)
