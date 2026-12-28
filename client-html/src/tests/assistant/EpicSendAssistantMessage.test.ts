@@ -15,7 +15,7 @@ import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import { getLocation, navigate } from '../../js/constants/Navigation';
 import TestStore from '../../js/constants/Store';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
-import { AssistantApiMock, MOCK_CONVERSATION_ID } from '../../dev/mock/api/assistant/AssistantApiMock';
+import { AssistantApiMock, MOCK_CONVERSATION_ID, MOCK_SUGGESTIONS } from '../../dev/mock/api/assistant/AssistantApiMock';
 import {
   SEND_ASSISTANT_MESSAGE_FULFILLED,
   SEND_ASSISTANT_MESSAGE_REJECTED,
@@ -43,7 +43,12 @@ describe("Send a message to the onCourse Assistant epic", () => {
     processData: () => [
       {
         type: SEND_ASSISTANT_MESSAGE_FULFILLED,
-        payload: { conversationId: MOCK_CONVERSATION_ID, text: "Mock reply to: Create a course", replyId: expect.any(Number) }
+        payload: {
+          conversationId: MOCK_CONVERSATION_ID,
+          text: "Mock reply to: Create a course",
+          replyId: expect.any(Number),
+          suggestions: MOCK_SUGGESTIONS
+        }
       }
     ]
   }));
@@ -56,7 +61,7 @@ describe("Send a message to the onCourse Assistant epic", () => {
       processData: () => [
         {
           type: SEND_ASSISTANT_MESSAGE_FULFILLED,
-          payload: { conversationId: "c1", text: "Mock reply to: hi", replyId: expect.any(Number) }
+          payload: { conversationId: "c1", text: "Mock reply to: hi", replyId: expect.any(Number), suggestions: MOCK_SUGGESTIONS }
         }
       ]
     });

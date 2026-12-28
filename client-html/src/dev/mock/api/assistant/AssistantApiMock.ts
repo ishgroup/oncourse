@@ -14,6 +14,9 @@ import { parseJson, promiseResolve } from "../../MockAdapter";
 
 export const MOCK_CONVERSATION_ID = "mock-conversation";
 
+// the next steps a plain reply suggests, shown as chips under it
+export const MOCK_SUGGESTIONS = ["Show classes starting next week", "What else can you do?"];
+
 export const MOCK_REFUND_REPLY = "I can't issue refunds, but I've prefilled the refund screen for you to review.";
 
 /**
@@ -376,7 +379,7 @@ export function AssistantApiMock() {
     }
     replyId++;
     // a plain reply suggests next steps, shown as chips under it
-    const suggestions = cards.length ? [] : ["Show classes starting next week", "What else can you do?"];
+    const suggestions = cards.length ? [] : MOCK_SUGGESTIONS;
     const answer = {
       text: reply, replyId, ...cards.length ? { cards } : {}, ...suggestions.length ? { suggestions } : {}
     };
