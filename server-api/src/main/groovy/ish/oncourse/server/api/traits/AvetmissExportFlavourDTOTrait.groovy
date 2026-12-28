@@ -34,7 +34,7 @@ trait AvetmissExportFlavourDTOTrait {
                 return ExportJurisdiction.TAS
             case AvetmissExportFlavourDTO.SKILLS_VICTORIA:
                 return ExportJurisdiction.VIC
-            case AvetmissExportFlavourDTO.STARS_WA_:
+            case AvetmissExportFlavourDTO.WA_DTWD_STATE_STARS_:
                 return ExportJurisdiction.WA
             case AvetmissExportFlavourDTO.WA_RAPT:
                 return ExportJurisdiction.RAPT
@@ -67,7 +67,7 @@ trait AvetmissExportFlavourDTOTrait {
             case ExportJurisdiction.VIC:
                 return AvetmissExportFlavourDTO.SKILLS_VICTORIA
             case ExportJurisdiction.WA:
-                return AvetmissExportFlavourDTO.STARS_WA_
+                return AvetmissExportFlavourDTO.WA_DTWD_STATE_STARS_
             case ExportJurisdiction.RAPT:
                 return AvetmissExportFlavourDTO.WA_RAPT
             case ExportJurisdiction.NTVETPP:

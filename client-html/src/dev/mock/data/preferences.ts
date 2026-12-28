@@ -58,7 +58,7 @@ export function mockPreferences() {
         },
         {
           value: "9",
-          label: "STARS (WA)"
+          label: "WA DTWD (state STARS)"
         },
         {
           value: "10",

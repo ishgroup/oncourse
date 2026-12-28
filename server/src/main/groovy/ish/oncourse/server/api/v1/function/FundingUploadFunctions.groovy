@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import groovy.transform.CompileStatic
 import ish.oncourse.types.FundingStatus
 import ish.oncourse.server.api.BidiMap
+import ish.oncourse.server.api.v1.model.AvetmissExportFlavourDTO
 import ish.oncourse.server.api.v1.model.AvetmissExportSettingsDTO
 import ish.oncourse.server.api.v1.model.FundingStatusDTO
 import ish.oncourse.server.api.v1.model.FundingUploadDTO
@@ -25,6 +26,11 @@ import java.time.ZoneOffset
 
 @CompileStatic
 class FundingUploadFunctions {
+
+    /**
+     * WA label before it was renamed. Settings of older exports are stored with it, so it must still be recognised.
+     */
+    private static final String OLD_WA_FLAVOUR_LABEL = 'STARS (WA)'
 
     static final BidiMap<FundingStatus, FundingStatusDTO> fundingUploadStatusMap = new BidiMap<FundingStatus, FundingStatusDTO>() {{
         put(FundingStatus.EXPORTED, FundingStatusDTO.UNKNOWN)
@@ -40,10 +46,22 @@ class FundingUploadFunctions {
             it.status = fundingUploadStatusMap[dbObj.status]
             it.systemUser = "$dbObj.systemUser.firstName $dbObj.systemUser.lastName"
             it.outcomesCount = dbObj.outcomeCount.toInteger()
-            it.settings = dbObj.settings ? new ObjectMapper().readValue(dbObj.settings, AvetmissExportSettingsDTO) : null as AvetmissExportSettingsDTO
+            it.settings = parseSettings(dbObj.settings)
             it.lastSettings = lastSettings
             it
         }
+    }
+
+    static AvetmissExportSettingsDTO parseSettings(String json) {
+        if (!json) {
+            return null
+        }
+        ObjectMapper mapper = new ObjectMapper()
+        AvetmissExportSettingsDTO settings = mapper.readValue(json, AvetmissExportSettingsDTO)
+        if (mapper.readTree(json).path('flavour').asText() == OLD_WA_FLAVOUR_LABEL) {
+            settings.flavour = AvetmissExportFlavourDTO.WA_DTWD_STATE_STARS_
+        }
+        settings
     }
 
     static ValidationErrorDTO validateStatus(FundingStatusDTO status) {
