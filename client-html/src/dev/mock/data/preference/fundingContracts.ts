@@ -53,7 +53,7 @@ export function mockFundingContracts() {
       "id": 9,
       "active": false,
       "name": "STARS (WA)",
-      "flavour": "STARS (WA)",
+      "flavour": "WA DTWD (state STARS)",
       "created": "2017-08-08T06:30:00.000Z",
       "modified": "2017-08-08T06:30:00.000Z"
     },

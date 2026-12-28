@@ -65,10 +65,10 @@ public enum ExportJurisdiction implements DisplayableExtendedEnumeration<Integer
 	VIC(8, "Skills Victoria"),
 
 	/**
-	 * STARS (WA)
+	 * WA DTWD (state STARS)
 	 */
 	@API
-	WA(9, "STARS (WA)"),
+	WA(9, "WA DTWD (state STARS)"),
 
 	@Deprecated
 	AQTF(10, "AQTF Competency Completions"),
