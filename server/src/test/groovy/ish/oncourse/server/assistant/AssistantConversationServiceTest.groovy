@@ -10,6 +10,7 @@ package ish.oncourse.server.assistant
 
 import groovy.transform.CompileDynamic
 import groovy.transform.CompileStatic
+import ish.common.types.Mask
 import ish.DatabaseSetup
 import ish.TestWithDatabase
 import ish.oncourse.server.ICayenneService
@@ -440,6 +441,59 @@ class AssistantConversationServiceTest extends TestWithDatabase {
 
         preferences.setAssistantAdminOnly(false)
         Assertions.assertEquals('Hello from fake', service.send(null, 'Create a course').text)
+    }
+
+    /**
+     * Open to all users, a user whose role has View on the assistant gets the tools of Guidance only, without its
+     * note, and no proposals in the system prompt; with Edit, the propose tools too. Hide refuses the user.
+     */
+    @Test
+    void roleSetsWhichToolsTheModelIsOffered() {
+        preferences.setAssistantAdminOnly(false)
+        loginAs(ANN_ID)
+        AssistantRolePermissions roles = new AssistantRolePermissions(mask: Mask.VIEW)
+        AssistantConversationService byRole = roleService(roles, fake, toolLoop(new FakeTool(),
+                new FakeTool(name: 'propose_tool', kind: AssistantToolKind.PROPOSE)))
+
+        byRole.send(null, 'Raise the fee of ATT1-123 to 250', false)
+
+        ModelRequest viewOnly = fake.requests[0]
+        Assertions.assertEquals(['fake_tool'], viewOnly.tools*.name)
+        Assertions.assertEquals(AssistantConversationService.SYSTEM_PROMPT, viewOnly.systemPrompt)
+        Assertions.assertEquals([ModelMessage.user('Raise the fee of ATT1-123 to 250')], viewOnly.messages)
+
+        roles.mask = Mask.VIEW | Mask.EDIT
+        byRole.send(null, 'Raise the fee of ATT1-123 to 250', false)
+
+        ModelRequest edit = fake.requests[1]
+        Assertions.assertEquals(['fake_tool', 'propose_tool'], edit.tools*.name)
+        Assertions.assertEquals(AssistantConversationService.SYSTEM_PROMPT + AssistantConversationService.PROPOSE_PROMPT,
+                edit.systemPrompt)
+
+        roles.mask = Mask.NONE
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { byRole.send(null, 'Create a course') }
+        assertError(403, AssistantConversationService.NOT_AVAILABLE_MSG) { byRole.currentConversation() }
+        Assertions.assertEquals(2, fake.requests.size())
+    }
+
+    @Test
+    void replyAfterTheRoleHidTheAssistantIsNotKept() {
+        preferences.setAssistantAdminOnly(false)
+        loginAs(ANN_ID)
+        AssistantRolePermissions roles = new AssistantRolePermissions()
+        AssistantModelProvider hides = { ModelRequest request ->
+            roles.mask = Mask.NONE
+            return new ModelReply('Late reply')
+        } as AssistantModelProvider
+
+        Assertions.assertEquals('Late reply', roleService(roles, hides, toolLoop()).send(null, 'Create a course').text)
+        Assertions.assertEquals(0, store.size())
+    }
+
+    private AssistantConversationService roleService(AssistantRolePermissions roles, AssistantModelProvider provider,
+                                                     AssistantToolLoop loop) {
+        return new AssistantConversationService(preferences, new AssistantAccess(preferences, roles), users, provider,
+                store, new AssistantRateLimiter(100), injector.getInstance(ICayenneService), loop, usageService())
     }
 
     @Test

@@ -12,7 +12,7 @@
 package ish.oncourse.server.security.api.permission.custom
 
 import groovy.transform.CompileStatic
-import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantAccess
 import ish.oncourse.server.assistant.AssistantConversationService
 import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.cayenne.SystemUser
@@ -21,8 +21,9 @@ import ish.oncourse.server.security.api.permission.ResourcePermission
 import ish.oncourse.server.services.ISystemUserService
 
 /**
- * Lets the request through only when the onCourse Assistant is available to the current user:
- * the assistant is enabled and either open to all users or the user has the Admin toggle on.
+ * Lets the request through only when the onCourse Assistant is available to the current user: the assistant is
+ * enabled, and the user has the Admin toggle on or it is open to all users and the user's role doesn't hide it
+ * (Security > User roles, onCourse Assistant).
  * A refused user's conversations are dropped, so they don't come back when the assistant is available to them again,
  * for example after their Admin toggle was turned off and on.
  */
@@ -37,8 +38,7 @@ class AssistantAvailablePermission extends ResourcePermission {
     @Override
     PermissionCheckingResult check() {
         SystemUser user = injector.getInstance(ISystemUserService).currentUser
-        PreferenceController preferenceController = injector.getInstance(PreferenceController)
-        if (user != null && preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+        if (user != null && injector.getInstance(AssistantAccess).isAvailableTo(user)) {
             return PermissionCheckingResult.successful()
         }
         if (user != null) {

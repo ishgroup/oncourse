@@ -13,10 +13,12 @@ package ish.oncourse.server.preference
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.google.inject.Inject
+import com.google.inject.Injector
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantAccess
 import ish.oncourse.server.api.v1.model.PreferenceEnumDTO
 import ish.oncourse.server.api.v1.model.TableModelDTO
 import ish.oncourse.server.cayenne.Account
@@ -51,6 +53,11 @@ class UserPreferenceService {
 
     @Inject
     private PreferenceController preferenceController
+
+    // the onCourse Assistant's access is looked up when it is read, as it needs the permission service, which not
+    // every injector of this service binds
+    @Inject
+    private Injector injector
 
     @Inject
     private LicenseService licenseService
@@ -191,7 +198,8 @@ class UserPreferenceService {
             case PreferenceEnumDTO.ISH_DISPLAY_EXTENDEDSEARCHTYPES:
                 return preferenceController.getExtendedSearchTypesAllowed()
             case PreferenceEnumDTO.ONCOURSE_ASSISTANT_AVAILABLE:
-                return String.valueOf(preferenceController.isAssistantAvailableTo(Boolean.TRUE == userService.currentUser?.isAdmin))
+                // the settings, the Admin toggle and the user's role: the button shows only when the API lets them in
+                return String.valueOf(injector.getInstance(AssistantAccess).isAvailableTo(userService.currentUser))
             case PreferenceEnumDTO.ISH_DISPLAY_RECORDNAVIGATIONLEFT:
                 return preferenceController.getRecordNavigationLeft()
             default:

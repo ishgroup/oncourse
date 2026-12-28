@@ -11,6 +11,7 @@ package ish.oncourse.server.preference
 import com.google.inject.AbstractModule
 import com.google.inject.Guice
 import groovy.transform.CompileStatic
+import ish.common.types.Mask
 import ish.math.context.MoneyContext
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
@@ -20,6 +21,7 @@ import ish.oncourse.server.api.v1.model.SystemPreferenceDTO
 import ish.oncourse.server.api.v1.model.UserPreferenceDTO
 import ish.oncourse.server.api.v1.service.impl.PreferenceApiImpl
 import ish.oncourse.server.api.v1.service.impl.UserPreferenceApiImpl
+import ish.oncourse.server.assistant.AssistantRolePermissions
 import ish.oncourse.server.cayenne.Preference
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.integration.EventService
@@ -91,6 +93,9 @@ class AssistantPreferencesTest {
     }
 
     private InMemoryPreferenceController controller = new InMemoryPreferenceController()
+
+    // the users' roles, for the assistant's access key
+    private AssistantRolePermissions roles = new AssistantRolePermissions()
 
     @Test
     void missingPreferencesReadAsDefaults() {
@@ -257,6 +262,22 @@ class AssistantPreferencesTest {
         Assertions.assertEquals([(AVAILABLE): 'false'], userPreferenceApi(user(true)).get(AVAILABLE))
     }
 
+    /**
+     * Open to all users, the button shows to a user whose role has View or Edit on the assistant, not Hide.
+     */
+    @Test
+    void userPreferenceApiReturnsAvailabilityForTheUsersRole() {
+        controller.setAssistantEnabled(true)
+        controller.setAssistantAdminOnly(false)
+
+        roles.mask = Mask.VIEW
+        Assertions.assertEquals([(AVAILABLE): 'true'], userPreferenceApi(user(false)).get(AVAILABLE))
+
+        roles.mask = Mask.NONE
+        Assertions.assertEquals([(AVAILABLE): 'false'], userPreferenceApi(user(false)).get(AVAILABLE))
+        Assertions.assertEquals([(AVAILABLE): 'true'], userPreferenceApi(user(true)).get(AVAILABLE))
+    }
+
     @Test
     void userPreferenceApiDoesNotChangeAvailability() {
         ICayenneService cayenneService = mock(ICayenneService)
@@ -322,7 +343,7 @@ class AssistantPreferencesTest {
                 bind(ISystemUserService).toInstance(userService)
                 bind(ICayenneService).toInstance(cayenneService)
                 bind(LicenseService).toInstance(mock(LicenseService))
-                bind(IPermissionService).toInstance(mock(IPermissionService))
+                bind(IPermissionService).toInstance(roles)
             }
         }).getInstance(UserPreferenceApiImpl)
     }

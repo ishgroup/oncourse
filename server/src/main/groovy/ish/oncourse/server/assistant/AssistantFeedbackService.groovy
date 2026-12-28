@@ -38,15 +38,23 @@ class AssistantFeedbackService {
     static final String TOO_LONG_COMMENT_MSG = "A comment can't be longer than ${MAX_COMMENT_LENGTH} characters".toString()
     static final String UNKNOWN_REPLY_MSG = 'The reply to rate was not found'
 
-    private final PreferenceController preferenceController
+    private final AssistantAccess access
     private final ISystemUserService systemUserService
     private final AssistantConversationStore conversationStore
     private final AssistantUsageService usageService
 
-    @Inject
+    /**
+     * With every role at the default level of the assistant's access key: see {@link AssistantAccess#withDefaultRoles}.
+     */
     AssistantFeedbackService(PreferenceController preferenceController, ISystemUserService systemUserService,
                              AssistantConversationStore conversationStore, AssistantUsageService usageService) {
-        this.preferenceController = preferenceController
+        this(AssistantAccess.withDefaultRoles(preferenceController), systemUserService, conversationStore, usageService)
+    }
+
+    @Inject
+    AssistantFeedbackService(AssistantAccess access, ISystemUserService systemUserService,
+                             AssistantConversationStore conversationStore, AssistantUsageService usageService) {
+        this.access = access
         this.systemUserService = systemUserService
         this.conversationStore = conversationStore
         this.usageService = usageService
@@ -65,7 +73,7 @@ class AssistantFeedbackService {
             throw new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build())
         }
         // AssistantAvailablePermission refuses the request first
-        if (!preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+        if (!access.isAvailableTo(user)) {
             EntityValidator.throwForbiddenErrorException(null, null, AssistantConversationService.NOT_AVAILABLE_MSG)
         }
         if (helpful == null) {

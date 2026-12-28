@@ -138,7 +138,7 @@ const AssistantFormBase = props => {
         <SettingRow
           name={formModel.AssistantAdminOnly.uniqueKey}
           title={$t('available_to')}
-          description={adminOnly ? $t('users_with_the_admin_toggle_on') : $t('all_users_within_their_existing_permissions')}
+          description={adminOnly ? $t('users_with_the_admin_toggle_on') : $t('all_users_whose_role_allows_it_in_user_roles')}
           badge={<span className={classes.badge}>{$t('pilot')}</span>}
         />
         <SettingRow

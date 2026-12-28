@@ -78,7 +78,7 @@ describe('Assistant preferences form', () => {
     fireEvent.click(screen.getByLabelText('Available to'));
 
     expect(screen.getByLabelText('Available to')).not.toBeChecked();
-    expect(screen.getByText('All users, within their existing permissions')).toBeInTheDocument();
+    expect(screen.getByText('All users whose role allows it in Security > User roles, within their existing permissions')).toBeInTheDocument();
     expect(screen.queryByText('Users with the Admin toggle on')).not.toBeInTheDocument();
   });
 

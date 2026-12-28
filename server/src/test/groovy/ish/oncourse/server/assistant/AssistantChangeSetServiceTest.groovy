@@ -17,6 +17,8 @@ import com.google.inject.Provider
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
+import ish.common.types.KeyCode
+import ish.common.types.Mask
 import ish.common.types.SystemEventType
 import ish.math.Money
 import ish.oncourse.common.SystemEvent
@@ -34,6 +36,7 @@ import ish.oncourse.server.assistant.tool.AssistantToolExecutor
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.ACLRole
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.ClassCost
 import ish.oncourse.server.cayenne.CourseClass
@@ -499,6 +502,37 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         ClientErrorException expired = Assertions.assertThrows(ClientErrorException, { service.confirm(changeSet.id) } as Executable)
         Assertions.assertEquals(404, expired.response.status)
         assertFees('220.00', '220.00', '220.00')
+    }
+
+    /**
+     * Bella's role was lowered to View on the onCourse Assistant after the proposal: she can't confirm it or undo a
+     * change any more, and nothing changes, but she can still cancel it.
+     */
+    @Test
+    void roleWithViewOnTheAssistantCantConfirmOrUndo() {
+        AssistantChangeSet changeSet = proposed(BELLA_ID, CLASSES, '250.00')
+        AssistantAccess access = new AssistantAccess(preferences, permissionService)
+        // her role has no setting for the assistant, so the default: Edit
+        Assertions.assertEquals(AssistantAccess.Level.EDIT, access.levelOf(users.currentUser))
+
+        ObjectContext context = cayenneService.newContext
+        ACLAccessKey assistant = context.newObject(ACLAccessKey)
+        assistant.role = SelectById.query(ACLRole, 10L).selectOne(context)
+        assistant.keycode = KeyCode.ASSISTANT
+        assistant.mask = Mask.VIEW
+        context.commitChanges()
+        loginAs(BELLA_ID)
+        AssistantChangeSetService byRole = new AssistantChangeSetService(access, users, store, registry, config, cayenneService)
+
+        [{ byRole.confirm(changeSet.id) }, { byRole.undo(changeSet.id) }].each { Closure decide ->
+            ClientErrorException refused = Assertions.assertThrows(ClientErrorException, decide as Executable)
+            Assertions.assertEquals(403, refused.response.status)
+            Assertions.assertEquals(AssistantAccess.VIEW_ONLY_MSG, message(refused))
+        }
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, changeSet.status)
+        assertFees('220.00', '220.00', '220.00')
+
+        Assertions.assertEquals(AssistantChangeSet.Status.CANCELLED, byRole.cancel(changeSet.id).status)
     }
 
     @Test

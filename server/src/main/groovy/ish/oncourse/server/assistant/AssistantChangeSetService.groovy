@@ -91,18 +91,28 @@ class AssistantChangeSetService {
     static final int MAX_FAILURES = 5
     static final int MAX_FAILURE_LENGTH = 200
 
-    private final PreferenceController preferenceController
+    private final AssistantAccess access
     private final ISystemUserService systemUserService
     private final AssistantConversationStore conversationStore
     private final AssistantToolRegistry registry
     private final AssistantConfig config
     private final ICayenneService cayenneService
 
-    @Inject
+    /**
+     * With every role at the default level of the assistant's access key: see {@link AssistantAccess#withDefaultRoles}.
+     */
     AssistantChangeSetService(PreferenceController preferenceController, ISystemUserService systemUserService,
                               AssistantConversationStore conversationStore, AssistantToolRegistry registry,
                               AssistantConfig config, ICayenneService cayenneService) {
-        this.preferenceController = preferenceController
+        this(AssistantAccess.withDefaultRoles(preferenceController), systemUserService, conversationStore, registry,
+                config, cayenneService)
+    }
+
+    @Inject
+    AssistantChangeSetService(AssistantAccess access, ISystemUserService systemUserService,
+                              AssistantConversationStore conversationStore, AssistantToolRegistry registry,
+                              AssistantConfig config, ICayenneService cayenneService) {
+        this.access = access
         this.systemUserService = systemUserService
         this.conversationStore = conversationStore
         this.registry = registry
@@ -117,7 +127,7 @@ class AssistantChangeSetService {
      * @return the change set, applied
      */
     AssistantChangeSet confirm(String changeSetId) {
-        AssistantChangeSet changeSet = find(changeSetId)
+        AssistantChangeSet changeSet = find(changeSetId, true)
         if (!config.dataChanges) {
             EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
         }
@@ -391,7 +401,7 @@ class AssistantChangeSetService {
      * @return the change set, undone
      */
     AssistantChangeSet undo(String changeSetId) {
-        AssistantChangeSet changeSet = find(changeSetId)
+        AssistantChangeSet changeSet = find(changeSetId, true)
         if (!config.dataChanges) {
             EntityValidator.throwForbiddenErrorException(null, null, DATA_CHANGES_OFF_MSG)
         }
@@ -596,13 +606,26 @@ class AssistantChangeSetService {
      * @return the current user's change set of this login session, once checked that the assistant is available to them
      */
     private AssistantChangeSet find(String changeSetId) {
+        return find(changeSetId, false)
+    }
+
+    /**
+     * @param changes true to Confirm or Undo the change set: only users whose role has Edit on the assistant may,
+     * as the role may have been lowered to View since the proposal
+     * @return the current user's change set of this login session, once checked that the assistant is available to them
+     */
+    private AssistantChangeSet find(String changeSetId, boolean changes) {
         SystemUser user = systemUserService.currentUser
         if (user == null) {
             throw new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build())
         }
         // AssistantAvailablePermission refuses the request first
-        if (!preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+        AssistantAccess.Level level = access.levelOf(user)
+        if (!level.available) {
             EntityValidator.throwForbiddenErrorException(null, null, AssistantConversationService.NOT_AVAILABLE_MSG)
+        }
+        if (changes && !level.mayPropose) {
+            EntityValidator.throwForbiddenErrorException(null, null, AssistantAccess.VIEW_ONLY_MSG)
         }
         AssistantChangeSet changeSet = conversationStore.findChangeSet(changeSetId, user.id, systemUserService.currentSessionId)
         if (changeSet == null) {

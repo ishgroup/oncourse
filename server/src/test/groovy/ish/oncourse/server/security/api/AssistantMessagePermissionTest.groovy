@@ -11,8 +11,11 @@ package ish.oncourse.server.security.api
 import com.google.inject.AbstractModule
 import com.google.inject.Guice
 import groovy.transform.CompileStatic
+import ish.common.types.KeyCode
+import ish.common.types.Mask
 import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.AssistantConversationStore
+import ish.oncourse.server.assistant.AssistantRolePermissions
 import ish.oncourse.server.preference.AssistantPreferencesTest
 import ish.oncourse.server.services.ISystemUserService
 import org.junit.jupiter.api.Assertions
@@ -54,6 +57,9 @@ class AssistantMessagePermissionTest {
 
     private AssistantConversationStore conversations = new AssistantConversationStore()
 
+    // the users' roles, for the assistant's access key
+    private AssistantRolePermissions roles = new AssistantRolePermissions()
+
     private IPermissionService permissionService
 
     @BeforeAll
@@ -65,12 +71,14 @@ class AssistantMessagePermissionTest {
         ISystemUserService users = userService
         PreferenceController controller = preferences
         AssistantConversationStore store = conversations
+        IPermissionService rolePermissions = roles
         permissionService = factory.createPermissionService(Guice.createInjector(new AbstractModule() {
             @Override
             protected void configure() {
                 bind(ISystemUserService).toInstance(users)
                 bind(PreferenceController).toInstance(controller)
                 bind(AssistantConversationStore).toInstance(store)
+                bind(IPermissionService).toInstance(rolePermissions)
             }
         }))
     }
@@ -78,6 +86,7 @@ class AssistantMessagePermissionTest {
     @BeforeEach
     void resetPreferences() {
         preferences.values.clear()
+        roles.mask = KeyCode.ASSISTANT.defaultValueMask
     }
 
     @Test
@@ -94,6 +103,23 @@ class AssistantMessagePermissionTest {
         preferences.setAssistantAdminOnly(false)
         userService.currentUser.setIsAdmin(false)
 
+        assertAllowed()
+    }
+
+    @Test
+    void roleWithViewCanSendAndRoleWithHideCannot() {
+        preferences.setAssistantEnabled(true)
+        preferences.setAssistantAdminOnly(false)
+        userService.currentUser.setIsAdmin(false)
+
+        roles.mask = Mask.VIEW
+        assertAllowed()
+
+        roles.mask = Mask.NONE
+        assertRefused()
+
+        // admins whatever their role
+        userService.currentUser.setIsAdmin(true)
         assertAllowed()
     }
 
