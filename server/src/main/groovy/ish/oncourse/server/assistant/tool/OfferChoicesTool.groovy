@@ -34,7 +34,7 @@ import javax.ws.rs.WebApplicationException
 import java.time.format.DateTimeFormatter
 
 /**
- * A-23: when a request is ambiguous between records, e.g. "Which campus: Sydney or Parramatta?", shows the records
+ * A-23: when a request is ambiguous between records, e.g. "Which campus: Sydney or Newcastle?", shows the records
  * that match as choices under the reply, and the user clicks one. The model gives only the entity and an AQL search of
  * the candidates: the records are looked up as the user, and every label is built here from a record, so the model
  * never offers an option that no record backs (L-06). A choice sends the label with the record's reference as the
