@@ -378,7 +378,9 @@ qualification, not on training.gov.au. Fees, units and other course details aren
     }
 
     static List<String> words(String text, int most) {
-        return (text ?: '').split(/[^\p{L}\p{N}]+/).findAll { String it -> it }.take(most) as List<String>
+        List<String> all = (text ?: '').split(/[^\p{L}\p{N}]+/).findAll { String it -> it } as List<String>
+        // List.take(n) sizes its result by n, so take(Integer.MAX_VALUE) runs out of memory: cut only a longer list
+        return all.size() > most ? all.take(most) : all
     }
 
     private static String qualificationOf(Map<String, Object> input) {
