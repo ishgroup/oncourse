@@ -38,6 +38,7 @@ import ish.oncourse.server.assistant.tool.AssistantToolRegistry
 import ish.oncourse.server.assistant.tool.CountRecordsTool
 import ish.oncourse.server.assistant.tool.FilterListTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
+import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.SavedFind
@@ -207,6 +208,116 @@ class AssistantSavedFilterTest extends TestWithDatabase {
         Assertions.assertEquals(409, again.response.status)
         // the dataset's filter and this one
         Assertions.assertEquals(2, filterCount())
+    }
+
+    /**
+     * Undo (A-21) deletes the filter the assistant saved, while it is as saved, audited as a delete by the assistant.
+     * Nothing is ever restored: a proposal never replaces a filter, as a name the list has is refused.
+     */
+    @Test
+    void undoDeletesTheSavedFilter() {
+        AssistantChangeSet changeSet = proposed(FIONA_ID, AQL, NAME, false)
+        service.confirm(changeSet.id)
+        Long id = Cayenne.longPKForObject(savedFilter(NAME))
+        Assertions.assertTrue(changeSet.undoable)
+
+        AssistantChangeSet undone = service.undo(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, undone.status)
+        Assertions.assertNull(savedFilter(NAME))
+        // the dataset's filter only
+        Assertions.assertEquals(1, filterCount())
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        Audit deleted = ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq('SavedFind'))
+                .and(Audit.ENTITY_ID.eq(id))
+                .and(Audit.ACTION.eq(AuditAction.DELETE))
+                .selectOne(cayenneService.newContext)
+        Assertions.assertEquals(AuditSource.ASSISTANT, deleted.source)
+        Assertions.assertEquals(changeSet.id, deleted.changeSetRef)
+    }
+
+    /**
+     * A filter changed since it was saved is someone's work: Undo is refused, saying why, and deletes nothing.
+     */
+    @Test
+    void undoIsRefusedOnceTheFilterChanged() {
+        AssistantChangeSet changeSet = proposed(FIONA_ID, AQL, NAME, false)
+        service.confirm(changeSet.id)
+        ObjectContext other = cayenneService.newContext
+        SavedFind saved = ObjectSelect.query(SavedFind).where(SavedFind.NAME.eq(NAME)).selectOne(other)
+        saved.aqlExpressionString = 'isCancelled is false'
+        other.commitChanges()
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(ProposeSavedFilterTool.UNDO_CHANGED, (refused.response.entity as AssistantChangeSetResultDTO).errorMessage)
+        Assertions.assertFalse(changeSet.undoable)
+        Assertions.assertNotNull(savedFilter(NAME))
+    }
+
+    /**
+     * "Undo that": the model's tool shows the review card of the latest change of the conversation again, with its
+     * Undo, and undoes nothing; once it can't be undone, there is no card and the model is told why.
+     */
+    @Test
+    void undoThatShowsTheCardOfTheLatestChangeAndUndoesNothing() {
+        UndoLastChangeTool undoTool = new UndoLastChangeTool(config)
+        registry = new AssistantToolRegistry([tool as AssistantTool, undoTool as AssistantTool])
+        executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
+        service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
+        loginAs(FIONA_ID)
+        AssistantConversationStore.Conversation conversation = store.start(FIONA_ID, SESSION)
+        store.save(conversation)
+        AssistantRequest request = new AssistantRequest(FIONA_ID, SESSION, 'Undo that', conversation.id)
+        ModelToolCall undoCall = new ModelToolCall('call-2', UndoLastChangeTool.NAME, [:] as Map<String, Object>)
+
+        // nothing confirmed in the conversation yet
+        List<AssistantCard> none = []
+        ModelToolResult nothing = executor.execute(undoCall, false, new AssistantToolExecutor.RoleCache(), none, request)
+        Assertions.assertFalse(nothing.error, nothing.content)
+        Assertions.assertTrue(nothing.content.contains('Nothing to undo'), nothing.content)
+        Assertions.assertTrue(none.empty)
+
+        List<AssistantCard> proposal = []
+        executor.execute(call(AQL, NAME, false), false, new AssistantToolExecutor.RoleCache(), proposal,
+                new AssistantRequest(FIONA_ID, SESSION, REQUEST, conversation.id))
+        AssistantChangeSet changeSet = proposal[0].changeSet
+        service.confirm(changeSet.id)
+
+        List<AssistantCard> cards = []
+        ModelToolResult offered = executor.execute(undoCall, false, new AssistantToolExecutor.RoleCache(), cards, request)
+
+        Assertions.assertFalse(offered.error, offered.content)
+        Assertions.assertTrue(offered.content.contains(AssistantToolExecutor.UNDO_OFFERED), offered.content)
+        Assertions.assertEquals(1, cards.size())
+        Assertions.assertTrue(cards[0].reviewCard)
+        Assertions.assertTrue(cards[0].undoOffer)
+        Assertions.assertSame(changeSet, cards[0].changeSet)
+        // nothing undone: only the user's click on Undo does it
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, changeSet.status)
+        Assertions.assertNotNull(savedFilter(NAME))
+        // dropping the reply's proposals leaves the change it offers to undo as it is
+        executor.discardProposals(cards)
+        Assertions.assertSame(changeSet, store.findChangeSet(changeSet.id, FIONA_ID, SESSION))
+
+        // the input is checked: the tool takes none
+        ModelToolResult withInput = executor.execute(new ModelToolCall('call-3', UndoLastChangeTool.NAME, [id: changeSet.id] as Map<String, Object>),
+                false, new AssistantToolExecutor.RoleCache(), [], request)
+        Assertions.assertTrue(withInput.error)
+
+        // once undone, saying so, without a card
+        service.undo(changeSet.id)
+        List<AssistantCard> after = []
+        ModelToolResult undone = executor.execute(undoCall, false, new AssistantToolExecutor.RoleCache(), after, request)
+        Assertions.assertTrue(undone.content.contains(AssistantChangeSetService.UNDONE_MSG), undone.content)
+        Assertions.assertTrue(after.empty)
+
+        // another conversation has nothing to undo
+        ModelToolResult other = executor.execute(undoCall, false, new AssistantToolExecutor.RoleCache(), [],
+                new AssistantRequest(FIONA_ID, SESSION, 'Undo that', 'another-conversation'))
+        Assertions.assertTrue(other.content.contains('Nothing to undo'), other.content)
     }
 
     @Test

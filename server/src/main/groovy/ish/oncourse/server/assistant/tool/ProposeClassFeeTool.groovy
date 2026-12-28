@@ -513,6 +513,14 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         return null
     }
 
+    /**
+     * Undo writes the same records as Confirm, so it needs the same permissions.
+     */
+    @Override
+    String undoRefusal(AssistantChangeSet changeSet) {
+        return refusal(changeSet)
+    }
+
     @Override
     boolean apply(AssistantChangeSet changeSet, ObjectContext context) {
         DataContext dataContext = context as DataContext

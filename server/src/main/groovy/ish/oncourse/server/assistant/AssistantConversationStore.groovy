@@ -140,6 +140,9 @@ class AssistantConversationStore {
     private long saves
     // guarded by this: the proposed change sets by id, oldest first
     private final Map<String, AssistantChangeSet> changeSets = new LinkedHashMap<>()
+    // guarded by this: the change set applied last in each kept conversation, by conversation id, for "Undo that". Kept
+    // while its conversation is, even once it can't be undone any more, so that the assistant can say why
+    private final Map<String, AssistantChangeSet> latestApplied = new HashMap<>()
 
     /**
      * Returns the user's conversation with this id in this login session, or null when there is no id,
@@ -214,6 +217,7 @@ class AssistantConversationStore {
     synchronized void clearForUser(Long userId) {
         conversations.values().removeIf { Conversation it -> it.userId == userId }
         dropChangeSets { AssistantChangeSet it -> it.userId == userId }
+        latestApplied.values().removeIf { AssistantChangeSet it -> it.userId == userId }
         for (Iterator<Conversation> it = inUse.iterator(); it.hasNext();) {
             Conversation conversation = it.next()
             if (conversation.userId == userId) {
@@ -283,6 +287,28 @@ class AssistantConversationStore {
         return changeSet
     }
 
+    /**
+     * Notes the change set as the latest one applied in its conversation, if the conversation is kept.
+     */
+    synchronized void applied(AssistantChangeSet changeSet) {
+        if (changeSet.conversationId != null && conversations.containsKey(changeSet.conversationId)) {
+            latestApplied.put(changeSet.conversationId, changeSet)
+        }
+    }
+
+    /**
+     * Returns the change set applied last in the user's conversation in this login session, whatever it is now, e.g.
+     * undone or no longer undoable; null if none was applied in it, or it isn't the user's conversation of this login
+     * session. Without a login session nothing matches, as for {@link #findChangeSet}.
+     */
+    synchronized AssistantChangeSet latestApplied(String conversationId, Long userId, String sessionId) {
+        AssistantChangeSet changeSet = conversationId ? latestApplied.get(conversationId) : null
+        if (changeSet == null || changeSet.userId != userId || sessionId == null || changeSet.sessionId != sessionId) {
+            return null
+        }
+        return changeSet
+    }
+
     synchronized int changeSetCount(Long userId) {
         return changeSets.values().count { AssistantChangeSet it -> it.userId == userId } as int
     }
@@ -319,6 +345,7 @@ class AssistantConversationStore {
      */
     private void remove(Conversation conversation) {
         conversations.remove(conversation.id)
+        latestApplied.remove(conversation.id)
         dropChangeSets { AssistantChangeSet it -> it.conversationId == conversation.id }
     }
 

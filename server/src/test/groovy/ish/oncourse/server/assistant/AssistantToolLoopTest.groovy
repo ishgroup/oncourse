@@ -43,6 +43,7 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.function.Executable
@@ -294,17 +295,18 @@ class AssistantToolLoopTest {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config), new UndoLastChangeTool(config))
 
         List<ModelTool> offered = production.definitions(false, true)
 
-        Assertions.assertEquals(17, offered.size())
+        Assertions.assertEquals(18, offered.size())
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 offered.findAll { ModelTool it -> it.strict }*.name)
-        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME,
+                                 UndoLastChangeTool.NAME],
                 offered.findAll { ModelTool it -> !it.strict }*.name)
         // the schema stays as it was: every property required, no others
         offered.each { ModelTool it -> Assertions.assertEquals(it.properties.keySet().toList(), it.required, it.name) }
@@ -323,20 +325,21 @@ class AssistantToolLoopTest {
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config), new UndoLastChangeTool(config))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME,
-                                 ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+                                 ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME,
+                                 UndoLastChangeTool.NAME],
                 production.tools*.name)
         // Confirm is never a tool: only the user confirms a change, through the REST API
         Assertions.assertFalse(production.tools.any { AssistantTool it -> it.name.contains('confirm') || it.name.contains('apply') })
 
         // the propose tools change no records until the user confirms: they only build change sets, never run,
         // and are offered only while the server allows data changes, off by default
-        List<AssistantTool> proposing = production.tools.findAll { AssistantTool it -> it.kind == AssistantToolKind.PROPOSE }
+        List<AssistantTool> proposing = production.tools.findAll { AssistantTool it -> it.kind == AssistantToolKind.PROPOSE && it.name != UndoLastChangeTool.NAME }
         Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME], proposing*.name)
         proposing.each { AssistantTool tool ->
             Assertions.assertTrue(tool instanceof AssistantProposeTool, tool.name)
@@ -348,6 +351,15 @@ class AssistantToolLoopTest {
             Assertions.assertThrows(UnsupportedOperationException, { tool.run([:]) } as Executable)
         }
         Assertions.assertFalse(production.definitions(true)*.name.contains(ProposeClassFeeTool.NAME))
+        // "Undo that" only shows the card again, for the user to click its Undo: it undoes nothing, and is offered only
+        // while the server allows data changes and Guidance only is off, as the propose tools
+        AssistantTool undoLastChange = production.find(UndoLastChangeTool.NAME)
+        Assertions.assertEquals(AssistantToolKind.PROPOSE, undoLastChange.kind)
+        Assertions.assertFalse(undoLastChange instanceof AssistantProposeTool)
+        Assertions.assertFalse(undoLastChange.pilotAllowed)
+        Assertions.assertTrue(undoLastChange.inputProperties.isEmpty())
+        Assertions.assertEquals('/v1/assistant/message', undoLastChange.apiPath)
+        Assertions.assertThrows(UnsupportedOperationException, { undoLastChange.run([:]) } as Executable)
 
         // the other tools read records or give guidance
         production.tools.findAll { AssistantTool it -> it.kind != AssistantToolKind.PROPOSE }.each { AssistantTool tool ->

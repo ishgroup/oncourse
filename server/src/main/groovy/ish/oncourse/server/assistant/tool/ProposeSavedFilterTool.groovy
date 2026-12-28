@@ -28,6 +28,7 @@ import ish.oncourse.server.security.api.PermissionServiceFactory
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.access.DataContext
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SQLSelect
 import org.apache.cayenne.query.SelectById
 import org.apache.cayenne.validation.SimpleValidationFailure
 import org.apache.cayenne.validation.ValidationException
@@ -48,10 +49,14 @@ import java.time.Clock
  * again before saving it, so a search that became invalid meanwhile is never saved either.
  * <p>
  * The filter is the user's own unless they ask to share it with every user, as the list's "Save filter" offers.
+ * <p>
+ * Once saved, the user can undo it: Undo deletes the filter, as the list's sidebar does through DELETE /v1/filter/{id},
+ * while it is as it was saved. The proposal never replaces a filter (a name the list has already is refused), so there
+ * is never an earlier filter to restore.
  */
 @Singleton
 @CompileStatic
-class ProposeSavedFilterTool implements AssistantProposeTool, AssistantViewingTool {
+class ProposeSavedFilterTool implements AssistantUndoableTool, AssistantViewingTool {
 
     static final String NAME = 'propose_saved_filter'
     static final String ENTITY = 'entity'
@@ -71,6 +76,11 @@ class ProposeSavedFilterTool implements AssistantProposeTool, AssistantViewingTo
     static final String NOT_ALLOWED = "Your role doesn't allow saving filters of this list."
     static final String NO_RECORDS = 'The search matches no records now.'
     static final String NO_OWNER = "Your user couldn't be found, so a filter shown only to you can't be saved."
+    static final String NOT_ALLOWED_TO_DELETE = "Your role doesn't allow deleting filters of this list, so the filter can't be undone."
+    static final String UNDO_GONE = 'Nothing was undone: the filter was deleted since it was saved.'
+    static final String UNDO_CHANGED = 'Nothing was undone: the filter was changed since it was saved. Delete it yourself ' +
+            "in the list's sidebar if you no longer want it."
+    static final String UNDO_OTHERS = "Nothing was undone: the filter is shown only to another user now."
 
     private final ICayenneService cayenneService
     private final AqlService aqlService
@@ -245,9 +255,11 @@ proposes, and never say the filter was saved.""".toString()
         }
 
         String record = "Filter \"${filterName}\" of the ${list(entity)} list".toString()
+        // the new filter, which Undo deletes: no record before it, the one Confirm saves after it
+        Map<String, Map<String, Object>> proposed = new LinkedHashMap<String, Map<String, Object>>()
+        proposed.put(AssistantChangeSet.Change.writtenRecord('SavedFind', null, record), Collections.<String, Object>emptyMap())
         AssistantChangeSet.Change change = new AssistantChangeSet.Change('SavedFind', null, record, FIELD, null, aql,
-                [entity: entity, aql: aql, name: filterName, shared: shared] as Map<String, Object>,
-                Collections.<String, Map<String, Object>>emptyMap())
+                [entity: entity, aql: aql, name: filterName, shared: shared] as Map<String, Object>, proposed)
         String title = "Save the filter \"${filterName}\" of the ${list(entity)} list".toString()
         return new AssistantChangeSet(UUID.randomUUID().toString(), request, NAME, title, [change], notAffected, warnings,
                 problems, clock.millis())
@@ -329,6 +341,78 @@ proposes, and never say the filter was saved.""".toString()
         }
         return true
     }
+
+    /**
+     * The filter Confirm saved, as stored right after its commit, with its id: Undo deletes it only while it is so.
+     *
+     * @return the filter by the key the change was proposed with, or no records if it can't be found
+     */
+    @Override
+    List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+        AssistantChangeSet.Change change = changeSet.changes[0]
+        SavedFind find = existing(change.target.entity as String, change.target.name as String, context)
+        if (find == null || find.aqlExpressionString != change.target.aql) {
+            return [Collections.<String, Map<String, Object>>emptyMap()]
+        }
+        Map<String, Object> stored = new TreeMap<String, Object>(ProposeClassFeeTool.snapshot(context as DataContext, find))
+        stored.put(ID, AssistantLinks.id(find))
+        return [[(change.proposedRecords.keySet().first()): stored] as Map<String, Map<String, Object>>]
+    }
+
+    /**
+     * Deleting the filter, as the list's sidebar does through DELETE /v1/filter/{id}: the same permission as listing
+     * the list's filters.
+     */
+    @Override
+    String undoRefusal(AssistantChangeSet changeSet) {
+        String entity = changeSet.changes[0].target.entity as String
+        Long id = savedId(changeSet)
+        String path = PermissionServiceFactory.ROOT_API + FILTER_PATH + '/' + (id ?: 0L) + '?entity=' + URLEncoder.encode(entity, 'UTF-8')
+        return permissionService.hasAccess(path, HttpMethod.DELETE).successful ? null : NOT_ALLOWED_TO_DELETE
+    }
+
+    /**
+     * Deletes the filter Confirm saved, if it is still as it was saved and shown to the user or to every user, as
+     * DELETE /v1/filter/{id} deletes only those.
+     *
+     * @throws AssistantUndoRefusedException if it was deleted or changed since, or is another user's now
+     */
+    @Override
+    boolean undo(AssistantChangeSet changeSet, ObjectContext context) {
+        List<Map<String, Map<String, Object>>> applied = changeSet.appliedRecords
+        Long id = savedId(changeSet)
+        if (applied == null || id == null) {
+            return false
+        }
+        // locked until the transaction ends, so no one changes it between the check and the commit
+        SQLSelect.scalarQuery("SELECT id FROM SavedFind WHERE id = ${id} FOR UPDATE".toString(), Long).select(context)
+        SavedFind find = ObjectSelect.query(SavedFind).where(SavedFind.ID.eq(id)).selectOne(context)
+        if (find == null) {
+            throw new AssistantUndoRefusedException(UNDO_GONE)
+        }
+        Map<String, Object> stored = new TreeMap<String, Object>(ProposeClassFeeTool.snapshot(context as DataContext, find))
+        stored.put(ID, AssistantLinks.id(find))
+        if (!ProposeClassFeeTool.sameRecords([saved: stored] as Map<String, Map<String, Object>>,
+                [saved: applied[0].values().first()] as Map<String, Map<String, Object>>)) {
+            throw new AssistantUndoRefusedException(UNDO_CHANGED)
+        }
+        if (find.systemUser != null && find.systemUser.id != changeSet.userId) {
+            throw new AssistantUndoRefusedException(UNDO_OTHERS)
+        }
+        context.deleteObject(find)
+        return true
+    }
+
+    /**
+     * @return the id of the filter Confirm saved, or null before it is applied
+     */
+    private static Long savedId(AssistantChangeSet changeSet) {
+        Map<String, Object> saved = changeSet.appliedRecords?.getAt(0)?.values()?.find() as Map<String, Object>
+        return saved?.get(ID) as Long
+    }
+
+    // the key of the record's id in the records read after Confirm's commit
+    private static final String ID = '@id'
 
     /**
      * @return the filter, as the list's "Save filter" makes it, not committed

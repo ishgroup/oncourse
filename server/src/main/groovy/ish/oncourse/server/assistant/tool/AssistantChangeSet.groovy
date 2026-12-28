@@ -325,6 +325,12 @@ final class AssistantChangeSet {
     private volatile boolean expiredForUndo
 
     /**
+     * Why its tool refused to undo it, for the user, e.g. the automation it saved was enabled since; null if it wasn't
+     * refused, or was refused only as its records changed
+     */
+    private volatile String undoRefusal
+
+    /**
      * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
      */
     final ReentrantLock decision = new ReentrantLock()
@@ -479,6 +485,23 @@ final class AssistantChangeSet {
      */
     void noLongerUndoable() {
         undoable = false
+    }
+
+    /**
+     * It can no longer be undone, for this reason its tool gave, e.g. the automation it saved was enabled since.
+     *
+     * @param reason why, for the user
+     */
+    void noLongerUndoable(String reason) {
+        undoRefusal = reason
+        undoable = false
+    }
+
+    /**
+     * @return why its tool refused to undo it, for the user, or null
+     */
+    String getUndoRefusal() {
+        return undoRefusal
     }
 
     /**

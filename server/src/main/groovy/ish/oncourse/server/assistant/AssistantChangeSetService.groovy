@@ -24,6 +24,7 @@ import ish.oncourse.server.assistant.tool.AssistantChangeSet
 import ish.oncourse.server.assistant.tool.AssistantProposeTool
 import ish.oncourse.server.assistant.tool.AssistantTool
 import ish.oncourse.server.assistant.tool.AssistantToolRegistry
+import ish.oncourse.server.assistant.tool.AssistantUndoRefusedException
 import ish.oncourse.server.assistant.tool.AssistantUndoableTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.services.AuditContext
@@ -53,9 +54,10 @@ import java.util.concurrent.atomic.AtomicReference
  * proposal; and applies all the changes in one commit, so in one transaction: all of them are saved, or none. Their
  * audit entries have the source assistant, the user's message, the values before and after and the change set's id.
  * <p>
- * Undo writes the fields of an applied change set back to their values before the change, with the same checks and
- * the same locks as Confirm, in one transaction; it is refused, changing nothing, when any of its records changed since
- * it was applied. Its audit entries have the action Undo, with the same source, message and change set id.
+ * Undo writes the fields of an applied change set back to their values before the change, or deletes the records it
+ * created, with the permission checks of its tool and the same locks as Confirm, in one transaction; it is refused,
+ * changing nothing, when any of its records changed since it was applied, saying why. Its audit entries have the action
+ * Undo (Delete for a record it deletes), with the same source, message and change set id.
  */
 @Singleton
 @CompileStatic
@@ -294,6 +296,8 @@ class AssistantChangeSetService {
         }
         // committed: applied, at once, so that nothing after it can make it look unsaved and be confirmed again
         changeSet.moveTo(AssistantChangeSet.Status.APPLYING, AssistantChangeSet.Status.APPLIED)
+        // the latest change of its conversation, which "Undo that" offers to undo
+        conversationStore.applied(changeSet)
         try {
             afterCommit(tool, changeSet)
         } catch (Exception e) {
@@ -421,7 +425,7 @@ class AssistantChangeSetService {
     }
 
     private void revert(AssistantUndoableTool tool, AssistantChangeSet changeSet) {
-        String refusal = tool.refusal(changeSet)
+        String refusal = tool.undoRefusal(changeSet)
         if (refusal) {
             logger.info("onCourse Assistant change set of {} refused at Undo: no permission", tool.name)
             EntityValidator.throwForbiddenErrorException(null, null, refusal)
@@ -441,6 +445,13 @@ class AssistantChangeSetService {
             if (expiredDuringUndo(e)) {
                 logger.info("onCourse Assistant change set of {} expired during Undo: nothing undone", tool.name)
                 throw clientError(Response.Status.NOT_FOUND.statusCode, NOT_FOUND_MSG)
+            }
+            AssistantUndoRefusedException refused = undoRefusedCause(e)
+            if (refused != null) {
+                // e.g. the automation it saved was enabled since: it is someone else's now, and stays as it is
+                changeSet.noLongerUndoable(refused.message)
+                logger.info("onCourse Assistant change set of {} refused at Undo: records changed since", tool.name)
+                throw undoConflict(changeSet, AssistantChangeSet.Status.APPLIED)
             }
             ValidationException invalid = validationCause(e)
             if (invalid != null) {
@@ -473,6 +484,19 @@ class AssistantChangeSetService {
             }
         }
         return false
+    }
+
+    /**
+     * @return the refusal of the tool the failure is, or was caused by, e.g. wrapped by the transaction; null if none
+     */
+    private static AssistantUndoRefusedException undoRefusedCause(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+        for (Throwable t = failure; t != null && seen.add(t); t = t.cause) {
+            if (t instanceof AssistantUndoRefusedException) {
+                return t as AssistantUndoRefusedException
+            }
+        }
+        return null
     }
 
     /**
@@ -639,13 +663,23 @@ class AssistantChangeSetService {
                 message = APPLYING_MSG
                 break
             case AssistantChangeSet.Status.APPLIED:
-                // applied, but its records changed since, or its tool can't undo it
-                message = changeSet.appliedRecords == null ? NOT_UNDOABLE_MSG : UNDO_STALE_MSG
+                message = notUndoableMessage(changeSet)
                 break
             default:
                 message = NOT_APPLIED_MSG
         }
         return conflictWith(changeSet, status, message)
+    }
+
+    /**
+     * @return why an applied change set can't be undone: the reason its tool gave, e.g. the automation it saved was
+     * enabled since; its records changed since; or its tool can't undo it
+     */
+    static String notUndoableMessage(AssistantChangeSet changeSet) {
+        if (changeSet.undoRefusal) {
+            return changeSet.undoRefusal
+        }
+        return changeSet.appliedRecords == null ? NOT_UNDOABLE_MSG : UNDO_STALE_MSG
     }
 
     private static ClientErrorException conflictWith(AssistantChangeSet changeSet, AssistantChangeSet.Status status, String message) {

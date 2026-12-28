@@ -17,6 +17,7 @@ import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.model.ModelToolCall
@@ -61,6 +62,9 @@ import java.nio.charset.StandardCharsets
  * new automation the one that creates it), it builds a change set
  * for the user's message and changes nothing: the change set is kept with the user's conversations and shown on a
  * review card. Only the user confirms it, through the REST API, never the model.
+ * <p>
+ * {@link UndoLastChangeTool} shows the review card of the latest change applied in the conversation again, so that the
+ * user can undo it with the card's Undo; it undoes nothing itself.
  */
 @Singleton
 @CompileStatic
@@ -87,6 +91,10 @@ class AssistantToolExecutor {
             'cancels it. Never say the change was made.'
     static final String NOT_CONFIRMABLE_MESSAGE = "The card has no Confirm, so the change can't be made as it is. " +
             'Tell the user why:'
+
+    static final String NOTHING_TO_UNDO = 'Nothing to undo: no change proposed by the onCourse Assistant was confirmed in ' +
+            'this conversation. Only changes confirmed on a review card in this conversation can be undone; tell the user.'
+    static final String UNDO_OFFERED = 'Nothing is undone yet: the user clicks Undo on the card themselves. Never say it was undone.'
 
     // links under one reply
     static final int MAX_CARDS = 5
@@ -261,6 +269,9 @@ class AssistantToolExecutor {
         if (tool instanceof AssistantProposeTool) {
             return executePropose(tool as AssistantProposeTool, call, entity, request, cards)
         }
+        if (tool instanceof UndoLastChangeTool) {
+            return executeUndoOffer(tool, call, request, cards)
+        }
 
         Object result
         try {
@@ -368,9 +379,10 @@ class AssistantToolExecutor {
         }
         // kept first: if it can't be, the proposal before it in the reply stays as it was
         conversationStore.addChangeSet(changeSet)
-        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed
+        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed. A card
+        // offering to undo an earlier change stays
         discardProposals(cards)
-        cards.removeAll { AssistantCard it -> it.reviewCard }
+        cards.removeAll { AssistantCard it -> it.proposalCard }
         cards.add(AssistantCard.forReview(changeSet))
         log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
 
@@ -393,10 +405,68 @@ class AssistantToolExecutor {
      * they are cancelled and leave the store, so they neither take the place of other proposals nor can be confirmed.
      */
     void discardProposals(List<AssistantCard> cards) {
-        for (AssistantCard card : cards.findAll { AssistantCard it -> it.reviewCard }) {
+        // not a card offering to undo an applied change set: that one stays undoable from its own card
+        for (AssistantCard card : cards.findAll { AssistantCard it -> it.proposalCard }) {
             card.changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
             conversationStore?.removeChangeSet(card.changeSet)
         }
+    }
+
+    /**
+     * "Undo that": shows the review card of the change set applied last in the user's conversation again, with its
+     * Undo, if the user may still undo it; otherwise tells the model why not. Nothing is undone here: only the user
+     * does, with the card's Undo, which checks everything again.
+     */
+    private ModelToolResult executeUndoOffer(AssistantTool tool, ModelToolCall call, AssistantRequest request,
+                                             List<AssistantCard> cards) {
+        if (request == null || request.userId == null || conversationStore == null) {
+            log(tool.name, null, 'refused: no request')
+            return error(call, NO_REQUEST_REFUSED)
+        }
+        AssistantChangeSet latest = conversationStore.latestApplied(request.conversationId, request.userId, request.sessionId)
+        if (latest == null) {
+            log(tool.name, null, 'nothing to undo')
+            return new ModelToolResult(call.id, untrustedData(tool.name, [undoable: false, message: NOTHING_TO_UNDO]), false)
+        }
+        // the title names the records, which anyone may have typed: it goes as data
+        Map<String, Object> result = [change: latest.title, undoable: false] as Map<String, Object>
+        AssistantTool latestTool = registry.find(latest.toolName)
+        String why = undoRefusal(latest, latestTool)
+        if (why != null) {
+            log(tool.name, null, 'not undoable')
+            result.put('message', "The latest change can't be undone: ${why} Tell the user.".toString())
+            return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+        }
+        // one per reply: the latest replaces an earlier one
+        cards.removeAll { AssistantCard it -> it.reviewCard && it.undoOffer }
+        cards.add(AssistantCard.forUndo(latest))
+        log(tool.name, null, 'undo offered')
+        result.putAll([undoable   : true,
+                       shown      : 'the review card of the change, with Undo',
+                       notUndoable: latest.notUndoable,
+                       message    : UNDO_OFFERED] as Map<String, Object>)
+        return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * @return why the user can't undo the change set now, for the user, or null if the card can offer Undo: it is
+     * applied, may still be undone, and the user's role allows undoing it
+     */
+    private static String undoRefusal(AssistantChangeSet changeSet, AssistantTool tool) {
+        switch (changeSet.status) {
+            case AssistantChangeSet.Status.UNDONE:
+                return AssistantChangeSetService.UNDONE_MSG
+            case AssistantChangeSet.Status.UNDOING:
+                return AssistantChangeSetService.UNDOING_MSG
+            case AssistantChangeSet.Status.APPLIED:
+                break
+            default:
+                return AssistantChangeSetService.NOT_APPLIED_MSG
+        }
+        if (!(tool instanceof AssistantUndoableTool) || !tool.pilotAllowed || !changeSet.undoable) {
+            return changeSet.expiredForUndo ? AssistantChangeSetService.NOT_FOUND_MSG : AssistantChangeSetService.notUndoableMessage(changeSet)
+        }
+        return (tool as AssistantUndoableTool).undoRefusal(changeSet)
     }
 
     /**

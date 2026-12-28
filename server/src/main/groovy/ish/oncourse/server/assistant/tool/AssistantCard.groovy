@@ -38,7 +38,8 @@ import java.time.LocalDate
  * links to its classes, which the user may view.
  * <p>
  * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
- * confirm or cancel. Its status is the change set's current one.
+ * confirm or cancel. Its status is the change set's current one. The same card is shown again under a later reply to
+ * offer Undo ({@link #forUndo}), when the user asks to undo the latest change.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -157,6 +158,12 @@ final class AssistantCard {
      * The change set of a review card, null for other cards
      */
     final AssistantChangeSet changeSet
+
+    /**
+     * For a review card: true if it shows an applied change set again to offer its Undo, under a reply other than the
+     * one that proposed it; it proposes nothing, so dropping the reply's proposals leaves its change set as it is
+     */
+    final boolean undoOffer
 
     /**
      * Column headings of a table card, empty for other cards
@@ -454,8 +461,9 @@ final class AssistantCard {
         return new AssistantCard(recipients, subject, body)
     }
 
-    private AssistantCard(AssistantChangeSet changeSet) {
+    private AssistantCard(AssistantChangeSet changeSet, boolean undoOffer) {
         this.type = REVIEW
+        this.undoOffer = undoOffer
         this.title = changeSet.title
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
@@ -471,7 +479,22 @@ final class AssistantCard {
      * A card that shows the change set for the user to review, and to confirm when they may make every change.
      */
     static AssistantCard forReview(AssistantChangeSet changeSet) {
-        return new AssistantCard(changeSet)
+        return new AssistantCard(changeSet, false)
+    }
+
+    /**
+     * The review card of an applied change set, shown again under a later reply so that the user can undo it: its
+     * Undo is the card's own, which only the user clicks.
+     */
+    static AssistantCard forUndo(AssistantChangeSet changeSet) {
+        return new AssistantCard(changeSet, true)
+    }
+
+    /**
+     * @return true for a review card that proposes its change set: one that isn't an undo offer
+     */
+    boolean isProposalCard() {
+        return reviewCard && !undoOffer
     }
 
     boolean isStepsCard() {
