@@ -213,6 +213,11 @@
   <ACLAccessKey id="200" role_id="20" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="201" role_id="20" keycode="6" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
   <ACLAccessKey id="210" role_id="21" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <!-- Course and Class view, for plan_schedule (PlanScheduleToolRunTest) -->
+  <ACLAccessKey id="202" role_id="20" keycode="8" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="203" role_id="20" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="211" role_id="21" keycode="8" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="212" role_id="21" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 
   <ACLRoleSystemUser role_id="20" user_id="2"/>
   <ACLRoleSystemUser role_id="21" user_id="3"/>

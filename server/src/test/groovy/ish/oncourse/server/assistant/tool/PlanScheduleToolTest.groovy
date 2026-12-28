@@ -162,6 +162,12 @@ class PlanScheduleToolTest {
         Assertions.assertEquals('Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan',
                 PlanScheduleTool.describe(moved, null, 12, true))
 
+        // a session not placed has no number
+        Change notPlaced = new Change(type: ChangeType.NOT_PLACED, date: LocalDate.parse('2026-12-26'),
+                clash: new TimetableClash(type: TimetableClashType.HOLIDAY, date: LocalDate.parse('2026-12-26'), publicHoliday: boxingDay))
+        Assertions.assertEquals('Sat 26 Dec is a public holiday (Boxing Day, NSW) → no free day within a year to move its session to: one session fewer',
+                PlanScheduleTool.describe(notPlaced, null, 12, false))
+
         TimetableClashSession other = new TimetableClashSession(classId: 7L, classCode: 'HLTAID011-3',
                 start: LocalDateTime.parse('2026-12-19T09:00'), end: LocalDateTime.parse('2026-12-19T12:00'))
         Change room = new Change(type: ChangeType.ROOM, date: LocalDate.parse('2026-12-19'), session: 2,

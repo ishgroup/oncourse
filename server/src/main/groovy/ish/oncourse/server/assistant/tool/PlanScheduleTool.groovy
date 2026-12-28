@@ -140,7 +140,7 @@ give them, rather than guess. Never invent a course, room, tutor, fee or code. Y
 user gives no year, check that the dayOfWeek of the first session matches theirs.
 The card lists the sessions and every change with its reason, and the clashes found: answer in a sentence or two with \
 the number of sessions, the first and last days, the changes (e.g. "26 Dec is a public holiday (Boxing Day, NSW) -> \
-session 4 moved to Sat 9 Jan") and any clash left, then the source and asOf time. The result never names tutors: the \
+session 4 moved to Sat 2 Jan") and any clash left, then the source and asOf time. The result never names tutors: the \
 card does. Say that nothing was created; the user can open the new class screen with prefill_screen.'''
     }
 
@@ -349,7 +349,7 @@ card does. Say that nothing was created; the user can open the new class screen 
             case ChangeType.SKIPPED:
                 return "${day} is ${dayReason(change.clash, site)} → no session that day".toString()
             case ChangeType.NOT_PLACED:
-                return "${day} is ${dayReason(change.clash, site)} → no free day within a year for session ${change.session}".toString()
+                return "${day} is ${dayReason(change.clash, site)} → no free day within a year to move its session to: one session fewer".toString()
             case ChangeType.ROOM:
                 return "${day}: ${roomReason(change.clash)} → ${change.toRoom.name}".toString()
             case ChangeType.ROOM_UNRESOLVED:

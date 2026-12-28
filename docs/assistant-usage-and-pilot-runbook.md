@@ -253,7 +253,7 @@ How it works:
   room of the site that seats the places and is free most is chosen; without a tutor, the tutor of the course who is
   free most. Anything it can't resolve is kept and flagged "clash left".
 - **The card** lists the sessions, and each change with its reason in an amber warning, e.g. "Sat 26 Dec is a public
-  holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan" or "Sat 19 Dec: Room 2 is booked by HLTAID011-3
+  holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan" or "Sat 19 Dec: Room 2 is booked by HLTAID011-3
   (09:00–12:00) → Room 3". **Show conflicts** lists the clashes found before the changes, with links to their classes.
 
 Permissions and personal data: it needs Class and Course view, and Room and Site view when a site or room is given.
