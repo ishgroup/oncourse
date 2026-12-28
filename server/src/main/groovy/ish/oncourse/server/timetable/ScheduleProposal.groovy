@@ -118,7 +118,7 @@ final class ScheduleProposal {
          */
         Tutor tutor
         /**
-         * True if the session is on another day than the pattern's, as one before it was moved off a holiday
+         * True if the session is on a day added after the pattern's last session, for a day ruled out
          */
         boolean moved
         boolean roomChanged
@@ -135,8 +135,8 @@ final class ScheduleProposal {
 
     enum ChangeType {
         /**
-         * The day is a holiday, or the course or site is unavailable: the session that would have been on it is on
-         * {@link Change#movedTo} instead, the next day of the pattern after it that is free
+         * The day is a holiday, or the course or site is unavailable: its session is on {@link Change#movedTo} instead,
+         * the next free day of the pattern after the last session
          */
         MOVED,
         /**
@@ -186,7 +186,8 @@ final class ScheduleProposal {
          */
         LocalDate date
         /**
-         * Number of the session changed, or of the one moved; null for a day skipped or a change of every session
+         * Number of the session changed, or of the one moved, on the day moved to; null for a day skipped or not placed,
+         * or a change of every session
          */
         Integer session
         LocalDate movedTo

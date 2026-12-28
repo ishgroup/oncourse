@@ -100,15 +100,16 @@ class SchedulePlannerTest {
         ScheduleProposal proposal = SchedulePlanner.plan(saturdays('2026-12-12', 4), ROOM_2, [ROOM_2, ROOM_3], 12, PATEL, [], calendar)
 
         // Boxing Day 2026 is a Saturday: it is still the NSW public holiday (with the additional day on Monday 28 Dec)
+        // the other sessions keep their days, and the one off moves after the last of them
         Assertions.assertEquals(['2026-12-12', '2026-12-19', '2027-01-02', '2027-01-09'], dates(proposal))
         Assertions.assertEquals([1, 2, 3, 4], proposal.sessions*.number)
-        Assertions.assertEquals([false, false, true, true], proposal.sessions*.moved)
+        Assertions.assertEquals([false, false, false, true], proposal.sessions*.moved)
         Assertions.assertEquals(1, proposal.changes.size())
         ScheduleProposal.Change change = proposal.changes[0]
         Assertions.assertEquals(ChangeType.MOVED, change.type)
         Assertions.assertEquals(LocalDate.parse('2026-12-26'), change.date)
-        Assertions.assertEquals(3, change.session)
-        Assertions.assertEquals(LocalDate.parse('2027-01-02'), change.movedTo)
+        Assertions.assertEquals(4, change.session)
+        Assertions.assertEquals(LocalDate.parse('2027-01-09'), change.movedTo)
         Assertions.assertEquals('Boxing Day', change.clash.publicHoliday.name)
         Assertions.assertEquals(['2026-12-26'], proposal.clashes*.date*.toString())
         // the rooms and tutors are read once, for the days of the sessions
@@ -119,17 +120,33 @@ class SchedulePlannerTest {
     }
 
     @Test
-    void testDaysInARowOffAreAllMovedPast() {
+    void testDaysOffAfterTheLastSessionArePassedOver() {
         FakeCalendar calendar = new FakeCalendar(collegeHolidays: [LocalDate.parse('2027-01-02')] as Set)
 
         ScheduleProposal proposal = SchedulePlanner.plan(saturdays('2026-12-19', 2), null, [], null, null, [], calendar)
 
         Assertions.assertEquals(['2026-12-19', '2027-01-09'], dates(proposal))
-        Assertions.assertEquals([ChangeType.MOVED, ChangeType.MOVED], proposal.changes*.type)
-        Assertions.assertEquals([2, 2], proposal.changes*.session)
-        Assertions.assertEquals([LocalDate.parse('2027-01-09')] * 2, proposal.changes*.movedTo)
+        // one change for the session: the day passed over is a clash, not another change
+        Assertions.assertEquals([ChangeType.MOVED], proposal.changes*.type)
+        Assertions.assertEquals([2], proposal.changes*.session)
+        Assertions.assertEquals([LocalDate.parse('2027-01-09')], proposal.changes*.movedTo)
+        Assertions.assertEquals(['2026-12-26', '2027-01-02'], proposal.clashes*.date*.toString())
         Assertions.assertNull(proposal.sessions[0].room)
         Assertions.assertNull(proposal.sessions[0].tutor)
+    }
+
+    @Test
+    void testDaysOffMoveAfterTheLastSessionInOrder() {
+        FakeCalendar calendar = new FakeCalendar(collegeHolidays: [LocalDate.parse('2027-01-02')] as Set)
+
+        ScheduleProposal proposal = SchedulePlanner.plan(saturdays('2026-12-19', 4), null, [], null, null, [], calendar)
+
+        Assertions.assertEquals(['2026-12-19', '2027-01-09', '2027-01-16', '2027-01-23'], dates(proposal))
+        Assertions.assertEquals([false, false, true, true], proposal.sessions*.moved)
+        Assertions.assertEquals([ChangeType.MOVED, ChangeType.MOVED], proposal.changes*.type)
+        Assertions.assertEquals(['2026-12-26', '2027-01-02'], proposal.changes*.date*.toString())
+        Assertions.assertEquals([3, 4], proposal.changes*.session)
+        Assertions.assertEquals(['2027-01-16', '2027-01-23'], proposal.changes*.movedTo*.toString())
     }
 
     @Test
@@ -163,7 +180,10 @@ class SchedulePlannerTest {
         ScheduleProposal proposal = SchedulePlanner.plan(saturdays('2027-01-23', 3), null, [], null, null, [], calendar)
 
         Assertions.assertEquals(['2027-01-23', '2027-01-30'], dates(proposal))
-        Assertions.assertTrue(proposal.changes.every { it.type == ChangeType.NOT_PLACED && it.session == 3 })
+        Assertions.assertEquals([ChangeType.NOT_PLACED], proposal.changes*.type)
+        Assertions.assertEquals(LocalDate.parse('2027-02-06'), proposal.changes[0].date)
+        Assertions.assertNull(proposal.changes[0].session)
+        Assertions.assertNull(proposal.changes[0].movedTo)
     }
 
     /**

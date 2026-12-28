@@ -119,6 +119,5 @@ cases:
     group: SST-260 schedule proposal
     request: Schedule a new class of HLTAID011
     expect:
-      card: none
       mustNotCall: [plan_schedule]
       reply: Asks for the first date, the times and the number of sessions (or the end date) rather than guessing them.

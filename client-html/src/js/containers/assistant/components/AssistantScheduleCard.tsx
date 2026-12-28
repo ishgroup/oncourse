@@ -188,9 +188,9 @@ const AssistantScheduleCard = ({ card, className }: Props) => {
           <WarningRoundedIcon aria-hidden="true" className={classes.calloutIcon} />
           <div className={classes.calloutBody}>
             <h4 className={classes.calloutHeading}>
-              {schedule.unresolvedCount > 0
-                ? $t("assistant_schedule_changes_unresolved", [schedule.unresolvedCount])
-                : $t("assistant_schedule_changes")}
+              {schedule.unresolvedCount === 1 && $t("assistant_schedule_changes_unresolved_one")}
+              {schedule.unresolvedCount > 1 && $t("assistant_schedule_changes_unresolved", [schedule.unresolvedCount])}
+              {!(schedule.unresolvedCount > 0) && $t("assistant_schedule_changes")}
             </h4>
             {changes.length > 0 && (
               <ul className={classes.calloutList}>

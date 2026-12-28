@@ -34,7 +34,7 @@ properties:
     type: array
     description: >
       Each change made to the pattern asked for, and each clash left, with its reason, written by onCourse, e.g.
-      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan" or "Sat 19 Dec: Room 2 is
+      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan" or "Sat 19 Dec: Room 2 is
       booked by HLTAID011-3 (09:00–12:00) → Room 3". Empty when the sessions are as asked.
     items:
       type: string

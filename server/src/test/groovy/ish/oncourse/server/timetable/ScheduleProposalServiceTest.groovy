@@ -105,7 +105,10 @@ class ScheduleProposalServiceTest extends TestWithDatabase {
 
         // closed on 19 Dec, Boxing Day on 26 Dec
         Assertions.assertEquals(['2121-01-02'], proposal.sessions*.date*.toString())
-        Assertions.assertEquals([TimetableClashType.SITE_UNAVAILABLE, TimetableClashType.HOLIDAY], proposal.changes*.clash*.type)
+        Assertions.assertEquals([ChangeType.MOVED], proposal.changes*.type)
+        Assertions.assertEquals([TimetableClashType.SITE_UNAVAILABLE], proposal.changes*.clash*.type)
+        // the day passed over is a clash, not another change
+        Assertions.assertEquals([TimetableClashType.SITE_UNAVAILABLE, TimetableClashType.HOLIDAY], proposal.clashes*.type)
     }
 
     @Test

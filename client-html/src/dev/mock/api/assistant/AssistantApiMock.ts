@@ -237,9 +237,9 @@ export const mockDecemberConflicts = (): AssistantCard => ({
 });
 
 export const MOCK_SCHEDULE_REPLY = "I've proposed 4 Saturday sessions of HLTAID011 at Sydney campus, 5 Dec 2026 to 9 Jan "
-  + "2027. 26 Dec and 2 Jan are holidays, so session 4 moved to Sat 9 Jan, and on Sat 19 Dec Room 2 and the tutor are "
-  + "booked, so that session has another room and tutor. Nothing was created. Source: onCourse timetable, as of 4 Dec "
-  + "2026 9:00am.";
+  + "2027. 26 Dec is a public holiday and 2 Jan a college holiday, so session 4 moved to Sat 9 Jan, and on Sat 19 Dec "
+  + "Room 2 and the tutor are booked, so that session has another room and tutor. Nothing was created. Source: onCourse "
+  + "timetable, as of 4 Dec 2026 9:00am.";
 
 /**
  * The schedule card the server sends for "Schedule HLTAID011 in Sydney, Room 2, 9:00am-4:30pm, 4 Saturdays from 5 Dec,
@@ -278,8 +278,7 @@ export const mockSchedule = (): AssistantCard => ({
     changes: [
       "Sat 19 Dec: Room 2 is booked by HLTAID011-03 (09:00–12:00) → Room 3",
       "Sat 19 Dec: Jaya Patel is rostered on BSBWHS-01 (13:00–16:00) → Minh Nguyen",
-      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan",
-      "Sat 2 Jan is a college holiday (Summer closedown) → session 4 moved to Sat 9 Jan"
+      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan"
     ],
     unresolvedCount: 0,
     conflictCount: 4,

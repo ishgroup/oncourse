@@ -25,9 +25,9 @@ import java.time.LocalDate
  * by the rules of the timetable clash check ({@link TimetableClashService}):
  * <ol>
  *     <li>A day of the pattern that a holiday of the college, a public holiday of its state, or unavailability of the
- *     course or the site rules out has no session. With a number of sessions, the session that would have been on it
- *     moves to the next free day of the pattern, so the class keeps its number of sessions; with an end date, the class
- *     has one session fewer.</li>
+ *     course or the site rules out has no session. With a number of sessions, its session moves to the next free day
+ *     of the pattern after the last session, so the class keeps its number of sessions and the other sessions their
+ *     days; with an end date, the class has one session fewer.</li>
  *     <li>A session whose room is booked or unavailable moves to another room of the site that seats the places and is
  *     free: one already used for another session first, then in the order of the rooms given. With no room asked for,
  *     the room of the site that seats the places and is free on the most days is chosen first.</li>
@@ -80,11 +80,11 @@ class SchedulePlanner {
         }
         calendar.prepare(dates, pattern.start, pattern.end, checkedRooms, checkedTutors)
 
-        Integer firstMoved = changes.findAll { Change it -> it.type == ChangeType.MOVED }*.session.min()
+        Set<LocalDate> movedTo = changes.findAll { Change it -> it.type == ChangeType.MOVED }*.movedTo.toSet()
         List<Session> sessions = []
         dates.eachWithIndex { LocalDate date, int index ->
             sessions << new Session(number: index + 1, date: date, start: pattern.start, end: pattern.end,
-                    moved: firstMoved != null && index + 1 >= firstMoved)
+                    moved: date in movedTo)
         }
 
         Room firstRoom = room
@@ -154,38 +154,66 @@ class SchedulePlanner {
     }
 
     /**
-     * The days of the sessions: the days of the pattern that nothing rules out. A day ruled out is a change: with a
-     * number of sessions, the session that would have been on it is on the next free day.
+     * The days of the sessions: the days of the pattern that nothing rules out. A day ruled out is a change. With a
+     * number of sessions, its session moves to the next free day of the pattern after the last session, so the other
+     * sessions stay on the days asked for; with an end date, the day is skipped. A day passed over while looking for a
+     * free one is listed with the clashes, not as a change.
      */
     static List<LocalDate> dates(SchedulePattern pattern, ScheduleCalendar calendar, List<Change> changes,
                                  List<TimetableClash> clashes) {
+        List<LocalDate> asked = []
+        if (pattern.sessions == null) {
+            asked.addAll(pattern.datesUpTo(pattern.endDate))
+        } else {
+            for (LocalDate day = pattern.firstDate; asked.size() < pattern.sessions; day = day.plusDays(1)) {
+                if (pattern.meetsOn(day)) {
+                    asked << day
+                }
+            }
+        }
+
         List<LocalDate> dates = []
         List<Change> moved = []
-        LocalDate last = pattern.endDate ?: pattern.firstDate.plusDays(MAX_DAYS)
-        for (LocalDate day = pattern.firstDate; !day.isAfter(last) && (pattern.sessions == null || dates.size() < pattern.sessions); day = day.plusDays(1)) {
-            if (!pattern.meetsOn(day)) {
-                continue
-            }
+        asked.each { LocalDate day ->
             List<TimetableClash> found = calendar.dayClashes(day, pattern.start, pattern.end)
             if (found.empty) {
                 dates << day
-                continue
+                return
             }
             clashes.addAll(found)
-            Change change = new Change(type: pattern.sessions == null ? ChangeType.SKIPPED : ChangeType.MOVED, date: day,
-                    session: pattern.sessions == null ? null : dates.size() + 1, clash: found[0])
+            Change change = new Change(type: pattern.sessions == null ? ChangeType.SKIPPED : ChangeType.MOVED, date: day, clash: found[0])
             changes << change
             if (change.type == ChangeType.MOVED) {
                 moved << change
             }
         }
-        moved.each { Change it ->
-            if (it.session <= dates.size()) {
-                it.movedTo = dates[it.session - 1]
+
+        LocalDate last = pattern.firstDate.plusDays(MAX_DAYS)
+        LocalDate after = asked.empty ? pattern.firstDate : asked.last()
+        moved.each { Change change ->
+            LocalDate free = null
+            for (LocalDate day = after.plusDays(1); free == null && !day.isAfter(last); day = day.plusDays(1)) {
+                if (!pattern.meetsOn(day)) {
+                    continue
+                }
+                List<TimetableClash> found = calendar.dayClashes(day, pattern.start, pattern.end)
+                if (found.empty) {
+                    free = day
+                } else {
+                    clashes.addAll(found)
+                }
+                after = day
+            }
+            if (free != null) {
+                change.movedTo = free
+                dates << free
             } else {
-                it.type = ChangeType.NOT_PLACED
+                change.type = ChangeType.NOT_PLACED
             }
         }
+        dates.sort()
+        // the number of the session on the day moved to
+        moved.findAll { Change it -> it.movedTo != null }.each { Change it -> it.session = dates.indexOf(it.movedTo) + 1 }
         return dates
     }
 

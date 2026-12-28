@@ -212,6 +212,7 @@
   "assistant_schedule_no_tutor": "no tutor",
   "assistant_schedule_clash_left": "clash left",
   "assistant_schedule_changes": "Changed to avoid clashes",
+  "assistant_schedule_changes_unresolved_one": "Changes, and 1 session with a clash left",
   "assistant_schedule_changes_unresolved": "Changes, and {{count}} sessions with a clash left",
   "assistant_schedule_show_conflicts": "Show conflicts",
   "assistant_schedule_hide_conflicts": "Hide conflicts",

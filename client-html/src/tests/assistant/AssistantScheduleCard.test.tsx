@@ -74,7 +74,7 @@ describe("Schedule card of the onCourse Assistant", () => {
     const warning = within(card).getByRole("note");
     expect(within(warning).getByRole("heading", { level: 4 })).toHaveTextContent("Changed to avoid clashes");
     expect(warning).toHaveTextContent("Sat 19 Dec: Room 2 is booked by HLTAID011-03 (09:00–12:00) → Room 3");
-    expect(warning).toHaveTextContent("Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan");
+    expect(warning).toHaveTextContent("Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan");
     expect(card).toHaveTextContent("Nothing is saved: create the class yourself in onCourse.");
     // nothing to confirm or create yet
     expect(within(card).queryByRole("button", { name: /Confirm|Create/ })).not.toBeInTheDocument();
@@ -94,6 +94,8 @@ describe("Schedule card of the onCourse Assistant", () => {
     expect(conflicts).toHaveTextContent("Sat 19 Dec Room booked: Room 2HLTAID011-03 09:00–12:00 · Room 2");
     expect(conflicts).toHaveTextContent("Sat 19 Dec Tutor rostered: Jaya Patel");
     expect(conflicts).toHaveTextContent("Sat 26 Dec Holiday: Boxing Day (NSW public holiday)");
+    // a day passed over for the moved session is listed too
+    expect(conflicts).toHaveTextContent("Sat 2 Jan Holiday: Summer closedown");
 
     fireEvent.click(within(conflicts).getByRole("link", { name: "Open class BSBWHS-01" }));
     expect(getLocation().pathname).toBe("/class/2");
@@ -126,7 +128,7 @@ describe("Schedule card on its own", () => {
 
     const region = screen.getByRole("region");
     expect(region).toHaveTextContent("3. Sat 19 Dec 2026 09:00–16:30 · Room 2 · Minh Nguyen · clash left");
-    expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent("Changes, and 1 sessions with a clash left");
+    expect(within(region).getByRole("heading", { level: 4 })).toHaveTextContent("Changes, and 1 session with a clash left");
   });
 
   it("shows a schedule without changes, room or tutor, and without a warning", () => {

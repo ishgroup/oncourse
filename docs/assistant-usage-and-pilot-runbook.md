@@ -246,13 +246,14 @@ How it works:
   rosters are read once for all the sessions. The proposed sessions are of one class on different days, so they can't
   clash with each other.
 - **Resolving.** A day ruled out (a holiday, or the course or site unavailable) moves its session to the next free day
-  of the pattern, so the class keeps its number of sessions; with an end date the day is skipped. A booked or
+  of the pattern after the last session, so the class keeps its number of sessions and the other sessions keep their
+  days; with an end date the day is skipped. A booked or
   unavailable room moves to another room of the same site that seats the places and is free, a room used for another
   session first. A busy tutor is replaced by another tutor who has taught the course and is free. Without a room, the
   room of the site that seats the places and is free most is chosen; without a tutor, the tutor of the course who is
   free most. Anything it can't resolve is kept and flagged "clash left".
 - **The card** lists the sessions, and each change with its reason in an amber warning, e.g. "Sat 26 Dec is a public
-  holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan" or "Sat 19 Dec: Room 2 is booked by HLTAID011-3
+  holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan" or "Sat 19 Dec: Room 2 is booked by HLTAID011-3
   (09:00–12:00) → Room 3". **Show conflicts** lists the clashes found before the changes, with links to their classes.
 
 Permissions and personal data: it needs Class and Course view, and Room and Site view when a site or room is given.

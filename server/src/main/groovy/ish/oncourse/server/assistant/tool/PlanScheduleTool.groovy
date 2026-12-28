@@ -55,8 +55,8 @@ import java.time.temporal.ChronoUnit
  * 12 places", as a schedule card under the reply (M-07, M-08, M-09, M-10). Read-only: nothing is created or saved.
  * The model gives the pattern and onCourse works out the days, in the site's time zone, then checks each session as
  * the user against the saved timetable and resolves what it can with {@link SchedulePlanner}: a session on a holiday
- * moves to the next free day of the pattern, a booked room to another room of the site that seats the places, a busy
- * tutor to another tutor who teaches the course. Every change has its reason on the card, with the clashes found.
+ * moves to the next free day of the pattern after the last session, a booked room to another room of the site that
+ * seats the places, a busy tutor to another tutor who teaches the course. Every change has its reason on the card, with the clashes found.
  * <p>
  * Needs the Class view permission, Course view, and Room and Site view when a site or room is given. Tutors are contacts
  * and their names personal data, so tutors are checked and proposed only for a user whose role allows viewing contacts,
@@ -131,8 +131,8 @@ Give the pattern, never the dates: onCourse works out the days from firstDate, t
 number of sessions or the end date, in the time zone of the site (or the college's without one). It checks each \
 session against the timetable: rooms booked by other classes, tutors rostered on other sessions, room, site, tutor and \
 course unavailability, holidays the college entered and the public holidays of its state. It resolves what it can: \
-a session on a holiday moves to the next free day of the pattern, keeping the number of sessions (with an end date, \
-the day is skipped); a booked room moves to another free room of the site that seats the places; a busy tutor to \
+a session on a holiday moves to the next free day of the pattern after the last session, keeping the number of \
+sessions (with an end date, the day is skipped); a booked room moves to another free room of the site that seats the places; a busy tutor to \
 another free tutor who teaches the course. Without a room, it chooses the room of the site that seats the places and \
 is free most; without a tutor, the tutor of the course who is free most. What it can't resolve is kept and flagged.
 Ask the user for the course, the first date, the times and the number of sessions (or the end date) when they didn't \
@@ -140,7 +140,7 @@ give them, rather than guess. Never invent a course, room, tutor, fee or code. Y
 user gives no year, check that the dayOfWeek of the first session matches theirs.
 The card lists the sessions and every change with its reason, and the clashes found: answer in a sentence or two with \
 the number of sessions, the first and last days, the changes (e.g. "26 Dec is a public holiday (Boxing Day, NSW) -> \
-session 4 moved to Sat 2 Jan") and any clash left, then the source and asOf time. The result never names tutors: the \
+session 4 moved to Sat 9 Jan") and any clash left, then the source and asOf time. The result never names tutors: the \
 card does. Say that nothing was created; the user can open the new class screen with prefill_screen.'''
     }
 

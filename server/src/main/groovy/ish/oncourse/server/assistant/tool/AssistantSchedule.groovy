@@ -55,7 +55,7 @@ final class AssistantSchedule {
 
     /**
      * Each change made to the pattern asked for, and each clash left, with its reason, e.g. "Sat 26 Dec is a public
-     * holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan". They may name tutors, which only the user sees
+     * holiday (Boxing Day, NSW) → session 4 moved to Sat 9 Jan". They may name tutors, which only the user sees
      */
     final List<String> changes
 
