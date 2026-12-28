@@ -166,11 +166,13 @@ prefilled. The user reviews the dialog's timetable of the copies and clicks Dupl
   as "copy all" must copy all. Traineeship classes are refused: the Duplicate dialog doesn't copy them, they are copied
   one at a time with "Duplicate traineeship and enrol". The model is told how many are cancelled.
 - **The shift.** onCourse stores no term dates, so the model never assumes them: it asks which dates the term to copy
-  ran and when the copies start. The tool takes the date the first copied class starts (`startsOn`), or a number of
-  days (`days`), and refuses either unless the user wrote it in the conversation (a date as `2027-04-26`, `26/4` or
-  with the month's name, e.g. "26 April"; a shift as "91 days" or "13 weeks"; "Term 2" isn't a date). The server works
-  the days out from the earliest class's start, as the dialog does, and tells the model when the shift isn't whole
-  weeks, so the copies run on other weekdays. Classes without sessions have no dates to move: the days aren't
+  ran and when the copies start. The tool takes the new term's start with the old term's start (`startsOn` and
+  `fromDate`: each class keeps its place in the term), the date the first copied class starts (`startsOn` alone,
+  counted from the earliest class's start, as the dialog counts), or a number of days (`days`). It refuses any of them
+  unless the user wrote it in the conversation (a date as `2027-04-26`, `26/4` or with the month's name, e.g.
+  "26 April"; a shift as "91 days" or "13 weeks"; "Term 2" isn't a date). It tells the model when the shift isn't whole
+  weeks, so the copies run on other weekdays. The search of the classes uses whole days, e.g.
+  `startDateTime in 2027-02-01 .. 2027-04-09`, both days included. Classes without sessions have no dates to move: the days aren't
   prefilled then.
 - **Parts left out** are unticked only when the user asked for it in their words (e.g. "without the tutors").
 - **How the values travel.** The route carries only the classes' ids, as the list's search, so a click with a modifier

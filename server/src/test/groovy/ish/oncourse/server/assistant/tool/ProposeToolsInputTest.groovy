@@ -74,7 +74,7 @@ class ProposeToolsInputTest {
         valid.put(new PrefillNewEmailTemplateTool(null),
                 [name: 'Class reminder', entity: 'Enrolment', subject: 'Your class starts soon', body: 'Hi ${to.firstName}'] as Map<String, Object>)
         valid.put(new PrefillDuplicateClassesTool(null, null, null),
-                [aql: 'isCancelled is false', startsOn: '2027-04-27', days: 0, leaveOut: ['tutors']] as Map<String, Object>)
+                [aql: 'isCancelled is false', startsOn: '2027-04-27', fromDate: '2027-01-27', days: 0, leaveOut: []] as Map<String, Object>)
         valid.put(new OfferChoicesTool(null, null, null), [entity: 'Site', aql: ''] as Map<String, Object>)
 
         valid.each { AssistantTool tool, Map<String, Object> input ->

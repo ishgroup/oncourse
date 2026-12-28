@@ -48,7 +48,7 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
     private static final Long ADMIN_ID = 1L
     private static final Long TINA_ID = 2L
 
-    private static final String TERM_1 = 'startDateTime >= 2027-01-27 and startDateTime <= 2027-04-09 and course.isTraineeship is false'
+    private static final String TERM_1 = 'startDateTime in 2027-01-25 .. 2027-04-09 and course.isTraineeship is false'
 
     private ISystemUserService users
     private IPermissionService permissionService
@@ -101,9 +101,9 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
     }
 
     private ModelToolResult copy(String aql, String startsOn, int days, List<String> leaveOut, String userText,
-                                 List<AssistantCard> cards, boolean guidanceOnly = false) {
-        return call(PrefillDuplicateClassesTool.NAME, [aql: aql, startsOn: startsOn, days: days, leaveOut: leaveOut] as Map<String, Object>,
-                cards, guidanceOnly, request(userText))
+                                 List<AssistantCard> cards, boolean guidanceOnly = false, String fromDate = '') {
+        return call(PrefillDuplicateClassesTool.NAME, [aql: aql, startsOn: startsOn, fromDate: fromDate, days: days,
+                                                       leaveOut: leaveOut] as Map<String, Object>, cards, guidanceOnly, request(userText))
     }
 
     private static AssistantRequest request(String text, List<String> earlierUserTexts = []) {
@@ -237,6 +237,30 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
         Assertions.assertEquals('26 Apr 2027', data.firstCopyStarts)
         // whole weeks: every copy keeps its weekday
         Assertions.assertNull(data.weekdays)
+        // counted from the first class: the model is told to give the old term's start for the term's start
+        Assertions.assertNotNull(data.countedFrom)
+    }
+
+    /**
+     * "Term 1 started 25 January, Term 2 starts 26 April": each class keeps its place in the term, 13 weeks later.
+     */
+    @Test
+    void fromTheOldTermsStartEachClassKeepsItsPlaceInTheTerm() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = copy(TERM_1, '2027-04-26', 0, [],
+                'Term 1 started on 25 January 2027. Copy its classes into Term 2, which starts on 26 April', cards, false, '2027-01-25')
+
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertEquals('91', cards[0].prefillValues.daysTo)
+        Assertions.assertEquals('3 May 2027', data(result).firstCopyStarts)
+        Assertions.assertNull(data(result).countedFrom)
+
+        // the old term's start must be the user's too
+        ModelToolResult invented = copy(TERM_1, '2027-04-26', 0, [], 'Copy the Term 1 classes into Term 2, which starts on 26 April',
+                cards, false, '2027-01-25')
+        Assertions.assertEquals(PrefillDuplicateClassesTool.DATE_NOT_GIVEN, invented.content)
     }
 
     @Test
@@ -272,7 +296,7 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
 
         // the date the user gave in an earlier message counts
         ModelToolResult earlier = call(PrefillDuplicateClassesTool.NAME,
-                [aql: TERM_1, startsOn: '2027-04-26', days: 0, leaveOut: []] as Map<String, Object>, cards, false,
+                [aql: TERM_1, startsOn: '2027-04-26', fromDate: '', days: 0, leaveOut: []] as Map<String, Object>, cards, false,
                 request('Yes, all of them', ['Copy all Term 1 classes into Term 2', 'Term 2 starts on April 26th']))
         Assertions.assertFalse(earlier.error, earlier.content)
         Assertions.assertTrue(cards.size() == 1)
@@ -317,7 +341,7 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
         loginAs(ADMIN_ID)
         List<AssistantCard> cards = []
 
-        ModelToolResult traineeships = copy('startDateTime >= 2027-01-27 and startDateTime <= 2027-04-09', '2027-04-26', 0, [],
+        ModelToolResult traineeships = copy('startDateTime in 2027-01-25 .. 2027-04-09', '2027-04-26', 0, [],
                 'Copy all Term 1 classes to start 26 April', cards)
         Assertions.assertTrue(traineeships.error, traineeships.content)
         Assertions.assertTrue(traineeships.content.contains('traineeships'), traineeships.content)

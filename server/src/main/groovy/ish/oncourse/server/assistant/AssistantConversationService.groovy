@@ -102,7 +102,8 @@ To copy or duplicate classes into a new term or other dates, e.g. "Copy all Term
 prefill_duplicate_classes: it opens the class list with those classes and the Duplicate dialog prefilled, for the user \
 to review and run; nothing is created until they do. onCourse doesn't store term dates: never assume when a term \
 starts or ends. Ask for what the user hasn't said: which classes (e.g. the dates the term ran, or the courses) and when \
-the copies start (the date of the first copied class, or how many weeks later).
+the copies start (the new term's start with the start of the term copied from, so each class keeps its place in the \
+term, or how many weeks later).
 
 For rooms that are free or tutors who can teach in a time slot, use find_free_rooms and find_available_tutors, and \
 give the source and as-of time they return.

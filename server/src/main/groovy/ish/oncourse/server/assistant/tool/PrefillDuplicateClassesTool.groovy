@@ -44,9 +44,10 @@ import java.util.regex.Pattern
  * that matches more is refused, never cut short, as "copy all" must copy all. The route carries only the classes' ids,
  * as the list's search; the dialog's values travel on the card ({@link AssistantPrefillTool}).
  * <p>
- * onCourse stores no term dates, so the shift always comes from the user: the date the first copied class starts, or
- * a number of days or weeks, which the user must have written (L-06, {@link #notGivenByUser}). The server works the
- * days out from the earliest start of the classes, as the dialog does.
+ * onCourse stores no term dates, so the shift always comes from the user, who must have written it (L-06,
+ * {@link #notGivenByUser}): the new term's start with the old term's start, e.g. "Term 1 started 1 February, Term 2
+ * starts 26 April", so each class keeps its place in the term; the date the first copied class starts, counted from the
+ * earliest start of the classes, as the dialog counts; or a number of days or weeks.
  */
 @CompileStatic
 class PrefillDuplicateClassesTool implements AssistantPrefillTool {
@@ -57,6 +58,7 @@ class PrefillDuplicateClassesTool implements AssistantPrefillTool {
 
     static final String AQL = 'aql'
     static final String STARTS_ON = 'startsOn'
+    static final String FROM_DATE = 'fromDate'
     static final String DAYS = 'days'
     static final String LEAVE_OUT = 'leaveOut'
 
@@ -124,14 +126,16 @@ Opens the class list with the classes to copy and onCourse's Duplicate dialog pr
 that the user clicks: for "Copy all Term 1 classes into Term 2" or "Run these classes again next term". It never \
 creates classes: the user reviews the dialog's timetable and clicks Duplicate themselves. It is refused when the \
 user's role can't duplicate classes.
-aql: an AQL search of the CourseClass list for the classes to copy, e.g. "startDateTime >= 2027-02-01 and \
-startDateTime <= 2027-04-09 and isCancelled is false", or by course, site or tags. At most ${MAX_CLASSES} classes, \
-none of them a traineeship. onCourse stores no term dates: when you don't know the dates of the term to copy from, \
-ask the user.
-startsOn: the date the first copied class starts, yyyy-mm-dd, as the user gave it, e.g. the start of the new term; "" \
-when giving days. days: how many days later the copies run, from what the user wrote, e.g. 91 for "13 weeks later"; 0 \
-when giving startsOn. Never assume a term's dates: ask the user. Every class moves by the same number of days, so \
-its weekday stays only when the shift is whole weeks.
+aql: an AQL search of the CourseClass list for the classes to copy, e.g. "startDateTime in 2027-02-01 .. \
+2027-04-09 and isCancelled is false" (whole days, both included), or by course, site or tags. At most \
+${MAX_CLASSES} classes, none of them a traineeship. onCourse stores no term dates: when you don't know the dates of \
+the term to copy from, ask the user.
+Give the shift in one of three ways, from what the user wrote; never assume a term's dates, ask the user:
+- startsOn, the new term's start, and fromDate, the start of the term copied from, both yyyy-mm-dd: each class keeps \
+its place in the term; days 0.
+- startsOn alone, the date the first copied class starts, with fromDate "" and days 0.
+- days, how many days later the copies run, e.g. 91 for "13 weeks later", with startsOn and fromDate "".
+Every class moves by the same number of days, so its weekday stays only when the shift is whole weeks.
 leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}; [] for none.""".toString()
     }
 
@@ -139,7 +143,8 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
     Map<String, Object> getInputProperties() {
         return [
                 (AQL)      : [type: 'string', description: 'AQL search of the classes to copy'] as Map<String, Object>,
-                (STARTS_ON): [type: 'string', description: 'Date the first copied class starts, yyyy-mm-dd, or "" when giving days'] as Map<String, Object>,
+                (STARTS_ON): [type: 'string', description: 'The new term\'s start, or the date the first copied class starts, yyyy-mm-dd; or "" when giving days'] as Map<String, Object>,
+                (FROM_DATE): [type: 'string', description: 'Start of the term copied from, yyyy-mm-dd, with startsOn; or ""'] as Map<String, Object>,
                 (DAYS)     : [type: 'integer', description: 'Days later the copies run, or 0 when giving startsOn'] as Map<String, Object>,
                 (LEAVE_OUT): [type: 'array', items: [type: 'string'] as Map<String, Object>,
                               description: 'Parts the user asked not to copy, or [] for none'] as Map<String, Object>,
@@ -180,7 +185,7 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
     @Override
     String invalidInput(Map<String, Object> input) {
         if (input == null) {
-            return 'Give the aql, startsOn, days and leaveOut of the classes to copy.'
+            return 'Give the aql, startsOn, fromDate, days and leaveOut of the classes to copy.'
         }
         Object aql = input.get(AQL)
         if (!(aql instanceof String) || !(aql as String).trim()) {
@@ -204,6 +209,14 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
         if (!date == ((days as Number).longValue() == 0L)) {
             return 'Give either startsOn, with days 0, or days, with startsOn "": exactly one of them.'
         }
+        Object fromDate = input.get(FROM_DATE)
+        if (!(fromDate instanceof String)) {
+            return 'Give fromDate as a date, yyyy-mm-dd, or "".'
+        }
+        String from = (fromDate as String).trim()
+        if (from && (parseDate(from) == null || !date)) {
+            return 'Give fromDate as a date, yyyy-mm-dd, only with startsOn; or "".'
+        }
         Object leaveOut = input.get(LEAVE_OUT)
         if (!(leaveOut instanceof List)) {
             return 'Give leaveOut as a list, [] for none.'
@@ -225,6 +238,10 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
         List<String> userTexts = request == null ? Collections.<String>emptyList() : request.userTexts.findAll { String it -> it != null }
         LocalDate startsOn = parseDate((input.get(STARTS_ON) as String).trim())
         if (startsOn != null && !userTexts.any { String it -> writesDate(it, startsOn) }) {
+            return DATE_NOT_GIVEN
+        }
+        LocalDate fromDate = parseDate((input.get(FROM_DATE) as String).trim())
+        if (fromDate != null && !userTexts.any { String it -> writesDate(it, fromDate) }) {
             return DATE_NOT_GIVEN
         }
         long days = (input.get(DAYS) as Number).longValue()
@@ -297,6 +314,13 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
         String aql = (input.get(AQL) as String).trim()
         ObjectContext context = cayenneService.newReadonlyContext
 
+        // a link isn't checked for what its input reads (AssistantToolExecutor.executeLink): it is checked here, before
+        // the search runs, as the executor checks other tools; a search of classes needs no students' or deny-listed data
+        ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): 'CourseClass', (CountRecordsTool.AQL): aql] as Map<String, Object>)
+        if (access.denied || access.unsupported || access.studentData) {
+            throw new AssistantToolException('Refused: search the classes to copy only by their own details, e.g. ' +
+                    'course, dates, site, room or tags, not by students, tutors, payments or other records.')
+        }
         SearchCountDTO count
         try {
             count = EntityFunctions.validateAndCount('CourseClass', aql, context, aqlService)
@@ -306,13 +330,6 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
         }
         if (!count.valid) {
             throw new AssistantToolException(FilterListTool.invalidAql(count.errors).replace(FilterListTool.NAME, NAME))
-        }
-        // a link isn't checked for what its input reads (AssistantToolExecutor.executeLink): it is checked here, and a
-        // search of classes needs no students' or deny-listed data
-        ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): 'CourseClass', (CountRecordsTool.AQL): aql] as Map<String, Object>)
-        if (access.denied || access.unsupported || access.studentData) {
-            throw new AssistantToolException('Refused: search the classes to copy only by their own details, e.g. ' +
-                    'course, dates, site, room or tags, not by students, payments or other records.')
         }
         if (count.count == 0) {
             throw new AssistantToolException('No class matches the search. Check it, or ask the user which classes to copy.')
@@ -356,7 +373,10 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
                     'them as they are.')
         } else {
             LocalDate startsOn = parseDate((input.get(STARTS_ON) as String).trim())
-            days = startsOn != null ? ChronoUnit.DAYS.between(earliest.start, startsOn) : (input.get(DAYS) as Number).longValue()
+            LocalDate fromDate = parseDate((input.get(FROM_DATE) as String).trim())
+            // from the old term's start, each class keeps its place in the term; else the first class starts on the date
+            days = startsOn == null ? (input.get(DAYS) as Number).longValue()
+                    : ChronoUnit.DAYS.between(fromDate ?: earliest.start, startsOn)
             if (days == 0L) {
                 throw new AssistantToolException("The first of these classes already starts on ${earliest.start.format(DATE)}: " +
                         'the copies would run on the same dates. Ask the user when the copies should start.')
@@ -366,6 +386,11 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
             result.put('firstClassStarts', earliest.start.format(DATE))
             result.put('firstCopyStarts', earliest.start.plusDays(days).format(DATE))
             result.put('daysLater', days)
+            if (startsOn != null && fromDate == null) {
+                result.put('countedFrom', "The first of these classes, on ${earliest.start.format(DATE)}, starts on startsOn. ".toString() +
+                        'If startsOn is the new term\'s start, the copies keep their place in the term only when you give ' +
+                        'the start of the term copied from as fromDate, as the user wrote it: ask the user if unsure.')
+            }
             if (days % 7 != 0) {
                 result.put('weekdays', "The shift isn't whole weeks, so every copy runs on another weekday than its " +
                         'class. Tell the user, and ask if that is what they want.')
