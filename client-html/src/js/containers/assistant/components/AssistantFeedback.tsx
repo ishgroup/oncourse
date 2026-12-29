@@ -82,6 +82,7 @@ const AssistantFeedback = ({ message }: Props) => {
     setThanked(false);
   };
 
+  // the comment is optional: the rating was saved when the user rated, so Send without a comment only closes the box
   const sendComment = () => {
     if (comment.trim()) {
       dispatch(sendAssistantFeedback(message.replyId, message.feedback, comment.trim()));
@@ -165,7 +166,6 @@ const AssistantFeedback = ({ message }: Props) => {
               variant="contained"
               color="primary"
               disableElevation
-              disabled={!comment.trim()}
               onClick={sendComment}
               aria-label={$t("assistant_feedback_send_comment")}
               className={clsx(classes.primaryButton, classes.commentButton)}
