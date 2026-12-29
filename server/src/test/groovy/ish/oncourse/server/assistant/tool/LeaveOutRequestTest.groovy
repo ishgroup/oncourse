@@ -44,6 +44,8 @@ class LeaveOutRequestTest {
         leaves('without VET', 'VET fields')
         leaves('without the class notes', 'class notes')
         leaves('no costs', 'budget')
+        leaves('without copying the tutors')
+        leaves('never copy the tutors')
     }
 
     @Test
@@ -56,6 +58,24 @@ class LeaveOutRequestTest {
         keeps('with the tutors')
         keeps('No, keep the tutors')
         keeps('not without the tutors')
+        keeps('why not keep the tutors')
+    }
+
+    @Test
+    void aNegatorFurtherFromACopyVerbIsNoRequest() {
+        keeps("don't forget to copy the tutors")
+        keeps('no problem with the rooms', 'sites and rooms')
+        keeps('not happy with the budget', 'budget')
+        // nor does it undo an earlier request
+        Assertions.assertTrue(LeaveOutRequest.asked(['without the tutors', "don't forget to copy the tutors"], 'tutors'))
+    }
+
+    @Test
+    void exceptAfterALeaveOutCueKeepsTheParts() {
+        keeps('leave out everything except the tutors')
+        keeps('drop everything except the tutors')
+        keeps('copy nothing except the tutors')
+        leaves('copy everything except the tutors')
     }
 
     @Test

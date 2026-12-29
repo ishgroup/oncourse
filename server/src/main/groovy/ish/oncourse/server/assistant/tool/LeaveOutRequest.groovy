@@ -23,10 +23,13 @@ import groovy.transform.CompileStatic
  * one pass). A part counts as left out when a cue comes before it in the same sentence, with only articles, commas,
  * "and", "or" and other parts between: an exclusion cue (without, except, excluding, skip, omit, drop, remove, minus,
  * no, not, leave out, "leave the tutors out") not negated, or an inclusion verb (copy, include, keep, bring, retain,
- * with) negated, e.g. "don't copy the tutors". A negator is one of the three words before the cue, within the clause:
- * "don't leave out the tutors" keeps them. Phrasings outside this list, e.g. "everything but the tutors", aren't
- * taken. Across the conversation the user's last mention of a part decides: "without tutors", then "actually keep
- * the tutors", keeps them.
+ * with) negated by the word right before it, e.g. "don't copy the tutors". An exclusion cue is negated by any of the
+ * three words before it, within the clause: "don't leave out the tutors" keeps them. A negator further from an
+ * inclusion verb says nothing either way ("don't forget to copy the tutors", "no problem with the rooms"), and "why
+ * not" isn't a negator ("why not keep the tutors"). "except" after a leave-out cue keeps the parts after it ("leave
+ * out everything except the tutors"). Phrasings outside this list, e.g. "everything but the tutors", aren't taken.
+ * Across the conversation the user's last mention of a part decides: "without tutors", then "actually keep the
+ * tutors", keeps them.
  */
 @CompileStatic
 final class LeaveOutRequest {
@@ -58,7 +61,9 @@ final class LeaveOutRequest {
     private static final Set<String> LEAVE_WORDS = ['leave', 'leaving'] as Set<String>
     private static final Set<String> OUT_WORDS = ['out', 'off'] as Set<String>
     private static final Set<String> NEGATORS = ["don't", 'dont', 'not', 'never', 'no', "doesn't", "shouldn't", "won't",
-                                                 "didn't", "can't", 'without'] as Set<String>
+                                                 "didn't", "can't", 'without', 'nothing'] as Set<String>
+    // after a leave-out cue in the sentence, e.g. "leave out everything except the tutors", keeps the parts after it
+    private static final String EXCEPT = 'except'
     // words that may come between a cue and the parts it applies to
     private static final Set<String> GAP_WORDS = [',', 'the', 'a', 'an', 'any', 'their', 'its', 'all', 'and', 'or',
                                                   'nor'] as Set<String>
@@ -124,6 +129,8 @@ final class LeaveOutRequest {
         String last = null
         // what the latest cue asks for the parts after it, while only gap words and parts follow it
         String mode = null
+        // whether a cue earlier in the sentence asked to leave parts out
+        boolean leaving = false
         int i = 0
         while (i < words.size()) {
             String word = words[i]
@@ -144,22 +151,33 @@ final class LeaveOutRequest {
                 // "leave out the tutors", or "leave the tutors out"
                 if (i + 1 < words.size() && words[i + 1] in OUT_WORDS) {
                     mode = negated(words, i) ? KEEP : LEAVE
+                    leaving = leaving || mode == LEAVE
                     i += 2
                     continue
                 }
                 int end = afterParts(words, i + 1)
                 if (end > i + 1 && end < words.size() && words[end] in OUT_WORDS) {
                     String leave = negated(words, i) ? KEEP : LEAVE
+                    leaving = leaving || leave == LEAVE
                     if (partsBetween(words, i + 1, end).contains(part)) {
                         last = leave
                     }
                     i = end + 1
                     continue
                 }
+            } else if (word == EXCEPT && leaving) {
+                mode = KEEP
             } else if (word in EXCLUSION_CUES) {
                 mode = negated(words, i) ? KEEP : LEAVE
+                leaving = leaving || mode == LEAVE
             } else if (word in INCLUSION_CUES) {
-                mode = negated(words, i) ? LEAVE : KEEP
+                // "don't copy the tutors" leaves them out; "don't forget to copy the tutors" says nothing either way
+                if (negatedRightBefore(words, i)) {
+                    mode = LEAVE
+                    leaving = true
+                } else if (!negated(words, i)) {
+                    mode = KEEP
+                }
             }
             i++
         }
@@ -174,11 +192,23 @@ final class LeaveOutRequest {
             if (words[j] == ',') {
                 return false
             }
-            if (words[j] in NEGATORS) {
+            if (isNegator(words, j)) {
                 return true
             }
         }
         return false
+    }
+
+    /**
+     * @return true if the word right before the cue is a negator, e.g. "don't copy"
+     */
+    private static boolean negatedRightBefore(List<String> words, int cue) {
+        return cue > 0 && isNegator(words, cue - 1)
+    }
+
+    // "why not keep the tutors" suggests keeping them
+    private static boolean isNegator(List<String> words, int index) {
+        return words[index] in NEGATORS && !(index > 0 && words[index - 1] == 'why')
     }
 
     /**

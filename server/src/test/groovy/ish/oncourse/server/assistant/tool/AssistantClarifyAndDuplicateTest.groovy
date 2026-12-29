@@ -331,6 +331,10 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
 
         ModelToolResult budget = copy(TERM_1, '2027-04-26', 0, ['budget'], 'Copy the Term 1 classes to start 26 April', cards)
         Assertions.assertEquals(PrefillDuplicateClassesTool.OPTION_NOT_GIVEN, budget.content)
+
+        ModelToolResult kept = copy(TERM_1, '2027-04-26', 0, ['tutors'],
+                "Copy the Term 1 classes to start 26 April, and don't leave out the tutors", cards)
+        Assertions.assertEquals(PrefillDuplicateClassesTool.OPTION_NOT_GIVEN, kept.content)
     }
 
     /**

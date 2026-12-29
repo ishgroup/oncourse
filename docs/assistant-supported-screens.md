@@ -176,8 +176,10 @@ prefilled. The user reviews the dialog's timetable of the copies and clicks Dupl
   prefilled then.
 - **Parts left out** are unticked only when the user asked for it in their words (`LeaveOutRequest`): the part's name
   as whole words, after a leave-out cue in the same sentence ("without the tutors", "no budget", "don't copy the class
-  notes", "leave the tutors out"). A negated cue keeps the part ("don't leave out the tutors", "keep the tutors"), and
-  the user's last mention in the conversation decides. Other phrasings, e.g. "everything but the tutors", aren't taken:
+  notes", "leave the tutors out"). A negated cue keeps the part ("don't leave out the tutors", "keep the tutors"), a
+  negator further from a copy verb says nothing ("don't forget to copy the tutors"), "except" after a leave-out cue
+  keeps the parts after it ("leave out everything except the tutors"), and the user's last mention in the conversation
+  decides. Other phrasings, e.g. "everything but the tutors", aren't taken:
   the model then leaves nothing out and the user unticks it in the dialog. The unticked parts are the dialog form's
   initial values, so they stay after a reset, e.g. after a failed Duplicate.
 - **How the values travel.** The route carries only the classes' ids, as the list's search, so a click with a modifier
