@@ -25,6 +25,7 @@ import {
   cancelAssistantChangeSet,
   checkAssistantChangeSet,
   confirmAssistantChangeSet,
+  resendAssistantMessage,
   restartAssistantConversation,
   sendAssistantMessage,
   setAssistantGuidanceOnly,
@@ -327,6 +328,19 @@ const useStyles = makeAppStyles()(theme => ({
     backgroundColor: assistantColors(theme).accent,
     fontWeight: 500
   },
+  // under the user's message that wasn't sent
+  notSent: {
+    alignSelf: "flex-end",
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(-0.75),
+    fontSize: "0.75rem",
+    color: assistantColors(theme).error
+  },
+  tryAgain: {
+    height: 28
+  },
   // links under a reply
   cards: {
     display: "flex",
@@ -571,6 +585,15 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
+  // the failed message goes, and what the user is typing stays
+  const tryAgain = (message: AssistantChatMessage) => {
+    if (busy) {
+      return;
+    }
+    dispatch(resendAssistantMessage(message));
+    inputRef.current?.focus();
+  };
+
   const showMeHow = (what: string) => {
     if (busy) {
       return;
@@ -758,11 +781,28 @@ const AssistantPanel = ({
                 </div>
               )}
               <div
+                id={message.id}
                 ref={message.id === lastPromptId ? lastPromptRef : undefined}
                 className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
               >
                 {message.text}
               </div>
+              {message.notSent && (
+                <div className={classes.notSent}>
+                  {$t("assistant_not_sent")}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={busy}
+                    onClick={() => tryAgain(message)}
+                    aria-describedby={message.id}
+                    className={clsx(classes.tertiaryButton, classes.tryAgain)}
+                  >
+                    {$t("try_again")}
+                  </Button>
+                </div>
+              )}
               {message.cards?.filter(isStepsCard).map((card, index) => (
                 <AssistantStepsCard
                   key={`steps-${index}`}

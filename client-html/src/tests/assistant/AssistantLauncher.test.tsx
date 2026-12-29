@@ -240,6 +240,26 @@ describe("Ask onCourse AI", () => {
       await waitFor(() => expect(within(panel).getByText("What is it called?")).toBeInTheDocument());
     });
 
+    it("marks a message that couldn't be sent and sends it again", async () => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(503);
+      const panel = openPanel();
+      fireEvent.change(input(), { target: { value: "hi" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      const tryAgain = await within(panel).findByRole("button", { name: "Try again" });
+      expect(tryAgain).toHaveAccessibleDescription("hi");
+      expect(within(panel).getByText("Not sent")).toBeInTheDocument();
+
+      fireEvent.change(input(), { target: { value: "what I type meanwhile" } });
+      mockedAPI.api.onPost(MESSAGE_URL).reply(200, { conversationId: "c1", text: "Hello Ann", replyId: 1 });
+      fireEvent.click(tryAgain);
+
+      await waitFor(() => expect(within(panel).getByText("Hello Ann")).toBeInTheDocument());
+      expect(within(panel).getAllByText("hi")).toHaveLength(1);
+      expect(within(panel).queryByText("Not sent")).not.toBeInTheDocument();
+      expect(within(panel).queryByRole("alert")).not.toBeInTheDocument();
+      expect(input()).toHaveValue("what I type meanwhile");
+    });
+
     it("keeps a message that couldn't be sent and its error when the panel opens again or the tab is shown", async () => {
       mockedAPI.api.onPost(MESSAGE_URL).reply(503);
       openPanel();

@@ -11,6 +11,10 @@ export interface AssistantChatMessage {
   id: string;
   role: AssistantRole;
   text: string;
+  // the user's message whose send failed: the server never kept it, and the user can send it again
+  notSent?: boolean;
+  // Guidance only for this message alone, e.g. for "Show me how"; missing when the switch in the header tells
+  guidanceOnly?: boolean;
   // the first message of a new conversation, after earlier messages the server no longer has in context
   startsNewConversation?: boolean;
   // id of an assistant's reply to rate it by, missing when it can't be rated

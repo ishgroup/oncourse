@@ -151,11 +151,20 @@ const markedSinceLastReply = (messages: AssistantChatMessage[]): boolean => {
 };
 
 /**
- * @return the user's last message when its send failed: it is shown with its error, but the server never kept it
+ * The messages without the failed ones that are sent again: by "Try again", or as the same text typed once more. The
+ * mark where a new conversation starts goes to the message below.
  */
-const unansweredMessage = (state: AssistantState): AssistantChatMessage => {
-  const last = state.messages[state.messages.length - 1];
-  return state.error && last?.role === "user" ? last : null;
+const withoutResent = (messages: AssistantChatMessage[], text: string, failedId?: string): AssistantChatMessage[] => {
+  let markNext = false;
+  return messages.reduce<AssistantChatMessage[]>((kept, message) => {
+    if (message.notSent && (failedId ? message.id === failedId : message.text === text)) {
+      markNext = markNext || message.startsNewConversation;
+      return kept;
+    }
+    kept.push(markNext ? { ...message, startsNewConversation: true } : message);
+    markNext = false;
+    return kept;
+  }, []);
 };
 
 export const assistantReducer = (current: AssistantState | undefined, action: IAction<any>): AssistantState => {
@@ -174,15 +183,18 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (state.pending) {
         return state;
       }
+      const { text, guidanceOnly, failedId } = action.payload;
+      const messages = withoutResent(state.messages, text, failedId);
       // only a message below an answered exchange can start a new conversation
-      const newConversation = state.newConversationNext && state.messages.some(message => message.role === "assistant");
+      const newConversation = state.newConversationNext && messages.some(message => message.role === "assistant");
       // the messages above stay on screen but aren't in the conversation this one starts,
       // unless a failed message above already marks where it starts
-      const startsNewConversation = newConversation && !markedSinceLastReply(state.messages);
+      const startsNewConversation = newConversation && !markedSinceLastReply(messages);
       return {
         ...state,
-        messages: [...state.messages, {
-          ...chatMessage("user", action.payload.text),
+        messages: [...messages, {
+          ...chatMessage("user", text),
+          ...typeof guidanceOnly === "boolean" ? { guidanceOnly } : {},
           startsNewConversation
         }],
         // still a new conversation until a reply comes, also when the mark is on a failed message above
@@ -225,6 +237,7 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       const failed = state.messages[state.messages.length - 1];
       return {
         ...state,
+        messages: failed ? [...state.messages.slice(0, -1), { ...failed, notSent: true }] : state.messages,
         // the server didn't start the new conversation, so the next message still starts one
         newConversationNext: state.newConversationNext || Boolean(failed?.startsNewConversation),
         pending: false,
@@ -238,23 +251,25 @@ export const assistantReducer = (current: AssistantState | undefined, action: IA
       if (action.payload.revision !== state.revision || state.pending || state.restarting) {
         return state;
       }
-      // the server keeps only answered messages: a message whose send failed stays after the loaded ones,
-      // with its error, so the user still sees what wasn't answered
-      const failed = unansweredMessage(state);
-      const answered = failed ? state.messages.slice(0, -1) : state.messages;
+      const notSent = state.messages.filter(message => message.notSent);
+      const answered = notSent.length ? state.messages.filter(message => !message.notSent) : state.messages;
       const conversationId = action.payload.conversation?.conversationId || null;
       const loaded = loadedMessages(answered, action.payload.conversation?.messages || []);
       if (conversationId === state.conversationId && loaded === answered) {
         return state;
       }
+      // the server keeps only answered messages: a message whose send failed stays after the loaded ones, so the user
+      // still sees what wasn't answered, unless the server answered it after all, e.g. when the connection broke
+      const arrived = loaded.filter(message => message.role === "user" && !answered.includes(message));
+      const failed = notSent.filter(message => !arrived.some(({ text }) => text === message.text));
       // continued or restarted in another tab
       return {
         ...state,
         conversationId,
-        messages: failed ? [...loaded, failed] : loaded,
+        messages: loaded === answered ? state.messages : [...loaded, ...failed],
         newConversationNext: false,
         // an error, e.g. of a restart, stays until the conversation is replaced
-        error: failed || conversationId === state.conversationId ? state.error : null
+        error: failed.length === notSent.length && (failed.length || conversationId === state.conversationId) ? state.error : null
       };
     }
 
