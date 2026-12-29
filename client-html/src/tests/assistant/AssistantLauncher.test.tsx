@@ -420,6 +420,37 @@ describe("Ask onCourse AI", () => {
       expect(input()).toHaveValue("draft");
     });
 
+    it("keeps the conversation scrolled where it is when a record is opened and closed", async () => {
+      const { rerender } = render(page(false));
+      fireEvent.click(screen.getByRole("button", { name: "Ask onCourse AI" }));
+      const body = screen.getByRole("log").parentElement;
+      const host = document.getElementById(ASSISTANT_HOST_ID);
+
+      // browsers scroll what is moved to its start, jsdom doesn't
+      const { appendChild } = Node.prototype;
+      const append = jest.spyOn(Node.prototype, "appendChild").mockImplementation(function append(child) {
+        const appended = appendChild.call(this, child);
+        if (child === host) {
+          body.scrollTop = 0;
+        }
+        return appended;
+      });
+      body.scrollTop = 1200;
+
+      try {
+        rerender(page(true));
+        expect(editView()).toContainElement(host);
+        expect(body.scrollTop).toBe(1200);
+
+        rerender(page(false));
+        expect(host.parentElement).toBe(document.body);
+        expect(body.scrollTop).toBe(1200);
+        expect(append).toHaveBeenCalledWith(host);
+      } finally {
+        append.mockRestore();
+      }
+    });
+
     it("keeps the panel on the page when the edit view is unmounted while it is open", async () => {
       const { rerender } = render(page(true));
 
