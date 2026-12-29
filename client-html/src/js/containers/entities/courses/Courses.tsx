@@ -8,7 +8,7 @@
 
 import { Course } from '@api/model';
 import React, { Dispatch, useEffect } from 'react';
-import { connect } from 'react-redux';
+import { connect, useStore } from 'react-redux';
 import { initialize } from 'redux-form';
 import { checkPermissions } from '../../../common/actions';
 import { notesAsyncValidate } from '../../../common/components/form/notes/utils';
@@ -16,9 +16,10 @@ import { getFilters, setListEditRecord } from '../../../common/components/list-v
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import ListView from '../../../common/components/list-view/ListView';
 import { getManualLink } from '../../../common/utils/getManualLink';
-import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
+import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { CourseExtended } from '../../../model/entities/Course';
+import { State } from '../../../reducers/state';
 import { consumeAssistantPrefillValues } from '../../assistant/actions';
 import { assistantPrefillValues, courseFromAssistant, NEW_COURSE_SCREEN } from '../../assistant/utils/prefillValues';
 import { getDataCollectionRules, getEntityRelationTypes } from '../../preferences/actions';
@@ -195,11 +196,13 @@ const Courses: React.FC<CoursesProps> = props => {
 
   const dispatch = useAppDispatch();
 
-  // a link of the onCourse Assistant opened the new course prefilled with values it drafted: they fill this new course
-  // once, a new course started again here is empty
-  const prefillValues = useAppSelector(state => assistantPrefillValues(state, NEW_COURSE_SCREEN));
+  const store = useStore<State>();
 
+  // a link of the onCourse Assistant opened the new course prefilled with values it drafted: they fill this new course
+  // once, a new course started again here is empty. Read when the course is created, not when the screen was rendered:
+  // the list view may create it with a handler of an earlier render
   const onCreate = () => {
+    const prefillValues = assistantPrefillValues(store.getState(), NEW_COURSE_SCREEN);
     onInit(courseFromAssistant(Initial, prefillValues));
     if (prefillValues) {
       dispatch(consumeAssistantPrefillValues());

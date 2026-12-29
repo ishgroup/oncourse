@@ -44,24 +44,21 @@ final class AssistantRequest {
      */
     final List<String> earlierUserTexts
 
-    /**
-     * The texts of the assistant's earlier answers in the conversation, oldest first: they may repeat what a tool
-     * returned, e.g. the qualifications a search matched
-     */
-    final List<String> earlierAnswerTexts
-
     AssistantRequest(Long userId, String sessionId, String text, String conversationId) {
-        this(userId, sessionId, text, conversationId, null, null)
+        this(userId, sessionId, text, conversationId, null)
     }
 
-    AssistantRequest(Long userId, String sessionId, String text, String conversationId, List<String> earlierUserTexts,
-                     List<String> earlierAnswerTexts) {
+    /**
+     * @param earlierUserTexts the texts of the user's earlier messages in the conversation, oldest first. Only the
+     * user's own texts: the assistant's answers are the model's words, and what the model wrote never counts as given
+     * by the user (L-06)
+     */
+    AssistantRequest(Long userId, String sessionId, String text, String conversationId, List<String> earlierUserTexts) {
         this.userId = userId
         this.sessionId = sessionId
         this.text = text
         this.conversationId = conversationId
         this.earlierUserTexts = Collections.unmodifiableList(earlierUserTexts == null ? new ArrayList<String>() : new ArrayList<String>(earlierUserTexts))
-        this.earlierAnswerTexts = Collections.unmodifiableList(earlierAnswerTexts == null ? new ArrayList<String>() : new ArrayList<String>(earlierAnswerTexts))
     }
 
     /**

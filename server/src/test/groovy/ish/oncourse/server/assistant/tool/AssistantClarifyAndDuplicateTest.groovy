@@ -107,7 +107,7 @@ class AssistantClarifyAndDuplicateTest extends TestWithDatabase {
     }
 
     private static AssistantRequest request(String text, List<String> earlierUserTexts = []) {
-        return new AssistantRequest(ADMIN_ID, null, text, 'c1', earlierUserTexts, [])
+        return new AssistantRequest(ADMIN_ID, null, text, 'c1', earlierUserTexts)
     }
 
     /**

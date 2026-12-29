@@ -122,9 +122,10 @@ each screen.
   satisfying the complete qualification, as the Traineeship checkbox does.
 - **L-06, no invented course data.** The model never invents a course code or a qualification. A code is refused
   unless the user wrote it in the conversation (a whole word, any case), so the model leaves it for the user. The
-  qualification's words, other than level words such as "Certificate IV in", must be the user's, or those of the
-  assistant's earlier answer, which lists the qualifications a search matched so the user can pick one. Anything else
-  is refused (`PrefillNewCourseTool.notGivenByUser`, before any permission check or lookup). A qualification that isn't
+  qualification's words, other than level words such as "Certificate IV in", must be in the user's own messages; a
+  level alone, e.g. "Diploma", must be the user's too. The assistant's answers never count, also when they list the
+  qualifications a search matched: the user picks one by writing it, e.g. its national code. Anything else is
+  refused (`PrefillNewCourseTool.notGivenByUser`, before any permission check or lookup). A qualification that isn't
   in onCourse is reported as not found: it may be a college's own, not on training.gov.au. The tool takes no fee or
   units. The system prompt has the same rule for every answer: never invent unit or qualification codes and details,
   fees, prices or policy.

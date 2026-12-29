@@ -15,6 +15,7 @@ import {
   courseFromAssistant,
   DUPLICATE_CLASSES_SCREEN,
   duplicateFromAssistant,
+  emailTemplateChanges,
   emailTemplateFromAssistant,
   NEW_COURSE_SCREEN,
   NEW_EMAIL_TEMPLATE_SCREEN
@@ -114,6 +115,21 @@ describe("Screens prefilled with values the onCourse Assistant drafted", () => {
     expect(second.prefill.values).toEqual({ name: "Other" });
   });
 
+  it("a link followed again while its screen is shown gives the screen fresh values after it took the earlier ones", () => {
+    const opened = assistantReducer(AssistantInitialState, assistantLinkOpened(templateCard));
+    const taken = assistantReducer(opened, consumeAssistantPrefillValues());
+    const again = assistantReducer(taken, assistantLinkOpened({
+      ...templateCard,
+      prefillValues: { ...templateCard.prefillValues, name: "Second reminder", keyCode: "custom.second-reminder" }
+    }));
+
+    expect(assistantPrefillValues(asState(again), NEW_EMAIL_TEMPLATE_SCREEN)).toEqual({
+      ...templateCard.prefillValues, name: "Second reminder", keyCode: "custom.second-reminder"
+    });
+    // the screen is shown afresh for each link followed
+    expect(again.linksOpened).toBe(taken.linksOpened + 1);
+  });
+
   it("fills a new course as the course screen would", () => {
     expect(courseFromAssistant(initialCourse, courseCard.prefillValues)).toEqual({
       ...initialCourse,
@@ -153,6 +169,21 @@ describe("Screens prefilled with values the onCourse Assistant drafted", () => {
     const other = emailTemplateFromAssistant(initialTemplate, { name: "X", entity: "SystemUser", type: "Sms", status: "Enabled" });
     expect(other).toEqual({ ...initialTemplate, name: "X" });
     expect(emailTemplateFromAssistant(initialTemplate, null)).toBe(initialTemplate);
+  });
+
+  it("changes the fields of a new email template that the values fill, from the initial values", () => {
+    expect(emailTemplateChanges(initialTemplate, templateCard.prefillValues)).toEqual([
+      { field: "name", value: "Class reminder" },
+      { field: "keyCode", value: "custom.class-reminder" },
+      { field: "entity", value: "Enrolment" },
+      { field: "subject", value: "Your class starts soon" },
+      { field: "plainBody", value: "Hi ${to.firstName}" },
+      { field: "body", value: "<p>Hi ${to.firstName}</p>" },
+      { field: "type", value: "Email" }
+    ]);
+    // a second draft starts from the initial values: nothing of the first one is kept
+    expect(emailTemplateChanges(initialTemplate, { name: "Only a name" })).toEqual([{ field: "name", value: "Only a name" }]);
+    expect(emailTemplateChanges(initialTemplate, null)).toEqual([]);
   });
 });
 

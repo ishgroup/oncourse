@@ -129,3 +129,18 @@ export const duplicateFromAssistant = (values: Record<string, string>): Assistan
     options
   };
 };
+
+/**
+ * The fields of a new email template to change for the values the link prefilled, with their values: those that
+ * differ from the screen's initial values. They are changed rather than initial values, as the screen saves only a
+ * changed form, and the user saves the draft as it is.
+ */
+export const emailTemplateChanges = (
+  initial: EmailTemplate,
+  values: Record<string, string>
+): { field: string, value: any }[] => {
+  const prefilled = emailTemplateFromAssistant(initial, values);
+  return Object.keys(prefilled)
+    .filter(field => prefilled[field] !== initial[field])
+    .map(field => ({ field, value: prefilled[field] }));
+};

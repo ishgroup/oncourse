@@ -492,6 +492,36 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     /**
+     * L-06: the tools of a message get the user's earlier messages, to tell what the user gave, but never the
+     * assistant's answers: they are the model's own words, also when they list what a lookup found.
+     */
+    @Test
+    void toolsGetTheUsersEarlierMessagesButNotTheAnswers() {
+        List<AssistantRequest> requests = []
+        AssistantToolRegistry registry = new AssistantToolRegistry([new FakeTool(name: 'link_tool', kind: AssistantToolKind.LINK)] as List<AssistantTool>)
+        AssistantToolExecutor executor = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                requests.add(request)
+                return new ModelToolResult(call.id, 'done', false)
+            }
+        }
+        fake = new ScriptedModelProvider(['Two qualifications match: MST40519 and MST40516. Which one?',
+                                          'tool:link_tool {}', 'Here it is.'])
+        service = service(fake, new AssistantRateLimiter(100), new AssistantToolLoop(new AssistantConfig(), registry, executor))
+
+        AssistantConversationService.Reply first = service.send(null, 'Create a Fashion Design course')
+        service.send(first.conversationId, 'The 2019 one')
+
+        Assertions.assertEquals(1, requests.size())
+        Assertions.assertEquals('The 2019 one', requests[0].text)
+        Assertions.assertEquals(['Create a Fashion Design course'], requests[0].earlierUserTexts)
+        Assertions.assertEquals(['Create a Fashion Design course', 'The 2019 one'], requests[0].userTexts)
+        Assertions.assertFalse(requests[0].userTexts.any { String it -> it.contains('MST40519') })
+    }
+
+    /**
      * An answer that is only a suggestions block has nothing to show: like an empty reply of the model, it fails and
      * the conversation stays as it was.
      */

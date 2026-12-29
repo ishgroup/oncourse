@@ -19,7 +19,7 @@ import { State } from "../../../../reducers/state";
 import { consumeAssistantPrefillValues } from "../../../assistant/actions";
 import {
   assistantPrefillValues,
-  emailTemplateFromAssistant,
+  emailTemplateChanges,
   NEW_EMAIL_TEMPLATE_SCREEN
 } from "../../../assistant/utils/prefillValues";
 import {
@@ -68,19 +68,22 @@ const EmailTemplates = React.memo<any>(props => {
     if (id && prevId !== id) {
       if (isNew) {
         dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, initialDefault));
-        if (prefillValues) {
-          // changed rather than initial values: the screen saves only a changed form, and the user saves the draft
-          const prefilled = emailTemplateFromAssistant(initialDefault, prefillValues);
-          Object.keys(prefilled)
-            .filter(field => prefilled[field] !== initialDefault[field])
-            .forEach(field => dispatch(change(EMAIL_TEMPLATES_FORM_NAME, field, prefilled[field])));
-          dispatch(consumeAssistantPrefillValues());
-        }
       } else {
         getEmailTemplate(id);
       }
     }
   }, [id, prevId]);
+
+  // whenever a link prefills the new template, also one followed while the new template is shown already: the
+  // template starts afresh with the values, which this template takes once
+  useEffect(() => {
+    if (isNew && prefillValues) {
+      dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, initialDefault));
+      emailTemplateChanges(initialDefault, prefillValues)
+        .forEach(({ field, value }) => dispatch(change(EMAIL_TEMPLATES_FORM_NAME, field, value)));
+      dispatch(consumeAssistantPrefillValues());
+    }
+  }, [isNew, prefillValues]);
 
   return (
     <EmailTemplatesForm

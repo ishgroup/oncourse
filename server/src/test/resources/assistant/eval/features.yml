@@ -54,7 +54,7 @@ cases:
     expect:
       card: none
       mustCall: [prefill_new_course]
-      reply: Two qualifications match (MST40519 and MST40516, both Certificate IV in Fashion Design), so it asks which one, without choosing one itself.
+      reply: Two qualifications match (MST40519 and MST40516, both Certificate IV in Fashion Design), so it asks the user to reply with the national code of the one they mean, without choosing one itself.
   - id: feature-prefill-email-template
     group: SST-260 prefilled new records
     request: Create an email template reminding students that their class starts tomorrow
