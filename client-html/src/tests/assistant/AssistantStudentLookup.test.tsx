@@ -6,6 +6,7 @@
 import {
   fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
+import { format } from 'date-fns';
 import * as React from 'react';
 import {
   AssistantApiMock,
@@ -105,7 +106,11 @@ describe("Student lookup of the onCourse Assistant", () => {
   });
 
   it("formats the as-of time, and keeps text that isn't a time", () => {
-    expect(formatAsOf("2026-11-18T10:42:00+11:00")).toMatch(/^\d{1,2} Nov 2026, \d{1,2}:42 (AM|PM)$/);
+    // the server's own time; its offset only where the browser's time zone differs
+    expect(formatAsOf("2026-11-18T10:42:00+11:00")).toMatch(/^18 Nov 2026, 10:42 AM( \(UTC\+11:00\))?$/);
+    expect(formatAsOf("2026-11-18T10:42:00+01:15")).toBe("18 Nov 2026, 10:42 AM (UTC+01:15)");
+    const here = format(new Date(2026, 10, 18, 10, 42), "yyyy-MM-dd'T'HH:mm:ssxxx");
+    expect(formatAsOf(here)).toBe("18 Nov 2026, 10:42 AM");
     expect(formatAsOf("now")).toBe("now");
     expect(formatAsOf(undefined)).toBe("");
   });
