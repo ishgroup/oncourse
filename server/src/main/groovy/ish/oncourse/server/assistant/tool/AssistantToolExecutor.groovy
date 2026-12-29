@@ -381,7 +381,7 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before it is kept: the proposal before it in the reply stays as it was. Keeping a proposal drops the
+        // refused before anything is kept: the proposal before it in the reply stays as it was. Keeping a proposal drops the
         // user's oldest waiting ones over the most that may wait; a job split into batches is refused instead unless
         // all its batches fit next to the proposals already waiting (those of this reply's cards it replaces aside),
         // so that keeping it never drops one of its own batches. Confirm refuses a batch after an expired one anyway
@@ -404,12 +404,12 @@ class AssistantToolExecutor {
                 return error(call, tooMany)
             }
         }
-        // kept first: if it can't be, the proposal before it in the reply stays as it was
-        changeSets.each { AssistantChangeSet it -> conversationStore.addChangeSet(it) }
         // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed. A card
-        // offering to undo an earlier change stays
+        // offering to undo an earlier change stays. Dropped before the new ones are kept, so that the store holds
+        // the proposals the check above counted, and keeping them drops none of the user's others
         discardProposals(cards)
         cards.removeAll { AssistantCard it -> it.proposalCard }
+        changeSets.each { AssistantChangeSet it -> conversationStore.addChangeSet(it) }
         changeSets.each { AssistantChangeSet it -> cards.add(AssistantCard.forReview(it)) }
         log(tool.name, entity, "proposed ${changeSets.sum { AssistantChangeSet it -> it.changes.size() }} changes in ${changeSets.size()} cards".toString())
         if (changeSets.size() > 1) {

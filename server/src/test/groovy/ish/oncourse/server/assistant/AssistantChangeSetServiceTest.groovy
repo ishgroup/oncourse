@@ -743,6 +743,16 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertEquals(2, cards.size())
         Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
         Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
+
+        // proposed again in the same reply: the 2 batches it replaces make room for the new ones, and the user's other
+        // 18 proposals all stay
+        List<AssistantChangeSet> replaced = cards*.changeSet
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '260.00', false, cards).error)
+        Assertions.assertEquals(2, cards.size())
+        Assertions.assertTrue(replaced.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.CANCELLED })
+        Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertEquals(20, store.waitingChangeSetCount(BELLA_ID))
     }
 
     /**
