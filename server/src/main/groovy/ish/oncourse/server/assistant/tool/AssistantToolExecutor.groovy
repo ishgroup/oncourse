@@ -378,8 +378,14 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before it is kept: the proposal before it in the reply stays as it was. Each batch is checked: none
-        // may write more records than one card
+        // refused before it is kept: the proposal before it in the reply stays as it was. A job's batches all fit the
+        // proposals a user may have waiting, so that keeping them never drops one of its own batches
+        if (changeSets.size() > AssistantConversationStore.MAX_CHANGE_SETS_PER_USER) {
+            log(tool.name, entity, "refused: ${changeSets.size()} batches".toString())
+            return error(call, "This change would need ${changeSets.size()} cards, more than the " +
+                    "${AssistantConversationStore.MAX_CHANGE_SETS_PER_USER} that can wait for the user. Propose fewer records.")
+        }
+        // Each batch is checked: none may write more records than one card
         for (AssistantChangeSet batch : changeSets) {
             String tooMany = batch.tooManyRecords(config.maxRecordsPerChangeSet)
             if (tooMany) {

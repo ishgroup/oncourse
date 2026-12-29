@@ -404,14 +404,15 @@ proposes, and never say the filter was saved.""".toString()
         if (find == null) {
             throw new AssistantUndoRefusedException(UNDO_GONE)
         }
+        // the more specific reason first: a filter now shown to another user has changed too
+        if (find.systemUser != null && find.systemUser.id != changeSet.userId) {
+            throw new AssistantUndoRefusedException(UNDO_OTHERS)
+        }
         Map<String, Object> stored = new TreeMap<String, Object>(ProposeClassFeeTool.snapshot(context as DataContext, find))
         stored.put(ID, AssistantLinks.id(find))
         if (!ProposeClassFeeTool.sameRecords([saved: stored] as Map<String, Map<String, Object>>,
                 [saved: applied[0].values().first()] as Map<String, Map<String, Object>>)) {
             throw new AssistantUndoRefusedException(UNDO_CHANGED)
-        }
-        if (find.systemUser != null && find.systemUser.id != changeSet.userId) {
-            throw new AssistantUndoRefusedException(UNDO_OTHERS)
         }
         context.deleteObject(find)
         return true

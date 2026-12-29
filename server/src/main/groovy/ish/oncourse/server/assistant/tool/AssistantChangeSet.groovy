@@ -559,12 +559,20 @@ final class AssistantChangeSet {
     }
 
     /**
-     * @return the nearest batch before it that the user still has to confirm or cancel first, otherwise null: a batch
-     * is confirmed only once every batch before it is decided, e.g. applied, cancelled or expired
+     * The statuses of a batch the user decided: confirmed (applied, and maybe undone since), cancelled, or confirmed
+     * but refused as its records changed
      */
-    AssistantChangeSet getWaitingPreviousBatch() {
+    private static final Set<Status> DECIDED_BY_USER = EnumSet.of(Status.APPLIED, Status.UNDOING, Status.UNDONE,
+            Status.CANCELLED, Status.STALE).asImmutable()
+
+    /**
+     * @return the nearest batch before it that the user hasn't decided, otherwise null: a batch is confirmed only once
+     * the user decided every batch before it. One that expired, e.g. dropped as the user had too many proposals
+     * waiting, was never decided: it blocks for good
+     */
+    AssistantChangeSet getUndecidedPreviousBatch() {
         for (AssistantChangeSet previous = previousBatch; previous != null; previous = previous.previousBatch) {
-            if (previous.status == Status.PROPOSED || previous.status == Status.APPLYING) {
+            if (!(previous.status in DECIDED_BY_USER)) {
                 return previous
             }
         }

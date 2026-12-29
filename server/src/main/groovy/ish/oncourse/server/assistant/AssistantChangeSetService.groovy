@@ -73,6 +73,8 @@ class AssistantChangeSetService {
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String EARLIER_BATCH_MSG = 'Confirm or cancel batch %d first: the batches of this change are confirmed ' +
             'one at a time, in order.'
+    static final String EARLIER_BATCH_EXPIRED_MSG = 'Batch %d of this change expired before it was confirmed, so the ' +
+            'batches after it expired too. Ask the onCourse Assistant again for the classes not changed yet.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
     static final String APPLYING_MSG = 'This change is still being saved. Check again in a moment.'
@@ -137,9 +139,15 @@ class AssistantChangeSetService {
             EntityValidator.throwForbiddenErrorException(null, null,
                     String.format(TOO_MANY_RECORDS_MSG, changeSet.recordCount, config.maxRecordsPerChangeSet))
         }
-        // a batch of a larger change (L-10) waits for the batch before it to be decided: one at a time, in order.
-        // Refused as Confirm isn't allowed yet, not as a conflict: the card keeps waiting for the user
-        AssistantChangeSet earlier = changeSet.waitingPreviousBatch
+        // a batch of a larger change (L-10) waits for the user to decide every batch before it: one at a time, in
+        // order. Refused as Confirm isn't allowed yet, not as a conflict: the card keeps waiting for the user. An
+        // earlier batch that expired can never be decided: this one expires too, and nothing is changed
+        AssistantChangeSet earlier = changeSet.undecidedPreviousBatch
+        if (earlier != null && earlier.status == AssistantChangeSet.Status.EXPIRED) {
+            changeSet.expire()
+            conversationStore.removeChangeSet(changeSet)
+            throw conflictWith(changeSet, changeSet.status, String.format(EARLIER_BATCH_EXPIRED_MSG, earlier.batchNumber))
+        }
         if (earlier != null) {
             EntityValidator.throwForbiddenErrorException(null, null, String.format(EARLIER_BATCH_MSG, earlier.batchNumber))
         }

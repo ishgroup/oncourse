@@ -715,6 +715,49 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
     }
 
     /**
+     * An earlier batch that expired, e.g. dropped as the user had too many proposals waiting, was never decided: the
+     * batch after it isn't confirmed past it, it expires too, and nothing is changed.
+     */
+    @Test
+    void batchAfterAnExpiredOneExpiresToo() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        AssistantChangeSet first = cards[0].changeSet
+        AssistantChangeSet second = cards[1].changeSet
+
+        first.expire()
+        store.removeChangeSet(first)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(second.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.EXPIRED, conflictOf(refused).status)
+        Assertions.assertEquals(String.format(AssistantChangeSetService.EARLIER_BATCH_EXPIRED_MSG, 1), conflictOf(refused).errorMessage)
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, second.status)
+        Assertions.assertNull(store.findChangeSet(second.id, BELLA_ID, SESSION))
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    /**
+     * An earlier batch the user confirmed stays decided once it leaves the store, e.g. it may no longer be undone: the
+     * batch after it is confirmed.
+     */
+    @Test
+    void batchAfterAnAppliedOneDroppedFromTheStoreIsConfirmed() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        AssistantChangeSet first = cards[0].changeSet
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(first.id).status)
+
+        first.expire()
+        store.removeChangeSet(first)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(cards[1].changeSet.id).status)
+        assertFees('250.00', '250.00', '220.00')
+    }
+
+    /**
      * A class whose own records are more than a card may change is refused, as batches of one class are too.
      */
     @Test

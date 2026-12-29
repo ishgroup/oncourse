@@ -78,6 +78,9 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
      */
     static final int MAX_BATCHES = 10
 
+    // the most classes that have the fee already the card lists one per line
+    static final int MAX_UNCHANGED_LISTED = 5
+
     // the operation that views a class's budget, checked before the proposal; any class id matches it
     static final String VIEW_BUDGET_PATH = '/v1/list/entity/courseClass/budget/0'
     // the operation that changes a budget item, which the user must be allowed for Confirm
@@ -542,7 +545,13 @@ fee has changed.""".toString()
         if (others > 0) {
             notAffected.add("The ${others} other ${others == 1 ? 'class' : 'classes'} of the same ${classes*.course.unique().size() == 1 ? 'course' : 'courses'}.".toString())
         }
-        notAffected.addAll(unchanged)
+        // a long list of classes that have the fee already, e.g. those of a 250-class proposal, as one line
+        if (unchanged.size() > MAX_UNCHANGED_LISTED) {
+            notAffected.add(("${unchanged.size()} classes that already have this fee, e.g. " +
+                    "${unchanged.take(MAX_UNCHANGED_LISTED).collect { String it -> it.replace(': it already has this fee', '') }.join(', ')}.").toString())
+        } else {
+            notAffected.addAll(unchanged)
+        }
         return notAffected
     }
 
