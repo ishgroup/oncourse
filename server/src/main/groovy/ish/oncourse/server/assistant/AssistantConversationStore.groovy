@@ -309,6 +309,17 @@ class AssistantConversationStore {
         return changeSet
     }
 
+    /**
+     * @return how many of the user's change sets wait for them, across their conversations, as {@link #addChangeSet}
+     * counts them when it drops the oldest over {@link #MAX_CHANGE_SETS_PER_USER}
+     */
+    synchronized int waitingChangeSetCount(Long userId) {
+        evictIdle(currentTimeMillis())
+        return changeSets.values().count { AssistantChangeSet it ->
+            it.userId == userId && it.status == AssistantChangeSet.Status.PROPOSED
+        } as int
+    }
+
     synchronized int changeSetCount(Long userId) {
         return changeSets.values().count { AssistantChangeSet it -> it.userId == userId } as int
     }

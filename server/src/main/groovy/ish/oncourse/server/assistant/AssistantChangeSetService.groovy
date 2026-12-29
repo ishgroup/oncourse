@@ -73,8 +73,9 @@ class AssistantChangeSetService {
     static final String NOT_PROPOSED_MSG = 'This proposal is no longer waiting to be confirmed.'
     static final String EARLIER_BATCH_MSG = 'Confirm or cancel batch %d first: the batches of this change are confirmed ' +
             'one at a time, in order.'
-    static final String EARLIER_BATCH_EXPIRED_MSG = 'Batch %d of this change expired before it was confirmed, so the ' +
-            'batches after it expired too. Ask the onCourse Assistant again for the classes not changed yet.'
+    static final String EARLIER_BATCH_EXPIRED_MSG = 'Batch %d of this change expired before it was confirmed, so this ' +
+            'batch has expired too and nothing was changed. Ask the onCourse Assistant again for the classes not ' +
+            'changed yet.'
     static final String SAVE_FAILED_MSG = "Nothing was changed: the changes couldn't be saved. Please try again, or " +
             'make them yourself in onCourse.'
     static final String APPLYING_MSG = 'This change is still being saved. Check again in a moment.'

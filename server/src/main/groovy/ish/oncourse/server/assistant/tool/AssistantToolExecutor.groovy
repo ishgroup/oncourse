@@ -94,6 +94,9 @@ class AssistantToolExecutor {
     static final String BATCHES_MESSAGE = 'Nothing has changed yet: the change is too large for one card, so it is split ' +
             'into batches, a card each, which the user confirms one at a time, in order, or cancels. Say how many ' +
             'batches there are, and that each is confirmed on its own. Never say the change was made.'
+    static final String TOO_MANY_WAITING_MESSAGE = 'Nothing was proposed: the user has %d proposals waiting to be ' +
+            'confirmed or cancelled, and this change needs %d cards, more than the %d that can wait together. Ask them ' +
+            'to confirm or cancel some of their proposals first, then propose it again.'
     static final String UNDO_BATCH_NOTE = 'It undoes only this batch: the other batches of the change stay as they are.'
 
     static final String NOTHING_TO_UNDO = 'Nothing to undo: no change proposed by the onCourse Assistant was confirmed in ' +
@@ -378,12 +381,20 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before it is kept: the proposal before it in the reply stays as it was. A job's batches all fit the
-        // proposals a user may have waiting, so that keeping them never drops one of its own batches
-        if (changeSets.size() > AssistantConversationStore.MAX_CHANGE_SETS_PER_USER) {
-            log(tool.name, entity, "refused: ${changeSets.size()} batches".toString())
-            return error(call, "This change would need ${changeSets.size()} cards, more than the " +
-                    "${AssistantConversationStore.MAX_CHANGE_SETS_PER_USER} that can wait for the user. Propose fewer records.")
+        // refused before it is kept: the proposal before it in the reply stays as it was. Keeping a proposal drops the
+        // user's oldest waiting ones over the most that may wait; a job split into batches is refused instead unless
+        // all its batches fit next to the proposals already waiting (those of this reply's cards it replaces aside),
+        // so that keeping it never drops one of its own batches. Confirm refuses a batch after an expired one anyway
+        if (changeSets.size() > 1) {
+            int replaced = cards.count { AssistantCard it ->
+                it.proposalCard && it.changeSet.status == AssistantChangeSet.Status.PROPOSED
+            } as int
+            int waiting = conversationStore.waitingChangeSetCount(request.userId) - replaced
+            if (waiting + changeSets.size() > AssistantConversationStore.MAX_CHANGE_SETS_PER_USER) {
+                log(tool.name, entity, "refused: ${changeSets.size()} batches, ${waiting} waiting".toString())
+                return error(call, String.format(TOO_MANY_WAITING_MESSAGE, waiting, changeSets.size(),
+                        AssistantConversationStore.MAX_CHANGE_SETS_PER_USER))
+            }
         }
         // Each batch is checked: none may write more records than one card
         for (AssistantChangeSet batch : changeSets) {

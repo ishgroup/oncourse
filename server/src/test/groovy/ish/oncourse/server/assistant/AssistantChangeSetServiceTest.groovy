@@ -715,6 +715,37 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
     }
 
     /**
+     * A job split into batches is kept only if all its batches fit next to the proposals the user has waiting: keeping
+     * it must never drop one of its own batches. Otherwise the whole proposal is refused, and nothing is kept.
+     */
+    @Test
+    void batchesThatDontFitNextToTheWaitingProposalsAreRefused() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantChangeSet> waiting = (1..19).collect { int it ->
+            new AssistantChangeSet("waiting-${it}".toString(), new AssistantRequest(BELLA_ID, SESSION, REQUEST),
+                    ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        }
+        waiting.each { AssistantChangeSet it -> store.addChangeSet(it) }
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains(String.format(AssistantToolExecutor.TOO_MANY_WAITING_MESSAGE, 19, 2,
+                AssistantConversationStore.MAX_CHANGE_SETS_PER_USER)), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(19, store.changeSetCount(BELLA_ID))
+        Assertions.assertTrue(waiting.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+
+        // once one is cancelled, both batches fit: none of the waiting ones is dropped
+        waiting[0].moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        Assertions.assertEquals(2, cards.size())
+        Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
+    }
+
+    /**
      * An earlier batch that expired, e.g. dropped as the user had too many proposals waiting, was never decided: the
      * batch after it isn't confirmed past it, it expires too, and nothing is changed.
      */
