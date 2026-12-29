@@ -381,22 +381,8 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before anything is kept: the proposal before it in the reply stays as it was. Keeping a proposal drops the
-        // user's oldest waiting ones over the most that may wait; a job split into batches is refused instead unless
-        // all its batches fit next to the proposals already waiting (those of this reply's cards it replaces aside),
-        // so that keeping it never drops one of its own batches. Confirm refuses a batch after an expired one anyway
-        if (changeSets.size() > 1) {
-            int replaced = cards.count { AssistantCard it ->
-                it.proposalCard && it.changeSet.status == AssistantChangeSet.Status.PROPOSED
-            } as int
-            int waiting = conversationStore.waitingChangeSetCount(request.userId) - replaced
-            if (waiting + changeSets.size() > AssistantConversationStore.MAX_CHANGE_SETS_PER_USER) {
-                log(tool.name, entity, "refused: ${changeSets.size()} batches, ${waiting} waiting".toString())
-                return error(call, String.format(TOO_MANY_WAITING_MESSAGE, waiting, changeSets.size(),
-                        AssistantConversationStore.MAX_CHANGE_SETS_PER_USER))
-            }
-        }
-        // Each batch is checked: none may write more records than one card
+        // refused before anything is kept: the proposal before it in the reply stays as it was. Each batch is checked:
+        // none may write more records than one card
         for (AssistantChangeSet batch : changeSets) {
             String tooMany = batch.tooManyRecords(config.maxRecordsPerChangeSet)
             if (tooMany) {
@@ -404,13 +390,23 @@ class AssistantToolExecutor {
                 return error(call, tooMany)
             }
         }
-        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed. A card
-        // offering to undo an earlier change stays. Dropped before the new ones are kept, so that the store holds
-        // the proposals the check above counted, and keeping them drops none of the user's others
-        discardProposals(cards)
-        cards.removeAll { AssistantCard it -> it.proposalCard }
-        changeSets.each { AssistantChangeSet it -> conversationStore.addChangeSet(it) }
-        changeSets.each { AssistantChangeSet it -> cards.add(AssistantCard.forReview(it)) }
+        // the cards are built first: nothing that can fail runs once the store has replaced the earlier proposal
+        List<AssistantCard> proposed = changeSets.collect { AssistantChangeSet it -> AssistantCard.forReview(it) }
+        // the card of a proposal before it in the reply is replaced: in one step under the store's lock, that proposal
+        // is cancelled and dropped, so it can't be confirmed, and the new ones are kept. A job split into batches is
+        // refused instead, changing nothing, unless all its batches fit next to the user's other waiting proposals,
+        // so that keeping it never drops one of its own batches; Confirm refuses a batch after an expired one anyway.
+        // A card offering to undo an earlier change stays
+        List<AssistantCard> earlier = cards.findAll { AssistantCard it -> it.proposalCard }
+        Integer waiting = conversationStore.proposeChangeSets(request.userId,
+                earlier.collect { AssistantCard it -> it.changeSet }, changeSets)
+        if (waiting != null) {
+            log(tool.name, entity, "refused: ${changeSets.size()} batches, ${waiting} waiting".toString())
+            return error(call, String.format(TOO_MANY_WAITING_MESSAGE, waiting, changeSets.size(),
+                    AssistantConversationStore.MAX_CHANGE_SETS_PER_USER))
+        }
+        cards.removeAll(earlier)
+        cards.addAll(proposed)
         log(tool.name, entity, "proposed ${changeSets.sum { AssistantChangeSet it -> it.changes.size() }} changes in ${changeSets.size()} cards".toString())
         if (changeSets.size() > 1) {
             return new ModelToolResult(call.id, untrustedData(tool.name, batchesResult(changeSets)), false)

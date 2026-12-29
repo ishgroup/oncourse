@@ -242,6 +242,44 @@ class AssistantConversationStore {
     synchronized void addChangeSet(AssistantChangeSet changeSet) {
         long now = currentTimeMillis()
         evictIdle(now)
+        add(changeSet, now)
+    }
+
+    /**
+     * Keeps the change sets of a proposal in place of the ones it replaces, in one step under the store's lock, so
+     * that no other request of the user's comes between the check and the change.
+     * <p>
+     * A proposal of more than one change set, the batches of a job, is refused, changing nothing, unless all of them
+     * fit next to the user's change sets already waiting, across their conversations, other than the replaced ones
+     * kept here: keeping them never drops one of the job's own batches. Otherwise the replaced ones are cancelled and
+     * dropped first, then the new ones kept as {@link #addChangeSet} keeps one, which drops the user's oldest waiting
+     * ones over the limit.
+     *
+     * @param replacing the change sets of the earlier proposal cards of the reply, which the new ones replace
+     * @param adding the new change sets, in order
+     * @return null if they were kept; if refused, how many of the user's change sets wait for them
+     */
+    synchronized Integer proposeChangeSets(Long userId, Collection<AssistantChangeSet> replacing, List<AssistantChangeSet> adding) {
+        long now = currentTimeMillis()
+        evictIdle(now)
+        if (adding.size() > 1) {
+            int waiting = changeSets.values().count { AssistantChangeSet it ->
+                it.userId == userId && it.status == AssistantChangeSet.Status.PROPOSED &&
+                        !replacing.any { AssistantChangeSet replaced -> replaced.is(it) }
+            } as int
+            if (waiting + adding.size() > MAX_CHANGE_SETS_PER_USER) {
+                return waiting
+            }
+        }
+        for (AssistantChangeSet replaced : replacing) {
+            replaced.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+            changeSets.remove(replaced.id, replaced)
+        }
+        adding.each { AssistantChangeSet it -> add(it, now) }
+        return null
+    }
+
+    private void add(AssistantChangeSet changeSet, long now) {
         // the user's decided ones: applied, cancelled, stale, expired or undone. One being applied stays: if it fails,
         // it waits for the user again and can be confirmed once more. So do the applied ones that may still be undone,
         // and one being undone
@@ -307,17 +345,6 @@ class AssistantConversationStore {
             return null
         }
         return changeSet
-    }
-
-    /**
-     * @return how many of the user's change sets wait for them, across their conversations, as {@link #addChangeSet}
-     * counts them when it drops the oldest over {@link #MAX_CHANGE_SETS_PER_USER}
-     */
-    synchronized int waitingChangeSetCount(Long userId) {
-        evictIdle(currentTimeMillis())
-        return changeSets.values().count { AssistantChangeSet it ->
-            it.userId == userId && it.status == AssistantChangeSet.Status.PROPOSED
-        } as int
     }
 
     synchronized int changeSetCount(Long userId) {

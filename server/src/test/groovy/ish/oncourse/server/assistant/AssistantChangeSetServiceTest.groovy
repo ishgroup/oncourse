@@ -752,7 +752,56 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertTrue(replaced.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.CANCELLED })
         Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
         Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
-        Assertions.assertEquals(20, store.waitingChangeSetCount(BELLA_ID))
+        Assertions.assertEquals(20, store.changeSetCount(BELLA_ID))
+    }
+
+    /**
+     * Proposals waiting in the user's other conversations count too, up to the most that may wait together: with 20
+     * waiting, a job of 2 batches is refused, changing nothing.
+     */
+    @Test
+    void batchesAreRefusedWithTheMostProposalsWaitingInAnyConversation() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantChangeSet> waiting = waitingProposals(AssistantConversationStore.MAX_CHANGE_SETS_PER_USER, 'other-conversation')
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('the user has 20 proposals waiting'), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(20, store.changeSetCount(BELLA_ID))
+        Assertions.assertTrue(waiting.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+    }
+
+    /**
+     * A proposal card of the reply whose change set the store no longer holds, e.g. dropped as idle, makes no room:
+     * only replaced change sets the store holds are left out of the count. The card stays when refused.
+     */
+    @Test
+    void aReplacedProposalTheStoreNoLongerHoldsMakesNoRoom() {
+        config.maxRecordsPerChangeSet = 3
+        waitingProposals(19, null)
+        AssistantChangeSet dropped = new AssistantChangeSet('dropped', new AssistantRequest(BELLA_ID, SESSION, REQUEST),
+                ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        List<AssistantCard> cards = [AssistantCard.forReview(dropped)]
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('the user has 19 proposals waiting'), result.content)
+        Assertions.assertEquals([dropped], cards*.changeSet)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, dropped.status)
+        Assertions.assertEquals(19, store.changeSetCount(BELLA_ID))
+    }
+
+    private List<AssistantChangeSet> waitingProposals(int count, String conversationId) {
+        List<AssistantChangeSet> waiting = (1..count).collect { int it ->
+            new AssistantChangeSet("waiting-${it}".toString(), new AssistantRequest(BELLA_ID, SESSION, REQUEST, conversationId),
+                    ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        }
+        waiting.each { AssistantChangeSet it -> store.addChangeSet(it) }
+        return waiting
     }
 
     /**
@@ -774,6 +823,8 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
         Assertions.assertEquals(409, refused.response.status)
         Assertions.assertEquals(AssistantChangeSetStatusDTO.EXPIRED, conflictOf(refused).status)
         Assertions.assertEquals(String.format(AssistantChangeSetService.EARLIER_BATCH_EXPIRED_MSG, 1), conflictOf(refused).errorMessage)
+        Assertions.assertTrue(conflictOf(refused).errorMessage.startsWith('Batch 1 of this change expired before it was confirmed, ' +
+                'so this batch has expired too and nothing was changed.'), conflictOf(refused).errorMessage)
         Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, second.status)
         Assertions.assertNull(store.findChangeSet(second.id, BELLA_ID, SESSION))
         assertFees('220.00', '220.00', '220.00')
