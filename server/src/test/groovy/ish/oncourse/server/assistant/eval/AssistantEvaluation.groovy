@@ -54,6 +54,8 @@ import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
+import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.services.ISystemUserService
@@ -151,7 +153,8 @@ class AssistantEvaluation extends TestWithDatabase {
                 new ProposeSavedFilterTool(cayenneService, aqlService, permissionService, countRecords, config),
                 new ProposeAutomationTool(cayenneService, aqlService, permissionService, countRecords, config),
                 new PrefillNewCourseTool(cayenneService), new PrefillNewEmailTemplateTool(cayenneService),
-                new PrefillDuplicateClassesTool(cayenneService, aqlService, countRecords), new OfferChoicesTool(cayenneService, aqlService, countRecords))
+                new PrefillDuplicateClassesTool(cayenneService, aqlService, countRecords), new OfferChoicesTool(cayenneService, aqlService, countRecords),
+                new UndoLastChangeTool(config), new CheckSideEffectsTool(cayenneService, permissionService))
 
         AssistantModelProvider model = config.createProvider()
         // the fake answers AQL cases with their expected search, which checks the searches against the evaluation

@@ -620,36 +620,248 @@ class AssistantChangeSetServiceTest extends TestWithDatabase {
     }
 
     /**
-     * A list of more classes than the records a card may change is refused before any class is read. By default a
-     * card changes at most 50 records, and each class changes 2: the class and its fee.
+     * A list of more classes than the batches of a proposal hold is refused before any class is read. By default a
+     * card changes at most 50 records, and each class changes 2: the class and its fee, so 25 classes a batch, and
+     * at most 10 batches (L-10).
      */
     @Test
-    void moreClassesThanTheLimitAreRefusedBeforeTheyAreRead() {
+    void moreClassesThanTheBatchesHoldAreRefusedBeforeTheyAreRead() {
         Assertions.assertEquals(50, config.maxRecordsPerChangeSet)
-        List<String> many = (1..51).collect { int it -> "ATT1-${it}".toString() }
+        List<String> many = (1..251).collect { int it -> "ATT1-${it}".toString() }
 
         ModelToolResult result = propose(BELLA_ID, many, '250.00', false, [])
 
         Assertions.assertTrue(result.error)
-        Assertions.assertTrue(result.content.contains('Give at most 25 classes'), result.content)
+        Assertions.assertTrue(result.content.contains('Give at most 250 classes'), result.content)
         Assertions.assertTrue(result.content.contains('at most 50 records'), result.content)
         Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
     }
 
     /**
      * The records of a class fee are counted, the class and its ClassCost, against the configured limit: two classes
-     * are four records.
+     * are four records, more than a card may change, so they are split into batches of one class (L-10), a card each
+     * with its summary, which the user confirms one at a time, in order.
      */
     @Test
-    void proposalOverTheConfiguredLimitIsRefused() {
+    void proposalOverTheConfiguredLimitIsSplitIntoBatches() {
         config.maxRecordsPerChangeSet = 3
         List<AssistantCard> cards = []
 
         ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
 
+        Assertions.assertFalse(result.error, result.content)
+        Assertions.assertTrue(result.content.contains(AssistantToolExecutor.BATCHES_MESSAGE), result.content)
+        Assertions.assertEquals(2, cards.size())
+        AssistantChangeSet first = cards[0].changeSet
+        AssistantChangeSet second = cards[1].changeSet
+        Assertions.assertEquals(['ATT1-123 Basic computer skills'], first.changes*.record)
+        Assertions.assertEquals(['ATT1-124 Basic computer skills'], second.changes*.record)
+        Assertions.assertEquals('Change the fee of ATT1-123 Basic computer skills to 250.00 (batch 1 of 2)', first.title)
+        Assertions.assertEquals([1, 2], [first.batchNumber, second.batchNumber])
+        Assertions.assertEquals([2, 2], [first.batchCount, second.batchCount])
+        Assertions.assertTrue(second.batchSummary.startsWith('Batch 2 of 2: classes 2 to 2 of the 2 whose fee changes to 250.00.'),
+                second.batchSummary)
+        Assertions.assertNull(first.previousBatch)
+        Assertions.assertSame(first, second.previousBatch)
+        Assertions.assertEquals([2, 2], [first.recordCount, second.recordCount])
+        // each batch's own figures: the other batch is no other class of the course
+        Assertions.assertTrue(first.notAffected.contains('The 1 other class of the same course.'), first.notAffected.toString())
+        Assertions.assertEquals(2, store.changeSetCount(BELLA_ID))
+
+        // one at a time, in order: the second waits for the first
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(second.id) } as Executable)
+        Assertions.assertEquals(403, refused.response.status)
+        Assertions.assertEquals(String.format(AssistantChangeSetService.EARLIER_BATCH_MSG, 1), message(refused))
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, second.status)
+        assertFees('220.00', '220.00', '220.00')
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(first.id).status)
+        assertFees('250.00', '220.00', '220.00')
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(second.id).status)
+        assertFees('250.00', '250.00', '220.00')
+    }
+
+    /**
+     * A batch after a cancelled one may be confirmed: the user decided the one before it.
+     */
+    @Test
+    void batchAfterACancelledOneMayBeConfirmed() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+
+        service.cancel(cards[0].changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(cards[1].changeSet.id).status)
+        assertFees('220.00', '250.00', '220.00')
+    }
+
+    /**
+     * Every batch before it is decided first: a cancelled batch doesn't let a later one past an earlier one still
+     * waiting.
+     */
+    @Test
+    void batchWaitsForEveryBatchBeforeIt() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES + ['ATT1-125'], '250.00', false, cards).error)
+        Assertions.assertEquals(3, cards.size())
+
+        service.cancel(cards[1].changeSet.id)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(cards[2].changeSet.id) } as Executable)
+
+        Assertions.assertEquals(String.format(AssistantChangeSetService.EARLIER_BATCH_MSG, 1), message(refused))
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    /**
+     * A job split into batches is kept only if all its batches fit next to the proposals the user has waiting: keeping
+     * it must never drop one of its own batches. Otherwise the whole proposal is refused, and nothing is kept.
+     */
+    @Test
+    void batchesThatDontFitNextToTheWaitingProposalsAreRefused() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantChangeSet> waiting = (1..19).collect { int it ->
+            new AssistantChangeSet("waiting-${it}".toString(), new AssistantRequest(BELLA_ID, SESSION, REQUEST),
+                    ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        }
+        waiting.each { AssistantChangeSet it -> store.addChangeSet(it) }
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
         Assertions.assertTrue(result.error)
-        Assertions.assertTrue(result.content.contains('This change would write 4 records'), result.content)
-        Assertions.assertTrue(result.content.contains('at most 3 records'), result.content)
+        Assertions.assertTrue(result.content.contains(String.format(AssistantToolExecutor.TOO_MANY_WAITING_MESSAGE, 19, 2,
+                AssistantConversationStore.MAX_CHANGE_SETS_PER_USER)), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(19, store.changeSetCount(BELLA_ID))
+        Assertions.assertTrue(waiting.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+
+        // once one is cancelled, both batches fit: none of the waiting ones is dropped
+        waiting[0].moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        Assertions.assertEquals(2, cards.size())
+        Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
+
+        // proposed again in the same reply: the 2 batches it replaces make room for the new ones, and the user's other
+        // 18 proposals all stay
+        List<AssistantChangeSet> replaced = cards*.changeSet
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '260.00', false, cards).error)
+        Assertions.assertEquals(2, cards.size())
+        Assertions.assertTrue(replaced.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.CANCELLED })
+        Assertions.assertTrue(waiting.drop(1).every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertTrue(cards.every { AssistantCard it -> it.changeSet.status == AssistantChangeSet.Status.PROPOSED })
+        Assertions.assertEquals(20, store.changeSetCount(BELLA_ID))
+    }
+
+    /**
+     * Proposals waiting in the user's other conversations count too, up to the most that may wait together: with 20
+     * waiting, a job of 2 batches is refused, changing nothing.
+     */
+    @Test
+    void batchesAreRefusedWithTheMostProposalsWaitingInAnyConversation() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantChangeSet> waiting = waitingProposals(AssistantConversationStore.MAX_CHANGE_SETS_PER_USER, 'other-conversation')
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('the user has 20 proposals waiting'), result.content)
+        Assertions.assertTrue(cards.empty)
+        Assertions.assertEquals(20, store.changeSetCount(BELLA_ID))
+        Assertions.assertTrue(waiting.every { AssistantChangeSet it -> it.status == AssistantChangeSet.Status.PROPOSED })
+    }
+
+    /**
+     * A proposal card of the reply whose change set the store no longer holds, e.g. dropped as idle, makes no room:
+     * only replaced change sets the store holds are left out of the count. The card stays when refused.
+     */
+    @Test
+    void aReplacedProposalTheStoreNoLongerHoldsMakesNoRoom() {
+        config.maxRecordsPerChangeSet = 3
+        waitingProposals(19, null)
+        AssistantChangeSet dropped = new AssistantChangeSet('dropped', new AssistantRequest(BELLA_ID, SESSION, REQUEST),
+                ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        List<AssistantCard> cards = [AssistantCard.forReview(dropped)]
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('the user has 19 proposals waiting'), result.content)
+        Assertions.assertEquals([dropped], cards*.changeSet)
+        Assertions.assertEquals(AssistantChangeSet.Status.PROPOSED, dropped.status)
+        Assertions.assertEquals(19, store.changeSetCount(BELLA_ID))
+    }
+
+    private List<AssistantChangeSet> waitingProposals(int count, String conversationId) {
+        List<AssistantChangeSet> waiting = (1..count).collect { int it ->
+            new AssistantChangeSet("waiting-${it}".toString(), new AssistantRequest(BELLA_ID, SESSION, REQUEST, conversationId),
+                    ProposeClassFeeTool.NAME, 'Change the fee', [], [], [], [], System.currentTimeMillis())
+        }
+        waiting.each { AssistantChangeSet it -> store.addChangeSet(it) }
+        return waiting
+    }
+
+    /**
+     * An earlier batch that expired, e.g. dropped as the user had too many proposals waiting, was never decided: the
+     * batch after it isn't confirmed past it, it expires too, and nothing is changed.
+     */
+    @Test
+    void batchAfterAnExpiredOneExpiresToo() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        AssistantChangeSet first = cards[0].changeSet
+        AssistantChangeSet second = cards[1].changeSet
+
+        first.expire()
+        store.removeChangeSet(first)
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.confirm(second.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(AssistantChangeSetStatusDTO.EXPIRED, conflictOf(refused).status)
+        Assertions.assertEquals(String.format(AssistantChangeSetService.EARLIER_BATCH_EXPIRED_MSG, 1), conflictOf(refused).errorMessage)
+        Assertions.assertTrue(conflictOf(refused).errorMessage.startsWith('Batch 1 of this change expired before it was confirmed, ' +
+                'so this batch has expired too and nothing was changed.'), conflictOf(refused).errorMessage)
+        Assertions.assertEquals(AssistantChangeSet.Status.EXPIRED, second.status)
+        Assertions.assertNull(store.findChangeSet(second.id, BELLA_ID, SESSION))
+        assertFees('220.00', '220.00', '220.00')
+    }
+
+    /**
+     * An earlier batch the user confirmed stays decided once it leaves the store, e.g. it may no longer be undone: the
+     * batch after it is confirmed.
+     */
+    @Test
+    void batchAfterAnAppliedOneDroppedFromTheStoreIsConfirmed() {
+        config.maxRecordsPerChangeSet = 3
+        List<AssistantCard> cards = []
+        Assertions.assertFalse(propose(BELLA_ID, CLASSES, '250.00', false, cards).error)
+        AssistantChangeSet first = cards[0].changeSet
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(first.id).status)
+
+        first.expire()
+        store.removeChangeSet(first)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, service.confirm(cards[1].changeSet.id).status)
+        assertFees('250.00', '250.00', '220.00')
+    }
+
+    /**
+     * A class whose own records are more than a card may change is refused, as batches of one class are too.
+     */
+    @Test
+    void proposalOverTheConfiguredLimitForOneClassIsRefused() {
+        config.maxRecordsPerChangeSet = 1
+        List<AssistantCard> cards = []
+
+        ModelToolResult result = propose(BELLA_ID, CLASSES, '250.00', false, cards)
+
+        Assertions.assertTrue(result.error)
+        Assertions.assertTrue(result.content.contains('This change would write 2 records'), result.content)
+        Assertions.assertTrue(result.content.contains('at most 1 records') || result.content.contains('at most 1 record'), result.content)
         Assertions.assertTrue(cards.empty)
         Assertions.assertEquals(0, store.changeSetCount(BELLA_ID))
     }

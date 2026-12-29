@@ -3,20 +3,17 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { AssistantCard, AssistantChangeStatus, AssistantSideEffectType } from '@api/model';
+import { AssistantCard, AssistantChangeStatus } from '@api/model';
 import $t from '@t';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import EventRoundedIcon from '@mui/icons-material/EventRounded';
-import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
-import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
-import MeetingRoomRoundedIcon from '@mui/icons-material/MeetingRoomRounded';
 import WarningRoundedIcon from '@mui/icons-material/WarningRounded';
 import Button from '@mui/material/Button';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
 import { AssistantReviewState } from '../model';
+import AssistantSideEffectList from './AssistantSideEffectList';
 import { assistantAppearStyle } from '../utils/motion';
 import {
   assistantButtonStyles,
@@ -95,19 +92,6 @@ const useStyles = makeAppStyles()(theme => ({
   rowStatusIcon: {
     fontSize: "1.1em"
   },
-  // a side effect with an icon in place of its bullet: 📅 a date move, 🏫 the bookings kept, 🌐 a website listing,
-  // ✉ a message to students
-  sideEffectWithIcon: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: theme.spacing(0.75),
-    listStyle: "none",
-    marginLeft: theme.spacing(-2.5)
-  },
-  sideEffectIcon: {
-    ...assistantInlineIconStyle,
-    color: theme.palette.text.secondary
-  },
   heading: {
     ...assistantLabelStyle(theme),
     margin: theme.spacing(0.5, 0, 0)
@@ -155,6 +139,13 @@ const useStyles = makeAppStyles()(theme => ({
   statusIcon: assistantInlineIconStyle,
   // the reassurance that nothing changes before Confirm, after a lock
   confirmNote: assistantNoteStyle(theme),
+  // of a change split into batches: what this batch changes of the whole change
+  batchSummary: {
+    margin: 0,
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.text.secondary
+  },
   noteIcon: assistantInlineIconStyle,
   error: {
     fontSize: "0.8125rem",
@@ -187,14 +178,6 @@ const CHANGE_STATUS = {
   busy: { text: "assistant_review_status_busy", ok: false }
 } as const satisfies Record<AssistantChangeStatus, { text: string; ok: boolean }>;
 
-// the icon of a side effect by its kind; other, or a kind a newer server sends, keeps the bullet
-const SIDE_EFFECT_ICONS: Partial<Record<AssistantSideEffectType, typeof EventRoundedIcon>> = {
-  "date_move": EventRoundedIcon,
-  "booking_kept": MeetingRoomRoundedIcon,
-  website: LanguageRoundedIcon,
-  message: MailOutlineRoundedIcon
-};
-
 const List = ({ items, className }: { items: string[]; className?: string }) => (
   <ul className={className}>
     {items.map((item, index) => (
@@ -218,6 +201,8 @@ interface Props {
   onCancel: () => void;
   // Undo on a card whose change was applied, while the server says it can still be undone
   onUndo?: () => void;
+  // of a change split into batches: the earlier batch still waiting for the user, which they confirm or cancel first
+  earlierBatch?: number;
 }
 
 /**
@@ -227,7 +212,7 @@ interface Props {
  * applied, only the user undoes it, here, while the server says it can still be undone.
  */
 const AssistantReviewCard = ({
-  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel, onUndo
+  card, className, review, disabled = false, onConfirm, onCheckAgain, onEdit, onShowMeHow, onCancel, onUndo, earlierBatch
 }: Props) => {
   const { classes } = useStyles();
 
@@ -235,8 +220,6 @@ const AssistantReviewCard = ({
   const notAffected = card.notAffected || [];
   const warnings = card.warnings || [];
   const sideEffects = card.sideEffects || [];
-  // the kinds count only when there is one for each side effect, from a server that sends them
-  const sideEffectTypes = card.sideEffectTypes?.length === sideEffects.length ? card.sideEffectTypes : [];
   const problems = card.problems || [];
   const notUndoable = card.notUndoable || [];
   const waiting = !card.status || card.status === "proposed";
@@ -250,6 +233,7 @@ const AssistantReviewCard = ({
     <section aria-label={card.title || $t("assistant_review")} className={clsx(classes.card, className)}>
       <span className={classes.label}>{$t("assistant_review")}</span>
       {card.title && <h3 className={classes.title}>{card.title}</h3>}
+      {card.batchSummary && <p className={classes.batchSummary}>{card.batchSummary}</p>}
       {changes.length > 0 && (
         <div className={classes.changes}>
           <table className={classes.table} aria-label={$t("assistant_review_changes")}>
@@ -310,19 +294,12 @@ const AssistantReviewCard = ({
       {waiting && sideEffects.length > 0 && (
         <>
           <h4 id={`${card.changeSetId}-side-effects`} className={classes.heading}>{$t("assistant_review_side_effects")}</h4>
-          <ul aria-labelledby={`${card.changeSetId}-side-effects`} className={classes.list}>
-            {sideEffects.map((item, index) => {
-              const Icon = SIDE_EFFECT_ICONS[sideEffectTypes[index]];
-              return Icon ? (
-                <li key={index} className={classes.sideEffectWithIcon} data-side-effect-type={sideEffectTypes[index]}>
-                  <Icon aria-hidden="true" className={classes.sideEffectIcon} />
-                  <span>{item}</span>
-                </li>
-              ) : (
-                <li key={index}>{item}</li>
-              );
-            })}
-          </ul>
+          <AssistantSideEffectList
+            items={sideEffects}
+            types={card.sideEffectTypes}
+            labelledBy={`${card.changeSetId}-side-effects`}
+            className={classes.list}
+          />
         </>
       )}
       {waiting && problems.length > 0 && (
@@ -355,7 +332,7 @@ const AssistantReviewCard = ({
       {waiting && card.canConfirm && (
         <span className={classes.confirmNote}>
           <LockRoundedIcon aria-hidden="true" className={classes.noteIcon} />
-          {$t("assistant_review_nothing_changes")}
+          {earlierBatch ? $t("assistant_review_earlier_batch", [earlierBatch]) : $t("assistant_review_nothing_changes")}
         </span>
       )}
       {waiting && (
@@ -365,7 +342,7 @@ const AssistantReviewCard = ({
               size="small"
               variant="contained"
               color="primary"
-              disabled={busy}
+              disabled={busy || Boolean(earlierBatch)}
               disableElevation
               onClick={onConfirm}
               className={classes.primaryButton}

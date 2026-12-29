@@ -50,6 +50,8 @@ import ish.oncourse.server.assistant.tool.ReportFiguresTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
+import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
@@ -130,7 +132,8 @@ class EvalInjectionPayloadTest extends TestWithDatabase {
                 new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
                 new ProposeAutomationTool(null, null, null, null, on),
                 new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null),
-                new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null)).tools
+                new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null),
+                new UndoLastChangeTool(on), new CheckSideEffectsTool(null, null)).tools
 
         // the input of each tool's call for its query parameters, e.g. entity=CourseClass, as the executor reads them
         Map<String, Object> input = [entity: 'CourseClass', (ReportFiguresTool.METRIC): ReportFiguresTool.ENTITIES.keySet().first()] as Map<String, Object>

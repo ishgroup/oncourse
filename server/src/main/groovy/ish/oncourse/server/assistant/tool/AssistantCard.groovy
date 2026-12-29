@@ -37,8 +37,12 @@ import java.time.LocalDate
  * A conflicts card ({@link #forConflicts}) lists the timetable clashes of a date range that onCourse found, each with
  * links to its classes, which the user may view.
  * <p>
+ * A side effects card ({@link #forSideEffects}) lists what else happens when the user does an action themselves, e.g.
+ * cancels a class, worked out from the records as they are now (G-07).
+ * <p>
  * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
- * confirm or cancel. Its status is the change set's current one.
+ * confirm or cancel. Its status is the change set's current one. The same card is shown again under a later reply to
+ * offer Undo ({@link #forUndo}), when the user asks to undo the latest change.
  * <p>
  * A schedule card ({@link #forSchedule}) shows the sessions of a new class that onCourse proposed and checked against
  * the timetable, with each change and its reason. Nothing of it is saved.
@@ -66,6 +70,8 @@ final class AssistantCard {
     static final String REVIEW = 'review'
 
     static final String SCHEDULE = 'schedule'
+
+    static final String SIDE_EFFECTS = 'side_effects'
 
     final String type
 
@@ -171,6 +177,12 @@ final class AssistantCard {
     final AssistantChangeSet changeSet
 
     /**
+     * For a review card: true if it shows an applied change set again to offer its Undo, under a reply other than the
+     * one that proposed it; it proposes nothing, so dropping the reply's proposals leaves its change set as it is
+     */
+    final boolean undoOffer
+
+    /**
      * Column headings of a table card, empty for other cards
      */
     final List<String> columns
@@ -249,6 +261,17 @@ final class AssistantCard {
      * For a schedule card: the proposed schedule. Null for other cards
      */
     final AssistantSchedule schedule
+
+    /**
+     * For a side effects card: what else happens when the user does the action, each worked out from the records as
+     * they are now. Null for other cards; a review card's are its change set's
+     */
+    final List<String> sideEffects
+
+    /**
+     * For a side effects card: the kind of each side effect, in the order of {@link #sideEffects}, for its icon
+     */
+    final List<AssistantChangeSet.SideEffectType> sideEffectTypes
 
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this(title, route, screen, entity, entityId, prefilledFields, null)
@@ -485,8 +508,44 @@ final class AssistantCard {
         return new AssistantCard(recipients, subject, body)
     }
 
-    private AssistantCard(AssistantChangeSet changeSet) {
+    private AssistantCard(String title, String entity, Long entityId, List<AssistantChangeSet.SideEffect> effects, String asOf) {
+        this.type = SIDE_EFFECTS
+        this.title = title
+        this.entity = entity
+        this.entityId = entityId
+        this.asOf = asOf
+        this.prefillValues = Collections.<String, String>emptyMap()
+        this.sideEffects = Collections.unmodifiableList(effects.collect { AssistantChangeSet.SideEffect it -> it.text })
+        this.sideEffectTypes = Collections.unmodifiableList(effects.collect { AssistantChangeSet.SideEffect it ->
+            it.type ?: AssistantChangeSet.SideEffectType.OTHER
+        })
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+    }
+
+    /**
+     * A card of what else happens when the user does an action themselves, e.g. "If you cancel ATT1-123", each side
+     * effect worked out from the records as they are now, never the AI model's text.
+     *
+     * @param asOf when the records were read, ISO 8601 with its offset
+     */
+    static AssistantCard forSideEffects(String title, String entity, Long entityId, List<AssistantChangeSet.SideEffect> effects,
+                                        String asOf) {
+        return new AssistantCard(title, entity, entityId, effects, asOf)
+    }
+
+    boolean isSideEffectsCard() {
+        return type == SIDE_EFFECTS
+    }
+
+    private AssistantCard(AssistantChangeSet changeSet, boolean undoOffer) {
         this.type = REVIEW
+        this.undoOffer = undoOffer
         this.title = changeSet.title
         this.prefilledFields = Collections.<String>emptyList()
         this.prefillValues = Collections.<String, String>emptyMap()
@@ -503,7 +562,22 @@ final class AssistantCard {
      * A card that shows the change set for the user to review, and to confirm when they may make every change.
      */
     static AssistantCard forReview(AssistantChangeSet changeSet) {
-        return new AssistantCard(changeSet)
+        return new AssistantCard(changeSet, false)
+    }
+
+    /**
+     * The review card of an applied change set, shown again under a later reply so that the user can undo it: its
+     * Undo is the card's own, which only the user clicks.
+     */
+    static AssistantCard forUndo(AssistantChangeSet changeSet) {
+        return new AssistantCard(changeSet, true)
+    }
+
+    /**
+     * @return true for a review card that proposes its change set: one that isn't an undo offer
+     */
+    boolean isProposalCard() {
+        return reviewCard && !undoOffer
     }
 
     private AssistantCard(String title, AssistantSchedule schedule) {
@@ -511,6 +585,7 @@ final class AssistantCard {
         this.title = title
         this.entity = 'Course'
         this.entityId = schedule.courseId
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.prefilledFields = Collections.<String>emptyList()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
@@ -581,6 +656,9 @@ final class AssistantCard {
         // the sessions and changes may name tutors
         if (scheduleCard) {
             return "AssistantCard{schedule, ${schedule.sessions.size()}}"
+        }
+        if (sideEffectsCard) {
+            return "AssistantCard{side effects, ${sideEffects.size()}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

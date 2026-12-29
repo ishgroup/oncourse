@@ -177,7 +177,16 @@ class AssistantApiImpl implements AssistantApi {
                         sideEffectTypes: changeSet.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it -> toDTO(it) },
                         problems: new ArrayList<String>(changeSet.problems), canConfirm: changeSet.confirmable,
                         status: toDTO(changeSet.status), canUndo: changeSet.undoable,
-                        notUndoable: new ArrayList<String>(changeSet.notUndoable), prefilledFields: [])
+                        notUndoable: new ArrayList<String>(changeSet.notUndoable),
+                        batch: changeSet.batch ? changeSet.batchNumber : null,
+                        batchCount: changeSet.batch ? changeSet.batchCount : null,
+                        batchSummary: changeSet.batch ? changeSet.batchSummary : null, prefilledFields: [])
+            }
+            if (card.sideEffectsCard) {
+                return new AssistantCardDTO(type: AssistantCardTypeDTO.SIDE_EFFECTS, title: card.title, entity: card.entity,
+                        entityId: card.entityId, sideEffects: new ArrayList<String>(card.sideEffects),
+                        sideEffectTypes: card.sideEffectTypes.collect { AssistantChangeSet.SideEffectType it -> toDTO(it) },
+                        asOf: card.asOf, prefilledFields: [])
             }
             if (card.type == AssistantCard.TABLE) {
                 return new AssistantCardDTO(type: AssistantCardTypeDTO.TABLE, title: card.title,

@@ -140,6 +140,9 @@ class AssistantConversationStore {
     private long saves
     // guarded by this: the proposed change sets by id, oldest first
     private final Map<String, AssistantChangeSet> changeSets = new LinkedHashMap<>()
+    // guarded by this: the change set applied last in each kept conversation, by conversation id, for "Undo that". Kept
+    // while its conversation is, even once it can't be undone any more, so that the assistant can say why
+    private final Map<String, AssistantChangeSet> latestApplied = new HashMap<>()
 
     /**
      * Returns the user's conversation with this id in this login session, or null when there is no id,
@@ -214,6 +217,7 @@ class AssistantConversationStore {
     synchronized void clearForUser(Long userId) {
         conversations.values().removeIf { Conversation it -> it.userId == userId }
         dropChangeSets { AssistantChangeSet it -> it.userId == userId }
+        latestApplied.values().removeIf { AssistantChangeSet it -> it.userId == userId }
         for (Iterator<Conversation> it = inUse.iterator(); it.hasNext();) {
             Conversation conversation = it.next()
             if (conversation.userId == userId) {
@@ -238,6 +242,44 @@ class AssistantConversationStore {
     synchronized void addChangeSet(AssistantChangeSet changeSet) {
         long now = currentTimeMillis()
         evictIdle(now)
+        add(changeSet, now)
+    }
+
+    /**
+     * Keeps the change sets of a proposal in place of the ones it replaces, in one step under the store's lock, so
+     * that no other request of the user's comes between the check and the change.
+     * <p>
+     * A proposal of more than one change set, the batches of a job, is refused, changing nothing, unless all of them
+     * fit next to the user's change sets already waiting, across their conversations, other than the replaced ones
+     * kept here: keeping them never drops one of the job's own batches. Otherwise the replaced ones are cancelled and
+     * dropped first, then the new ones kept as {@link #addChangeSet} keeps one, which drops the user's oldest waiting
+     * ones over the limit.
+     *
+     * @param replacing the change sets of the earlier proposal cards of the reply, which the new ones replace
+     * @param adding the new change sets, in order
+     * @return null if they were kept; if refused, how many of the user's change sets wait for them
+     */
+    synchronized Integer proposeChangeSets(Long userId, Collection<AssistantChangeSet> replacing, List<AssistantChangeSet> adding) {
+        long now = currentTimeMillis()
+        evictIdle(now)
+        if (adding.size() > 1) {
+            int waiting = changeSets.values().count { AssistantChangeSet it ->
+                it.userId == userId && it.status == AssistantChangeSet.Status.PROPOSED &&
+                        !replacing.any { AssistantChangeSet replaced -> replaced.is(it) }
+            } as int
+            if (waiting + adding.size() > MAX_CHANGE_SETS_PER_USER) {
+                return waiting
+            }
+        }
+        for (AssistantChangeSet replaced : replacing) {
+            replaced.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
+            changeSets.remove(replaced.id, replaced)
+        }
+        adding.each { AssistantChangeSet it -> add(it, now) }
+        return null
+    }
+
+    private void add(AssistantChangeSet changeSet, long now) {
         // the user's decided ones: applied, cancelled, stale, expired or undone. One being applied stays: if it fails,
         // it waits for the user again and can be confirmed once more. So do the applied ones that may still be undone,
         // and one being undone
@@ -283,6 +325,28 @@ class AssistantConversationStore {
         return changeSet
     }
 
+    /**
+     * Notes the change set as the latest one applied in its conversation, if the conversation is kept.
+     */
+    synchronized void applied(AssistantChangeSet changeSet) {
+        if (changeSet.conversationId != null && conversations.containsKey(changeSet.conversationId)) {
+            latestApplied.put(changeSet.conversationId, changeSet)
+        }
+    }
+
+    /**
+     * Returns the change set applied last in the user's conversation in this login session, whatever it is now, e.g.
+     * undone or no longer undoable; null if none was applied in it, or it isn't the user's conversation of this login
+     * session. Without a login session nothing matches, as for {@link #findChangeSet}.
+     */
+    synchronized AssistantChangeSet latestApplied(String conversationId, Long userId, String sessionId) {
+        AssistantChangeSet changeSet = conversationId ? latestApplied.get(conversationId) : null
+        if (changeSet == null || changeSet.userId != userId || sessionId == null || changeSet.sessionId != sessionId) {
+            return null
+        }
+        return changeSet
+    }
+
     synchronized int changeSetCount(Long userId) {
         return changeSets.values().count { AssistantChangeSet it -> it.userId == userId } as int
     }
@@ -319,6 +383,7 @@ class AssistantConversationStore {
      */
     private void remove(Conversation conversation) {
         conversations.remove(conversation.id)
+        latestApplied.remove(conversation.id)
         dropChangeSets { AssistantChangeSet it -> it.conversationId == conversation.id }
     }
 

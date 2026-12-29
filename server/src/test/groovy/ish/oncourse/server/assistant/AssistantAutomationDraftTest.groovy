@@ -24,6 +24,7 @@ import ish.common.types.TriggerType
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.function.EntityFunctions
 import ish.oncourse.server.api.v1.model.AssistantChangeSetResultDTO
 import ish.oncourse.server.api.v1.model.AssistantChangeSetStatusDTO
 import ish.oncourse.server.api.v1.model.ValidationErrorDTO
@@ -62,6 +63,8 @@ import ish.oncourse.server.assistant.tool.SearchAuditLogTool
 import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
+import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
+import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.ACLRole
 import ish.oncourse.server.cayenne.Audit
@@ -100,7 +103,7 @@ import static org.mockito.Mockito.when
 /**
  * Automations the assistant drafts through a review card (SST-263): only for users whose role may create automations,
  * built only from the approved blocks (free-form Groovy is refused), saved disabled once the user confirms, audited
- * with the automation as saved, not undoable, and never run by any tool. Users, roles, the email template and the
+ * with the automation as saved, undone by deleting it only while it is as saved, and never run by any tool. Users, roles, the email template and the
  * automation already there: see assistantAutomationDraftDataSet.xml.
  */
 @CompileStatic
@@ -171,6 +174,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         config = new AssistantConfig(dataChanges: true)
         AqlService aqlService = injector.getInstance(AqlService)
         tool = new ProposeAutomationTool(cayenneService, aqlService, permissionService, new CountRecordsTool(cayenneService, aqlService), config)
+        tool.preferenceController = preferences
         registry = new AssistantToolRegistry([tool as AssistantTool])
         executor = new AssistantToolExecutor(permissionService, preferences, cayenneService, registry, store)
         service = new AssistantChangeSetService(preferences, users, store, registry, config, cayenneService)
@@ -178,6 +182,7 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
 
     @Test
     void proposalShowsTheAutomationAndSavesNothing() {
+        preferences.setAssistantStudentDataAllowed(true)
         List<AssistantCard> cards = []
 
         ModelToolResult result = propose(SAM_ID, input(), false, cards)
@@ -207,6 +212,16 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
         Assertions.assertEquals([ProposeAutomationTool.NOT_UNDOABLE], changeSet.notUndoable)
         Assertions.assertTrue(changeSet.warnings.any { String it -> it.contains('sends emails') }, changeSet.warnings.toString())
         Assertions.assertTrue(changeSet.warnings.contains('Once enabled, it runs weekly (monday about 7am).'), changeSet.warnings.toString())
+        // who the template goes to is counted from the records as they are now (G-07), as the query block finds them
+        long found = EntityFunctions.validateAndCount('Enrolment', 'createdOn last week', cayenneService.newContext,
+                injector.getInstance(AqlService)).count
+        Assertions.assertTrue(changeSet.warnings.contains(('Once enabled, block 2 sends the template "ish.email.enrolmentConfirmation" ' +
+                "for each record its query finds: run now, that is ${found} Enrolment record${found == 1L ? '' : 's'}.").toString()),
+                changeSet.warnings.toString())
+        // a count of enrolments is student data, as count_records gives it: none while the college doesn't allow it
+        preferences.setAssistantStudentDataAllowed(false)
+        Assertions.assertFalse(proposed(SAM_ID, input() + ([name: 'Another name'] as Map<String, Object>)).warnings
+                .any { String it -> it.contains('run now') })
         Assertions.assertSame(changeSet, store.findChangeSet(changeSet.id, SAM_ID, SESSION))
 
         // nothing is saved and nothing is audited until the user confirms
@@ -257,20 +272,86 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
     }
 
     /**
-     * Undoing a new automation would delete it, which the assistant never does: the card says so before Confirm, and
-     * Undo is refused with nothing deleted.
+     * Undo (A-21) deletes the automation while it is as it was saved, disabled and not edited: audited as a delete by
+     * the assistant, with the user's message and the change set.
      */
     @Test
-    void undoIsNotOfferedAndNothingIsDeleted() {
+    void undoDeletesTheAutomationWhileItIsAsSaved() {
+        AssistantChangeSet changeSet = proposed(ADMIN_ID, input())
+        service.confirm(changeSet.id)
+        Long id = Cayenne.longPKForObject(automation(NAME))
+
+        Assertions.assertTrue(changeSet.undoable)
+        AssistantChangeSet undone = service.undo(changeSet.id)
+
+        Assertions.assertEquals(AssistantChangeSet.Status.UNDONE, undone.status)
+        Assertions.assertNull(automation(NAME))
+        injector.getInstance(AuditService).executorService.submit({} as Runnable).get(10, TimeUnit.SECONDS)
+        Audit deleted = ObjectSelect.query(Audit)
+                .where(Audit.ENTITY_IDENTIFIER.eq('Script'))
+                .and(Audit.ENTITY_ID.eq(id))
+                .and(Audit.ACTION.eq(AuditAction.DELETE))
+                .selectOne(cayenneService.newContext)
+        Assertions.assertEquals(AuditSource.ASSISTANT, deleted.source)
+        Assertions.assertEquals(REQUEST, deleted.requestText)
+        Assertions.assertEquals(changeSet.id, deleted.changeSetRef)
+    }
+
+    /**
+     * Undo deletes the automation, so it needs Scripts delete: Sam's role may create automations but not delete them.
+     * Refused with nothing deleted; it may still be undone once the role allows it.
+     */
+    @Test
+    void undoNeedsThePermissionToDeleteAutomations() {
         AssistantChangeSet changeSet = proposed(SAM_ID, input())
         service.confirm(changeSet.id)
 
-        Assertions.assertFalse(changeSet.undoable)
         ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
 
-        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(403, refused.response.status)
+        Assertions.assertEquals(ProposeAutomationTool.NOT_ALLOWED_TO_DELETE, (refused.response.entity as ValidationErrorDTO).errorMessage)
         Assertions.assertEquals(AssistantChangeSet.Status.APPLIED, changeSet.status)
+        Assertions.assertTrue(changeSet.undoable)
         Assertions.assertNotNull(automation(NAME))
+    }
+
+    /**
+     * An automation enabled since it was saved may have run, and one edited since is someone's work: Undo is refused,
+     * saying why, nothing is deleted, and it can't be undone any more.
+     */
+    @Test
+    void undoIsRefusedOnceTheAutomationIsEnabledOrEdited() {
+        Map<String, Object> onDemand = input()
+        onDemand.put('trigger', [type: 'On demand', entity: '', schedule: ''])
+        AssistantChangeSet enabled = proposed(ADMIN_ID, onDemand)
+        service.confirm(enabled.id)
+        ObjectContext other = cayenneService.newContext
+        Script script = ObjectSelect.query(Script).where(Script.NAME.eq(NAME)).selectOne(other)
+        script.automationStatus = AutomationStatus.ENABLED
+        other.commitChanges()
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(enabled.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(ProposeAutomationTool.UNDO_ENABLED, (refused.response.entity as AssistantChangeSetResultDTO).errorMessage)
+        Assertions.assertFalse((refused.response.entity as AssistantChangeSetResultDTO).canUndo)
+        Assertions.assertFalse(enabled.undoable)
+        Assertions.assertNotNull(automation(NAME))
+
+        // edited: its description changed, still disabled
+        Map<String, Object> second = input()
+        second.put('name', 'Weekly enrolment confirmations 2')
+        AssistantChangeSet edited = proposed(ADMIN_ID, second)
+        service.confirm(edited.id)
+        Script saved = ObjectSelect.query(Script).where(Script.NAME.eq('Weekly enrolment confirmations 2')).selectOne(other)
+        saved.description = 'Changed by hand'
+        other.commitChanges()
+
+        ClientErrorException editedRefused = Assertions.assertThrows(ClientErrorException, { service.undo(edited.id) } as Executable)
+
+        Assertions.assertEquals(409, editedRefused.response.status)
+        Assertions.assertEquals(ProposeAutomationTool.UNDO_EDITED, (editedRefused.response.entity as AssistantChangeSetResultDTO).errorMessage)
+        Assertions.assertNotNull(automation('Weekly enrolment confirmations 2'))
     }
 
     @Test
@@ -1009,7 +1090,8 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 new ProposeClassFeeTool(null, null, on), new ProposeSavedFilterTool(null, null, null, null, on),
                 new ProposeAutomationTool(null, null, null, null, on),
                 new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null),
-                new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null))
+                new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null),
+                new UndoLastChangeTool(on), new CheckSideEffectsTool(null, null))
 
         Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
                 AssistantDenyList.denied('/v1/list/entity/script/execute', HttpMethod.POST, [:]))

@@ -68,6 +68,7 @@ import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantScheduleCard from './AssistantScheduleCard';
+import AssistantSideEffectsCard from './AssistantSideEffectsCard';
 import AssistantStepsCard from './AssistantStepsCard';
 import AssistantTableCard from './AssistantTableCard';
 
@@ -86,8 +87,26 @@ const isReviewCard = (card: AssistantCard): boolean => card.type === "review";
 
 const isScheduleCard = (card: AssistantCard): boolean => card.type === "schedule";
 
+/**
+ * @return of a batch of a change split into batches, the nearest batch before it that still waits for the user, who
+ * confirms or cancels it first, as the server requires; otherwise undefined
+ */
+const earlierBatchOf = (cards: AssistantCard[], card: AssistantCard): number => {
+  if (!card.batch || card.batch <= 1) {
+    return undefined;
+  }
+  const waiting = cards
+    .filter(other => isReviewCard(other) && other.batchCount === card.batchCount && other.batch < card.batch
+      && (!other.status || other.status === "proposed" || other.status === "applying"))
+    .map(other => other.batch);
+  return waiting.length ? Math.max(...waiting) : undefined;
+};
+
+// what else happens when the user does an action themselves, worked out by onCourse from the records
+const isSideEffectsCard = (card: AssistantCard): boolean => card.type === "side_effects";
+
 // a link card: links have no type in replies kept from before the other cards; never steps, a refusal, a draft, a
-// filter, conflicts, a table, choices or a review, also not a filter card that can't be shown
+// filter, conflicts, a table, choices, a review, a schedule or side effects, also not a filter card that can't be shown
 const isLinkCard = (card: AssistantCard): boolean => !card.type || card.type === "link";
 
 /**
@@ -745,6 +764,13 @@ const AssistantPanel = ({
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
                 />
               ))}
+              {message.cards?.filter(isSideEffectsCard).map((card, index) => (
+                <AssistantSideEffectsCard
+                  key={`side-effects-${index}`}
+                  card={card}
+                  className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                />
+              ))}
               {message.cards?.filter(isChoicesCard).map((card, index) => (
                 <AssistantChoicesCard
                   key={`choices-${index}`}
@@ -770,6 +796,7 @@ const AssistantPanel = ({
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
                   // undone only here, by the user: the assistant can't
                   onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
+                  earlierBatch={earlierBatchOf(message.cards, card)}
                 />
               ))}
               {message.cards?.some(isLinkCard) && (

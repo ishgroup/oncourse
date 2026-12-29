@@ -325,6 +325,28 @@ final class AssistantChangeSet {
     private volatile boolean expiredForUndo
 
     /**
+     * Why its tool refused to undo it, for the user, e.g. the automation it saved was enabled since; null if it wasn't
+     * refused, or was refused only as its records changed
+     */
+    private volatile String undoRefusal
+
+    /**
+     * Of a job split into batches (L-10): its number, from 1, and how many batches the job has; 0 when it isn't a batch
+     */
+    private volatile int batchNumber
+    private volatile int batchCount
+
+    /**
+     * Of a batch: what it changes of the whole job, shown before its changes
+     */
+    private volatile String batchSummary
+
+    /**
+     * Of a batch after the first: the batch before it, which the user confirms or cancels first
+     */
+    private volatile AssistantChangeSet previousBatch
+
+    /**
      * Held by the request that confirms or cancels it, so that requests deciding it go one at a time
      */
     final ReentrantLock decision = new ReentrantLock()
@@ -479,6 +501,82 @@ final class AssistantChangeSet {
      */
     void noLongerUndoable() {
         undoable = false
+    }
+
+    /**
+     * It can no longer be undone, for this reason its tool gave, e.g. the automation it saved was enabled since.
+     *
+     * @param reason why, for the user
+     */
+    void noLongerUndoable(String reason) {
+        undoRefusal = reason
+        undoable = false
+    }
+
+    /**
+     * @return why its tool refused to undo it, for the user, or null
+     */
+    String getUndoRefusal() {
+        return undoRefusal
+    }
+
+    /**
+     * Makes it a batch of a job split into batches (L-10), before it is kept.
+     *
+     * @param number its number, from 1
+     * @param count how many batches the job has
+     * @param summary what it changes of the whole job
+     * @param previous the batch before it, null for the first
+     */
+    void inBatch(int number, int count, String summary, AssistantChangeSet previous) {
+        this.batchNumber = number
+        this.batchCount = count
+        this.batchSummary = summary
+        this.previousBatch = previous
+    }
+
+    int getBatchNumber() {
+        return batchNumber
+    }
+
+    int getBatchCount() {
+        return batchCount
+    }
+
+    String getBatchSummary() {
+        return batchSummary
+    }
+
+    AssistantChangeSet getPreviousBatch() {
+        return previousBatch
+    }
+
+    /**
+     * @return true if it is a batch of a job split into batches
+     */
+    boolean isBatch() {
+        return batchCount > 1
+    }
+
+    /**
+     * The statuses of a batch the user decided: confirmed (applied, and maybe undone since), cancelled, or confirmed
+     * but refused as its records changed
+     */
+    private static final Set<Status> DECIDED_BY_USER = EnumSet.of(Status.APPLIED, Status.UNDOING, Status.UNDONE,
+            Status.CANCELLED, Status.STALE).asImmutable()
+
+    /**
+     * @return the nearest batch before it that the user hasn't decided, otherwise null: a batch is confirmed only once
+     * the user decided every batch before it. One that expired, e.g. dropped as the user had too many proposals
+     * waiting, was never decided: it blocks for good
+     */
+    AssistantChangeSet getUndecidedPreviousBatch() {
+        for (AssistantChangeSet previous = previousBatch; previous != null; previous = previous.previousBatch) {
+            if (!(previous.status in DECIDED_BY_USER)) {
+                return previous
+            }
+        }
+        return null
     }
 
     /**

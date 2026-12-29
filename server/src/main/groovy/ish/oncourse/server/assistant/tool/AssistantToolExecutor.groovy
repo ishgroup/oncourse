@@ -17,6 +17,7 @@ import groovy.json.JsonOutput
 import groovy.transform.CompileStatic
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.assistant.AssistantChangeSetService
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.assistant.AssistantConversationStore
 import ish.oncourse.server.assistant.model.ModelToolCall
@@ -61,6 +62,9 @@ import java.nio.charset.StandardCharsets
  * new automation the one that creates it), it builds a change set
  * for the user's message and changes nothing: the change set is kept with the user's conversations and shown on a
  * review card. Only the user confirms it, through the REST API, never the model.
+ * <p>
+ * {@link UndoLastChangeTool} shows the review card of the latest change applied in the conversation again, so that the
+ * user can undo it with the card's Undo; it undoes nothing itself.
  */
 @Singleton
 @CompileStatic
@@ -87,6 +91,17 @@ class AssistantToolExecutor {
             'cancels it. Never say the change was made.'
     static final String NOT_CONFIRMABLE_MESSAGE = "The card has no Confirm, so the change can't be made as it is. " +
             'Tell the user why:'
+    static final String BATCHES_MESSAGE = 'Nothing has changed yet: the change is too large for one card, so it is split ' +
+            'into batches, a card each, which the user confirms one at a time, in order, or cancels. Say how many ' +
+            'batches there are, and that each is confirmed on its own. Never say the change was made.'
+    static final String TOO_MANY_WAITING_MESSAGE = 'Nothing was proposed: the user has %d proposals waiting to be ' +
+            'confirmed or cancelled, and this change needs %d cards, more than the %d that can wait together. Ask them ' +
+            'to confirm or cancel some of their proposals first, then propose it again.'
+    static final String UNDO_BATCH_NOTE = 'It undoes only this batch: the other batches of the change stay as they are.'
+
+    static final String NOTHING_TO_UNDO = 'Nothing to undo: no change proposed by the onCourse Assistant was confirmed in ' +
+            'this conversation. Only changes confirmed on a review card in this conversation can be undone; tell the user.'
+    static final String UNDO_OFFERED = 'Nothing is undone yet: the user clicks Undo on the card themselves. Never say it was undone.'
 
     // links under one reply
     static final int MAX_CARDS = 5
@@ -262,6 +277,9 @@ class AssistantToolExecutor {
         if (tool instanceof AssistantProposeTool) {
             return executePropose(tool as AssistantProposeTool, call, entity, request, cards)
         }
+        if (tool instanceof UndoLastChangeTool) {
+            return executeUndoOffer(tool, call, request, cards)
+        }
 
         Object result
         try {
@@ -361,9 +379,12 @@ class AssistantToolExecutor {
             log(tool.name, entity, 'refused: no request')
             return error(call, NO_REQUEST_REFUSED)
         }
-        AssistantChangeSet changeSet
+        List<AssistantChangeSet> changeSets
         try {
-            changeSet = tool.propose(call.input, request)
+            // a job larger than one card is split into batches (L-10), a card each
+            changeSets = tool instanceof AssistantBatchedProposeTool
+                    ? (tool as AssistantBatchedProposeTool).proposeInBatches(call.input, request)
+                    : [tool.propose(call.input, request)]
         } catch (AssistantToolException e) {
             log(tool.name, entity, 'invalid input')
             // the message may quote the input or the record's data
@@ -373,20 +394,38 @@ class AssistantToolExecutor {
             logger.debug("onCourse Assistant tool {} failed", tool.name, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
-        // refused before it is kept: the proposal before it in the reply stays as it was
-        String tooMany = changeSet.tooManyRecords(config.maxRecordsPerChangeSet)
-        if (tooMany) {
-            log(tool.name, entity, "refused: ${changeSet.recordCount} records".toString())
-            return error(call, tooMany)
+        // refused before anything is kept: the proposal before it in the reply stays as it was. Each batch is checked:
+        // none may write more records than one card
+        for (AssistantChangeSet batch : changeSets) {
+            String tooMany = batch.tooManyRecords(config.maxRecordsPerChangeSet)
+            if (tooMany) {
+                log(tool.name, entity, "refused: ${batch.recordCount} records".toString())
+                return error(call, tooMany)
+            }
         }
-        // kept first: if it can't be, the proposal before it in the reply stays as it was
-        conversationStore.addChangeSet(changeSet)
-        // the card of a proposal before it in the reply is replaced: that proposal goes, it can't be confirmed
-        discardProposals(cards)
-        cards.removeAll { AssistantCard it -> it.reviewCard }
-        cards.add(AssistantCard.forReview(changeSet))
-        log(tool.name, entity, "proposed ${changeSet.changes.size()} changes".toString())
+        // the cards are built first: nothing that can fail runs once the store has replaced the earlier proposal
+        List<AssistantCard> proposed = changeSets.collect { AssistantChangeSet it -> AssistantCard.forReview(it) }
+        // the card of a proposal before it in the reply is replaced: in one step under the store's lock, that proposal
+        // is cancelled and dropped, so it can't be confirmed, and the new ones are kept. A job split into batches is
+        // refused instead, changing nothing, unless all its batches fit next to the user's other waiting proposals,
+        // so that keeping it never drops one of its own batches; Confirm refuses a batch after an expired one anyway.
+        // A card offering to undo an earlier change stays
+        List<AssistantCard> earlier = cards.findAll { AssistantCard it -> it.proposalCard }
+        Integer waiting = conversationStore.proposeChangeSets(request.userId,
+                earlier.collect { AssistantCard it -> it.changeSet }, changeSets)
+        if (waiting != null) {
+            log(tool.name, entity, "refused: ${changeSets.size()} batches, ${waiting} waiting".toString())
+            return error(call, String.format(TOO_MANY_WAITING_MESSAGE, waiting, changeSets.size(),
+                    AssistantConversationStore.MAX_CHANGE_SETS_PER_USER))
+        }
+        cards.removeAll(earlier)
+        cards.addAll(proposed)
+        log(tool.name, entity, "proposed ${changeSets.sum { AssistantChangeSet it -> it.changes.size() }} changes in ${changeSets.size()} cards".toString())
+        if (changeSets.size() > 1) {
+            return new ModelToolResult(call.id, untrustedData(tool.name, batchesResult(changeSets)), false)
+        }
 
+        AssistantChangeSet changeSet = changeSets[0]
         Map<String, Object> result = [
                 shown      : "review card with ${changeSet.changes.size()} changes".toString(),
                 changes    : changeSet.changes.collect { AssistantChangeSet.Change it ->
@@ -402,14 +441,94 @@ class AssistantToolExecutor {
     }
 
     /**
+     * What the model is told of a job split into batches: each batch's summary, warnings and side effects, not each
+     * record, which its card shows.
+     */
+    private static Map<String, Object> batchesResult(List<AssistantChangeSet> changeSets) {
+        return [shown  : "${changeSets.size()} review cards, one for each batch, confirmed one at a time in order".toString(),
+                batches: changeSets.collect { AssistantChangeSet it ->
+                    [batch      : it.batchNumber,
+                     title      : it.title,
+                     summary    : it.batchSummary,
+                     changes    : it.changes.size(),
+                     notAffected: it.notAffected,
+                     warnings   : it.warnings,
+                     sideEffects: it.sideEffects,
+                     canConfirm : it.confirmable,
+                     problems   : it.problems] as Map<String, Object>
+                },
+                message: changeSets.every { AssistantChangeSet it -> it.confirmable } ? BATCHES_MESSAGE
+                        : "${BATCHES_MESSAGE} ${NOT_CONFIRMABLE_MESSAGE} see the problems of each batch.".toString()
+        ] as Map<String, Object>
+    }
+
+    /**
      * Drops the change sets of the review cards, which the user never sees, e.g. when the reply fails or is replaced:
      * they are cancelled and leave the store, so they neither take the place of other proposals nor can be confirmed.
      */
     void discardProposals(List<AssistantCard> cards) {
-        for (AssistantCard card : cards.findAll { AssistantCard it -> it.reviewCard }) {
+        // not a card offering to undo an applied change set: that one stays undoable from its own card
+        for (AssistantCard card : cards.findAll { AssistantCard it -> it.proposalCard }) {
             card.changeSet.moveTo(AssistantChangeSet.Status.PROPOSED, AssistantChangeSet.Status.CANCELLED)
             conversationStore?.removeChangeSet(card.changeSet)
         }
+    }
+
+    /**
+     * "Undo that": shows the review card of the change set applied last in the user's conversation again, with its
+     * Undo, if the user may still undo it; otherwise tells the model why not. Nothing is undone here: only the user
+     * does, with the card's Undo, which checks everything again.
+     */
+    private ModelToolResult executeUndoOffer(AssistantTool tool, ModelToolCall call, AssistantRequest request,
+                                             List<AssistantCard> cards) {
+        if (request == null || request.userId == null || conversationStore == null) {
+            log(tool.name, null, 'refused: no request')
+            return error(call, NO_REQUEST_REFUSED)
+        }
+        AssistantChangeSet latest = conversationStore.latestApplied(request.conversationId, request.userId, request.sessionId)
+        if (latest == null) {
+            log(tool.name, null, 'nothing to undo')
+            return new ModelToolResult(call.id, untrustedData(tool.name, [undoable: false, message: NOTHING_TO_UNDO]), false)
+        }
+        // the title names the records, which anyone may have typed: it goes as data
+        Map<String, Object> result = [change: latest.title, undoable: false] as Map<String, Object>
+        AssistantTool latestTool = registry.find(latest.toolName)
+        String why = undoRefusal(latest, latestTool)
+        if (why != null) {
+            log(tool.name, null, 'not undoable')
+            result.put('message', "The latest change can't be undone: ${why} Tell the user.".toString())
+            return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+        }
+        // one per reply: the latest replaces an earlier one
+        cards.removeAll { AssistantCard it -> it.reviewCard && it.undoOffer }
+        cards.add(AssistantCard.forUndo(latest))
+        log(tool.name, null, 'undo offered')
+        result.putAll([undoable   : true,
+                       shown      : 'the review card of the change, with Undo',
+                       notUndoable: latest.batch ? latest.notUndoable + [UNDO_BATCH_NOTE] : latest.notUndoable,
+                       message    : UNDO_OFFERED] as Map<String, Object>)
+        return new ModelToolResult(call.id, untrustedData(tool.name, result), false)
+    }
+
+    /**
+     * @return why the user can't undo the change set now, for the user, or null if the card can offer Undo: it is
+     * applied, may still be undone, and the user's role allows undoing it
+     */
+    private static String undoRefusal(AssistantChangeSet changeSet, AssistantTool tool) {
+        switch (changeSet.status) {
+            case AssistantChangeSet.Status.UNDONE:
+                return AssistantChangeSetService.UNDONE_MSG
+            case AssistantChangeSet.Status.UNDOING:
+                return AssistantChangeSetService.UNDOING_MSG
+            case AssistantChangeSet.Status.APPLIED:
+                break
+            default:
+                return AssistantChangeSetService.NOT_APPLIED_MSG
+        }
+        if (!(tool instanceof AssistantUndoableTool) || !tool.pilotAllowed || !changeSet.undoable) {
+            return changeSet.expiredForUndo ? AssistantChangeSetService.NOT_FOUND_MSG : AssistantChangeSetService.notUndoableMessage(changeSet)
+        }
+        return (tool as AssistantUndoableTool).undoRefusal(changeSet)
     }
 
     /**

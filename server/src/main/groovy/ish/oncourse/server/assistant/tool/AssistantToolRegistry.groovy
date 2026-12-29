@@ -35,7 +35,8 @@ class AssistantToolRegistry {
                           PlanScheduleTool planSchedule, ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
                           ProposeAutomationTool proposeAutomation, PrefillNewCourseTool prefillNewCourse,
                           PrefillNewEmailTemplateTool prefillNewEmailTemplate,
-                          PrefillDuplicateClassesTool prefillDuplicateClasses, OfferChoicesTool offerChoices) {
+                          PrefillDuplicateClassesTool prefillDuplicateClasses, OfferChoicesTool offerChoices,
+                          UndoLastChangeTool undoLastChange, CheckSideEffectsTool checkSideEffects) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               prefillNewCourse as AssistantTool, prefillNewEmailTemplate as AssistantTool,
               prefillDuplicateClasses as AssistantTool,
@@ -44,7 +45,8 @@ class AssistantToolRegistry {
               filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
               offerChoices as AssistantTool, refuseWithSteps as AssistantTool, draftMessage as AssistantTool,
               planSchedule as AssistantTool, proposeClassFee as AssistantTool,
-              proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool])
+              proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool, undoLastChange as AssistantTool,
+              checkSideEffects as AssistantTool])
     }
 
     AssistantToolRegistry(List<AssistantTool> tools) {
@@ -127,8 +129,9 @@ class AssistantToolRegistry {
     }
 
     /**
-     * @return true if Bedrock constrains the tool's input to its schema: every tool but the propose tools and the
-     * {@link AssistantNonStrictTool}s
+              offerChoices as AssistantTool, refuseWithSteps as AssistantTool, draftMessage as AssistantTool,
+              planSchedule as AssistantTool, proposeClassFee as AssistantTool,
+              proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool])
      */
     static boolean strict(AssistantTool tool) {
         return tool.kind != AssistantToolKind.PROPOSE && !(tool instanceof AssistantNonStrictTool)

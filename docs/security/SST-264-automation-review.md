@@ -83,9 +83,22 @@ the bindings; nothing of it is saved. Tests: `AssistantScriptGuardTest.automatio
 `configsUploadWithoutThemRemovesTheBindings`, `configsUploadWithItsNameAndWithoutThemRemovesTheBindings`,
 `configsUploadThatAlsoRenamesItIsRefusedWhileItHasBindings`, `automationWithBindingsCanBeDeleted` (PR #1667 review).
 
+### Undo of an automation (SST-260 A-21)
+
+Undo of an automation's change set deletes the automation, in Undo's transaction, only while it is exactly as Confirm
+saved it: still "Installed but disabled", every column the same as read right after Confirm's commit, and no options or
+variables. It locks the `Script` row first. Otherwise nothing is deleted and Undo says why (enabled since, edited since,
+or deleted since), and the change set can't be undone any more. It needs the Automations screen's delete permission,
+`DELETE /v1/list/entity/script/{id}` (Scripts delete), checked at Undo; creating isn't enough. The delete goes through
+Cayenne as the screen's does, so its listeners unschedule the script and audit it: the audit entry has the action
+Delete, the source assistant, the user's message and the change set's id. Only the user undoes, with the card's Undo;
+`undo_last_change` only shows that card again. A new path that deletes a script: listed for the sign-off.
+`AssistantAutomationDraftTest.undoDeletesTheAutomationWhileItIsAsSaved`, `undoNeedsThePermissionToDeleteAutomations`,
+`undoIsRefusedOnceTheAutomationIsEnabledOrEdited`.
+
 ### Where record text reaches the model
 
-From reading each tool's result (SST-264 A7), all 17 registered tools:
+From reading each tool's result (SST-264 A7), all 19 registered tools:
 
 | Tool | Text from records or documents it returns |
 |---|---|
@@ -95,7 +108,9 @@ From reading each tool's result (SST-264 A7), all 17 registered tools:
 | `search_help_docs` | help-page text, from the docs index, not college records |
 | `show_steps` | the title of the help page it links to; otherwise the model's own input |
 | `refuse_with_steps` | role names of who can do it (finding F4) and the help page title |
-| `propose_class_fee`, `propose_saved_filter`, `propose_automation` | the proposal's rows, which echo the model's input, with names read from records, such as course, automation, email template and report names |
+| `propose_class_fee`, `propose_saved_filter`, `propose_automation` | the proposal's rows, which echo the model's input, with names read from records, such as course, automation, email template and report names; counts in warnings (G-07): the other active users who see a shared filter, and the records a draft automation's query finds now, for a query that reads student data only while the college allows it |
+| `undo_last_change` | the title of the latest change set of the conversation, which may name records, and why it can't be undone |
+| `check_side_effects` | the class code and course name, and automation names (only to users who may view automations); otherwise counts (SST-260 G-07) |
 | `report_figures`, `draft_message` | no record text |
 | `count_records`, `filter_list`, `link_to_record`, `prefill_screen` | only the model's input, counts, record names of links, or AQL errors |
 

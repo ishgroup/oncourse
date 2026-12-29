@@ -24,6 +24,9 @@ import ish.oncourse.aql.AqlService
 import ish.oncourse.aql.CompilationError
 import ish.oncourse.aql.CompilationResult
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.api.function.EntityFunctions
+import ish.oncourse.server.api.v1.model.SearchCountDTO
 import ish.oncourse.server.assistant.AssistantConfig
 import ish.oncourse.server.cayenne.EmailTemplate
 import ish.oncourse.server.cayenne.Preference
@@ -35,8 +38,10 @@ import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.security.api.permission.LazyApiPermission
 import ish.scripting.CronExpressionType
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.access.DataContext
 import org.apache.cayenne.map.ObjEntity
 import org.apache.cayenne.query.ObjectSelect
+import org.apache.cayenne.query.SQLSelect
 import org.apache.cayenne.validation.SimpleValidationFailure
 import org.apache.cayenne.validation.ValidationException
 import org.apache.cayenne.validation.ValidationFailure
@@ -61,10 +66,14 @@ import java.time.Clock
  * <p>
  * Automations that send messages, change many records or touch money still need a second admin's approval under the
  * Q13 recommendation; that is not part of this tool (SST-263 follows the rest of Q13, not yet approved by the PO).
+ * <p>
+ * Once saved, the user can undo it (A-21): Undo deletes the automation, as the Automations screen's Delete does through
+ * DELETE /v1/list/entity/script/{id}, only while it is exactly as it was saved: still disabled, not edited and without
+ * options or variables. Otherwise Undo is refused and says why; the user deletes it themselves.
  */
 @Singleton
 @CompileStatic
-class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingTool {
+class ProposeAutomationTool implements AssistantUndoableTool, AssistantViewingTool {
 
     static final String NAME = 'propose_automation'
     static final String AUTOMATION_NAME = 'name'
@@ -95,7 +104,14 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     static final String NOT_BLOCKS = 'The automation is no longer made of approved blocks only, so it is never saved.'
     static final String SAVED_DISABLED = 'Nothing runs now: the automation is saved disabled. Someone whose role allows ' +
             'editing automations enables it on the Automations screen.'
-    static final String NOT_UNDOABLE = "Undo isn't offered: to remove the automation, delete it yourself on the Automations screen."
+    static final String NOT_UNDOABLE = 'Undo deletes the automation only while it is as it was saved, disabled and not ' +
+            'edited: once someone enables or edits it, delete it yourself on the Automations screen.'
+    static final String NOT_ALLOWED_TO_DELETE = "Your role doesn't allow deleting automations (Scripts), so it can't be undone."
+    static final String UNDO_GONE = 'Nothing was undone: the automation was deleted since it was saved.'
+    static final String UNDO_ENABLED = 'Nothing was undone: the automation was enabled since it was saved, so it may have ' +
+            'run. Disable or delete it yourself on the Automations screen.'
+    static final String UNDO_EDITED = 'Nothing was undone: the automation was edited since it was saved. Delete it ' +
+            'yourself on the Automations screen if you no longer want it.'
     // at most AssistantChangeSetService.MAX_FAILURE_LENGTH characters, so Confirm shows it whole
     static final String TO_OUTSIDE = "A plain email of an automation may only go to an active onCourse user's email " +
             "address, never outside the college. Send it to such a user, e.g. the user who asked."
@@ -183,6 +199,8 @@ class ProposeAutomationTool implements AssistantProposeTool, AssistantViewingToo
     private final CountRecordsTool countRecords
     private final AssistantConfig config
     private final Clock clock
+    // whether the college allows the assistant student data, for the counts of the card's warnings; none without it
+    private PreferenceController preferenceController
 
     @Inject
     ProposeAutomationTool(ICayenneService cayenneService, AqlService aqlService, IPermissionService permissionService,
@@ -349,7 +367,8 @@ proposes and that it is saved disabled, and never say the automation was saved o
     /**
      * What the queries read, checked as count_records checks a search: deny-listed data and data it can't check are
      * refused. The proposal reads no records itself, so student data isn't refused here: the automation reads it only
-     * once a person enables it.
+     * once a person enables it. The counts of its warnings (G-07) are left out instead while the college doesn't allow
+     * the assistant student data.
      */
     @Override
     ToolDataAccess dataAccess(Map<String, Object> input) {
@@ -414,6 +433,7 @@ proposes and that it is saved disabled, and never say the automation was saved o
         }
         warnings.addAll(attachmentWarnings(draft))
         warnings.addAll(noRecordsWarnings(draft))
+        warnings.addAll(recipientsNowWarnings(draft, context))
         List<String> notAffected = [SAVED_DISABLED,
                                     'No records change: it only saves the automation.',
                                     'Your other automations.']
@@ -448,8 +468,10 @@ proposes and that it is saved disabled, and never say the automation was saved o
     }
 
     private static AssistantChangeSet.Change row(String record, String field, String after, Map<String, Object> target) {
-        return new AssistantChangeSet.Change('Script', null, record, field, null, after, target,
-                Collections.<String, Map<String, Object>>emptyMap())
+        // every row is of the new automation, which Undo deletes: no record before it, the one Confirm saves after it
+        Map<String, Map<String, Object>> proposed = new LinkedHashMap<String, Map<String, Object>>()
+        proposed.put(AssistantChangeSet.Change.writtenRecord('Script', null, record), Collections.<String, Object>emptyMap())
+        return new AssistantChangeSet.Change('Script', null, record, field, null, after, target, proposed)
     }
 
     /**
@@ -534,6 +556,82 @@ proposes and that it is saved disabled, and never say the automation was saved o
 
         newScript(context, draft, keyCode, body)
         return true
+    }
+
+    /**
+     * The automation Confirm saved, as stored right after its commit, with its id, for every row of the card: Undo
+     * deletes it only while it is so.
+     *
+     * @return the automation by the key the rows were proposed with, or no records if it can't be found
+     */
+    @Override
+    List<Map<String, Map<String, Object>>> appliedRecords(AssistantChangeSet changeSet, ObjectContext context) {
+        Script script = existingByKeyCode(changeSet.changes[0].target.keyCode as String, context)
+        if (script == null) {
+            return changeSet.changes.collect { AssistantChangeSet.Change it -> Collections.<String, Map<String, Object>>emptyMap() }
+        }
+        Map<String, Object> stored = stored(context, script)
+        return changeSet.changes.collect { AssistantChangeSet.Change change ->
+            [(change.proposedRecords.keySet().first()): stored] as Map<String, Map<String, Object>>
+        }
+    }
+
+    /**
+     * Deleting the automation, as the Automations screen's Delete does through DELETE /v1/list/entity/script/{id}.
+     */
+    @Override
+    String undoRefusal(AssistantChangeSet changeSet) {
+        Long id = savedId(changeSet)
+        return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + SCRIPT_PATH + '/' + (id ?: 0L), HttpMethod.DELETE).successful
+                ? null : NOT_ALLOWED_TO_DELETE
+    }
+
+    /**
+     * Deletes the automation Confirm saved, if it is still exactly as saved: disabled, not edited, without options or
+     * variables. An automation that was enabled may have run, and one that was edited is someone's work now, so neither is
+     * deleted.
+     *
+     * @throws AssistantUndoRefusedException if it was deleted, enabled or edited since
+     */
+    @Override
+    boolean undo(AssistantChangeSet changeSet, ObjectContext context) {
+        List<Map<String, Map<String, Object>>> applied = changeSet.appliedRecords
+        Long id = savedId(changeSet)
+        if (applied == null || id == null) {
+            return false
+        }
+        // locked until the transaction ends, so no one enables or edits it between the check and the commit
+        SQLSelect.scalarQuery("SELECT id FROM Script WHERE id = ${id} FOR UPDATE".toString(), Long).select(context)
+        Script script = ObjectSelect.query(Script).where(Script.ID.eq(id)).selectOne(context)
+        if (script == null) {
+            throw new AssistantUndoRefusedException(UNDO_GONE)
+        }
+        if (script.automationStatus != AutomationStatus.INSTALLED_DISABLED) {
+            throw new AssistantUndoRefusedException(UNDO_ENABLED)
+        }
+        if (!script.automationBindings.empty || !ProposeClassFeeTool.sameRecords([saved: stored(context, script)] as Map<String, Map<String, Object>>,
+                [saved: applied[0].values().first()] as Map<String, Map<String, Object>>)) {
+            throw new AssistantUndoRefusedException(UNDO_EDITED)
+        }
+        context.deleteObject(script)
+        return true
+    }
+
+    // the key of the record's id in the records read after Confirm's commit
+    private static final String ID = '@id'
+
+    private static Map<String, Object> stored(ObjectContext context, Script script) {
+        Map<String, Object> stored = new TreeMap<String, Object>(ProposeClassFeeTool.snapshot(context as DataContext, script))
+        stored.put(ID, AssistantLinks.id(script))
+        return stored
+    }
+
+    /**
+     * @return the id of the automation Confirm saved, or null before it is applied
+     */
+    private static Long savedId(AssistantChangeSet changeSet) {
+        Map<String, Object> saved = changeSet.appliedRecords?.getAt(0)?.values()?.find() as Map<String, Object>
+        return saved?.get(ID) as Long
     }
 
     /**
@@ -971,6 +1069,57 @@ proposes and that it is saved disabled, and never say the automation was saved o
             }
         }
         return warnings
+    }
+
+    /**
+     * Who a template message would go to, counted from the records as they are now (G-07): a template message after a
+     * query block is sent for each record the query finds. The query is checked against the records the user may view
+     * before the proposal; a query that can't be counted gets no warning here, as its block's own check refuses it.
+     * A count is student data as count_records gives it: a query that reads student data is counted only while the
+     * college allows the assistant student data.
+     *
+     * @return a warning for every template message block after a query block
+     */
+    private List<String> recipientsNowWarnings(Draft draft, ObjectContext context) {
+        List<String> warnings = []
+        AutomationBlocks.Block query = null
+        draft.blocks.eachWithIndex { AutomationBlocks.Block block, int index ->
+            if (block.type == AutomationBlocks.QUERY) {
+                query = block
+            } else if (block.templateMessage && query != null) {
+                Long found = countNow(query, context)
+                if (found != null) {
+                    warnings.add(("Once enabled, block ${index + 1} sends the template \"${block.get(AutomationBlocks.TEMPLATE)}\" " +
+                            "for each record its query finds: run now, that is ${found} ${query.get(AutomationBlocks.ENTITY)} " +
+                            "record${found == 1L ? '' : 's'}.").toString())
+                }
+            }
+        }
+        return warnings
+    }
+
+    private Long countNow(AutomationBlocks.Block query, ObjectContext context) {
+        try {
+            ToolDataAccess access = countRecords.dataAccess([(CountRecordsTool.ENTITY): query.get(AutomationBlocks.ENTITY),
+                                                             (CountRecordsTool.AQL)   : query.get(AutomationBlocks.AQL)] as Map<String, Object>)
+            if (access.denied || access.unsupported ||
+                    (access.studentData && !(preferenceController?.assistantStudentDataAllowed))) {
+                return null
+            }
+            SearchCountDTO count = EntityFunctions.validateAndCount(query.get(AutomationBlocks.ENTITY), query.get(AutomationBlocks.AQL),
+                    context, aqlService)
+            return count.valid ? count.count : null
+        } catch (RuntimeException ignored) {
+            return null
+        }
+    }
+
+    /**
+     * For the counts of the card's warnings: without it, only queries that read no student data are counted.
+     */
+    @Inject(optional = true)
+    void setPreferenceController(PreferenceController preferenceController) {
+        this.preferenceController = preferenceController
     }
 
     private static Script existingByName(String name, ObjectContext context) {

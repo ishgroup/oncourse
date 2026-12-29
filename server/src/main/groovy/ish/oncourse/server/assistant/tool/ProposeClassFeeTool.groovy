@@ -59,7 +59,7 @@ import java.time.Clock
  */
 @Singleton
 @CompileStatic
-class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool {
+class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool, AssistantBatchedProposeTool {
 
     static final String NAME = 'propose_class_fee'
     static final String CLASSES = 'classes'
@@ -71,6 +71,15 @@ class ProposeClassFeeTool implements AssistantUndoableTool, AssistantViewingTool
      * Records Confirm writes for each class: the class and the ClassCost of its fee
      */
     static final int RECORDS_PER_CLASS = 2
+
+    /**
+     * The most batches one proposal is split into (L-10), each a card of at most {@link #maxClasses} classes: within
+     * the proposals a user may have waiting
+     */
+    static final int MAX_BATCHES = 10
+
+    // the most classes that have the fee already the card lists one per line
+    static final int MAX_UNCHANGED_LISTED = 5
 
     // the operation that views a class's budget, checked before the proposal; any class id matches it
     static final String VIEW_BUDGET_PATH = '/v1/list/entity/courseClass/budget/0'
@@ -127,9 +136,11 @@ Proposes a new fee for one or more classes, on a review card under your reply: t
 after, what the change doesn't affect and any warnings, and confirms it themselves. Nothing changes until they do, \
 and you can never confirm it. Use it when the user asks to change, raise or lower class or course fees; a course's \
 fee is the fee of its classes, so list its classes, e.g. found with count_records. All the classes get the same new \
-fee, at most ${maxClasses()} classes. After it, say in one sentence what the card proposes, mention \
-its warnings and its side effects (what else happens on Confirm, e.g. an automation that messages students), never \
-add side effects it doesn't list, and never say the fee has changed.""".toString()
+fee, at most ${maxClasses() * MAX_BATCHES} classes. More than ${maxClasses()} are split into batches of at most \
+${maxClasses()}, a card each with its summary, which the user confirms one at a time, in order. After it, say in one \
+sentence what the card proposes, or how many batches, mention its warnings and its side effects (what else happens \
+on Confirm, e.g. an automation that messages students), never add side effects it doesn't list, and never say the \
+fee has changed.""".toString()
     }
 
     @Override
@@ -188,9 +199,10 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             return 'Give the classes: a list of class codes, each the course code and the class code joined by a dash.'
         }
         List list = classes as List
-        // a cheap bound before any class is read: the change set's own check counts the records of the classes whose
-        // fee changes, as some may already have the fee
-        if (list.size() > config.maxRecordsPerChangeSet) {
+        // a cheap bound before any class is read: the batches of the job, within the proposals a user may have
+        // waiting. The change set's own check counts the records of the classes whose fee changes, as some may
+        // already have the fee
+        if (list.size() > maxClasses() * MAX_BATCHES) {
             return tooManyClasses()
         }
         for (Object reference : list) {
@@ -216,8 +228,10 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
     }
 
     String tooManyClasses() {
-        return ("Give at most ${maxClasses()} classes: one card can change at most ${config.maxRecordsPerChangeSet} " +
-                "records on this server, and each class changes ${RECORDS_PER_CLASS}, the class and its fee.").toString()
+        return ("Give at most ${maxClasses() * MAX_BATCHES} classes: a proposal is split into at most ${MAX_BATCHES} " +
+                "batches of ${maxClasses()} classes, as one card can change at most ${config.maxRecordsPerChangeSet} " +
+                "records on this server, and each class changes ${RECORDS_PER_CLASS}, the class and its fee. Propose " +
+                "the rest once these are confirmed.").toString()
     }
 
     @Override
@@ -239,14 +253,66 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         // a throwaway context: the changes are validated in it and never committed
         DataContext context = cayenneService.newContext
         try {
-            return changeSet((input.get(CLASSES) as List).collect { Object it -> AssistantLinks.reference(it) }, fee, request, context)
+            return changeSet((input.get(CLASSES) as List).collect { Object it -> AssistantLinks.reference(it) }, fee, request,
+                    context, null, null)
         } finally {
             context.rollbackChanges()
         }
     }
 
-    private AssistantChangeSet changeSet(List<String> references, Money fee, AssistantRequest request, DataContext context)
-            throws AssistantToolException {
+    /**
+     * Splits the classes whose fee changes into batches of at most {@link #maxClasses} classes (L-10), one change set
+     * each, worked out on its own: its records, warnings, side effects and what it doesn't affect. The classes that
+     * already have the fee are noted on the first batch only.
+     */
+    @Override
+    List<AssistantChangeSet> proposeInBatches(Map<String, Object> input, AssistantRequest request) throws AssistantToolException {
+        Money fee = fee(input)
+        List<String> references = (input.get(CLASSES) as List).collect { Object it -> AssistantLinks.reference(it) }
+        ObjectContext readonly = cayenneService.newReadonlyContext
+        List<String> changing = []
+        List<String> same = []
+        Set<Long> job = new LinkedHashSet<Long>()
+        for (String reference : references) {
+            CourseClass courseClass = AssistantLinks.find('CourseClass', reference, readonly) as CourseClass
+            if (!job.add(courseClass.id)) {
+                throw new AssistantToolException("${reference} is the same class as another one of the list. Give each class once.".toString())
+            }
+            (courseClass.feeIncGst == fee ? same : changing).add(reference)
+        }
+        if (changing.size() <= maxClasses()) {
+            return [propose(input, request)]
+        }
+        List<List<String>> batches = changing.collate(maxClasses())
+        List<AssistantChangeSet> changeSets = []
+        int done = 0
+        for (int i = 0; i < batches.size(); i++) {
+            List<String> batch = batches[i]
+            // a throwaway context for each batch: its changes are validated in it and never committed
+            DataContext context = cayenneService.newContext
+            try {
+                AssistantChangeSet changeSet = changeSet(i == 0 ? batch + same : batch, fee, request, context, job,
+                        "batch ${i + 1} of ${batches.size()}".toString())
+                String summary = ("Batch ${i + 1} of ${batches.size()}: classes ${done + 1} to ${done + batch.size()} of the " +
+                        "${changing.size()} whose fee changes to ${amount(fee)}. Confirm the batches one at a time, in order: " +
+                        "each is checked again when confirmed, and undone on its own.").toString()
+                changeSet.inBatch(i + 1, batches.size(), summary, changeSets.empty ? null : changeSets.last())
+                changeSets.add(changeSet)
+            } finally {
+                context.rollbackChanges()
+            }
+            done += batch.size()
+        }
+        return changeSets
+    }
+
+    /**
+     * @param job the ids of all the classes of the proposal when it is split into batches, none of which the card
+     * lists as not affected; null when it isn't
+     * @param batch the batch the change set is, e.g. "batch 2 of 3", for its title; null when it isn't one
+     */
+    private AssistantChangeSet changeSet(List<String> references, Money fee, AssistantRequest request, DataContext context,
+                                         Collection<Long> job, String batch) throws AssistantToolException {
         List<CourseClass> classes = []
         for (String reference : references) {
             CourseClass courseClass = AssistantLinks.find('CourseClass', reference, context) as CourseClass
@@ -336,8 +402,11 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         String title = changes.size() == 1
                 ? "Change the fee of ${changes[0].record} to ${amount(fee)}".toString()
                 : "Change the fee of ${changes.size()} classes to ${amount(fee)}".toString()
+        if (batch) {
+            title += " (${batch})"
+        }
         return AssistantChangeSet.withSideEffects(UUID.randomUUID().toString(), request, NAME, title, changes,
-                notAffected(changed, unchanged), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes, named),
+                notAffected(changed, unchanged, job), warnings, sideEffectsOf(context, changed, classAttributes, costAttributes, named),
                 problems, notUndoable(changed, !automations.empty), clock.millis())
     }
 
@@ -460,7 +529,7 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
      * @param unchanged the classes left out as they have the fee already
      * @return what the change leaves as it is
      */
-    private List<String> notAffected(List<CourseClass> classes, List<String> unchanged) {
+    private List<String> notAffected(List<CourseClass> classes, List<String> unchanged, Collection<Long> job) {
         List<String> notAffected = []
         ObjectContext readonly = cayenneService.newReadonlyContext
         long enrolments = ObjectSelect.query(Enrolment).where(Enrolment.COURSE_CLASS.in(classes)).selectCount(readonly)
@@ -470,12 +539,19 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
         notAffected.add('Discounts and the other budget items of the classes.')
         long others = ObjectSelect.query(CourseClass)
                 .where(CourseClass.COURSE.in(classes*.course.unique()))
-                .and(CourseClass.ID.nin(classes*.id))
+                // the other batches of the job aren't other classes: their own cards change them
+                .and(CourseClass.ID.nin(job ?: classes*.id))
                 .selectCount(readonly)
         if (others > 0) {
             notAffected.add("The ${others} other ${others == 1 ? 'class' : 'classes'} of the same ${classes*.course.unique().size() == 1 ? 'course' : 'courses'}.".toString())
         }
-        notAffected.addAll(unchanged)
+        // a long list of classes that have the fee already, e.g. those of a 250-class proposal, as one line
+        if (unchanged.size() > MAX_UNCHANGED_LISTED) {
+            notAffected.add(("${unchanged.size()} classes that already have this fee, e.g. " +
+                    "${unchanged.take(MAX_UNCHANGED_LISTED).collect { String it -> it.replace(': it already has this fee', '') }.join(', ')}.").toString())
+        } else {
+            notAffected.addAll(unchanged)
+        }
         return notAffected
     }
 
@@ -511,6 +587,14 @@ add side effects it doesn't list, and never say the fee has changed.""".toString
             return NOT_ALLOWED
         }
         return null
+    }
+
+    /**
+     * Undo writes the same records as Confirm, so it needs the same permissions.
+     */
+    @Override
+    String undoRefusal(AssistantChangeSet changeSet) {
+        return refusal(changeSet)
     }
 
     @Override
