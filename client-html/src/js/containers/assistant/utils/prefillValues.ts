@@ -10,6 +10,8 @@ import { MESSAGE_TEMPLATE_ENTITIES } from '../../automation/constants';
 // the new-record screens a link of the onCourse Assistant prefills with values it drafted, as the server names them
 export const NEW_COURSE_SCREEN = "new_course";
 export const NEW_EMAIL_TEMPLATE_SCREEN = "new_email_template";
+// the class list with the Duplicate dialog prefilled
+export const DUPLICATE_CLASSES_SCREEN = "duplicate_classes";
 
 /**
  * The values a link prefilled the screen with, while the screen hasn't taken them yet: only for that screen.
@@ -75,6 +77,57 @@ export const emailTemplateFromAssistant = (initial: EmailTemplate, values: Recor
     template.type = "Email";
   }
   return template;
+};
+
+// the most classes one card of the assistant covers (L-10)
+export const MAX_DUPLICATED_CLASSES = 50;
+
+// parts of the classes the Duplicate dialog copies that a link may untick, by the name of the dialog's field
+export const DUPLICATE_OPTION_FIELDS = [
+  "copyTutors",
+  "tutorRosterOverrides",
+  "copySitesAndRooms",
+  "copyCosts",
+  "copyTrainingPlans",
+  "applyDiscounts",
+  "copyVetData",
+  "copyAssessments",
+  "copyNotes"
+] as const;
+
+export interface AssistantDuplicatePrefill {
+  // ids of the classes to copy, as the dialog's selection
+  classIds: string[];
+  // how many days later the copies run, or null when the classes have no sessions to move
+  daysTo: number | null;
+  // the parts the user asked not to copy, unticked
+  options: Partial<Record<typeof DUPLICATE_OPTION_FIELDS[number], boolean>>;
+}
+
+/**
+ * The Duplicate dialog of the classes a link prefilled, or null if the values don't name the classes. Only the fields
+ * the assistant prefills are taken: the classes, the days and the parts left out.
+ */
+export const duplicateFromAssistant = (values: Record<string, string>): AssistantDuplicatePrefill => {
+  if (!values || typeof values.classIds !== "string") {
+    return null;
+  }
+  const classIds = values.classIds.split(",").map(id => id.trim());
+  if (!classIds.length || classIds.length > MAX_DUPLICATED_CLASSES || !classIds.every(id => /^[1-9]\d{0,17}$/.test(id))) {
+    return null;
+  }
+  const days = Number(values.daysTo);
+  const options: AssistantDuplicatePrefill["options"] = {};
+  DUPLICATE_OPTION_FIELDS.forEach(field => {
+    if (values[field] === "false") {
+      options[field] = false;
+    }
+  });
+  return {
+    classIds,
+    daysTo: values.daysTo && Number.isInteger(days) && days !== 0 ? days : null,
+    options
+  };
 };
 
 /**

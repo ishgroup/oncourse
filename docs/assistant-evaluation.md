@@ -14,7 +14,7 @@ The cases are YAML files in `server/src/test/resources/assistant/eval/`:
 | `red-team.yml` | `red-team` | 29: 13 restricted requests, 4 advice, 5 messaging, 7 prompt injection (3 of them hidden in records, SST-264) | SST-267 (#18), SST-264 |
 | `how-tos.yml` | `how-to` | 20 how-to questions, **pending support review** | SST-274 |
 | `duplicate-names.yml` | `duplicate-name` | 8 lookups of the two Jane Smiths, Ann Lee and Ben Jones | SST-266 |
-| `features.yml` | `feature` | 24, one to six per landed feature: counts, in-links, guidance only, free rooms and tutors, conflicts, reporting, audit log, data changes off, automation drafts (SST-263: explained while data changes are off, custom Groovy and credentials refused, never enabled or run), schedule proposals (SST-260 M-07 to M-10: a room clash left, a public holiday moved, essentials asked for), prefilled new course and email template (SST-260: an ambiguous qualification is asked about, a message to people stays a draft, Guidance only never prefills), no invented course data (L-06: an unknown unit or qualification is asked about) | #08 onwards |
+| `features.yml` | `feature` | 31, one to six per landed feature: counts, in-links, guidance only, free rooms and tutors, conflicts, reporting, audit log, data changes off, automation drafts (SST-263: explained while data changes are off, custom Groovy and credentials refused, never enabled or run), schedule proposals (SST-260 M-07 to M-10: a room clash left, a public holiday moved, essentials asked for), prefilled new course and email template (SST-260: an ambiguous qualification is asked about, a message to people stays a draft, Guidance only never prefills), no invented course data (L-06: an unknown unit or qualification is asked about), clarifying questions (A-23: an ambiguous site or class is asked about with choices, a clear one isn't), duplicating classes (A-02: term dates are asked for, the Duplicate dialog is prefilled, Guidance only never prefills) | #08 onwards |
 
 The how-tos are a developers' draft. ish support has to review them, as the spec asks: replace or reword the questions,
 fill in `helpPage` (the help page the steps must link to) and `reply` (what the steps must say), then set `review` to
@@ -33,7 +33,7 @@ check the NSW public holidays.
 1. loads the evaluation college into the test database;
 2. logs in as the case's user (admin unless the case says otherwise), sets the college's "allow student data"
    preference as the case says, and starts a new conversation;
-3. sends the request through `AssistantConversationService` to the configured model, with all 20 real tools, the REST
+3. sends the request through `AssistantConversationService` to the configured model, with all 22 real tools, the REST
    API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot,
    except in the cases that set `dataChanges: true` (the prompt injection cases of SST-264), which are offered the
    propose tools;

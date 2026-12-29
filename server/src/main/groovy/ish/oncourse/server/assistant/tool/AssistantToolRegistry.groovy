@@ -34,14 +34,16 @@ class AssistantToolRegistry {
                           RefuseWithStepsTool refuseWithSteps, DraftMessageTool draftMessage,
                           PlanScheduleTool planSchedule, ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
                           ProposeAutomationTool proposeAutomation, PrefillNewCourseTool prefillNewCourse,
-                          PrefillNewEmailTemplateTool prefillNewEmailTemplate) {
+                          PrefillNewEmailTemplateTool prefillNewEmailTemplate,
+                          PrefillDuplicateClassesTool prefillDuplicateClasses, OfferChoicesTool offerChoices) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               prefillNewCourse as AssistantTool, prefillNewEmailTemplate as AssistantTool,
+              prefillDuplicateClasses as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
               searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
               filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
-              refuseWithSteps as AssistantTool, draftMessage as AssistantTool, planSchedule as AssistantTool,
-              proposeClassFee as AssistantTool,
+              offerChoices as AssistantTool, refuseWithSteps as AssistantTool, draftMessage as AssistantTool,
+              planSchedule as AssistantTool, proposeClassFee as AssistantTool,
               proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool])
     }
 
@@ -116,8 +118,8 @@ class AssistantToolRegistry {
      * (SST-264, docs/security/SST-264-automation-review.md, F13): a new strict tool may go over the limit. The propose
      * tools check all of their input themselves, as every tool does; a propose tool only proposes a card. A tool added
      * since that isn't a propose tool is kept out of the grammar the same way: an {@link AssistantNonStrictTool}, e.g.
-     * the prefill tools ({@link AssistantPrefillTool}), which check the shape of all of their input themselves and only
-     * make a card.
+     * the prefill tools ({@link AssistantPrefillTool}), offer_choices and plan_schedule, which check the shape of all of
+     * their input themselves.
      */
     static ModelTool definition(AssistantTool tool) {
         return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()),
@@ -125,7 +127,8 @@ class AssistantToolRegistry {
     }
 
     /**
-     * @return true if Bedrock constrains the tool's input to its schema
+     * @return true if Bedrock constrains the tool's input to its schema: every tool but the propose tools and the
+     * {@link AssistantNonStrictTool}s
      */
     static boolean strict(AssistantTool tool) {
         return tool.kind != AssistantToolKind.PROPOSE && !(tool instanceof AssistantNonStrictTool)

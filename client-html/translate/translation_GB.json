@@ -123,6 +123,7 @@
   "assistant_compact_size": "Compact size",
   "assistant_larger_size": "Larger size",
   "assistant_in_link": "IN-LINK",
+  "assistant_duplicate_not_opened": "The onCourse Assistant's link didn't say which classes to copy, so the Duplicate dialog wasn't opened. Select the classes and use Duplicate from the cogwheel.",
   "assistant_links": "Links from the onCourse Assistant",
   "assistant_next_steps": "Suggested next steps",
   "prefilled_by_oncourse_assistant": "Prefilled by onCourse Assistant",

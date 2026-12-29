@@ -11,10 +11,15 @@ The model never writes URLs of onCourse screens. (It passes the URL of a help pa
 - `prefill_screen` opens one of the screens below, prefilled from a record.
 - `prefill_new_course` and `prefill_new_email_template` open the new course and new email template screens, prefilled
   with values the model drafts (see [New records prefilled with drafted values](#new-records-prefilled-with-drafted-values)).
+- `prefill_duplicate_classes` opens the class list with onCourse's Duplicate dialog prefilled (see
+  [Duplicating classes into a new term](#duplicating-classes-into-a-new-term)).
+
+Choices aren't links: `offer_choices` (see [Clarifying questions](#clarifying-questions)) shows records as choices
+the user clicks, which send their answer as the user's next message.
 
 The server code lives in `server/src/main/groovy/ish/oncourse/server/assistant/tool/`: `LinkToRecordTool`,
-`PrefillScreenTool`, `PrefillNewCourseTool`, `PrefillNewEmailTemplateTool`, `AssistantLinks` and
-`AssistantToolExecutor.executeLink`.
+`PrefillScreenTool`, `PrefillNewCourseTool`, `PrefillNewEmailTemplateTool`, `PrefillDuplicateClassesTool`,
+`OfferChoicesTool`, `AssistantLinks` and `AssistantToolExecutor.executeLink`.
 
 ## How a link is checked
 
@@ -144,6 +149,62 @@ edit the template into anything their role allows, as on any template.
 
 **No deny-list exception.** Courses and email templates aren't deny-listed, so nothing is added to
 `AssistantDenyList.LINKABLE_SCREENS`.
+
+## Duplicating classes into a new term
+
+"Copy all Term 1 classes into Term 2" (A-02). The assistant doesn't create classes: `prefill_duplicate_classes` offers
+a card that opens the class list, searched for the classes to copy, with onCourse's Duplicate dialog open over it,
+prefilled. The user reviews the dialog's timetable of the copies and clicks Duplicate themselves.
+
+| Tool | Screen (route) | Prefilled | Permission | Also checked |
+|---|---|---|---|---|
+| `prefill_duplicate_classes` | class list, `/class?search=id in (<ids>)`, and its Duplicate dialog | the classes (the dialog's selection); "Advance all classes by N days"; parts the user asked to leave out unticked (tutors, tutor roster overrides, sites and rooms, budget, training plan, discounts, VET fields, assessment tasks, class notes) | `POST /v1/list/entity/courseClass/duplicate` (the dialog's Duplicate) | viewing classes, `GET /v1/list/entity/courseClass/<id>` |
+
+- **Finding the classes.** The model gives an AQL search of the classes, which is validated and run as the user. The
+  search may read only the classes' own details (course, dates, site, room, tags): a search that reads students,
+  payments or other deny-listed data is refused (a link tool's input isn't checked by the executor, so the tool checks
+  it with `count_records`' check). At most 50 classes (L-10): a search that matches more is refused, never cut short,
+  as "copy all" must copy all. Traineeship classes are refused: the Duplicate dialog doesn't copy them, they are copied
+  one at a time with "Duplicate traineeship and enrol". The model is told how many are cancelled.
+- **The shift.** onCourse stores no term dates, so the model never assumes them: it asks which dates the term to copy
+  ran and when the copies start. The tool takes the new term's start with the old term's start (`startsOn` and
+  `fromDate`: each class keeps its place in the term), the date the first copied class starts (`startsOn` alone,
+  counted from the earliest class's start, as the dialog counts), or a number of days (`days`). It refuses any of them
+  unless the user wrote it in the conversation (a date as `2027-04-26`, `26/4` or with the month's name, e.g.
+  "26 April"; a shift as "91 days" or "13 weeks"; "Term 2" isn't a date). It tells the model when the shift isn't whole
+  weeks, so the copies run on other weekdays. The search of the classes uses whole days, e.g.
+  `startDateTime in 2027-02-01 .. 2027-04-09`, both days included. Classes without sessions have no dates to move: the days aren't
+  prefilled then.
+- **Parts left out** are unticked only when the user asked for it in their words (`LeaveOutRequest`): the part's name
+  as whole words, after a leave-out cue in the same sentence ("without the tutors", "no budget", "don't copy the class
+  notes", "leave the tutors out"). A negated cue keeps the part ("don't leave out the tutors", "keep the tutors"), a
+  copy verb keeps the part unless a negator is right before it ("don't forget to copy the tutors" keeps them), a comma
+  right after a cue ends it ("No, the tutors stay"), "except" after a leave-out cue
+  keeps the parts after it ("leave out everything except the tutors"), and the user's last mention in the conversation
+  decides. Other phrasings, e.g. "everything but the tutors", aren't taken:
+  the model then leaves nothing out and the user unticks it in the dialog. The unticked parts are the dialog form's
+  initial values, so they stay after a reset, e.g. after a failed Duplicate.
+- **How the values travel.** The route carries only the classes' ids, as the list's search, so a click with a modifier
+  key opens the list searched, without the dialog. The card carries the dialog's values (`classIds`, `daysTo` and the
+  unticked parts). The class list opens the dialog once with them and drops them; the dialog marks the prefilled
+  fields. The dialog then works as from the cogwheel: Duplicate creates the copies and refreshes the list.
+- With Guidance only on, the tool is refused by the server, as the other prefill tools are.
+
+## Clarifying questions
+
+When a request is ambiguous, the assistant asks one short question rather than guess (A-23): which site, course,
+class or person, or essentials that are missing, such as dates or times. The system prompt has the rule; it doesn't ask
+when the page note, the conversation or a tool result already makes it clear.
+
+When the answer is one of some records, `offer_choices` shows them as choices under the reply, as `look_up_student`
+does for students with the same name. The model gives only the entity (Site, Room, Course, CourseClass or
+Qualification) and an AQL search of the candidates; the records are looked up as the user, with the permission of
+viewing them and the same checks of what the search reads as `count_records`. Every label is built from a record,
+never from the model's text (L-06), e.g. "Sydney", "Lab · Parramatta" or "HLTAID011-1 Provide First Aid · 1 Feb 2027 ·
+Sydney", one line of at most 60 characters a part, without control characters. A click sends the label with the
+record's reference as the user's next message, e.g. "Sydney (site 1)" or "... (class 1)"; "(class N)" and "(course N)"
+also tell the page note that the message names another record. At most 8 choices; one match needs no question and
+shows no card. The tool isn't strict on Bedrock, like the prefill tools.
 
 ## Deny-list exception
 

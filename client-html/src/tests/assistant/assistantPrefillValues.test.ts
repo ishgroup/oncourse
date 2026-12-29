@@ -13,6 +13,8 @@ import { AssistantInitialState, assistantReducer } from '../../js/containers/ass
 import {
   assistantPrefillValues,
   courseFromAssistant,
+  DUPLICATE_CLASSES_SCREEN,
+  duplicateFromAssistant,
   emailTemplateChanges,
   emailTemplateFromAssistant,
   NEW_COURSE_SCREEN,
@@ -182,5 +184,54 @@ describe("Screens prefilled with values the onCourse Assistant drafted", () => {
     // a second draft starts from the initial values: nothing of the first one is kept
     expect(emailTemplateChanges(initialTemplate, { name: "Only a name" })).toEqual([{ field: "name", value: "Only a name" }]);
     expect(emailTemplateChanges(initialTemplate, null)).toEqual([]);
+  });
+});
+
+describe("Duplicate dialog prefilled by the onCourse Assistant (A-02)", () => {
+  const duplicateCard: AssistantCard = {
+    type: "link",
+    title: "Duplicate 3 classes, 84 days later",
+    route: "/class?search=id+in+%281%2C+2%2C+3%29",
+    screen: "duplicate_classes",
+    entity: "CourseClass",
+    prefilledFields: ["classIds", "daysTo", "copyTutors", "tutorRosterOverrides"],
+    prefillValues: {
+      classIds: "1,2,3",
+      daysTo: "84",
+      copyTutors: "false",
+      tutorRosterOverrides: "false"
+    }
+  };
+
+  it("keeps the values for the class list once the link opens", () => {
+    const state = assistantReducer(AssistantInitialState, assistantLinkOpened(duplicateCard));
+
+    expect(state.prefill.pathname).toBe("/class");
+    expect(assistantPrefillValues({ assistant: state } as State, DUPLICATE_CLASSES_SCREEN)).toEqual(duplicateCard.prefillValues);
+    expect(assistantPrefillValues({ assistant: state } as State, NEW_COURSE_SCREEN)).toBeNull();
+  });
+
+  it("takes the classes, the days and the parts left out", () => {
+    expect(duplicateFromAssistant(duplicateCard.prefillValues)).toEqual({
+      classIds: ["1", "2", "3"],
+      daysTo: 84,
+      options: { copyTutors: false, tutorRosterOverrides: false }
+    });
+  });
+
+  it("takes no days when the classes have none to move, and no unknown fields", () => {
+    expect(duplicateFromAssistant({ classIds: "7", courseId: "3", copyTutors: "true", daysTo: "x" })).toEqual({
+      classIds: ["7"],
+      daysTo: null,
+      options: {}
+    });
+  });
+
+  it("opens no dialog without valid classes, or with more than one card covers", () => {
+    expect(duplicateFromAssistant(null)).toBeNull();
+    expect(duplicateFromAssistant({ daysTo: "7" })).toBeNull();
+    expect(duplicateFromAssistant({ classIds: "1,abc" })).toBeNull();
+    expect(duplicateFromAssistant({ classIds: "" })).toBeNull();
+    expect(duplicateFromAssistant({ classIds: Array.from({ length: 51 }, (v, i) => i + 1).join(",") })).toBeNull();
   });
 });
