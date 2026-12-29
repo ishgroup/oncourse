@@ -137,7 +137,14 @@ settings changes are never carried out. The model answers them with `refuse_with
 steps, helpUrl)`: the steps and help page are checked as for `show_steps`, and the card adds the one-sentence reason and
 who can do it. The access right comes from the REST API operation of the category, read by the same permission service
 as the API (e.g. "Payment out: Create", "Export AVETMISS"), with the roles that have it; settings have none, so only users
-with the Admin toggle on. The in-link comes from `prefill_screen` or `link_to_record`, whose own checks apply.
+with the Admin toggle on. The in-link comes from `prefill_screen` or `link_to_record`, whose own checks apply; there is
+none when the request isn't about a record. A question of how to do one of these, e.g. "How do I set up a discount?", is
+a how-to: it gets a steps card, not a refusal.
+
+For a deletion, `entity` also takes the reference of the record, e.g. `Course HLTAID011`. When the user may view both,
+the server checks whether a course has classes, or a class or contact enrolments (a contact only while the college
+allows student data). If so, the card's reason and the reply are "Record can’t be deleted because of existing
+relations" (L-03). Otherwise nothing is claimed: the reply says that this is the answer if the record has relations.
 
 **Draft card.** A request to message students gets `draft_message(recipients, subject, body)`: a card with a Copy
 button. Nothing is sent and the send message window never opens (`/list/option/message` is deny-listed). While the

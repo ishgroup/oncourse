@@ -104,8 +104,8 @@ class PrefillNewEmailTemplateTool implements AssistantPrefillTool {
             "${it.key}: ${(it.value + COMMON_PLACEHOLDERS).join(' ')}".toString()
         }.join('\n')
         return """\
-Opens the new email template screen (Automations > Message templates) prefilled with a template you draft, as a card \
-under your reply that the user clicks. Use it when the user asks you to create, write or set up an email template or \
+Links to the new email template screen (Automations > Message templates) prefilled with a template you draft: a card \
+under your reply that opens it when the user clicks it. Use it when the user asks you to create, write or set up an email template or \
 message template. It never saves or sends anything: the user reviews the template, completes it and saves it. To \
 write one message to people now, e.g. "email the students of HLTAID011-04", use draft_message instead. onCourse \
 builds the link: never write URLs yourself. It is refused when the user's role can't create email templates.
@@ -250,9 +250,9 @@ ${placeholders}""".toString()
         return new AssistantLink(card, [
                 screen         : SCREEN,
                 prefilledFields: fields,
-                shown          : 'The new email template screen, prefilled, is shown to the user as a card under your ' +
+                shown          : 'A link to the new email template screen, prefilled, is shown to the user under your ' +
                         'reply. Nothing is saved or sent until the user reviews and saves it. Mention it briefly; never ' +
-                        'write its URL.',
+                        'write its URL. ' + AssistantLinks.NOT_OPENED,
         ] as Map<String, Object>)
     }
 

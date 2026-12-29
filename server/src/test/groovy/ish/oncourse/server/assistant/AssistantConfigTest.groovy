@@ -11,6 +11,7 @@ package ish.oncourse.server.assistant
 import com.anthropic.core.JsonValue
 import com.anthropic.core.Timeout
 import com.anthropic.models.messages.ContentBlockParam
+import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.MessageParam
 import com.anthropic.models.messages.OutputConfig
@@ -174,6 +175,26 @@ class AssistantConfigTest {
         Assertions.assertEquals('toolu_1', result.toolUseId())
         Assertions.assertEquals('Refused', result.content().get().asString())
         Assertions.assertTrue(result.isError().get())
+    }
+
+    /**
+     * A note in the turn of the tool results goes after them; without one there is no empty text block.
+     */
+    @Test
+    void bedrockTurnOfToolResultsHasItsNoteLast() {
+        ModelMessage results = ModelMessage.toolResults([new ModelToolResult('toolu_1', '3', false)])
+
+        List<Integer> sizes = [results, results.withNote('Write the answer')].collect { ModelMessage it ->
+            List<ContentBlockParam> blocks = BedrockModelProvider.buildParams(new AssistantConfig(), new ModelRequest('system', [it]))
+                    .messages()[0].content().asContentBlockParams()
+            Assertions.assertTrue(blocks[0].isToolResult())
+            if (blocks.size() > 1) {
+                Assertions.assertEquals('Write the answer', blocks[1].asText().text())
+            }
+            blocks.size()
+        }
+
+        Assertions.assertEquals([1, 2], sizes)
     }
 
     @Test

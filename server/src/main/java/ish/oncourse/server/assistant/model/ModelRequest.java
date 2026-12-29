@@ -11,6 +11,8 @@
 
 package ish.oncourse.server.assistant.model;
 
+import org.apache.commons.lang3.StringUtils;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +29,7 @@ public final class ModelRequest {
     private final List<ModelMessage> messages;
     private final List<ModelTool> tools;
     private final Duration timeout;
+    private final boolean acceptsEmptyReply;
 
     public ModelRequest(String systemPrompt, List<ModelMessage> messages) {
         this(systemPrompt, messages, Collections.emptyList());
@@ -40,10 +43,16 @@ public final class ModelRequest {
      * @param timeout the longest the model may take to reply, or null for the provider's own timeout
      */
     public ModelRequest(String systemPrompt, List<ModelMessage> messages, List<ModelTool> tools, Duration timeout) {
+        this(systemPrompt, messages, tools, timeout, false);
+    }
+
+    private ModelRequest(String systemPrompt, List<ModelMessage> messages, List<ModelTool> tools, Duration timeout,
+                         boolean acceptsEmptyReply) {
         this.systemPrompt = Objects.requireNonNull(systemPrompt);
         this.messages = Collections.unmodifiableList(new ArrayList<>(messages));
         this.tools = Collections.unmodifiableList(new ArrayList<>(tools));
         this.timeout = timeout;
+        this.acceptsEmptyReply = acceptsEmptyReply;
     }
 
     /**
@@ -76,5 +85,26 @@ public final class ModelRequest {
             }
         }
         return null;
+    }
+
+    /**
+     * The same request, whose caller handles an empty reply the model ends its turn with: see {@link #checkNotEmpty}.
+     */
+    public ModelRequest acceptingEmptyReply() {
+        return new ModelRequest(systemPrompt, messages, tools, timeout, true);
+    }
+
+    /**
+     * Checks that the model's reply to this request isn't empty: every provider that may get an empty one calls it.
+     * An empty reply is accepted only when the caller handles it and the model ended its turn. Not after another stop
+     * reason, e.g. a refusal or max tokens: the answer isn't complete.
+     *
+     * @throws AssistantModelException if the reply has neither text nor tool calls and isn't accepted
+     */
+    public void checkNotEmpty(ModelReply reply) throws AssistantModelException {
+        if (StringUtils.isBlank(reply.getText()) && !reply.hasToolCalls()
+                && !(acceptsEmptyReply && ModelReply.STOP_END_TURN.equals(reply.getStopReason()))) {
+            throw new AssistantModelException("empty reply, stop reason " + reply.getStopReason());
+        }
     }
 }

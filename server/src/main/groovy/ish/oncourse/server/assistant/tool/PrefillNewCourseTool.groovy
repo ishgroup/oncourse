@@ -21,6 +21,7 @@ import org.apache.cayenne.exp.Expression
 import org.apache.cayenne.query.ObjectSelect
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 /**
@@ -53,8 +54,8 @@ class PrefillNewCourseTool implements AssistantPrefillTool {
     static final String CODE_PATTERN = /\w+(\.\w+)*/
     static final int MAX_CODE_CHARS = 128
     static final int MAX_QUALIFICATION_CHARS = 200
-    // qualifications a search shows the model to ask the user about
-    static final int MAX_CHOICES = 8
+    // qualifications the user may choose from: as many as a choices card shows
+    static final int MAX_CHOICES = OfferChoicesTool.MAX_CHOICES
     // qualifications a search reads
     static final int MAX_MATCHES = 50
     // words of a qualification's title searched for
@@ -68,6 +69,12 @@ class PrefillNewCourseTool implements AssistantPrefillTool {
                                             'masters', 'degree', 'associate', 'vocational', 'course', 'qualification',
                                             'i', 'ii', 'iii', 'iv', 'v', 'vi', '1', '2', '3', '4', '5', '6', '8',
                                             'in', 'of', 'and', 'the', 'a', 'an', 'for'].asImmutable() as Set<String>
+
+    /**
+     * The reference of a qualification the user clicked among the choices of offer_choices, as their message ends with
+     * it, e.g. "MST40519 Certificate IV in Fashion Design (qualification 12)", or the id alone as "id:12"
+     */
+    static final Pattern CHOICE = ~/(?i)(?:^id:|(?:^|\()qualification )(\d{1,18})\)?$/
 
     static final String CODE_NOT_GIVEN = 'Refused: the user never wrote that course code. Never invent a course code ' +
             '(L-06): call again with code "" so the user fills it in, or ask the user for the code.'
@@ -91,8 +98,8 @@ class PrefillNewCourseTool implements AssistantPrefillTool {
     @Override
     String getDescription() {
         return '''\
-Opens the new course screen prefilled with what the user asked for, as a card under your reply that the user clicks: \
-the course name, its code, whether it is a traineeship, and its qualification. Use it when the user asks you to \
+Links to the new course screen prefilled with what the user asked for, a card under your reply that opens it when the \
+user clicks it: the course name, its code, whether it is a traineeship, and its qualification. Use it when the user asks you to \
 create, add or set up a course or a traineeship, e.g. "Create a new traineeship course with the Fashion Design \
 qualification". It never saves anything: the user reviews the course, completes it and saves it. onCourse builds the \
 link: never write URLs yourself. It is refused when the user's role can't create courses.
@@ -101,9 +108,9 @@ code: the course code exactly as the user wrote it: letters, numbers and _, part
 gave none. Never make one up: a code the user didn't write is refused.
 traineeship: true for a traineeship.
 qualification: the qualification as the user named it, by its national code, e.g. MST40519, or its title, e.g. \
-"Fashion Design"; "" for none. onCourse looks it up; never choose one the user didn't name. When several match, ask \
-the user to reply with the national code of the one they mean, and call again with the code they write: a code only \
-your answer listed is refused. When none matches, say so: it may be a college's own qualification, not on \
+"Fashion Design"; "" for none. onCourse looks it up; never choose one the user didn't name. When several match, \
+offer them with offer_choices as the result says, and call again with the reference of the one the user clicks, e.g. \
+"(qualification 12)": one the user never named or clicked is refused. When none matches, say so: it may be a college's own qualification, not on \
 training.gov.au. Fees, units and other course details aren't prefilled: the user adds them.'''
     }
 
@@ -113,7 +120,7 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
                 (COURSE_NAME)  : [type: 'string', description: 'The course name'] as Map<String, Object>,
                 (CODE)         : [type: 'string', description: 'The course code, or "" if the user gave none'] as Map<String, Object>,
                 (TRAINEESHIP)  : [type: 'boolean', description: 'True for a traineeship'] as Map<String, Object>,
-                (QUALIFICATION): [type: 'string', description: 'National code or title of the qualification, or "" for none'] as Map<String, Object>,
+                (QUALIFICATION): [type: 'string', description: 'National code or title of the qualification, the reference of the one the user clicked, or "" for none'] as Map<String, Object>,
         ] as Map<String, Object>
     }
 
@@ -195,6 +202,10 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
             return CODE_NOT_GIVEN
         }
         String qualification = qualificationOf(input)
+        Long chosen = chosenId(qualification)
+        if (chosen != null) {
+            return userTexts.any { String it -> it != null && it.contains("(qualification ${chosen})".toString()) } ? null : QUALIFICATION_NOT_GIVEN
+        }
         if (qualification) {
             // only what the user wrote: the assistant's answers are the model's words, also when they list what a
             // lookup found, so the user picks a listed qualification by writing it, e.g. its national code
@@ -278,8 +289,9 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
         Map<String, Object> result = [
                 screen         : SCREEN,
                 prefilledFields: fields,
-                shown          : 'The new course screen, prefilled, is shown to the user as a card under your reply. ' +
-                        'Nothing is saved until the user reviews and saves it. Mention it briefly; never write its URL.',
+                shown          : 'A link to the new course screen, prefilled, is shown to the user under your reply. ' +
+                        'Nothing is saved until the user reviews and saves it. Mention it briefly; never write its URL. ' +
+                        AssistantLinks.NOT_OPENED,
         ] as Map<String, Object>
         if (qualification != null) {
             result.put('qualification', describe(qualification))
@@ -307,6 +319,14 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
      */
     static Qualification findQualification(String text, ObjectContext context) throws AssistantToolException {
         String wanted = text.trim()
+        Long chosen = chosenId(wanted)
+        if (chosen != null) {
+            Qualification byId = ObjectSelect.query(Qualification).where(Qualification.ID.eq(chosen)).selectOne(context)
+            if (byId == null) {
+                throw new AssistantToolException('That qualification is no longer in onCourse. Ask the user for another one.')
+            }
+            return byId
+        }
         if (wanted ==~ /[A-Za-z0-9]{1,20}/) {
             List<Qualification> byCode = ObjectSelect.query(Qualification)
                     .where(Qualification.NATIONAL_CODE.likeIgnoreCase(wanted))
@@ -354,12 +374,18 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
     }
 
     private static AssistantToolException several(List<Qualification> qualifications, long count) {
-        String listed = qualifications.take(MAX_CHOICES).collect { Qualification it -> describe(it) }.join('; ')
-        String more = count > MAX_CHOICES ? " and ${count - MAX_CHOICES} more".toString() : ''
-        // the user picks one by writing it, e.g. its national code: the answer listing them doesn't count as given (L-06)
-        return new AssistantToolException("${count} qualifications match: ${listed}${more}. Ask the user which one " +
-                'they mean, listing each with its national code, and call again with the national code the user writes. ' +
-                'Never choose one yourself.')
+        // none is named here: the model would list them in its answer, where the user can't click one
+        if (count > MAX_CHOICES) {
+            return new AssistantToolException("${count} qualifications match, too many to choose from. Tell the user how " +
+                    'many match, and ask for the national code or more of the title and level. Never choose one yourself.')
+        }
+        // the user picks one by clicking it, which sends its reference as their message: the answer listing them
+        // doesn't count as given (L-06)
+        String aql = "id in (${qualifications.collect { Qualification it -> AssistantLinks.id(it) }.join(', ')})".toString()
+        return new AssistantToolException("${count} qualifications match. Call ${OfferChoicesTool.NAME} with entity " +
+                "Qualification and aql \"${aql}\", so the user can click one, and ask in one sentence which one they " +
+                'mean, without listing them. Then call this tool again with the reference at the end of the user\'s ' +
+                'message, e.g. "(qualification 12)", as the qualification. Never choose one yourself.')
     }
 
     /**
@@ -387,6 +413,14 @@ training.gov.au. Fees, units and other course details aren't prefilled: the user
         List<String> all = (text ?: '').split(/[^\p{L}\p{N}]+/).findAll { String it -> it } as List<String>
         // List.take(n) sizes its result by n, so take(Integer.MAX_VALUE) runs out of memory: cut only a longer list
         return all.size() > most ? all.take(most) : all
+    }
+
+    /**
+     * @return the id of the qualification when the text is, or ends with, the reference of a choice, or null
+     */
+    private static Long chosenId(String qualification) {
+        Matcher choice = CHOICE.matcher(qualification)
+        return choice.find() ? Long.valueOf(choice.group(1)) : null
     }
 
     private static String qualificationOf(Map<String, Object> input) {

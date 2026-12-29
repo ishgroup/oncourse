@@ -22,6 +22,7 @@ import java.util.Objects;
 public final class ModelReply {
 
     public static final String STOP_TOOL_USE = "tool_use";
+    public static final String STOP_END_TURN = "end_turn";
 
     private final String text;
     private final String stopReason;

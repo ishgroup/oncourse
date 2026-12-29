@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>
  * A scripted reply {@code tool:<name> <JSON input>} calls that tool, e.g.
  * {@code tool:count_records {"entity": "CourseClass", "aql": "startDateTime is tomorrow"}}. Tests can also queue
- * whole replies, tool calls included, which come before the scripted ones.
+ * whole replies, tool calls included, which come before the scripted ones; an empty one fails as a real model's does.
  * <p>
  * Scripted and echoed replies report a fixed fake usage of model {@link #MODEL_ID}, so that tests can check how usage
  * is recorded; queued replies report what they were created with.
@@ -105,13 +105,14 @@ public class ScriptedModelProvider implements AssistantModelProvider {
         }
         ModelReply queuedReply = queued.poll();
         if (queuedReply != null) {
+            request.checkNotEmpty(queuedReply);
             return queuedReply;
         }
         if (replies.isEmpty()) {
-            return withFakeUsage(ECHO_PREFIX + request.getLastUserText(), "end_turn", Collections.emptyList());
+            return withFakeUsage(ECHO_PREFIX + request.getLastUserText(), ModelReply.STOP_END_TURN, Collections.emptyList());
         }
         String reply = replies.get(Math.floorMod(next.getAndIncrement(), replies.size()));
-        return reply.startsWith(TOOL_PREFIX) ? scriptedToolCall(reply) : withFakeUsage(reply, "end_turn", Collections.emptyList());
+        return reply.startsWith(TOOL_PREFIX) ? scriptedToolCall(reply) : withFakeUsage(reply, ModelReply.STOP_END_TURN, Collections.emptyList());
     }
 
     private static ModelReply withFakeUsage(String text, String stopReason, List<ModelToolCall> toolCalls) {

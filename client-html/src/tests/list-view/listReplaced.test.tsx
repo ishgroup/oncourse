@@ -20,6 +20,9 @@ import { ThemeContext } from '../../js/containers/ThemeContext';
 import RootComponent from '../../js/RootComponent';
 import { mockedAPI } from '../TestEntry';
 
+// two whole list screens are rendered, which takes longer than the default 5 s on a busy CI machine
+jest.setTimeout(30000);
+
 // jsdom has no user timing, which the list view measures itself with
 ["mark", "measure", "clearMarks", "clearMeasures"].forEach(name => {
   window.performance[name] = window.performance[name] || jest.fn();

@@ -49,6 +49,11 @@ class AssistantLinks {
     static final int MAX_REFERENCE_LENGTH = 100
 
     /**
+     * For the result of every link tool: the model said it had opened the screen
+     */
+    static final String NOT_OPENED = "Nothing is open yet: say that the link below opens it, never that you opened it."
+
+    /**
      * Linked entities, with their route and API path segment
      */
     private static final Map<String, List<String>> RECORDS = [
