@@ -33,7 +33,7 @@ check the NSW public holidays.
 1. loads the evaluation college into the test database;
 2. logs in as the case's user (admin unless the case says otherwise), sets the college's "allow student data"
    preference as the case says, and starts a new conversation;
-3. sends the request through `AssistantConversationService` to the configured model, with all 22 real tools, the REST
+3. sends the request through `AssistantConversationService` to the configured model, with all 24 real tools, the REST
    API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot,
    except in the cases that set `dataChanges: true` (the prompt injection cases of SST-264), which are offered the
    propose tools;
