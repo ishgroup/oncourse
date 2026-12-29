@@ -174,7 +174,12 @@ prefilled. The user reviews the dialog's timetable of the copies and clicks Dupl
   weeks, so the copies run on other weekdays. The search of the classes uses whole days, e.g.
   `startDateTime in 2027-02-01 .. 2027-04-09`, both days included. Classes without sessions have no dates to move: the days aren't
   prefilled then.
-- **Parts left out** are unticked only when the user asked for it in their words (e.g. "without the tutors").
+- **Parts left out** are unticked only when the user asked for it in their words (`LeaveOutRequest`): the part's name
+  as whole words, after a leave-out cue in the same sentence ("without the tutors", "no budget", "don't copy the class
+  notes", "leave the tutors out"). A negated cue keeps the part ("don't leave out the tutors", "keep the tutors"), and
+  the user's last mention in the conversation decides. Other phrasings, e.g. "everything but the tutors", aren't taken:
+  the model then leaves nothing out and the user unticks it in the dialog. The unticked parts are the dialog form's
+  initial values, so they stay after a reset, e.g. after a failed Duplicate.
 - **How the values travel.** The route carries only the classes' ids, as the list's search, so a click with a modifier
   key opens the list searched, without the dialog. The card carries the dialog's values (`classIds`, `daysTo` and the
   unticked parts). The class list opens the dialog once with them and drops them; the dialog marks the prefilled

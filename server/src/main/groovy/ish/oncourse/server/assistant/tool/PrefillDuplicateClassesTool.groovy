@@ -78,18 +78,18 @@ class PrefillDuplicateClassesTool implements AssistantPrefillTool {
 
     /**
      * Parts of the classes the Duplicate dialog copies, which the user may ask to leave out: as the dialog names them,
-     * with the field of its form and the words the user must have written to ask for it
+     * with the field of its form. How the user asks for it: {@link LeaveOutRequest}
      */
     static final Map<String, List<String>> OPTIONS = [
-            'tutors'                : ['copyTutors', 'tutor'],
-            'tutor roster overrides': ['tutorRosterOverrides', 'roster'],
-            'sites and rooms'       : ['copySitesAndRooms', 'site|room|venue|campus'],
-            'budget'                : ['copyCosts', 'budget|cost'],
-            'training plan'         : ['copyTrainingPlans', 'training plan'],
-            'discounts'             : ['applyDiscounts', 'discount'],
-            'VET fields'            : ['copyVetData', 'vet'],
-            'assessment tasks'      : ['copyAssessments', 'assessment'],
-            'class notes'           : ['copyNotes', 'note'],
+            'tutors'                : ['copyTutors'],
+            'tutor roster overrides': ['tutorRosterOverrides'],
+            'sites and rooms'       : ['copySitesAndRooms'],
+            'budget'                : ['copyCosts'],
+            'training plan'         : ['copyTrainingPlans'],
+            'discounts'             : ['applyDiscounts'],
+            'VET fields'            : ['copyVetData'],
+            'assessment tasks'      : ['copyAssessments'],
+            'class notes'           : ['copyNotes'],
     ].asImmutable()
 
     static final String DATE_NOT_GIVEN = 'Refused: the user never wrote that date. onCourse stores no term dates, so ' +
@@ -98,8 +98,9 @@ class PrefillDuplicateClassesTool implements AssistantPrefillTool {
     static final String DAYS_NOT_GIVEN = 'Refused: the user never wrote that shift in days or weeks. Never work it out ' +
             'from term dates you assume (L-06): call again with startsOn, the date the user gave for the first copied ' +
             'class, or ask the user.'
-    static final String OPTION_NOT_GIVEN = 'Refused: the user didn\'t ask to leave that out. Leave out only what the ' +
-            'user asked for: call again with leaveOut [] otherwise; the user can untick it in the dialog.'
+    static final String OPTION_NOT_GIVEN = 'Refused: the user didn\'t ask to leave that out, e.g. "without the tutors". ' +
+            'Leave out only what the user asked for: call again with leaveOut [] otherwise, and tell the user they can ' +
+            'untick it in the dialog.'
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern('d MMM yyyy', Locale.ENGLISH)
 
@@ -249,8 +250,7 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
             return DAYS_NOT_GIVEN
         }
         for (Object part : (input.get(LEAVE_OUT) as List)) {
-            Pattern asked = Pattern.compile("\\b(${OPTIONS[option(part as String)][1]})", Pattern.CASE_INSENSITIVE)
-            if (!userTexts.any { String it -> asked.matcher(it).find() }) {
+            if (!LeaveOutRequest.asked(userTexts, option(part as String))) {
                 return OPTION_NOT_GIVEN
             }
         }
