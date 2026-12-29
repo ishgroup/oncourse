@@ -13,18 +13,28 @@ package ish.oncourse.server.assistant
 
 import groovy.transform.CompileStatic
 
+import java.util.regex.Pattern
+
 /**
  * The note that tells the AI model which tools ran for its earlier answer, such as
  * {@code <tools_run>count_records, prefill_screen</tools_run>}, as the conversation doesn't keep the tool calls. The
  * server writes it from the calls it ran, before the user's next message to the model. It has only the names of the
- * tools: never their input or results, which may hold personal data. One the model writes itself says nothing, and is
- * taken out of its reply.
+ * tools: never their input or results, which may hold personal data. One that anyone else writes says nothing: it is
+ * taken out of the model's reply, and out of the user's message, e.g. of pasted text, before the model gets it.
  */
 @CompileStatic
 class AssistantToolNote {
 
     static final String OPEN_TAG = '<tools_run>'
     static final String CLOSE_TAG = '</tools_run>'
+
+    /**
+     * What the model gets for a message with nothing left: it can't be sent an empty one
+     */
+    static final String NOTHING_LEFT = '(empty message)'
+
+    // the tags in any case and spacing: a model reads those as the note too
+    private static final Pattern ANY_TAG = ~/(?i)<\s*+(\/?)\s*+tools_run\s*+>/
 
     /**
      * @param toolsRun names of the tools that ran for the answer
@@ -35,16 +45,24 @@ class AssistantToolNote {
     }
 
     /**
-     * Takes every note, and every tag of one, out of the model's reply. An opening tag that isn't closed within its
-     * paragraph goes with the rest of its line. The tags are found with plain string search, as those of
-     * {@link AssistantSuggestions} are.
-     *
-     * @return the reply without the notes; the same text when it has none
+     * @param text a message as the user wrote it
+     * @return the message for the model, without any note in it; the same text when it has none
      */
-    static String strip(String reply) {
-        String text = reply
+    static String stripUserText(String text) {
+        return strip(text) ?: NOTHING_LEFT
+    }
+
+    /**
+     * Takes every note, and every tag of one, out of the text. An opening tag that isn't closed within its
+     * paragraph goes with the rest of its line.
+     *
+     * @return the text without the notes; the same text when it has none
+     */
+    static String strip(String original) {
+        String text = original
         // again from the start each time: taking a tag out may join the parts of another
-        while (text != null && (text.contains(OPEN_TAG) || text.contains(CLOSE_TAG))) {
+        while (text != null && ANY_TAG.matcher(text).find()) {
+            text = ANY_TAG.matcher(text).replaceAll('<$1tools_run>')
             int start = text.indexOf(OPEN_TAG)
             int close = text.indexOf(CLOSE_TAG, Math.max(start, 0))
             int end

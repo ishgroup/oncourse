@@ -97,9 +97,7 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
                 reply.getInputTokens(), reply.getOutputTokens(), reply.getCacheReadTokens(), reply.getCacheWriteTokens(),
                 reply.getToolCalls().size());
 
-        if (StringUtils.isBlank(reply.getText()) && !reply.hasToolCalls()) {
-            throw new AssistantModelException("empty reply, stop reason " + reply.getStopReason());
-        }
+        request.checkNotEmpty(reply);
         return reply;
     }
 

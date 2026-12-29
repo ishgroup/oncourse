@@ -40,7 +40,8 @@ import java.util.concurrent.TimeUnit
  * runs out of it fails like any model failure. Link tools add cards for the client, which come with the answer.
  * <p>
  * The answer is all the text the model wrote for the message, also next to its tool calls: the model goes on from that
- * text, e.g. "the dates above are right", so without it the user would read only the end of the answer.
+ * text, e.g. "the dates above are right", so without it the user would read only the end of the answer. A last reply
+ * without text ends such an answer (see {@link ModelRequest#checkNotEmpty}).
  */
 @Singleton
 @CompileStatic

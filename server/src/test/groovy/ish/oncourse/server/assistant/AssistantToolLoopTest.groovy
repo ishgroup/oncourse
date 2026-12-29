@@ -157,6 +157,54 @@ class AssistantToolLoopTest {
     }
 
     /**
+     * The model wrote the whole answer next to its last tool call and then ends its turn without text: that is the
+     * answer, with its cards. Cut short or refused, or with nothing written, it fails as an empty reply always did.
+     */
+    @Test
+    void emptyLastReplyEndsAnAnswerAlreadyWritten() {
+        AssistantCard link = new AssistantCard('Open a new class', '/class/new?courseId=1', 'new_class', 'Course', 1L, ['courseId'])
+        AssistantToolExecutor linking = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                cards.add(link)
+                return new ModelToolResult(call.id, 'result', false)
+            }
+        }
+        AssistantToolLoop loop = new AssistantToolLoop(new AssistantConfig(), registry, linking)
+        ScriptedModelProvider fake = new ScriptedModelProvider(['unused'])
+        ModelReply wrote = ModelReply.callingTools('The link below opens the new class.', [new ModelToolCall('a', 'read_tool', [:])])
+        ModelReply silent = ModelReply.callingTools(' ', [new ModelToolCall('b', 'read_tool', [:])])
+        List<AssistantCard> cards = []
+        List<String> toolsRun = []
+
+        // also when a tool call without text comes between
+        fake.enqueue(wrote, silent, empty('end_turn'))
+        ModelReply reply = loop.reply(fake, 'system', QUESTION, false, cards, null, toolsRun)
+
+        Assertions.assertEquals('The link below opens the new class.', reply.text)
+        Assertions.assertEquals([link, link], cards)
+        Assertions.assertEquals(['read_tool'], toolsRun)
+        Assertions.assertEquals('end_turn', reply.stopReason)
+        Assertions.assertEquals([10L, 0L], [reply.inputTokens, reply.outputTokens])
+
+        [[wrote, empty('max_tokens')], [wrote, empty('refusal')], [silent, empty('end_turn')], [empty('end_turn')]].each { List<ModelReply> replies ->
+            cards.clear()
+            fake.enqueue(replies as ModelReply[])
+            AssistantModelException thrown = Assertions.assertThrows(AssistantModelException, {
+                // text of an earlier message isn't this one's answer
+                loop.reply(fake, 'system', [QUESTION[0], ModelMessage.assistant('There are 3.'), ModelMessage.user('Add one')], false, cards)
+            } as Executable)
+            Assertions.assertEquals("empty reply, stop reason ${replies.last().stopReason}".toString(), thrown.message)
+            Assertions.assertTrue(cards.empty)
+        }
+    }
+
+    private static ModelReply empty(String stopReason) {
+        return new ModelReply('', stopReason, 10, 0, 0, 0)
+    }
+
+    /**
      * The tools that ran, each once: a call that failed or was refused looked nothing up. None when the model didn't
      * answer.
      */

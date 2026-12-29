@@ -16,6 +16,7 @@ import com.anthropic.errors.ConflictException
 import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnexpectedStatusCodeException
+import com.anthropic.models.messages.StopReason
 import groovy.transform.CompileStatic
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -137,5 +138,14 @@ class BedrockModelProviderTest {
         [402, 409, 422, 499].each { int status ->
             Assertions.assertFalse(describe(status).contains('detail'), describe(status))
         }
+    }
+
+    /**
+     * The stop reason as the provider gives it, which decides whether an empty last reply ends an answer.
+     */
+    @Test
+    void endTurnIsNamedAsTheReplyNamesIt() {
+        Assertions.assertEquals(ModelReply.STOP_END_TURN, String.valueOf(StopReason.END_TURN))
+        Assertions.assertEquals(ModelReply.STOP_TOOL_USE, String.valueOf(StopReason.TOOL_USE))
     }
 }

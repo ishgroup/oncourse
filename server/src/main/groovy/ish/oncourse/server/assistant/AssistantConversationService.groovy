@@ -432,7 +432,7 @@ to click Undo, and never undoes anything itself.'''
         List<ModelMessage> messages = conversation.messages
         // the conversation keeps the message as the user wrote it, without the notes
         String notes = (guidanceOnly ? GUIDANCE_ONLY_NOTE : '') + (pageNote(page, text) { String entity, String id -> toolLoop.codeOf(entity, id) } ?: '')
-        messages.add(notes ? ModelMessage.user(notes + text) : userMessage)
+        messages.add(notes ? ModelMessage.user(notes + AssistantToolNote.stripUserText(text)) : userMessage)
         // the model gets its earlier answers back with their suggestions blocks and a note of the tools that ran for
         // them, which the conversation keeps aside
         messages = withSuggestionsBlocks(withToolNotes(messages))
@@ -514,16 +514,19 @@ to click Undo, and never undoes anything itself.'''
     /**
      * Without the note the model sees its earlier answers without any tool call, and takes back what it did look up.
      * It goes before the user's message rather than into the answer, so that the model doesn't learn to write it. The
-     * same conversation always gives the same notes, for the prompt cache.
+     * same conversation always gives the same notes, for the prompt cache. A note in the user's own text, e.g. pasted, is
+     * taken out: only the server says which tools ran.
      *
      * @return the messages, with a note of the tools that ran for an answer before the user's message that follows it
      */
     static List<ModelMessage> withToolNotes(List<ModelMessage> messages) {
         List<String> toolsRun = []
         return messages.collect { ModelMessage message ->
-            String note = message.role == ModelMessage.Role.USER ? AssistantToolNote.render(toolsRun) : ''
+            String text = message.role == ModelMessage.Role.USER
+                    ? AssistantToolNote.render(toolsRun) + AssistantToolNote.stripUserText(message.text)
+                    : message.text
             toolsRun = message.toolsRun
-            note ? ModelMessage.user(note + message.text) : message
+            text == message.text ? message : ModelMessage.user(text)
         }
     }
 
