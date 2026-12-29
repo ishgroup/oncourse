@@ -284,3 +284,36 @@ explained, on the card either.
 The tool isn't strict on Bedrock (`AssistantNonStrictTool`), so the compiled grammar of the strict tools stays the one
 Bedrock accepted (SST-264, F13); it checks its own input. Before the pilot, run one message with data changes on and
 one with them off against the eval profile, e.g. the `feature-schedule-*` cases of the evaluation set.
+
+## 8. Under-enrolled classes (A-07) and tutor suggestions (A-05)
+
+Both tools are read-only and show a **table card**. Neither is strict on Bedrock (`AssistantNonStrictTool`), and both
+read periods and dates in the college's time zone.
+
+**`list_under_enrolled_classes`** answers the **Under-enrolled classes** chip and "Which January classes are under 50%
+full?". It lists the classes that start in a period with fewer enrolments than their minimum places, or less than a
+given percentage of their maximum places taken.
+
+- Without a period it takes the next 4 weeks, today included, and the answer says so.
+- It counts the enrolments `report_figures` counts for capacity: Active, Awaiting confirmation, Not processed and In
+  transaction. Cancelled classes are left out. As many enrolments as the minimum isn't under it, and a class with no
+  minimum set is never listed.
+- Classes without a start date, e.g. self-paced ones, belong to no period and are left out; the result says so.
+- For merging it gives up to 3 other upcoming classes of the same course, starting at most 13 weeks after the period,
+  with free places for all the students of the class.
+- It lists at most 30 classes, by start date, with the total.
+- It needs Class, Enrolment and Course view. Sites are named only with Site view. It returns counts, never students, so
+  it runs while **Allow student data to be sent to the AI model** is off, like `check_side_effects`.
+
+**`suggest_tutors`** answers "Suggest tutors for a First Aid class" without a date or time. It ranks the tutors by how
+many classes of the course they taught, then by classes of courses that share a unit with it, with the last class of
+each.
+
+- It counts classes that have started and aren't cancelled, in the last 12 months or the period asked for. Tutors who
+  have finished are left out. It lists at most 20 tutors.
+- With a day and times it also says who is available, by the check of `find_available_tutors`: a busy tutor shows only
+  the kind of clash.
+- It needs Contact, Class and Course view. Courses that share a unit count only for a user who may view units
+  (Qualification reference data).
+- Tutors' names are personal data, so, like `find_available_tutors`, it isn't offered while **Allow student data to be
+  sent to the AI model** is off, the pilot's default.

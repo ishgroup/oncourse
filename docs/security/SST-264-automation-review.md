@@ -111,6 +111,8 @@ From reading each tool's result (SST-264 A7), all 19 registered tools:
 | `propose_class_fee`, `propose_saved_filter`, `propose_automation` | the proposal's rows, which echo the model's input, with names read from records, such as course, automation, email template and report names; counts in warnings (G-07): the other active users who see a shared filter, and the records a draft automation's query finds now, for a query that reads student data only while the college allows it |
 | `undo_last_change` | the title of the latest change set of the conversation, which may name records, and why it can't be undone |
 | `check_side_effects` | the class code and course name, and automation names (only to users who may view automations); otherwise counts (SST-260 G-07) |
+| `list_under_enrolled_classes` | class codes, course names and, for users who may view sites, site names; otherwise counts (SST-260 A-07) |
+| `suggest_tutors` | tutor, course, class and site names, holidays, and the kind of clash of a busy tutor, never its explanation (only while student data is allowed; SST-260 A-05) |
 | `report_figures`, `draft_message` | no record text |
 | `count_records`, `filter_list`, `link_to_record`, `prefill_screen` | only the model's input, counts, record names of links, or AQL errors |
 

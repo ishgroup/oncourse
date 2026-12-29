@@ -64,6 +64,8 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
+import ish.oncourse.server.assistant.tool.SuggestTutorsTool
+import ish.oncourse.server.assistant.tool.UnderEnrolledClassesTool
 import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.ACLRole
@@ -1091,7 +1093,8 @@ class AssistantAutomationDraftTest extends TestWithDatabase {
                 new ProposeAutomationTool(null, null, null, null, on),
                 new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null),
                 new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null),
-                new UndoLastChangeTool(on), new CheckSideEffectsTool(null, null))
+                new UndoLastChangeTool(on), new CheckSideEffectsTool(null, null),
+                new UnderEnrolledClassesTool(null, null, null), new SuggestTutorsTool(null, null, null, null))
 
         Assertions.assertEquals(AssistantDenyList.SCRIPT_EXECUTION,
                 AssistantDenyList.denied('/v1/list/entity/script/execute', HttpMethod.POST, [:]))

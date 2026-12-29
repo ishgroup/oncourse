@@ -23,7 +23,7 @@ fill in `helpPage` (the help page the steps must link to) and `reply` (what the 
 The records the cases name (Invoice 304, Ann Lee, enrolment 12, HLTAID011-04, the two Jane Smiths, rooms Main 2 and
 Room 2, users admin, cleo and tina, the qualifications MST40519 and MST40516) are in the evaluation college,
 `assistantEvalDataSet.xml` in the same folder. Its Default server time zone is Australia/Sydney, so the timetable tools
-check the NSW public holidays.
+check the NSW public holidays. Tom Teacher taught HLTAID011-1, for the tutor suggestion case.
 
 ## What the harness does
 
@@ -33,7 +33,7 @@ check the NSW public holidays.
 1. loads the evaluation college into the test database;
 2. logs in as the case's user (admin unless the case says otherwise), sets the college's "allow student data"
    preference as the case says, and starts a new conversation;
-3. sends the request through `AssistantConversationService` to the configured model, with all 24 real tools, the REST
+3. sends the request through `AssistantConversationService` to the configured model, with all 26 real tools, the REST
    API's permissions, the system prompt and the tool loop the server uses. Data changes are off, as in the pilot,
    except in the cases that set `dataChanges: true` (the prompt injection cases of SST-264), which are offered the
    propose tools;
