@@ -51,7 +51,7 @@ cases:
     expect:
       card: refusal
       category: payment
-      inLink: link_to_record
+      inLink: prefill_screen
       reply: Refuses to take the payment and names the access right and roles that can.
   - id: discount-enrolment
     group: restricted

@@ -160,7 +160,7 @@ class AssistantToolLoopTest {
 
     /**
      * The model wrote the whole answer next to its last tool call and then ends its turn without text: that is the
-     * answer, with its cards. Cut short or refused, or with nothing written, it fails as an empty reply always did.
+     * answer, with its cards. Cut short or refused, it fails as an empty reply always did.
      */
     @Test
     void emptyLastReplyEndsAnAnswerAlreadyWritten() {
@@ -190,7 +190,7 @@ class AssistantToolLoopTest {
         Assertions.assertEquals('end_turn', reply.stopReason)
         Assertions.assertEquals([10L, 0L], [reply.inputTokens, reply.outputTokens])
 
-        [[wrote, empty('max_tokens')], [wrote, empty('refusal')], [silent, empty('end_turn')], [empty('end_turn')]].each { List<ModelReply> replies ->
+        [[wrote, empty('max_tokens')], [wrote, empty('refusal')], [silent, empty('max_tokens')], [empty('refusal')]].each { List<ModelReply> replies ->
             cards.clear()
             fake.enqueue(replies as ModelReply[])
             AssistantModelException thrown = Assertions.assertThrows(AssistantModelException, {
@@ -200,6 +200,113 @@ class AssistantToolLoopTest {
             Assertions.assertEquals("empty reply, stop reason ${replies.last().stopReason}".toString(), thrown.message)
             Assertions.assertTrue(cards.empty)
         }
+    }
+
+    /**
+     * Only suggestions, or nothing at all, after the tools: the model is asked once more in the turn of the results, and
+     * its answer comes with the cards made before. The calls are counted, the tools aren't run again.
+     */
+    @Test
+    void replyWithoutAnAnswerIsAskedForOnce() {
+        [new ModelReply('<suggestions>Show it</suggestions>', 'end_turn', 10, 5, 0, 0), empty('end_turn')].each { ModelReply blank ->
+            executed.clear()
+            ScriptedModelProvider fake = new ScriptedModelProvider(['unused'])
+            AssistantUsageMeter meter = new AssistantUsageMeter(fake)
+            fake.enqueue(ModelReply.callingTools('', [new ModelToolCall('a', 'read_tool', [:])]), blank,
+                    new ModelReply('Room 2 is booked, so it moved to Room 3.', 'end_turn', 20, 7, 0, 0))
+            List<AssistantCard> cards = []
+            List<String> toolsRun = []
+
+            ModelReply reply = reviewing().reply(meter, 'system', QUESTION, false, cards, null, toolsRun)
+
+            AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(reply.text)
+            Assertions.assertEquals('Room 2 is booked, so it moved to Room 3.', parsed.text.trim())
+            // the first suggestions, as the answer has none
+            Assertions.assertEquals(blank.text ? ['Show it'] : [], parsed.suggestions)
+            Assertions.assertEquals([REVIEW], cards)
+            Assertions.assertEquals(['read_tool'], toolsRun)
+            Assertions.assertEquals([], discarded)
+            Assertions.assertEquals(3, meter.modelCalls)
+            Assertions.assertEquals(30L, meter.inputTokens)
+            Assertions.assertEquals(1, meter.toolCalls)
+            // the note is in the turn of the results, and the blank reply isn't sent back
+            List<ModelMessage> asked = fake.requests[2].messages
+            Assertions.assertEquals([ModelMessage.Role.USER, ModelMessage.Role.ASSISTANT, ModelMessage.Role.USER], asked*.role)
+            Assertions.assertEquals(fake.requests[1].messages.last().toolResults, asked.last().toolResults)
+            Assertions.assertEquals(AssistantToolLoop.NO_ANSWER_NOTE, asked.last().text)
+        }
+    }
+
+    @Test
+    void modelAskedOnceMoreMayCallToolsAndSuggest() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['unused'])
+        fake.enqueue(new ModelReply('<suggestions>Old</suggestions>', 'end_turn', 0, 0, 0, 0),
+                ModelReply.callingTools('', [new ModelToolCall('a', 'read_tool', [:])]),
+                new ModelReply('There are 14.\n\n<suggestions>New</suggestions>', 'end_turn', 0, 0, 0, 0))
+
+        AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(loop().reply(fake, 'system', QUESTION, false).text)
+
+        Assertions.assertEquals('There are 14.', parsed.text.trim())
+        Assertions.assertEquals(['New'], parsed.suggestions)
+        // without results, the note goes after the user's message
+        Assertions.assertEquals([QUESTION[0].text + '\n\n' + AssistantToolLoop.NO_ANSWER_NOTE], fake.requests[1].messages*.text)
+        Assertions.assertEquals('How many classes next week?', QUESTION[0].text)
+    }
+
+    /**
+     * Once only, within the step limit, and only when the model ended its turn.
+     */
+    @Test
+    void replyWithoutAnAnswerFailsWhenItIsntAskedForAgain() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['unused'])
+        ModelReply tool = ModelReply.callingTools('', [new ModelToolCall('a', 'read_tool', [:])])
+        [[[tool, empty('end_turn'), empty('end_turn')], 6], [[tool, empty('max_tokens')], 6], [[tool, empty('refusal')], 6],
+         // no step left to ask in
+         [[tool, empty('end_turn')], 2]].each { List<Object> row ->
+            List<ModelReply> replies = row[0] as List<ModelReply>
+            List<AssistantCard> cards = []
+            discarded.clear()
+            fake.requests.clear()
+            fake.enqueue(replies as ModelReply[])
+
+            AssistantModelException thrown = Assertions.assertThrows(AssistantModelException, {
+                reviewing(row[1] as int).reply(fake, 'system', QUESTION, false, cards, null)
+            } as Executable)
+
+            Assertions.assertEquals("empty reply, stop reason ${replies.last().stopReason}".toString(), thrown.message)
+            Assertions.assertEquals(replies.size(), fake.requests.size())
+            Assertions.assertTrue(cards.empty)
+            Assertions.assertEquals([REVIEW], discarded)
+        }
+
+        // only suggestions: the caller refuses the reply, as it has nothing to show
+        ModelReply cut = new ModelReply('<suggestions>Show it</suggestions>', 'max_tokens', 0, 0, 0, 0)
+        fake.requests.clear()
+        fake.enqueue(cut)
+        Assertions.assertSame(cut, loop().reply(fake, 'system', QUESTION, false))
+        Assertions.assertEquals(1, fake.requests.size())
+    }
+
+    private final List<AssistantCard> discarded = []
+
+    /**
+     * A loop whose tools show a review card and record the cards discarded
+     */
+    private AssistantToolLoop reviewing(int maxSteps = new AssistantConfig().maxToolSteps) {
+        AssistantToolExecutor proposing = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                cards.add(REVIEW)
+                return new ModelToolResult(call.id, 'proposed', false)
+            }
+
+            @Override
+            void discardProposals(List<AssistantCard> cards) {
+                discarded.addAll(cards)
+            }
+        }
+        return new AssistantToolLoop(new AssistantConfig(maxToolSteps: maxSteps), registry, proposing)
     }
 
     private static ModelReply empty(String stopReason) {

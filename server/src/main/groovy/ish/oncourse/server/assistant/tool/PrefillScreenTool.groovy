@@ -70,7 +70,7 @@ class PrefillScreenTool implements AssistantLinkTool {
      * The screens and what they are prefilled from. See docs/assistant-supported-screens.md.
      */
     static final Map<String, Screen> SCREENS = [
-            new Screen(REFUND, 'the refund (Payment out) screen for a credit note, prefilled with its contact, the credit note and the amount; the user picks the payment type',
+            new Screen(REFUND, 'the refund (Payment out) screen for an invoice or credit note: checks that it has credit to refund, and prefills its contact, the credit note and the amount; the user picks the payment type',
                     '/paymentOut/new', '/v1/list/entity/paymentOut',
                     [Invoice: 'invoiceId'], [Invoice: ['payeeName', 'invoices', 'amount']]),
             new Screen(CHECKOUT, 'checkout for a contact, a class, or an invoice to pay',

@@ -117,6 +117,13 @@ public final class ModelMessage {
         return new ModelMessage(Role.USER, "", Collections.emptyList(), results, null);
     }
 
+    /**
+     * This user turn, typed or with tool results, with a note after what it has: two user turns in a row aren't valid.
+     */
+    public ModelMessage withNote(String note) {
+        return new ModelMessage(role, text.isEmpty() ? note : text + "\n\n" + note, toolCalls, toolResults, providerContent);
+    }
+
     public Role getRole() {
         return role;
     }

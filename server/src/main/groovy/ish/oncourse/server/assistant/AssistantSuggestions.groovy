@@ -96,7 +96,7 @@ class AssistantSuggestions {
             end = lineStart(reply, unfinished)
         }
         text.append(reply, from, end)
-        return new Parsed(text.toString().stripTrailing(), validate(last))
+        return new Parsed(text.toString().strip(), validate(last))
     }
 
     // closed on its line, or starts a line and closes at the end of a later one, short and with no blank line
