@@ -12,6 +12,7 @@ import {
   clampPanelBox,
   clampPanelSize,
   enlargedPanelSize,
+  getCompactPosition,
   getStoredPanelSize,
   isLargePanelSize,
   resizePanelBox,
@@ -162,6 +163,11 @@ export const useResizable = (
       if (!started || started.pointerId !== e.pointerId) {
         return;
       }
+      // the release was missed: the resize ended where the panel was last resized to
+      if (e.buttons === 0) {
+        endResize();
+        return;
+      }
       const box = boxAt(started, e);
       // the right and bottom edges are the position, also when they come back to where they were
       if (box.right !== started.last.right || box.bottom !== started.last.bottom) {
@@ -196,18 +202,25 @@ export const useResizable = (
       return;
     }
     if (large) {
-      // smaller at the same right and bottom edges, it stays inside the window
+      // smaller at the same right and bottom edges, it stays inside the window; where the Larger size moved it, it goes
+      // back to where it was
+      const compactPosition = getCompactPosition();
       setSize(null);
       storePanelSize(null);
+      if (compactPosition) {
+        moveTo(compactPosition, true);
+      }
       return;
     }
     const box = clampPanelBox({ ...position, ...enlargedPanelSize(current) });
     setSize({ width: box.width, height: box.height });
-    storePanelSize({ width: box.width, height: box.height });
     // grown towards the top left, as far as the window lets it, then moved to stay inside it
-    if (box.right !== position.right || box.bottom !== position.bottom) {
+    const moved = box.right !== position.right || box.bottom !== position.bottom;
+    if (moved) {
       moveTo({ right: box.right, bottom: box.bottom }, true);
     }
+    // after the move, which forgets where the panel was before
+    storePanelSize({ width: box.width, height: box.height }, moved ? position : null);
   };
 
   return {

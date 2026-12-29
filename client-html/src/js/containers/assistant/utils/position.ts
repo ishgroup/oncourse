@@ -34,8 +34,12 @@ export interface AssistantSize {
   height: number;
 }
 
-// the panel's size is kept apart from its position, so a drag, which stores the position, keeps it
-type StoredPositions = Partial<Record<AssistantDraggable, AssistantPosition>> & { panelSize?: AssistantSize };
+// the panel's size is kept apart from its position, so a drag, which stores the position, keeps it; compactPosition is
+// where the panel was before the Larger size moved it to stay inside the window, until the user moves or resizes it
+type StoredPositions = Partial<Record<AssistantDraggable, AssistantPosition>> & {
+  panelSize?: AssistantSize;
+  compactPosition?: AssistantPosition;
+};
 
 // above the bottom app bar of lists, so it doesn't cover its buttons
 export const DEFAULT_ASSISTANT_POSITION: AssistantPosition = { right: 24, bottom: APP_BAR_HEIGHT + 16 };
@@ -68,12 +72,23 @@ export const getStoredPosition = (item: AssistantDraggable): AssistantPosition =
 };
 
 export const storePosition = (item: AssistantDraggable, position: AssistantPosition) => {
+  const moved = item === "panel";
   try {
+    const stored = { ...readPositions(), [item]: position };
+    if (moved) {
+      delete stored.compactPosition;
+    }
     // not LSSetItem: it swallows the error, and a refused position must be kept in notStored instead
-    localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify({ ...readPositions(), [item]: position }));
+    localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify(stored));
     delete notStored[item];
+    if (moved) {
+      delete notStored.compactPosition;
+    }
   } catch {
     notStored[item] = position;
+    if (moved) {
+      notStored.compactPosition = null;
+    }
   }
 };
 
@@ -87,19 +102,35 @@ export const getStoredPanelSize = (): AssistantSize => {
 };
 
 /**
- * Stores the size the user resized the panel to, or null to give the panel its own size again
+ * @return where the panel goes back to with the Compact size, null to stay where it is
  */
-export const storePanelSize = (size: AssistantSize) => {
+export const getCompactPosition = (): AssistantPosition => {
+  const position = "compactPosition" in notStored ? notStored.compactPosition : readPositions().compactPosition;
+  return isPosition(position) ? { right: position.right, bottom: position.bottom } : null;
+};
+
+/**
+ * Stores the size the user resized the panel to, or null to give the panel its own size again
+ *
+ * @param compactPosition where the Compact size takes the panel back to, when the Larger size moved it
+ */
+export const storePanelSize = (size: AssistantSize, compactPosition: AssistantPosition = null) => {
   try {
     const stored = readPositions();
     delete stored.panelSize;
+    delete stored.compactPosition;
     if (size) {
       stored.panelSize = { width: size.width, height: size.height };
     }
+    if (compactPosition) {
+      stored.compactPosition = compactPosition;
+    }
     localStorage.setItem(ASSISTANT_POSITION_STORAGE_KEY, JSON.stringify(stored));
     delete notStored.panelSize;
+    delete notStored.compactPosition;
   } catch {
     notStored.panelSize = size;
+    notStored.compactPosition = compactPosition;
   }
 };
 

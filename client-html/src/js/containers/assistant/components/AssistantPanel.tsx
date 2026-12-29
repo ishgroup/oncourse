@@ -35,6 +35,7 @@ import {
   ASSISTANT_MAX_TEXT,
   ASSISTANT_PANEL_HEIGHT,
   ASSISTANT_PANEL_ID,
+  ASSISTANT_PANEL_MIN_HEIGHT,
   ASSISTANT_PANEL_TITLE_ID,
   ASSISTANT_PANEL_WIDTH,
   ASSISTANT_SUGGESTIONS
@@ -175,7 +176,9 @@ const useStyles = makeAppStyles()(theme => ({
     // the size the user resized it to comes inline, see useResizable
     width: ASSISTANT_PANEL_WIDTH,
     maxWidth: `calc(100vw - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
-    height: `min(${ASSISTANT_PANEL_HEIGHT}px, calc(100vh - ${APP_BAR_HEIGHT + 48}px))`,
+    // under the app bar with its buttons, e.g. Save and Close of an edit view, and above the bottom app bar of lists; a
+    // short window keeps the panel usable and lets it cover them
+    height: `min(${ASSISTANT_PANEL_HEIGHT}px, max(${ASSISTANT_PANEL_MIN_HEIGHT}px, 100vh - ${2 * APP_BAR_HEIGHT + 16 + ASSISTANT_EDGE_MARGIN}px))`,
     maxHeight: `calc(100vh - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
     display: "flex",
     flexDirection: "column",
@@ -203,9 +206,9 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: theme.spacing(1),
+    gap: theme.spacing(0.75),
     minHeight: 56,
-    padding: theme.spacing(1, 1.5, 1, 2.5),
+    padding: theme.spacing(1, 1, 1, 2),
     borderBottom: `1px solid ${theme.palette.divider}`
   },
   // above the resize handles in the panel's corners, so a click anywhere on a button reaches it
@@ -214,10 +217,13 @@ const useStyles = makeAppStyles()(theme => ({
     zIndex: 3,
     display: "flex",
     alignItems: "center",
-    flexShrink: 0,
+    // narrowed before the title, down to the smallest Guidance only switch
+    flexShrink: 1000,
+    minWidth: 0,
     gap: theme.spacing(0.25)
   },
   headerButton: {
+    flexShrink: 0,
     color: theme.palette.text.secondary
   },
   // turned around: an arrow out of the corner
@@ -227,6 +233,7 @@ const useStyles = makeAppStyles()(theme => ({
   // the Guidance only switch, highlighted while it is on
   guidanceOnly: {
     height: 26,
+    minWidth: 72,
     marginRight: theme.spacing(0.5),
     fontSize: "0.75rem",
     fontWeight: 600
@@ -244,19 +251,19 @@ const useStyles = makeAppStyles()(theme => ({
     pointerEvents: "none"
   },
   appear: assistantAppearStyle(),
-  // shortened when the panel is narrow, so the buttons keep their place
+  // whole at the panel's own width; shortened last when the panel is narrower
   title: {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "1.0625rem",
+    fontSize: "1rem",
     fontWeight: 600,
     color: theme.palette.text.primary
   },
   sparkle: {
     color: assistantColors(theme).accent,
-    marginRight: theme.spacing(1)
+    marginRight: theme.spacing(0.75)
   },
   body: {
     flex: 1,
