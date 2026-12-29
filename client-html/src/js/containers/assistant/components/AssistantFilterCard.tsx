@@ -24,6 +24,7 @@ import { assistantAppearStyle } from '../utils/motion';
 import {
   assistantButtonStyles,
   assistantCardStyle,
+  assistantColors,
   assistantInlineIconStyle,
   assistantLabelStyle,
   assistantNoteStyle,
@@ -49,7 +50,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   count: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   search: {
     width: "100%",
@@ -58,24 +59,24 @@ const useStyles = makeAppStyles()(theme => ({
     resize: "vertical",
     padding: theme.spacing(1),
     borderRadius: 8,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.23)}`,
+    border: `1px solid ${assistantColors(theme).inputBorder}`,
     fontFamily: "monospace",
     fontSize: "0.8125rem",
     lineHeight: 1.5,
     color: theme.palette.text.primary,
     backgroundColor: alpha(theme.palette.text.primary, 0.03),
     "&:focus-visible": {
-      outline: `2px solid ${theme.palette.primary.main}`,
+      outline: `2px solid ${assistantColors(theme).accentLine}`,
       outlineOffset: 1
     }
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   errors: {
     fontSize: "0.8125rem",
-    color: theme.palette.error.main,
+    color: assistantColors(theme).error,
     overflowWrap: "anywhere"
   },
   errorList: {

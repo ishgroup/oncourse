@@ -57,7 +57,8 @@ import {
 import {
   assistantButtonStyles,
   assistantChipStyle,
-  assistantColors
+  assistantColors,
+  assistantInputStyle
 } from '../utils/styles';
 import { useDraggable } from '../utils/useDraggable';
 import { ASSISTANT_RESIZE_CURSORS, ASSISTANT_RESIZE_HANDLES, AssistantResizeHandle, useResizable } from '../utils/useResizable';
@@ -187,6 +188,8 @@ const useStyles = makeAppStyles()(theme => ({
     zIndex: theme.zIndex.appBar + 1,
     borderRadius: 12,
     backgroundColor: theme.palette.background.paper,
+    // without the lighter tint of raised papers in the dark theme: the assistant's colours are chosen for the paper's own
+    backgroundImage: "none",
     border: `1px solid ${alpha(theme.palette.text.primary, 0.06)}`,
     boxShadow: `0 12px 32px ${alpha(theme.palette.common.black, 0.12)}, 0 2px 6px ${alpha(theme.palette.common.black, 0.06)}`,
     [theme.breakpoints.down("sm")]: {
@@ -224,7 +227,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   headerButton: {
     flexShrink: 0,
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   // turned around: an arrow out of the corner
   enlargeIcon: {
@@ -237,6 +240,16 @@ const useStyles = makeAppStyles()(theme => ({
     marginRight: theme.spacing(0.5),
     fontSize: "0.75rem",
     fontWeight: 600
+  },
+  guidanceOnlyOn: {
+    "&, &:hover, &.Mui-focusVisible": {
+      color: assistantColors(theme).accentContrast,
+      backgroundColor: assistantColors(theme).accent,
+      border: `1px solid ${assistantColors(theme).accentLine}`
+    },
+    "&:hover, &.Mui-focusVisible": {
+      backgroundColor: assistantColors(theme).accentHover
+    }
   },
   // the panel is moved by its header, also with a finger
   draggableHeader: {
@@ -337,7 +350,7 @@ const useStyles = makeAppStyles()(theme => ({
     marginTop: theme.spacing(0.5),
     fontSize: "0.8125rem",
     lineHeight: 1.5,
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   confirmButtons: {
     display: "flex",
@@ -350,7 +363,7 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "center",
     gap: theme.spacing(1),
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     fontSize: "0.75rem",
     textAlign: "center",
     "&::before, &::after": {
@@ -362,10 +375,13 @@ const useStyles = makeAppStyles()(theme => ({
   status: {
     display: "block",
     fontStyle: "italic",
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     fontSize: "0.875rem"
   },
   working: assistantWorkingStyle,
+  error: {
+    color: assistantColors(theme).error
+  },
   footer: {
     display: "flex",
     alignItems: "flex-end",
@@ -374,6 +390,7 @@ const useStyles = makeAppStyles()(theme => ({
     borderTop: `1px solid ${theme.palette.divider}`
   },
   input: {
+    ...assistantInputStyle(theme),
     "& .MuiOutlinedInput-root": {
       borderRadius: 8,
       fontSize: "0.9rem",
@@ -625,7 +642,7 @@ const AssistantPanel = ({
             onClick={() => dispatch(setAssistantGuidanceOnly(!guidanceOnly))}
             aria-pressed={guidanceOnly}
             title={$t("assistant_guidance_only_hint")}
-            className={classes.guidanceOnly}
+            className={clsx(classes.guidanceOnly, guidanceOnly && classes.guidanceOnlyOn)}
           />
           {/* the panel takes the whole width of a narrow window, which has no other size */}
           {!fullWidth && (
@@ -865,7 +882,7 @@ const AssistantPanel = ({
         </div>
 
         {error && (
-          <Typography key={error} role="alert" color="error" variant="body2" className={classes.appear}>
+          <Typography key={error} role="alert" variant="body2" className={clsx(classes.error, classes.appear)}>
             {error}
           </Typography>
         )}

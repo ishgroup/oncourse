@@ -38,7 +38,7 @@ const useStyles = makeAppStyles()(theme => ({
   title: assistantTitleStyle,
   summary: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   sessions: {
     margin: 0,
@@ -60,16 +60,16 @@ const useStyles = makeAppStyles()(theme => ({
     borderLeftColor: assistantColors(theme).warningBorder
   },
   unresolved: {
-    borderLeftColor: theme.palette.error.main
+    borderLeftColor: assistantColors(theme).error
   },
   date: {
     fontWeight: 600
   },
   details: {
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   clashLeft: {
-    color: theme.palette.error.main,
+    color: assistantColors(theme).error,
     fontWeight: 600
   },
   // M-10: each change in a highlighted warning, with Show conflicts
@@ -113,7 +113,7 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "baseline",
     gap: theme.spacing(0.75),
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   open: assistantLinkStyle(theme),
   note: assistantNoteStyle(theme),

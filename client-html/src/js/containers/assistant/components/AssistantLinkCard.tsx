@@ -41,10 +41,10 @@ const useStyles = makeAppStyles()(theme => ({
     transition: theme.transitions.create(["background-color", "border-color"]),
     "&:hover, &:focus-visible": {
       backgroundColor: assistantColors(theme).proposal,
-      borderColor: assistantColors(theme).accent
+      borderColor: assistantColors(theme).accentLine
     },
     "&:focus-visible": {
-      outline: `2px solid ${assistantColors(theme).accent}`,
+      outline: `2px solid ${assistantColors(theme).accentLine}`,
       outlineOffset: 2
     }
   },
@@ -57,7 +57,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 

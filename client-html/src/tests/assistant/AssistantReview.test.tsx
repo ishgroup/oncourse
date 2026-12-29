@@ -29,8 +29,9 @@ const UNDO_URL = "/v1/assistant/changeSet/undo";
 const STATUS_URL = "/v1/assistant/changeSet/mock-change-set-1";
 const REQUEST = "Change the fee of ATT1-123 to 250";
 const TITLE = "Change the fee of ATT1-123 Basic computer skills to 250.00";
-// TestEntry renders in the dark theme: the assistant's colour for good news in it
+// TestEntry renders in the dark theme: the assistant's colours for good and bad news in it
 const GREEN = assistantColors(darkTheme).success;
+const RED = assistantColors(darkTheme).error;
 
 const availableState = {
   userPreferences: { [ASSISTANT_AVAILABLE_KEY]: "true" },
@@ -448,7 +449,7 @@ describe("Review card of the onCourse Assistant", () => {
     expect(within(free).getByTestId("CheckRoundedIcon")).toBeInTheDocument();
     expect(within(after(rows[2])).getByText("available")).toHaveStyle({ color: GREEN });
     const clash = within(after(rows[3])).getByText("clash");
-    expect(clash).toHaveStyle({ color: darkTheme.palette.error.main });
+    expect(clash).toHaveStyle({ color: RED });
     expect(within(clash).getByTestId("WarningRoundedIcon")).toBeInTheDocument();
     expect(within(after(rows[0])).queryByTestId("CheckRoundedIcon")).not.toBeInTheDocument();
   });

@@ -9,7 +9,9 @@ import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React, { useId } from 'react';
 import { assistantAppearStyle } from '../utils/motion';
-import { assistantCardStyle, assistantLabelStyle, assistantTitleStyle } from '../utils/styles';
+import {
+  assistantCardStyle, assistantColors, assistantLabelStyle, assistantTitleStyle
+} from '../utils/styles';
 import AssistantSideEffectList from './AssistantSideEffectList';
 import { formatAsOf } from './AssistantTableCard';
 
@@ -33,7 +35,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   footer: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 

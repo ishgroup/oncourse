@@ -35,7 +35,7 @@ const useStyles = makeAppStyles()(theme => ({
     "& th": {
       textAlign: "left",
       fontWeight: 600,
-      color: theme.palette.text.secondary,
+      color: assistantColors(theme).mutedText,
       padding: theme.spacing(0.5, 1, 0.5, 0),
       borderBottom: `1px solid ${theme.palette.divider}`
     },
@@ -51,7 +51,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   footer: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 
