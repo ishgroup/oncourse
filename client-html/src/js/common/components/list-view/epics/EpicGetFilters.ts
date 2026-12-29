@@ -13,6 +13,7 @@ import { GET_FILTERS_FULFILLED, GET_FILTERS_REQUEST, GET_RECORDS_REQUEST } from 
 
 const request: EpicUtils.Request = {
   type: GET_FILTERS_REQUEST,
+  forListView: true,
   getData: payload => CustomFiltersService.getFilters(payload.entity),
   processData: (filters: CoreFilter[], state: State, payload) => {
     const customFiltersIndex = state.list.filterGroups.findIndex(i => i.title === "Custom Filters");

@@ -12,6 +12,7 @@ import TagsService from '../services/TagsService';
 
 const request: Request<any, { entityName: string }> = {
   type: GET_LIST_TAGS_REQUEST,
+  forListView: true,
   getData: async payload => {
     // in parallel, so the whole side bar loads in one round trip and so these overlap with the
     // same requests made elsewhere on the screen, which lets TagsService collapse them

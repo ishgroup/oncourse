@@ -16,6 +16,7 @@ import { GET_AUDIT_ITEM_FULFILLED, GET_AUDIT_ITEM_REQUEST } from "../actions";
 
 const request: EpicUtils.Request = {
   type: GET_AUDIT_ITEM_REQUEST,
+  forListView: true,
   getData: payload => getEntityItemById("Audit", payload),
   processData: (item: any) => {
     return [

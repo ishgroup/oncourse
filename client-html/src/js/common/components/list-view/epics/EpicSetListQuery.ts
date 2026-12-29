@@ -17,6 +17,7 @@ import { GET_RECORDS_FULFILLED, SET_LIST_QUERY, setListSearchError } from '../ac
  */
 const request: EpicUtils.Request<any, ListQueryPayload> = {
   type: SET_LIST_QUERY,
+  forListView: true,
   getData: ({ entity }, state) => EntityService.getList({ entity }, state),
   processData: ([records, searchQuery], state, payload) => [
     {

@@ -21,6 +21,7 @@ import { GET_SITE_ITEM, GET_SITE_ITEM_FULFILLED } from "../actions";
 
 const request: EpicUtils.Request = {
   type: GET_SITE_ITEM,
+  forListView: true,
   getData: (id: number) => getEntityItemById("Site", id).then((site: Site) => {
       if (!site.latitude && !site.longitude && site.street && site.suburb && site.country && site.country.name) {
         return GoogleApiService.getGeocodeDetails([site.street, site.suburb, site.country.name].toString()).then(
