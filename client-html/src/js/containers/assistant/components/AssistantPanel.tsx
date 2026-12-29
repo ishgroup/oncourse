@@ -69,6 +69,7 @@ import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
 import AssistantLinkCard, { isPrefilledLink } from './AssistantLinkCard';
+import AssistantReplyText from './AssistantReplyText';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantScheduleCard from './AssistantScheduleCard';
 import AssistantSideEffectsCard from './AssistantSideEffectsCard';
@@ -785,7 +786,7 @@ const AssistantPanel = ({
                 ref={message.id === lastPromptId ? lastPromptRef : undefined}
                 className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
               >
-                {message.text}
+                {message.role === "assistant" ? <AssistantReplyText text={message.text} /> : message.text}
               </div>
               {message.notSent && (
                 <div className={classes.notSent}>

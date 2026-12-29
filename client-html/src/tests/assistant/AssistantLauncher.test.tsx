@@ -240,6 +240,17 @@ describe("Ask onCourse AI", () => {
       await waitFor(() => expect(within(panel).getByText("What is it called?")).toBeInTheDocument());
     });
 
+    it("shows bold text and lists in the replies only, the user's messages as typed", async () => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(200, { conversationId: "c1", text: "**Two** classes:\n- EXCEL-2\n- WHS-1", replyId: 1 });
+      const panel = openPanel();
+      fireEvent.change(input(), { target: { value: "- **which** classes?" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+
+      expect((await within(panel).findAllByRole("listitem")).map(item => item.textContent)).toEqual(["EXCEL-2", "WHS-1"]);
+      expect(within(panel).getByText("Two").tagName).toBe("STRONG");
+      expect(within(panel).getByText("- **which** classes?")).toBeInTheDocument();
+    });
+
     it("marks a message that couldn't be sent and sends it again", async () => {
       mockedAPI.api.onPost(MESSAGE_URL).reply(503);
       const panel = openPanel();
