@@ -140,8 +140,9 @@ reason is one short sentence of plain text, e.g. "I can't issue refunds: they mo
 entity is "" except for a deletion: then the onCourse entity of the records, e.g. Enrolment, and, for one record, a \
 space and its reference as link_to_record takes it, e.g. "Course HLTAID011", "CourseClass HLTAID011-3" or "Contact 12". \
 The result then says what to tell the user about the record's relations.
-Then give the in-link: prefill_screen when it has the screen, e.g. the refund screen for a credit note, otherwise \
-link_to_record for the record the request is about; no link when it isn't about a record. In your reply say in one sentence that you can't do it and name \
+Then give the in-link: to refund a given invoice or credit note, always prefill_screen with refund first, and to pay a \
+given invoice, with checkout; it checks the credit or the amount owing, so tell the user what it says. link_to_record \
+when that is refused, or for the record any other request is about; no link when it is about no record. In your reply say in one sentence that you can't do it and name \
 the access right and roles from the result; don't repeat the steps.'''
     }
 
