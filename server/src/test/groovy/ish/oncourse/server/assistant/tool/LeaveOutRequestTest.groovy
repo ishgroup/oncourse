@@ -62,12 +62,21 @@ class LeaveOutRequestTest {
     }
 
     @Test
-    void aNegatorFurtherFromACopyVerbIsNoRequest() {
+    void aCopyVerbKeepsThePartsUnlessANegatorIsRightBeforeIt() {
         keeps("don't forget to copy the tutors")
         keeps('no problem with the rooms', 'sites and rooms')
         keeps('not happy with the budget', 'budget')
-        // nor does it undo an earlier request
-        Assertions.assertTrue(LeaveOutRequest.asked(['without the tutors', "don't forget to copy the tutors"], 'tutors'))
+        keeps('no keep the tutors')
+        Assertions.assertFalse(LeaveOutRequest.asked(['without the tutors', "don't forget to copy the tutors"], 'tutors'))
+    }
+
+    @Test
+    void aShortAnswerIsNoLeaveOutRequest() {
+        keeps('No, the tutors stay')
+        keeps('No, tutors are fine')
+        leaves('no tutors, no budget')
+        leaves('no tutors, no budget', 'budget')
+        leaves('No worries, copy everything except the tutors')
     }
 
     @Test
