@@ -35,6 +35,8 @@ import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
 import ish.oncourse.server.assistant.tool.PlanScheduleTool
+import ish.oncourse.server.assistant.tool.PrefillNewCourseTool
+import ish.oncourse.server.assistant.tool.PrefillNewEmailTemplateTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
@@ -297,26 +299,31 @@ class AssistantToolLoopTest {
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config),
+                new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null))
 
         List<ModelTool> offered = production.definitions(false, true)
 
-        Assertions.assertEquals(18, offered.size())
+        Assertions.assertEquals(20, offered.size())
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 offered.findAll { ModelTool it -> it.strict }*.name)
-        // plan_schedule, added since, isn't strict either: it checks its input itself
-        Assertions.assertEquals([PlanScheduleTool.NAME, ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+        // the prefill tools and plan_schedule, added since, aren't strict either: they check their input themselves, so
+        // they add nothing to the grammar
+        Assertions.assertEquals([PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME, PlanScheduleTool.NAME,
+                                 ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
                 offered.findAll { ModelTool it -> !it.strict }*.name)
         // the schema stays as it was: every property required, no others
         offered.each { ModelTool it -> Assertions.assertEquals(it.properties.keySet().toList(), it.required, it.name) }
-        // with data changes off, the strict tools are the 14 Bedrock compiled, as before
+        // with data changes off, the tools offered strict are the same 14 as before the tools added since
         config.dataChanges = false
         List<ModelTool> offeredOff = production.definitions(false, true)
-        Assertions.assertEquals(15, offeredOff.size())
-        Assertions.assertEquals([PlanScheduleTool.NAME], offeredOff.findAll { ModelTool it -> !it.strict }*.name)
+        Assertions.assertEquals(17, offeredOff.size())
+        Assertions.assertEquals(14, offeredOff.count { ModelTool it -> it.strict })
+        Assertions.assertEquals([PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME, PlanScheduleTool.NAME],
+                offeredOff.findAll { ModelTool it -> !it.strict }*.name)
     }
 
     @Test
@@ -330,9 +337,11 @@ class AssistantToolLoopTest {
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
                 new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
-                new ProposeAutomationTool(null, null, null, null, config))
+                new ProposeAutomationTool(null, null, null, null, config),
+                new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null))
 
-        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
+        Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME,
+                                 PrefillNewCourseTool.NAME, PrefillNewEmailTemplateTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME, PlanScheduleTool.NAME,

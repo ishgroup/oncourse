@@ -39,11 +39,37 @@ final class AssistantRequest {
         this(userId, sessionId, text, null)
     }
 
+    /**
+     * The texts of the user's earlier messages in the conversation, oldest first, as the user wrote them
+     */
+    final List<String> earlierUserTexts
+
     AssistantRequest(Long userId, String sessionId, String text, String conversationId) {
+        this(userId, sessionId, text, conversationId, null)
+    }
+
+    /**
+     * @param earlierUserTexts the texts of the user's earlier messages in the conversation, oldest first. Only the
+     * user's own texts: the assistant's answers are the model's words, and what the model wrote never counts as given
+     * by the user (L-06)
+     */
+    AssistantRequest(Long userId, String sessionId, String text, String conversationId, List<String> earlierUserTexts) {
         this.userId = userId
         this.sessionId = sessionId
         this.text = text
         this.conversationId = conversationId
+        this.earlierUserTexts = Collections.unmodifiableList(earlierUserTexts == null ? new ArrayList<String>() : new ArrayList<String>(earlierUserTexts))
+    }
+
+    /**
+     * @return what the user wrote in the conversation: the earlier messages and this one (L-06: what the user gave)
+     */
+    List<String> getUserTexts() {
+        List<String> texts = new ArrayList<String>(earlierUserTexts)
+        if (text != null) {
+            texts.add(text)
+        }
+        return texts
     }
 
     @Override

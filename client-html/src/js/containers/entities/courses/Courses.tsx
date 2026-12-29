@@ -8,7 +8,7 @@
 
 import { Course } from '@api/model';
 import React, { Dispatch, useEffect } from 'react';
-import { connect } from 'react-redux';
+import { connect, useStore } from 'react-redux';
 import { initialize } from 'redux-form';
 import { checkPermissions } from '../../../common/actions';
 import { notesAsyncValidate } from '../../../common/components/form/notes/utils';
@@ -16,8 +16,12 @@ import { getFilters, setListEditRecord } from '../../../common/components/list-v
 import { LIST_EDIT_VIEW_FORM_NAME } from '../../../common/components/list-view/constants';
 import ListView from '../../../common/components/list-view/ListView';
 import { getManualLink } from '../../../common/utils/getManualLink';
+import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import { CourseExtended } from '../../../model/entities/Course';
+import { State } from '../../../reducers/state';
+import { consumeAssistantPrefillValues } from '../../assistant/actions';
+import { assistantPrefillValues, courseFromAssistant, NEW_COURSE_SCREEN } from '../../assistant/utils/prefillValues';
 import { getDataCollectionRules, getEntityRelationTypes } from '../../preferences/actions';
 import { getEntitySpecialTags, getListTags } from '../../tags/actions';
 import CourseCogWheel from './components/CourseCogWheel';
@@ -30,7 +34,7 @@ const manualLink = getManualLink("working-with-courses");
 interface CoursesProps {
   getArticleProductRecord?: () => void;
   getDataCollectionRules?: () => void;
-  onInit?: () => void;
+  onInit?: (course?: Course) => void;
   getFilters?: () => void;
   getPermissions?: () => void;
   getTags?: () => void;
@@ -190,6 +194,21 @@ const Courses: React.FC<CoursesProps> = props => {
     getRelationTypes
   } = props;
 
+  const dispatch = useAppDispatch();
+
+  const store = useStore<State>();
+
+  // a link of the onCourse Assistant opened the new course prefilled with values it drafted: they fill this new course
+  // once, a new course started again here is empty. Read when the course is created, not when the screen was rendered:
+  // the list view may create it with a handler of an earlier render
+  const onCreate = () => {
+    const prefillValues = assistantPrefillValues(store.getState(), NEW_COURSE_SCREEN);
+    onInit(courseFromAssistant(Initial, prefillValues));
+    if (prefillValues) {
+      dispatch(consumeAssistantPrefillValues());
+    }
+  };
+
   useEffect(() => {
     getDataCollectionRules();
     getFilters();
@@ -213,7 +232,7 @@ const Courses: React.FC<CoursesProps> = props => {
       }}
       EditViewContent={CourseEditView}
       rootEntity={ENTITY_NAME}
-      onInit={onInit}
+      onInit={onCreate}
       findRelated={findRelatedGroup}
       filterGroupsInitial={filterGroups}
       preformatBeforeSubmit={preformatBeforeSubmit}
@@ -223,9 +242,9 @@ const Courses: React.FC<CoursesProps> = props => {
 };
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
-  onInit: () => {
-    dispatch(setListEditRecord(Initial));
-    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, Initial));
+  onInit: (course: Course = Initial) => {
+    dispatch(setListEditRecord(course));
+    dispatch(initialize(LIST_EDIT_VIEW_FORM_NAME, course));
   },
   getTags: () => {
     dispatch(getListTags(ENTITY_NAME));

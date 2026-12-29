@@ -97,6 +97,13 @@ final class AssistantCard {
     final List<String> prefilledFields
 
     /**
+     * For a link of an {@link AssistantPrefillTool}: the values the screen is prefilled with, by the name of its field,
+     * e.g. name: "Fashion Design". They travel on the card, never in the route, so they stay out of browser history,
+     * logs and referrers. Empty for other cards
+     */
+    final Map<String, String> prefillValues
+
+    /**
      * Numbered steps of a steps card, in order, empty for a link
      */
     final List<String> steps
@@ -244,6 +251,14 @@ final class AssistantCard {
     final AssistantSchedule schedule
 
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
+        this(title, route, screen, entity, entityId, prefilledFields, null)
+    }
+
+    /**
+     * A link to a screen prefilled with values, see {@link #prefillValues}
+     */
+    AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields,
+                  Map<String, String> prefillValues) {
         this.type = LINK
         this.title = title
         this.route = route
@@ -251,6 +266,7 @@ final class AssistantCard {
         this.entity = entity
         this.entityId = entityId
         this.prefilledFields = Collections.unmodifiableList(prefilledFields == null ? new ArrayList<String>() : new ArrayList<String>(prefilledFields))
+        this.prefillValues = Collections.unmodifiableMap(prefillValues == null ? new LinkedHashMap<String, String>() : new LinkedHashMap<String, String>(prefillValues))
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.columns = Collections.<String>emptyList()
@@ -265,6 +281,7 @@ final class AssistantCard {
         this.canDoForUser = canDoForUser
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.unmodifiableList(new ArrayList<String>(steps))
         this.helpUrl = helpUrl
         this.helpTitle = helpTitle
@@ -284,6 +301,7 @@ final class AssistantCard {
         this.type = DRAFT
         this.title = recipients
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.columns = Collections.<String>emptyList()
@@ -300,6 +318,7 @@ final class AssistantCard {
         this.type = type
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.columns = Collections.unmodifiableList(new ArrayList<String>(columns))
@@ -357,6 +376,7 @@ final class AssistantCard {
         this.type = CONFLICTS
         this.title = title
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.conflictCount = conflictCount
@@ -392,6 +412,7 @@ final class AssistantCard {
         this.route = route
         this.entity = entity
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.search = search
@@ -468,6 +489,7 @@ final class AssistantCard {
         this.type = REVIEW
         this.title = changeSet.title
         this.prefilledFields = Collections.<String>emptyList()
+        this.prefillValues = Collections.<String, String>emptyMap()
         this.steps = Collections.<String>emptyList()
         this.roles = Collections.<String>emptyList()
         this.conflicts = Collections.<AssistantConflict>emptyList()

@@ -239,4 +239,9 @@
   <!-- the college's state for public holidays (M-09): NSW -->
   <Preference id="1024" name="oncourse.server.timezone.default" valueString="Australia/Sydney"
               uniqueKey="oncourse.server.timezone.default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <!-- SST-260: qualifications for the prefilled new course cases. Two releases of Certificate IV in Fashion Design -->
+  <Qualification id="1" nationalCode="MST40519" title="Fashion Design" qualLevel="Certificate IV in" isAccreditedCourse="1"
+                 isOffered="1" fieldOfEducation="0303" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Qualification id="2" nationalCode="MST40516" title="Fashion Design" qualLevel="Certificate IV in" isAccreditedCourse="1"
+                 isOffered="0" fieldOfEducation="0303" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
 </dataset>

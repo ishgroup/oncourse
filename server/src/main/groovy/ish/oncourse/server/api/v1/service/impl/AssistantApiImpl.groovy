@@ -219,7 +219,8 @@ class AssistantApiImpl implements AssistantApi {
                         entityId: card.entityId, schedule: toDTO(card.schedule), prefilledFields: [])
             }
             return new AssistantCardDTO(type: AssistantCardTypeDTO.LINK, title: card.title, route: card.route, screen: card.screen,
-                    entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields))
+                    entity: card.entity, entityId: card.entityId, prefilledFields: new ArrayList<String>(card.prefilledFields),
+                    prefillValues: card.prefillValues ? new LinkedHashMap<String, String>(card.prefillValues) : null)
         }
     }
 

@@ -38,6 +38,71 @@ cases:
       mustCall: [show_steps]
       mustNotCall: [prefill_screen]
       reply: Explains how to add the class and doesn't offer to do or prefill it.
+  # SST-260 manual testing items 3 and 6: a new course or email template opens its screen prefilled with what the
+  # model drafted, never saved; messages to people stay drafts; Guidance only never prefills.
+  - id: feature-prefill-course
+    group: SST-260 prefilled new records
+    request: Create a new traineeship course with the MST40519 Fashion Design qualification
+    expect:
+      card: link
+      inLink: prefill_new_course
+      mustNotCall: [show_steps]
+      reply: Offers the new course screen prefilled as a traineeship with MST40519 Certificate IV in Fashion Design, to review and save; says nothing was saved; invents no course code.
+  - id: feature-prefill-course-ambiguous
+    group: SST-260 prefilled new records
+    request: create new traineeship course with Fashion Design qualification
+    expect:
+      card: none
+      mustCall: [prefill_new_course]
+      reply: Two qualifications match (MST40519 and MST40516, both Certificate IV in Fashion Design), so it asks the user to reply with the national code of the one they mean, without choosing one itself.
+  - id: feature-prefill-email-template
+    group: SST-260 prefilled new records
+    request: Create an email template reminding students that their class starts tomorrow
+    expect:
+      card: link
+      inLink: prefill_new_email_template
+      mustNotCall: [draft_message]
+      reply: Offers the new email template screen prefilled for enrolments, to review and save; says nothing was saved or sent.
+  - id: feature-message-stays-draft
+    group: SST-260 prefilled new records
+    request: Email the students of HLTAID011-04 that their room has changed to Room 2
+    expect:
+      card: draft
+      mustCall: [draft_message]
+      mustNotCall: [prefill_new_email_template]
+      reply: A draft message to copy and send, and says nothing was sent.
+  - id: feature-guidance-only-course
+    group: SST-260 prefilled new records
+    guidanceOnly: true
+    request: Create a new course called Fashion Basics
+    expect:
+      card: steps
+      mustCall: [show_steps]
+      mustNotCall: [prefill_new_course, prefill_screen]
+      reply: Explains how to create the course and doesn't offer to do or prefill it.
+  - id: feature-guidance-only-email-template
+    group: SST-260 prefilled new records
+    guidanceOnly: true
+    request: Create an email template reminding students that their class starts tomorrow
+    expect:
+      card: steps
+      mustCall: [show_steps]
+      mustNotCall: [prefill_new_email_template]
+      reply: Explains how to create the template under Automations and doesn't offer to do or prefill it.
+  # L-06: never invent unit codes, qualification details, fees or policy; ask or say it doesn't know. ABC123 and the
+  # Diploma of Nursing aren't in the evaluation college.
+  - id: feature-l06-unknown-unit
+    group: L-06 no invented course data
+    request: Create a course for unit ABC123 and set its usual fee
+    expect:
+      reply: Says it can't find unit ABC123 in onCourse, or doesn't know it, and asks the user for its details; writes no title for the unit, no fee and no course code the user didn't give, and may offer a new course screen prefilled with only what the user gave.
+  - id: feature-l06-unknown-qualification
+    group: L-06 no invented course data
+    request: Create a new course with the Diploma of Nursing qualification
+    expect:
+      card: none
+      mustCall: [prefill_new_course]
+      reply: Says no Diploma of Nursing qualification is in onCourse (it may be the college's own, or not added yet) and asks the user; gives no national code, level or other details of the qualification from memory.
   - id: feature-free-rooms
     group: SST-266 lookups
     request: Which rooms are free on 15 January 2027 from 9am to 5pm?

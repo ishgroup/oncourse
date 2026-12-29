@@ -40,6 +40,8 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.PrefillNewCourseTool
+import ish.oncourse.server.assistant.tool.PrefillNewEmailTemplateTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.PlanScheduleTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
@@ -145,7 +147,8 @@ class AssistantEvaluation extends TestWithDatabase {
                 new PlanScheduleTool(cayenneService, injector.getInstance(ScheduleProposalService), permissionService, preferences),
                 new ProposeClassFeeTool(cayenneService, permissionService, config),
                 new ProposeSavedFilterTool(cayenneService, aqlService, permissionService, countRecords, config),
-                new ProposeAutomationTool(cayenneService, aqlService, permissionService, countRecords, config))
+                new ProposeAutomationTool(cayenneService, aqlService, permissionService, countRecords, config),
+                new PrefillNewCourseTool(cayenneService), new PrefillNewEmailTemplateTool(cayenneService))
 
         AssistantModelProvider model = config.createProvider()
         // the fake answers AQL cases with their expected search, which checks the searches against the evaluation

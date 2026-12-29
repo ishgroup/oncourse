@@ -33,8 +33,10 @@ class AssistantToolRegistry {
                           CheckConflictsTool checkConflicts, StudentLookupTool studentLookup,
                           RefuseWithStepsTool refuseWithSteps, DraftMessageTool draftMessage,
                           PlanScheduleTool planSchedule, ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
-                          ProposeAutomationTool proposeAutomation) {
+                          ProposeAutomationTool proposeAutomation, PrefillNewCourseTool prefillNewCourse,
+                          PrefillNewEmailTemplateTool prefillNewEmailTemplate) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
+              prefillNewCourse as AssistantTool, prefillNewEmailTemplate as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
               searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
               filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
@@ -113,7 +115,9 @@ class AssistantToolRegistry {
      * propose_class_fee or propose_saved_filter strict as well, but not with propose_automation, nor with all 16 but it
      * (SST-264, docs/security/SST-264-automation-review.md, F13): a new strict tool may go over the limit. The propose
      * tools check all of their input themselves, as every tool does; a propose tool only proposes a card. A tool added
-     * since that isn't a propose tool is kept out of the grammar the same way: an {@link AssistantNonStrictTool}.
+     * since that isn't a propose tool is kept out of the grammar the same way: an {@link AssistantNonStrictTool}, e.g.
+     * the prefill tools ({@link AssistantPrefillTool}), which check the shape of all of their input themselves and only
+     * make a card.
      */
     static ModelTool definition(AssistantTool tool) {
         return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()),
