@@ -113,7 +113,8 @@ class AssistantToolLoopTest {
 
         ModelReply reply = loop().reply(fake, 'system', QUESTION, false)
 
-        Assertions.assertEquals('There are 14 classes next week.', reply.text)
+        // with what the model wrote next to the calls: the user sees everything it wrote
+        Assertions.assertEquals('Let me check.\n\nThere are 14 classes next week.', reply.text)
         Assertions.assertEquals(['a', 'b'], executed*.id)
         Assertions.assertEquals(2, fake.requests.size())
         List<ModelMessage> messages = fake.requests[1].messages
@@ -128,6 +129,61 @@ class AssistantToolLoopTest {
         Assertions.assertEquals(fake.requests[0].tools, fake.requests[1].tools)
         // the history isn't changed
         Assertions.assertEquals(1, QUESTION.size())
+    }
+
+    /**
+     * The model explains a result next to its next tool call and ends with a remark about that text: without it, the
+     * user would read about dates that no one showed them.
+     */
+    @Test
+    void textNextToToolCallsIsPartOfTheAnswer() {
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {"entity": "Room"}'])
+        fake.enqueue(ModelReply.callingTools('', [new ModelToolCall('a', 'read_tool', [:])]),
+                ModelReply.callingTools('Four Saturdays: 5, 12, 19 and 26 December.\n', [new ModelToolCall('b', 'read_tool', [:])]),
+                new ModelReply('The dates I listed are right.', 'end_turn', 'model-1', 10, 20, 30, 40, [], null))
+
+        ModelReply reply = loop().reply(fake, 'system', QUESTION, false)
+
+        Assertions.assertEquals('Four Saturdays: 5, 12, 19 and 26 December.\n\nThe dates I listed are right.', reply.text)
+        // the rest is the last model call's
+        Assertions.assertEquals('end_turn', reply.stopReason)
+        Assertions.assertEquals('model-1', reply.modelId)
+        Assertions.assertEquals([10L, 20L, 30L, 40L], [reply.inputTokens, reply.outputTokens, reply.cacheReadTokens, reply.cacheWriteTokens])
+
+        // a message that isn't answered says only that
+        fake.enqueue(ModelReply.callingTools('A half of an answer.', [new ModelToolCall('c', 'read_tool', [:])]))
+        Assertions.assertEquals(AssistantToolLoop.STEP_LIMIT_MSG,
+                loop(new AssistantConfig(maxToolSteps: 2)).reply(fake, 'system', QUESTION, false).text)
+    }
+
+    /**
+     * The tools that ran, each once: a call that failed or was refused looked nothing up. None when the model didn't
+     * answer.
+     */
+    @Test
+    void toolsThatRanAreRecordedWithoutFailedOrRefusedCalls() {
+        AssistantToolExecutor refusing = new AssistantToolExecutor(null, null, null, registry) {
+            @Override
+            ModelToolResult execute(ModelToolCall call, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
+                                    List<AssistantCard> cards, AssistantRequest request) {
+                return new ModelToolResult(call.id, 'result', call.name == 'change_tool')
+            }
+        }
+        ScriptedModelProvider fake = new ScriptedModelProvider(['tool:read_tool {}'])
+        fake.enqueue(ModelReply.callingTools('', [new ModelToolCall('a', 'read_tool', [entity: 'Room'] as Map<String, Object>),
+                                                  new ModelToolCall('b', 'change_tool', [:]),
+                                                  new ModelToolCall('c', 'read_tool', [:])]),
+                new ModelReply('Done'))
+        List<String> toolsRun = []
+
+        new AssistantToolLoop(new AssistantConfig(), registry, refusing)
+                .reply(fake, 'system', QUESTION, false, [], null, toolsRun)
+        Assertions.assertEquals(['read_tool'], toolsRun)
+
+        toolsRun.clear()
+        new AssistantToolLoop(new AssistantConfig(maxToolSteps: 2), registry, refusing)
+                .reply(fake, 'system', QUESTION, false, [], null, toolsRun)
+        Assertions.assertEquals([], toolsRun)
     }
 
     @Test

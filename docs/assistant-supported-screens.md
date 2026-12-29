@@ -4,6 +4,9 @@ The onCourse Assistant can't change records itself. Instead it offers a **link c
 card that opens a record, or a screen for a new record that is already prefilled. The user reviews the screen and
 saves it, and their own permissions apply. The panel stays open with the conversation.
 
+A screen opens only when the user clicks the card: every link tool's result tells the model so, and the reply says that
+the link below opens the screen, not that it was opened.
+
 The model never writes URLs of onCourse screens. (It passes the URL of a help page that `search_help_docs` found to
 `show_steps`, which shows it as "Read more" under the steps.) To link to a screen, it calls one of the tools of kind LINK, and the server builds the card:
 
@@ -116,16 +119,17 @@ each screen.
 - Calling one again in a reply replaces its earlier card: both drafts share a route.
 - The course name is one line, at most 200 characters; the code, if any, has the form the course screen accepts and no
   course has it yet. The qualification is looked up as the user, by its national code or its title, with or without
-  its level. When several match, e.g. two releases of Certificate IV in Fashion Design, the model gets the list and
-  asks the user; when none does, it says so. It never picks one itself. The level, national code and field of
+  its level. When several match, e.g. two releases of Certificate IV in Fashion Design, the model is told to
+  offer them with `offer_choices`, so the user clicks one; when more than 8 do, it gets only their number and asks for
+  the national code or more of the title; when none does, it says so. It never picks one itself. The level, national code and field of
   education are read from the qualification, as the VET tab would fill them; a traineeship is also marked as
   satisfying the complete qualification, as the Traineeship checkbox does.
 - **L-06, no invented course data.** The model never invents a course code or a qualification. A code is refused
   unless the user wrote it in the conversation (a whole word, any case), so the model leaves it for the user. The
   qualification's words, other than level words such as "Certificate IV in", must be in the user's own messages; a
   level alone, e.g. "Diploma", must be the user's too. The assistant's answers never count, also when they list the
-  qualifications a search matched: the user picks one by writing it, e.g. its national code. Anything else is
-  refused (`PrefillNewCourseTool.notGivenByUser`, before any permission check or lookup). A qualification that isn't
+  qualifications a search matched: the user picks one by writing it, e.g. its national code, or by clicking a choice, whose
+  reference, e.g. "(qualification 12)", is then in their message. Anything else is refused (`PrefillNewCourseTool.notGivenByUser`, before any permission check or lookup). A qualification that isn't
   in onCourse is reported as not found: it may be a college's own, not on training.gov.au. The tool takes no fee or
   units. The system prompt has the same rule for every answer: never invent unit or qualification codes and details,
   fees, prices or policy.

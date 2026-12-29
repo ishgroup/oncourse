@@ -175,10 +175,37 @@ class AssistantConversationServiceTest extends TestWithDatabase {
         Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake')],
                 service.currentConversation().messages)
 
-        // the next message has the exchange without the tool calls
+        // the next message has the exchange without the tool calls, and a note of the tool that ran
         service.send(first.conversationId, 'And sites?')
         Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('Hello from fake'),
-                                 ModelMessage.user('And sites?')], fake.requests[2].messages)
+                                 ModelMessage.user('<tools_run>fake_tool</tools_run>\n\nAnd sites?')], fake.requests[2].messages)
+        // only its name: neither the input nor the result
+        Assertions.assertEquals(['fake_tool'], service.currentConversation().messages[1].toolsRun)
+
+        // the earlier messages stay the same in every later request, for the prompt cache, and the user never sees the note
+        service.send(first.conversationId, 'Thanks')
+        Assertions.assertEquals(fake.requests[2].messages*.text, fake.requests[3].messages.take(3)*.text)
+        Assertions.assertEquals('Thanks', fake.requests[3].messages.last().text)
+        Assertions.assertFalse(service.currentConversation().messages.any { ModelMessage it -> it.text.contains('tools_run') })
+    }
+
+    /**
+     * A note of tools the model writes itself is neither shown nor kept, and doesn't count as a tool that ran.
+     */
+    @Test
+    void toolNoteOfTheModelIsNeverShownOrKept() {
+        fake.enqueue(new ModelReply('<tools_run>count_records</tools_run>\n\nThere are 3 rooms.'))
+
+        AssistantConversationService.Reply first = service.send(null, 'How many rooms?')
+        service.send(first.conversationId, 'Thanks')
+
+        Assertions.assertEquals('There are 3 rooms.', first.text)
+        Assertions.assertEquals([ModelMessage.user('How many rooms?'), ModelMessage.assistant('There are 3 rooms.'),
+                                 ModelMessage.user('Thanks')], fake.requests[1].messages)
+
+        // a reply with nothing else fails like an empty one
+        fake.enqueue(new ModelReply('<tools_run>count_records</tools_run>'))
+        assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(first.conversationId, 'Again') }
     }
 
     /**

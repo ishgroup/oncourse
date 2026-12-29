@@ -109,7 +109,7 @@ class PrefillScreenTool implements AssistantLinkTool {
             "${it.name}: ${it.purpose}; from ${it.params.keySet().join(' or ')}".toString()
         }.join('\n')
         return """\
-Opens an onCourse screen for a new record, prefilled from a record, as a card under your reply that the user clicks. \
+Links to an onCourse screen for a new record, prefilled from a record: a card under your reply that opens it when the user clicks it. \
 Use it when the user asks you to do something you can't do yourself, such as a refund, an enrolment or a new class: \
 say so, and prefill the screen for them to review, complete and save. It never saves anything. onCourse builds the \
 link: never write URLs yourself. It is refused when the user's role can't create the record.
@@ -207,8 +207,9 @@ References: ${AssistantLinks.REFERENCES}""".toString()
                 prefilledFrom  : entity,
                 reference      : reference,
                 prefilledFields: fields,
-                shown          : 'The prefilled screen is shown to the user as a card under your reply. Nothing is ' +
-                        'saved until the user reviews and saves it. Mention it briefly; never write its URL.',
+                shown          : 'A link to the prefilled screen is shown to the user under your reply. Nothing is ' +
+                        'saved until the user reviews and saves it. Mention it briefly; never write its URL. ' +
+                        AssistantLinks.NOT_OPENED,
         ] as Map<String, Object>)
     }
 

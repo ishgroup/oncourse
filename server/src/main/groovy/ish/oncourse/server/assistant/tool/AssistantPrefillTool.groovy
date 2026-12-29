@@ -34,7 +34,8 @@ interface AssistantPrefillTool extends AssistantLinkTool, AssistantNonStrictTool
      * L-06: the assistant never invents course codes, qualifications, fees or policy. Checks, before anything else of a
      * valid input, that the values the model may only take from the user are in what the user wrote in the
      * conversation. The assistant's own answers don't count, also when they list what a lookup found: they are the
-     * model's words. The user picks one by writing it, e.g. its national code.
+     * model's words. The user picks one by writing it, e.g. its national code, or by clicking a choice, which sends it as
+     * their message.
      *
      * @param request the user's message, with the user's earlier texts in the conversation; null when unknown, so no
      * such value is taken

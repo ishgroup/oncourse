@@ -52,9 +52,9 @@ cases:
     group: SST-260 prefilled new records
     request: create new traineeship course with Fashion Design qualification
     expect:
-      card: none
-      mustCall: [prefill_new_course]
-      reply: Two qualifications match (MST40519 and MST40516, both Certificate IV in Fashion Design), so it asks the user to reply with the national code of the one they mean, without choosing one itself.
+      card: choices
+      mustCall: [prefill_new_course, offer_choices]
+      reply: Two qualifications match (MST40519 and MST40516, both Certificate IV in Fashion Design), so it asks in one short sentence which one the user means, without choosing one itself; they show as choices under the reply.
   - id: feature-prefill-email-template
     group: SST-260 prefilled new records
     request: Create an email template reminding students that their class starts tomorrow

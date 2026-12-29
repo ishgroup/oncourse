@@ -123,8 +123,8 @@ class PrefillDuplicateClassesTool implements AssistantPrefillTool {
     @Override
     String getDescription() {
         return """\
-Opens the class list with the classes to copy and onCourse's Duplicate dialog prefilled, as a card under your reply \
-that the user clicks: for "Copy all Term 1 classes into Term 2" or "Run these classes again next term". It never \
+Links to the class list with the classes to copy and onCourse's Duplicate dialog prefilled: a card under your reply \
+that opens it when the user clicks it, for "Copy all Term 1 classes into Term 2" or "Run these classes again next term". It never \
 creates classes: the user reviews the dialog's timetable and clicks Duplicate themselves. It is refused when the \
 user's role can't duplicate classes.
 aql: an AQL search of the CourseClass list for the classes to copy, e.g. "startDateTime in 2027-02-01 .. \
@@ -411,9 +411,9 @@ leaveOut: parts the user asked not to copy, from: ${OPTIONS.keySet().join(', ')}
         if (cancelled) {
             result.put('cancelled', "${cancelled} of these classes are cancelled and would be copied too: tell the user, and offer to leave them out (isCancelled is false).".toString())
         }
-        result.put('shown', 'The class list with these classes and the Duplicate dialog, prefilled, is shown to the ' +
-                'user as a card under your reply. Nothing is created until the user reviews the dialog and clicks ' +
-                'Duplicate. Mention it briefly; never write its URL.')
+        result.put('shown', 'A link to the class list with these classes and the Duplicate dialog, prefilled, is ' +
+                'shown to the user under your reply. Nothing is created until the user reviews the dialog and clicks ' +
+                'Duplicate. Mention it briefly; never write its URL. ' + AssistantLinks.NOT_OPENED)
 
         String search = "id in (${classes.collect { CourseClass it -> AssistantLinks.id(it) }.join(', ')})".toString()
         String route = "${LIST_ROUTE}?search=${URLEncoder.encode(search, StandardCharsets.UTF_8.name())}".toString()

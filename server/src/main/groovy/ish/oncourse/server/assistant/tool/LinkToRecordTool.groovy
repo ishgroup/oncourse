@@ -122,7 +122,8 @@ References: ${AssistantLinks.REFERENCES}""".toString()
         return new AssistantLink(card, [
                 linked   : entity,
                 reference: reference,
-                shown    : 'The link is shown to the user as a card under your reply. Mention it briefly; never write its URL.',
+                shown    : 'The link is shown to the user as a card under your reply. Mention it briefly; never write its URL. ' +
+                        AssistantLinks.NOT_OPENED,
         ] as Map<String, Object>)
     }
 

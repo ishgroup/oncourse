@@ -38,6 +38,9 @@ import java.util.concurrent.TimeUnit
  * the prompt cache and nothing a tool returns can change them. The loop has a step limit and a timeout: when the
  * model hasn't answered within them, the reply says so. Each model call gets only the time left; a model call that
  * runs out of it fails like any model failure. Link tools add cards for the client, which come with the answer.
+ * <p>
+ * The answer is all the text the model wrote for the message, also next to its tool calls: the model goes on from that
+ * text, e.g. "the dates above are right", so without it the user would read only the end of the answer.
  */
 @Singleton
 @CompileStatic
@@ -103,6 +106,24 @@ class AssistantToolLoop {
      */
     ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
                      List<AssistantCard> cards, AssistantRequest request) throws AssistantModelException {
+        return reply(model, systemPrompt, history, guidanceOnly, cards, request, new ArrayList<String>())
+    }
+
+    /**
+     * Asks the model and runs the tools it calls, until it answers.
+     *
+     * @param history the conversation so far, ending with the user's message
+     * @param guidanceOnly true if only tools that don't change records may be used
+     * @param cards gets the cards the tools made, once the model has answered; none when the step limit or the
+     * timeout is reached, as the reply then doesn't mention them
+     * @param request the user's message, which the change sets proposed for it belong to; null proposes nothing
+     * @param toolsRun gets the names of the tools that ran, each once, in order, once the model has answered; not of
+     * calls that failed or were refused
+     * @return the model's answer, or a reply that says the step limit or the timeout was reached
+     * @throws AssistantModelException if the model fails
+     */
+    ModelReply reply(AssistantModelProvider model, String systemPrompt, List<ModelMessage> history, boolean guidanceOnly,
+                     List<AssistantCard> cards, AssistantRequest request, List<String> toolsRun) throws AssistantModelException {
         long deadline = nanoTime() + timeoutNanos
         // the same tools whether or not Guidance only is on, so the prompt cache holds, except the propose tools; the
         // executor refuses the ones that change records. Tools that return student data are left out while the college
@@ -111,11 +132,13 @@ class AssistantToolLoop {
         List<ModelMessage> messages = new ArrayList<>(history)
         AssistantToolExecutor.RoleCache roles = new AssistantToolExecutor.RoleCache()
         List<AssistantCard> made = []
+        Set<String> ran = new LinkedHashSet<>()
         boolean[] answered = [false] as boolean[]
         try {
-            ModelReply reply = answer(model, systemPrompt, messages, tools, guidanceOnly, roles, made, request, deadline, answered)
+            ModelReply reply = answer(model, systemPrompt, messages, tools, guidanceOnly, roles, made, request, ran, deadline, answered)
             if (answered[0]) {
                 cards.addAll(made)
+                toolsRun.addAll(ran)
             }
             return reply
         } finally {
@@ -127,12 +150,16 @@ class AssistantToolLoop {
     }
 
     /**
+     * @param ran gets the names of the tools whose calls neither failed nor were refused
      * @param answered set to true when the model answers
      * @return the model's answer, or a reply that says the step limit or the timeout was reached
      */
     private ModelReply answer(AssistantModelProvider model, String systemPrompt, List<ModelMessage> messages,
                               List<ModelTool> tools, boolean guidanceOnly, AssistantToolExecutor.RoleCache roles,
-                              List<AssistantCard> made, AssistantRequest request, long deadline, boolean[] answered) {
+                              List<AssistantCard> made, AssistantRequest request, Set<String> ran, long deadline,
+                              boolean[] answered) {
+        // what the model wrote next to its tool calls
+        List<String> written = []
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
@@ -142,19 +169,26 @@ class AssistantToolLoop {
             ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
             if (!reply.hasToolCalls()) {
                 answered[0] = true
-                return reply
+                return written ? withText(reply, (written + reply.text).findAll { String it -> it.trim() }.join('\n\n')) : reply
             }
             if (step >= maxSteps) {
                 logger.info("onCourse Assistant reached the limit of {} steps for a message", maxSteps)
                 return new ModelReply(STEP_LIMIT_MSG)
             }
             messages.add(ModelMessage.assistantCallingTools(reply))
+            if (reply.text.trim()) {
+                written.add(reply.text.trim())
+            }
             List<ModelToolResult> results = []
             for (ModelToolCall call : reply.toolCalls) {
                 if (nanoTime() - deadline > 0) {
                     return timedOut()
                 }
-                results.add(executor.execute(call, guidanceOnly, roles, made, request))
+                ModelToolResult result = executor.execute(call, guidanceOnly, roles, made, request)
+                results.add(result)
+                if (!result.error) {
+                    ran.add(call.name)
+                }
             }
             messages.add(ModelMessage.toolResults(results))
             if (nanoTime() - deadline > 0) {
@@ -176,6 +210,11 @@ class AssistantToolLoop {
      */
     void discardProposals(List<AssistantCard> cards) {
         executor.discardProposals(cards)
+    }
+
+    private static ModelReply withText(ModelReply reply, String text) {
+        return new ModelReply(text, reply.stopReason, reply.modelId, reply.inputTokens, reply.outputTokens,
+                reply.cacheReadTokens, reply.cacheWriteTokens, reply.toolCalls, reply.providerContent)
     }
 
     protected long nanoTime() {

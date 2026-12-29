@@ -18,10 +18,12 @@ import groovy.json.JsonSlurper
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
+import ish.oncourse.aql.AqlService
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.PreferenceController
 import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
+import ish.oncourse.server.cayenne.Qualification
 import ish.oncourse.server.cayenne.SystemUser
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 import javax.ws.rs.HttpMethod
+import java.util.regex.Matcher
 
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
@@ -159,7 +162,7 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
     }
 
     /**
-     * Several qualifications match "Fashion Design": the model is told them, to ask the user, and no card is shown.
+     * Several qualifications match "Fashion Design": the model is told to offer them as choices, and no card is shown.
      */
     @Test
     void severalQualificationsAreNeverChosenFor() {
@@ -170,8 +173,9 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
             ModelToolResult result = newCourse('Fashion Design Traineeship', '', true, it, cards)
 
             Assertions.assertTrue(result.error, it)
-            Assertions.assertTrue(result.content.contains('MST40516') && result.content.contains('MST40519'), result.content)
-            Assertions.assertTrue(result.content.contains('Ask the user which one'), result.content)
+            Assertions.assertTrue(result.content.contains('2 qualifications match') && result.content.contains('id in (3, 1)'), result.content)
+            // none is named, so the answer doesn't list them
+            Assertions.assertFalse(result.content.contains('MST4'), result.content)
             Assertions.assertTrue(cards.isEmpty())
         }
     }
@@ -388,6 +392,74 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
                 request('mst40519 please', ['create new traineeship course with Fashion Design qualification', 'The 2019 one']))
         Assertions.assertFalse(picked.error, picked.content)
         Assertions.assertEquals('1', cards[0].prefillValues.qualificationId)
+    }
+
+    /**
+     * The search the model is told to offer finds the qualifications, and the choice the user clicks, sent as their
+     * message, counts as given by them (L-06): by its reference, or by the national code its label starts with.
+     */
+    @Test
+    void clickedChoiceIsPrefilled() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+        String asked = 'create new traineeship course with Fashion Design qualification'
+        String told = newCourse('Fashion Design Traineeship', '', true, 'Fashion Design', cards, false, request(asked)).content
+        AqlService aqlService = injector.getInstance(AqlService)
+        ICayenneService cayenneService = injector.getInstance(ICayenneService)
+        OfferChoicesTool offer = new OfferChoicesTool(cayenneService, aqlService, new CountRecordsTool(cayenneService, aqlService))
+
+        String aql = (told =~ /id in \([\d, ]+\)/).with { Matcher it -> it.find() ? it.group() : null }
+        AssistantLink offered = offer.run([entity: 'Qualification', aql: aql] as Map<String, Object>) as AssistantLink
+
+        List<String> messages = offered.card.choices*.message
+        Assertions.assertEquals(['MST40516 Certificate IV in Fashion Design (qualification 3)',
+                                 'MST40519 Certificate IV in Fashion Design (qualification 1)'], messages)
+        [messages[1], '(qualification 1)', 'qualification 1', 'id:1', 'MST40519'].each { String it ->
+            cards.clear()
+            ModelToolResult picked = newCourse('Fashion Design Traineeship', '', true, it, cards, false, request(messages[1], [asked]))
+            Assertions.assertFalse(picked.error, "${it}: ${picked.content}".toString())
+            Assertions.assertEquals('1', cards[0].prefillValues.qualificationId, it)
+        }
+        // the one the user didn't click is refused, also by its reference
+        ['(qualification 3)', 'id:3', 'MST40516'].each { String it ->
+            Assertions.assertEquals(PrefillNewCourseTool.QUALIFICATION_NOT_GIVEN,
+                    newCourse('Fashion Design Traineeship', '', true, it, cards, false, request(messages[1], [asked])).content, it)
+        }
+    }
+
+    /**
+     * More matches than a choices card shows: the model gets only how many, to ask the user for more detail.
+     */
+    @Test
+    void tooManyQualificationsAreOnlyCounted() {
+        loginAs(ADMIN_ID)
+        (1..PrefillNewCourseTool.MAX_CHOICES + 1).each { int i ->
+            Qualification qualification = cayenneContext.newObject(Qualification)
+            qualification.nationalCode = "TST1000${i}".toString()
+            qualification.title = 'Pottery'
+            qualification.level = 'Certificate III in'
+            qualification.type = getRecordWithId(cayenneContext, Qualification, 1L).type
+            qualification.isCustom = true
+            qualification.isOffered = true
+        }
+        cayenneContext.commitChanges()
+
+        String told = newCourse('Pottery', '', false, 'Pottery', []).content
+
+        Assertions.assertTrue(told.contains('9 qualifications match, too many to choose from'), told)
+        Assertions.assertFalse(told.contains('TST1000') || told.contains(OfferChoicesTool.NAME), told)
+    }
+
+    /**
+     * The model said it had opened the screen: every link tool tells it that only the user's click does.
+     */
+    @Test
+    void resultSaysThatNothingIsOpenYet() {
+        loginAs(ADMIN_ID)
+
+        [newCourse('A course', '', false, '', []), newTemplate('A template', 'Contact', 'Hello', 'Hello', [])].each { ModelToolResult it ->
+            Assertions.assertTrue((data(it).shown as String).endsWith(AssistantLinks.NOT_OPENED), it.content)
+        }
     }
 
     @Test
