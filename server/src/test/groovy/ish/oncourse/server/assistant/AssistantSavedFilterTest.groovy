@@ -17,6 +17,8 @@ import com.google.inject.Provider
 import groovy.transform.CompileStatic
 import ish.DatabaseSetup
 import ish.TestWithDatabase
+import ish.common.types.KeyCode
+import ish.common.types.Mask
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.AuditListener
 import ish.oncourse.server.PreferenceController
@@ -40,6 +42,7 @@ import ish.oncourse.server.assistant.tool.FilterListTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
 import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import ish.oncourse.server.cayenne.ACLAccessKey
+import ish.oncourse.server.cayenne.ACLRole
 import ish.oncourse.server.cayenne.Audit
 import ish.oncourse.server.cayenne.SavedFind
 import ish.oncourse.server.cayenne.SystemUser
@@ -571,6 +574,17 @@ class AssistantSavedFilterTest extends TestWithDatabase {
         config.dataChanges = true
         loginAs(NORA_ID)
         Assertions.assertFalse((filterList.run(input) as AssistantLink).card.canSave)
+
+        // Fiona's role lets her use the assistant only to look things up
+        ObjectContext context = cayenneService.newContext
+        ACLAccessKey assistant = context.newObject(ACLAccessKey)
+        assistant.role = SelectById.query(ACLRole, 10L).selectOne(context)
+        assistant.keycode = KeyCode.ASSISTANT
+        assistant.mask = Mask.VIEW
+        context.commitChanges()
+        loginAs(FIONA_ID)
+        Assertions.assertFalse((filterList.run(input) as AssistantLink).card.canSave)
+        Assertions.assertFalse(tool.maySave('CourseClass'))
     }
 
     private ModelToolResult propose(Long userId, String aql, String name, boolean shared, boolean guidanceOnly,

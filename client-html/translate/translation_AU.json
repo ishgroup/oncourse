@@ -81,7 +81,7 @@
   "all_day": "All day",
   "all_outcomes_final": "All outcomes final",
   "all_records": "All records",
-  "all_users_within_their_existing_permissions": "All users, within their existing permissions",
+  "all_users_whose_role_allows_it_in_user_roles": "All users whose role allows it in Security > User roles, within their existing permissions",
   "allow_student_data_to_be_sent_to_the_ai_model": "Allow student data to be sent to the AI model",
   "allow_students_to_selfselect_on_website": "Allow students to self-select on website",
   "allows_waiting_lists": "Allows Waiting lists",

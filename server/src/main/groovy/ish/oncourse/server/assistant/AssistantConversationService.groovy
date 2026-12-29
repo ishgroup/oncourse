@@ -233,6 +233,7 @@ to click Undo, and never undoes anything itself.'''
     static final Pattern NAMES_COURSE = ~/\(course \d{1,18}\)/
 
     private final PreferenceController preferenceController
+    private final AssistantAccess access
     private final ISystemUserService systemUserService
     private final AssistantModelProvider modelProvider
     private final AssistantConversationStore conversationStore
@@ -263,12 +264,25 @@ to click Undo, and never undoes anything itself.'''
         }
     }
 
-    @Inject
+    /**
+     * With every role at the default level of the assistant's access key: see {@link AssistantAccess#withDefaultRoles}.
+     */
     AssistantConversationService(PreferenceController preferenceController, ISystemUserService systemUserService,
                                  AssistantModelProvider modelProvider, AssistantConversationStore conversationStore,
                                  AssistantRateLimiter rateLimiter, ICayenneService cayenneService,
                                  AssistantToolLoop toolLoop, AssistantUsageService usageService) {
+        this(preferenceController, AssistantAccess.withDefaultRoles(preferenceController), systemUserService,
+                modelProvider, conversationStore, rateLimiter, cayenneService, toolLoop, usageService)
+    }
+
+    @Inject
+    AssistantConversationService(PreferenceController preferenceController, AssistantAccess access,
+                                 ISystemUserService systemUserService,
+                                 AssistantModelProvider modelProvider, AssistantConversationStore conversationStore,
+                                 AssistantRateLimiter rateLimiter, ICayenneService cayenneService,
+                                 AssistantToolLoop toolLoop, AssistantUsageService usageService) {
         this.preferenceController = preferenceController
+        this.access = access
         this.systemUserService = systemUserService
         this.modelProvider = modelProvider
         this.conversationStore = conversationStore
@@ -318,7 +332,8 @@ to click Undo, and never undoes anything itself.'''
             throw new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build())
         }
         // AssistantAvailablePermission refuses the request first
-        if (!preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+        AssistantAccess.Level level = access.levelOf(user)
+        if (!level.available) {
             EntityValidator.throwForbiddenErrorException(null, null, NOT_AVAILABLE_MSG)
         }
         if (StringUtils.isBlank(text)) {
@@ -343,7 +358,7 @@ to click Undo, and never undoes anything itself.'''
                 throw clientError(TOO_MANY_REQUESTS, TOO_MANY_WAITING_MSG)
             }
             try {
-                return answer(user.id, conversation, text, guidanceOnly, page)
+                return answer(user.id, conversation, text, guidanceOnly, !level.mayPropose, page)
             } finally {
                 finishWaiting(user.id)
             }
@@ -380,14 +395,19 @@ to click Undo, and never undoes anything itself.'''
             throw new NotAuthorizedException(Response.status(Response.Status.UNAUTHORIZED).build())
         }
         // AssistantAvailablePermission refuses the request first
-        if (!preferenceController.isAssistantAvailableTo(Boolean.TRUE == user.isAdmin)) {
+        if (!access.isAvailableTo(user)) {
             EntityValidator.throwForbiddenErrorException(null, null, NOT_AVAILABLE_MSG)
         }
         return user
     }
 
+    /**
+     * @param guidanceOnly true if the user turned Guidance only on for this message
+     * @param viewOnly true if the user's role lets them use the assistant only to look things up: then, as with
+     * Guidance only, the model isn't offered the tools that propose changes, and they're refused
+     */
     private Reply answer(Long userId, AssistantConversationStore.Conversation conversation, String text, boolean guidanceOnly,
-                         String page) {
+                         boolean viewOnly, String page) {
         long counted = rateLimiter.acquire(userId)
         if (counted == AssistantRateLimiter.NOT_ACQUIRED) {
             throw clientError(TOO_MANY_REQUESTS, TOO_MANY_MESSAGES_MSG)
@@ -410,7 +430,9 @@ to click Undo, and never undoes anything itself.'''
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
             // what the user wrote before, so a prefill tool can tell what the user gave (L-06). Not the assistant's
             // answers: they are the model's own words
-            reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
+            // the tools of Guidance only, without its note: the user didn't ask for guidance only
+            boolean readOnlyTools = guidanceOnly || viewOnly
+            reply = toolLoop.reply(meter, systemPrompt(readOnlyTools), messages, readOnlyTools, cards,
                     new AssistantRequest(userId, conversation.sessionId, text, conversation.id,
                             conversation.messages.findAll { ModelMessage it -> it.role == ModelMessage.Role.USER }*.text as List<String>))
             parsed = AssistantSuggestions.parse(reply.text)
@@ -542,26 +564,36 @@ to click Undo, and never undoes anything itself.'''
     }
 
     /**
-     * Checks the settings and the user's Admin toggle again after the model answered: the user's own record may be
-     * stale by then. If the toggle can't be read, the user may have lost access meanwhile, so this fails closed and
-     * logs a warning.
+     * Checks the settings and the user's Admin toggle again after the model answered, and their role when the
+     * assistant is open to all users: the user's own record may be stale by then. If they can't be read, the user may
+     * have lost access meanwhile, so this fails closed and logs a warning.
      *
-     * @return true if the assistant is still available to the user; false if it isn't or the toggle can't be read
+     * @return true if the assistant is still available to the user; false if it isn't or the toggle or the role can't
+     * be read
      */
     private boolean isStillAvailableTo(Long userId) {
-        if (preferenceController.isAssistantAvailableTo(false)) {
-            return true
-        }
-        if (!preferenceController.isAssistantAvailableTo(true)) {
+        boolean openToAll = preferenceController.isAssistantAvailableTo(false)
+        if (!openToAll && !preferenceController.isAssistantAvailableTo(true)) {
             return false
         }
         try {
-            return isAdminNow(userId)
+            return openToAll ? isAvailableNow(userId) : isAdminNow(userId)
         } catch (Exception e) {
             // the user may have lost access meanwhile: the reply is still returned, but the conversation isn't kept
-            logger.warn("onCourse Assistant could not read the Admin toggle of user {}, so it didn't record the reply in the conversation", userId, e)
+            logger.warn("onCourse Assistant could not read the Admin toggle or the role of user {}, so it didn't record the reply in the conversation", userId, e)
             return false
         }
+    }
+
+    /**
+     * @return true if the user's Admin toggle or role lets them use the assistant now, read again from the database
+     */
+    protected boolean isAvailableNow(Long userId) {
+        // a new context reads the user, their roles and the roles' access keys from the database
+        SystemUser user = ObjectSelect.query(SystemUser)
+                .where(SystemUser.ID.eq(userId))
+                .selectOne(cayenneService.newReadonlyContext)
+        return access.isAvailableTo(user)
     }
 
     /**

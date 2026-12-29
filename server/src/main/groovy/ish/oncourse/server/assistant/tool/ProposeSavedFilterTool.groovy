@@ -14,6 +14,8 @@ package ish.oncourse.server.assistant.tool
 import com.google.inject.Inject
 import com.google.inject.Singleton
 import groovy.transform.CompileStatic
+import ish.common.types.KeyCode
+import ish.common.types.Mask
 import ish.oncourse.aql.AqlService
 import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.api.function.EntityFunctions
@@ -303,10 +305,12 @@ proposes, and never say the filter was saved.""".toString()
     /**
      * The one check of whether the current user may save filters of the entity's list, for the filter card's Save as
      * filter, the proposal's Confirm and Confirm itself: listing the list's filters, viewing its records (the search
-     * counts them) and saving a filter, as GET and POST /v1/filter and /list/count check them.
+     * counts them) and saving a filter, as GET and POST /v1/filter and /list/count check them. The user's role must
+     * also have Edit on the onCourse Assistant, as saving is a proposal of the assistant.
      */
     boolean maySave(String entity) {
-        return permissionService.hasAccess(filterPath(entity), HttpMethod.GET).successful &&
+        return permissionService.currentUserCan(KeyCode.ASSISTANT, Mask.EDIT) &&
+                permissionService.hasAccess(filterPath(entity), HttpMethod.GET).successful &&
                 permissionService.hasAccess(PermissionServiceFactory.ROOT_API + '/v1/list/count?entity=' + URLEncoder.encode(entity, 'UTF-8'), HttpMethod.GET).successful &&
                 permissionService.hasAccess(filterPath(entity), HttpMethod.POST).successful
     }
