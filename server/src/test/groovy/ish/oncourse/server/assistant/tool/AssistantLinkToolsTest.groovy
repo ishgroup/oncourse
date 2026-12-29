@@ -281,6 +281,49 @@ class AssistantLinkToolsTest extends TestWithDatabase {
     }
 
     /**
+     * The model is told there is no such record, and the user gets no card: every prefilled screen and record link.
+     */
+    @Test
+    void recordsThatDontExistGetNoLink() {
+        loginAs(ADMIN_ID)
+        List<AssistantCard> cards = []
+
+        [
+                ['refund', 'Invoice', '99999999'],
+                ['checkout', 'Contact', '99999999'],
+                ['checkout', 'CourseClass', 'ATT1-NOSUCH'],
+                ['checkout', 'CourseClass', 'id:99999999'],
+                ['checkout', 'Invoice', '99999999'],
+                ['new_class', 'Course', 'NOSUCH'],
+                ['new_class', 'Course', 'id:99999999'],
+                ['new_lead', 'Contact', '99999999'],
+                ['new_prior_learning', 'Contact', '99999999'],
+                ['new_invoice', 'Contact', '99999999'],
+        ].each { List<String> it ->
+            ModelToolResult result = prefill(it[0], it[1], it[2], cards)
+            Assertions.assertTrue(result.error, it.toString())
+            Assertions.assertTrue(result.content.contains("There is no ${it[1]} record ${it[2]}"), "$it: ${result.content}")
+        }
+
+        [
+                ['Contact', '99999999'],
+                ['Course', 'NOSUCH'],
+                ['CourseClass', 'ATT1-NOSUCH'],
+                ['Invoice', '99999999'],
+                ['Enrolment', '99999999'],
+                ['Lead', '99999999'],
+                ['Room', '99999999'],
+                ['Site', '99999999'],
+        ].each { List<String> it ->
+            ModelToolResult result = link(it[0], it[1], cards)
+            Assertions.assertTrue(result.error, it.toString())
+            Assertions.assertTrue(result.content.contains("There is no ${it[0]} record ${it[1]}"), "$it: ${result.content}")
+        }
+
+        Assertions.assertTrue(cards.isEmpty())
+    }
+
+    /**
      * A page note gives the model a class or course by its id, as id:1: the links and the new class screen take it.
      */
     @Test

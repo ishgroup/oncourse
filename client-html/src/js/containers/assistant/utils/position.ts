@@ -44,6 +44,16 @@ type StoredPositions = Partial<Record<AssistantDraggable, AssistantPosition>> & 
 // above the bottom app bar of lists, so it doesn't cover its buttons
 export const DEFAULT_ASSISTANT_POSITION: AssistantPosition = { right: 24, bottom: APP_BAR_HEIGHT + 16 };
 
+// the Save button of a record in the three column view is in the same corner, about 60px high from the app bar with its
+// margin (see EditView): the assistant's button is above it
+export const DEFAULT_ASSISTANT_BUTTON_POSITION: AssistantPosition = {
+  right: DEFAULT_ASSISTANT_POSITION.right,
+  bottom: APP_BAR_HEIGHT + 72
+};
+
+export const getDefaultPosition = (item: AssistantDraggable): AssistantPosition =>
+  (item === "button" ? DEFAULT_ASSISTANT_BUTTON_POSITION : DEFAULT_ASSISTANT_POSITION);
+
 const isPosition = (value: any): value is AssistantPosition =>
   Boolean(value) && Number.isFinite(value.right) && Number.isFinite(value.bottom);
 
@@ -150,7 +160,7 @@ export const clampPosition = (position: AssistantPosition, width: number, height
  */
 export const restingButtonBox = (): Box => {
   const { right, bottom } = clampPosition(
-    getStoredPosition("button") || DEFAULT_ASSISTANT_POSITION,
+    getStoredPosition("button") || DEFAULT_ASSISTANT_BUTTON_POSITION,
     ASSISTANT_BUTTON_SIZE,
     ASSISTANT_BUTTON_SIZE
   );

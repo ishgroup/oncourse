@@ -8,7 +8,7 @@ import {
   AssistantDraggable,
   AssistantPosition,
   clampPosition,
-  DEFAULT_ASSISTANT_POSITION,
+  getDefaultPosition,
   getStoredPosition,
   storePosition
 } from './position';
@@ -51,7 +51,7 @@ export const useDraggable = (
   disabled = false,
   fixedSize: Size = null
 ) => {
-  const [position, setPosition] = useState<AssistantPosition>(() => getStoredPosition(item) || DEFAULT_ASSISTANT_POSITION);
+  const [position, setPosition] = useState<AssistantPosition>(() => getStoredPosition(item) || getDefaultPosition(item));
   const [size, setSize] = useState<Size>(null);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<Drag>(null);

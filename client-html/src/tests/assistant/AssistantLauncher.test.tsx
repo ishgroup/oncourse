@@ -28,7 +28,7 @@ import {
   ASSISTANT_POSITION_STORAGE_KEY
 } from '../../js/containers/assistant/constants';
 import { LINK_WAIT_MS } from '../../js/containers/assistant/utils/links';
-import { DEFAULT_ASSISTANT_POSITION } from '../../js/containers/assistant/utils/position';
+import { DEFAULT_ASSISTANT_BUTTON_POSITION, DEFAULT_ASSISTANT_POSITION } from '../../js/containers/assistant/utils/position';
 import { GET_IS_LOGGED_FULFILLED } from '../../js/containers/preferences/actions';
 import { mockedAPI, TestEntry } from '../TestEntry';
 
@@ -558,8 +558,8 @@ describe("Ask onCourse AI", () => {
       fireEvent.click(button);
 
       const moved = {
-        right: DEFAULT_ASSISTANT_POSITION.right + 100,
-        bottom: DEFAULT_ASSISTANT_POSITION.bottom + 100
+        right: DEFAULT_ASSISTANT_BUTTON_POSITION.right + 100,
+        bottom: DEFAULT_ASSISTANT_BUTTON_POSITION.bottom + 100
       };
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(storedPositions()).toEqual({ button: moved });
@@ -828,8 +828,8 @@ describe("Ask onCourse AI", () => {
 
         // the panel has no size in jsdom, so the collapse ends moved by the button's box from the panel's corner
         const button = {
-          left: 800 - DEFAULT_ASSISTANT_POSITION.right - ASSISTANT_BUTTON_SIZE,
-          top: 600 - DEFAULT_ASSISTANT_POSITION.bottom - ASSISTANT_BUTTON_SIZE
+          left: 800 - DEFAULT_ASSISTANT_BUTTON_POSITION.right - ASSISTANT_BUTTON_SIZE,
+          top: 600 - DEFAULT_ASSISTANT_BUTTON_POSITION.bottom - ASSISTANT_BUTTON_SIZE
         };
         const { keyframes } = panelAnimations()[1];
         expect(keyframes[keyframes.length - 1].transform)
