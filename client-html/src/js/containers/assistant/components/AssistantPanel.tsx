@@ -261,6 +261,8 @@ const useStyles = makeAppStyles()(theme => ({
   body: {
     flex: 1,
     overflowY: "auto",
+    // the messages' offsetTop is measured from here, which the panel's open animation doesn't change
+    position: "relative",
     padding: theme.spacing(2.5),
     display: "flex",
     flexDirection: "column",
@@ -416,6 +418,9 @@ const AssistantPanel = ({
   const restartButtonRef = useRef<HTMLButtonElement>(null);
   const cancelRestartRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // the user's latest message, which the reply to it is scrolled under
+  const lastPromptId = [...messages].reverse().find(message => message.role === "user")?.id;
+  const lastPromptRef = useRef<HTMLDivElement>(null);
   // messages already there when the panel opened don't come in again
   const shownMessages = useRef(new Set(messages.map(message => message.id)));
 
@@ -483,9 +488,18 @@ const AssistantPanel = ({
     }
   }, [messages.length, collapsing]);
 
+  // a reply is shown from its start, with the user's message it answers at the top, so a long one isn't scrolled past;
+  // the user's own message, the wait for the reply and an error are shown at the bottom
   useEffect(() => {
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+    const body = bodyRef.current;
+    if (!body) {
+      return;
+    }
+    const prompt = lastPromptRef.current;
+    if (latest?.role === "assistant" && prompt && !pending && !error) {
+      body.scrollTop = prompt.offsetTop - (parseFloat(getComputedStyle(body).paddingTop) || 0);
+    } else {
+      body.scrollTop = body.scrollHeight;
     }
   }, [messages.length, pending, error]);
 
@@ -707,6 +721,7 @@ const AssistantPanel = ({
                 </div>
               )}
               <div
+                ref={message.id === lastPromptId ? lastPromptRef : undefined}
                 className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
               >
                 {message.text}

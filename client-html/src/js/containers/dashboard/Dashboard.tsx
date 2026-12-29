@@ -52,6 +52,14 @@ class Dashboard extends React.PureComponent<any, any> {
     this.props.checkPermissions();
   }
 
+  componentWillUnmount() {
+    // the dashboard's menu is open beside it; a screen opened in this window, e.g. by a link of the onCourse Assistant,
+    // has no room for it, so it closes, as the menu of a list starts closed
+    if (this.props.drawerOpened) {
+      this.props.closeSwipeableDrawer();
+    }
+  }
+
   render() {
     const {
       classes,
@@ -114,6 +122,7 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
   setPreferencesTheme: (value: ThemeValues) => dispatch(setUserPreference({ key: DASHBOARD_THEME_KEY, value })),
   openConfirm: props => dispatch(showConfirm(props)),
   toggleSwipeableDrawer: () => dispatch(toggleSwipeableDrawer(VARIANTS.persistent)),
+  closeSwipeableDrawer: () => dispatch(toggleSwipeableDrawer(VARIANTS.temporary)),
   checkPermissions: () => {
     dispatch(checkPermissions({ path: "/a/v1/list/plain?entity=Course", method: "GET" }));
     dispatch(checkPermissions({ path: "/a/v1/list/plain?entity=Site", method: "GET" }));

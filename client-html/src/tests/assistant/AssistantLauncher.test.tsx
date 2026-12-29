@@ -982,6 +982,54 @@ describe("Ask onCourse AI", () => {
   });
 });
 
+describe("Scrolling of the assistant's conversation", () => {
+  const PROMPT_TOP = 240;
+  const SCROLL_HEIGHT = 2000;
+  const originalOffsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop");
+
+  beforeEach(() => {
+    // the conversation lives in the shared test store, start each test without one
+    TestStore.dispatch({ type: GET_IS_LOGGED_FULFILLED, payload: false });
+    // jsdom has no layout: the user's message is put where a long conversation would have it
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+      configurable: true,
+      get() {
+        return this.textContent === "Tell me everything" ? PROMPT_TOP : 0;
+      }
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", originalOffsetTop);
+  });
+
+  // what the panel scrolls its conversation to, in order
+  const recordScrolls = (panel: HTMLElement): number[] => {
+    const body = within(panel).getByRole("log").parentElement;
+    const scrolls: number[] = [];
+    Object.defineProperty(body, "scrollHeight", { configurable: true, get: () => SCROLL_HEIGHT });
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => scrolls[scrolls.length - 1] || 0,
+      set: value => scrolls.push(value)
+    });
+    return scrolls;
+  };
+
+  it("shows the user's message at the bottom, then the reply from its start under that message", async () => {
+    const panel = openPanel();
+    const scrolls = recordScrolls(panel);
+    const padding = parseFloat(getComputedStyle(within(panel).getByRole("log").parentElement).paddingTop) || 0;
+
+    fireEvent.change(input(), { target: { value: "Tell me everything" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+
+    await waitFor(() => expect(within(panel).getByText("Mock reply to: Tell me everything")).toBeInTheDocument());
+    expect(scrolls).toContain(SCROLL_HEIGHT);
+    await waitFor(() => expect(scrolls[scrolls.length - 1]).toBe(PROMPT_TOP - padding));
+  });
+});
+
 describe("Feedback on the assistant's replies", () => {
   const FEEDBACK_URL = "/v1/assistant/feedback";
 
@@ -1025,6 +1073,20 @@ describe("Feedback on the assistant's replies", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Not helpful" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Skip" }));
 
+    await waitFor(() => expect(postedFeedback()).toEqual([{ replyId: expect.any(Number), rating: "down" }]));
+    expect(within(panel).getByText("Thanks for your feedback")).toBeInTheDocument();
+    expect(within(panel).queryByRole("textbox", { name: "Comment on this reply" })).not.toBeInTheDocument();
+  });
+
+  it("sends a rating without a comment, as the comment is optional", async () => {
+    const panel = await askAndWaitForReply();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Not helpful" }));
+    const send = within(panel).getByRole("button", { name: "Send comment" });
+    expect(send).toBeEnabled();
+    fireEvent.click(send);
+
+    // the rating was saved when the user rated: an empty comment isn't sent
     await waitFor(() => expect(postedFeedback()).toEqual([{ replyId: expect.any(Number), rating: "down" }]));
     expect(within(panel).getByText("Thanks for your feedback")).toBeInTheDocument();
     expect(within(panel).queryByRole("textbox", { name: "Comment on this reply" })).not.toBeInTheDocument();
