@@ -206,6 +206,13 @@ class AssistantToolLoop {
     }
 
     /**
+     * @return the code of the course or class on the user's page, or null: see {@link AssistantToolExecutor#codeOf}
+     */
+    String codeOf(String entity, String id) {
+        return executor.codeOf(entity, id)
+    }
+
+    /**
      * Drops the change sets of the review cards, e.g. of a reply that isn't recorded.
      */
     void discardProposals(List<AssistantCard> cards) {

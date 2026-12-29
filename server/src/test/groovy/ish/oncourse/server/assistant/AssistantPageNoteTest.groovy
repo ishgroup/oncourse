@@ -49,6 +49,22 @@ class AssistantPageNoteTest {
         Assertions.assertNull(AssistantLinks.invalidReference('Course', 'id:56'))
     }
 
+    /**
+     * The code lets the answer name the class or course; a contact's page is never looked up.
+     */
+    @Test
+    void codeIsNamedWhenItIsKnown() {
+        List<String> asked = []
+        Closure<String> codeOf = { String entity, String id -> asked.add("${entity} ${id}".toString()); 'DaNa-4' }
+
+        Assertions.assertTrue(AssistantConversationService.pageNote('/class/34', 'hi', codeOf)
+                .startsWith("[I'm on the page of the class DaNa-4 (id 34): \"this class\" means this class"))
+        Assertions.assertTrue(AssistantConversationService.pageNote('/course/56', 'hi', codeOf)
+                .startsWith("[I'm on the page of the course DaNa-4 (id 56): "))
+        Assertions.assertEquals(CONTACT_NOTE, AssistantConversationService.pageNote('/contact/12', 'hi', codeOf))
+        Assertions.assertEquals(['CourseClass 34', 'Course 56'], asked)
+    }
+
     @Test
     void onlyARecordPageIsNoted() {
         ['/contact/12?search=x', '/contact/12/', '/class/12/', '/course/12#top',

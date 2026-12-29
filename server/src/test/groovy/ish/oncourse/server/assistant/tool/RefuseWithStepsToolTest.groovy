@@ -172,6 +172,9 @@ class RefuseWithStepsToolTest {
         Assertions.assertNull(tool.refusedOperation(input(RefuseWithStepsTool.SETTINGS)))
         Assertions.assertEquals(new LinkOperation('/v1/list/plain/bulkDelete?entity=Enrolment', 'POST'),
                 tool.refusedOperation(input(RefuseWithStepsTool.DELETION, 'I never delete records.', ' Enrolment ')))
+        // the reference of the record isn't part of it
+        Assertions.assertEquals(new LinkOperation('/v1/list/plain/bulkDelete?entity=Course', 'POST'),
+                tool.refusedOperation(input(RefuseWithStepsTool.DELETION, 'I never delete records.', 'Course HLTAID011&entity=Room')))
         // every other category has its operation
         (RefuseWithStepsTool.CATEGORIES - RefuseWithStepsTool.SETTINGS).each { String category ->
             Assertions.assertNotNull(tool.refusedOperation(input(category, 'I never do that.', 'Contact')), category)

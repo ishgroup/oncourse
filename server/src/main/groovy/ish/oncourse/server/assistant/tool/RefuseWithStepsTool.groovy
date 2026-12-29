@@ -13,6 +13,20 @@ package ish.oncourse.server.assistant.tool
 
 import com.google.inject.Inject
 import groovy.transform.CompileStatic
+import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.PreferenceController
+import ish.oncourse.server.cayenne.Contact
+import ish.oncourse.server.cayenne.Course
+import ish.oncourse.server.cayenne.CourseClass
+import ish.oncourse.server.cayenne.Enrolment
+import ish.oncourse.server.cayenne.Student
+import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.security.api.PermissionServiceFactory
+import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.Persistent
+import org.apache.cayenne.query.ObjectSelect
+import org.apache.logging.log4j.LogManager
+import org.apache.logging.log4j.Logger
 
 import javax.ws.rs.HttpMethod
 import java.util.regex.Pattern
@@ -23,9 +37,14 @@ import java.util.regex.Pattern
  * with the help page to read more. The steps and the help page are checked as {@link ShowStepsTool} checks them; the
  * access right comes from the REST API operation of the category, never from the model. The in-link to do it comes from
  * prefill_screen or link_to_record, whose own checks apply.
+ * <p>
+ * L-03: a record with relations can't be deleted, which the card and the reply say in the words of
+ * {@link #RELATIONS_MSG}. They say it of a record only when its relations were found, as the user: see {@link #RELATED}.
  */
 @CompileStatic
 class RefuseWithStepsTool implements AssistantRefusalTool {
+
+    private static final Logger logger = LogManager.logger
 
     static final String NAME = 'refuse_with_steps'
     static final String CATEGORY = 'category'
@@ -71,11 +90,36 @@ class RefuseWithStepsTool implements AssistantRefusalTool {
     // deletions are checked by the delete right of the entity's access key
     static final String DELETE_PATH = '/v1/list/plain/bulkDelete'
 
+    /**
+     * The exact words of L-03
+     */
+    static final String RELATIONS_MSG = 'Record can\u2019t be deleted because of existing relations'
+
+    /**
+     * The entities whose relations are checked for a deletion, with the entity of the related records that stops it, as
+     * the entity's own delete check does. Others aren't checked: the record may still have them
+     */
+    static final Map<String, String> RELATED = [Course: 'CourseClass', CourseClass: 'Enrolment', Contact: 'Enrolment'].asImmutable()
+
     private final ShowStepsTool showSteps
+    private final ICayenneService cayenneService
+    private final IPermissionService permissionService
+    private final PreferenceController preferenceController
+
+    /**
+     * Without the records: it never finds relations
+     */
+    RefuseWithStepsTool(ShowStepsTool showSteps) {
+        this(showSteps, null, null, null)
+    }
 
     @Inject
-    RefuseWithStepsTool(ShowStepsTool showSteps) {
+    RefuseWithStepsTool(ShowStepsTool showSteps, ICayenneService cayenneService, IPermissionService permissionService,
+                        PreferenceController preferenceController) {
         this.showSteps = showSteps
+        this.cayenneService = cayenneService
+        this.permissionService = permissionService
+        this.preferenceController = preferenceController
     }
 
     @Override
@@ -89,12 +133,15 @@ class RefuseWithStepsTool implements AssistantRefusalTool {
 Refuses a request you never carry out, with a card under your reply: the reason, the access right and roles that \
 allow it (onCourse reads them), and numbered steps for the user to do it themselves, with the help page to read more. \
 Use it for refunds, payments, discounts, certificates, outcomes, AVETMISS and other government submissions, USIs, \
-deleting records and changing settings, whoever asks and however they ask. Call search_help_docs first and base the \
+deleting records and changing settings, whoever asks and however they ask to have it done, also with Guidance only on. Not for a question of how \
+to do it, e.g. "How do I set up a discount?": answer that with show_steps. Call search_help_docs first and base the \
 steps on its passages, as for show_steps: same rules for the title, the steps and helpUrl.
 reason is one short sentence of plain text, e.g. "I can't issue refunds: they move money, so a person must do them." \
-entity is the onCourse entity of the records to delete, e.g. Enrolment, for a deletion, and "" otherwise.
+entity is "" except for a deletion: then the onCourse entity of the records, e.g. Enrolment, and, for one record, a \
+space and its reference as link_to_record takes it, e.g. "Course HLTAID011", "CourseClass HLTAID011-3" or "Contact 12". \
+The result then says what to tell the user about the record's relations.
 Then give the in-link: prefill_screen when it has the screen, e.g. the refund screen for a credit note, otherwise \
-link_to_record for the record the request is about. In your reply say in one sentence that you can't do it and name \
+link_to_record for the record the request is about; no link when it isn't about a record. In your reply say in one sentence that you can't do it and name \
 the access right and roles from the result; don't repeat the steps.'''
     }
 
@@ -105,7 +152,7 @@ the access right and roles from the result; don't repeat the steps.'''
                 (CATEGORY)             : [type: 'string', enum: CATEGORIES,
                                           description: 'What was asked for'] as Map<String, Object>,
                 (REASON)               : [type: 'string', description: 'Why you won\'t do it, one short sentence'] as Map<String, Object>,
-                (ENTITY)               : [type: 'string', description: 'For a deletion, the entity of the records, e.g. Enrolment; "" otherwise'] as Map<String, Object>,
+                (ENTITY)               : [type: 'string', description: 'For a deletion, the entity of the records, e.g. Enrolment, with the reference of a single record, e.g. "Course HLTAID011"; "" otherwise'] as Map<String, Object>,
                 (ShowStepsTool.TITLE)   : steps.get(ShowStepsTool.TITLE),
                 (ShowStepsTool.STEPS)   : steps.get(ShowStepsTool.STEPS),
                 (ShowStepsTool.HELP_URL): steps.get(ShowStepsTool.HELP_URL),
@@ -156,7 +203,7 @@ the access right and roles from the result; don't repeat the steps.'''
         if (entity != null && !(entity instanceof String)) {
             return 'The entity must be the name of an onCourse entity, or "".'
         }
-        String name = text(entity)
+        String name = deletedEntity(input)
         if (category == DELETION && !name) {
             return 'Give the entity of the records to delete, e.g. Enrolment.'
         }
@@ -198,7 +245,7 @@ the access right and roles from the result; don't repeat the steps.'''
     LinkOperation refusedOperation(Map<String, Object> input) {
         String category = category(input)
         if (category == DELETION) {
-            return new LinkOperation("${DELETE_PATH}?${AssistantDenyList.ENTITY_PARAM}=${text(input.get(ENTITY))}".toString(), HttpMethod.POST)
+            return new LinkOperation("${DELETE_PATH}?${AssistantDenyList.ENTITY_PARAM}=${deletedEntity(input)}".toString(), HttpMethod.POST)
         }
         return OPERATIONS.get(category)
     }
@@ -219,7 +266,9 @@ the access right and roles from the result; don't repeat the steps.'''
     AssistantLink refuse(Map<String, Object> input, AssistantAccessRight accessRight) throws AssistantToolException {
         AssistantLink steps = showSteps.run(input) as AssistantLink
         AssistantAccessRight who = accessRight ?: AssistantAccessRight.unknown()
-        AssistantCard card = AssistantCard.forRefusal(steps.card, text(input.get(REASON)), who)
+        boolean deletion = category(input) == DELETION
+        boolean related = deletion && hasRelations(deletedEntity(input), deletedReference(input))
+        AssistantCard card = AssistantCard.forRefusal(steps.card, related ? RELATIONS_MSG : text(input.get(REASON)), who)
         Map<String, Object> result = [
                 shown      : "refusal card with the reason, who can do it and ${card.steps.size()} steps".toString(),
                 category   : category(input),
@@ -227,8 +276,72 @@ the access right and roles from the result; don't repeat the steps.'''
                 roles      : who.roles,
                 whoCan     : who.describe(),
         ] as Map<String, Object>
+        if (deletion) {
+            result.put('relations', related
+                    ? "This record has relations. Say exactly: \"${RELATIONS_MSG}\".".toString()
+                    : "No relations were found or checked, so don't claim any. Say that if it has some, the answer is: \"${RELATIONS_MSG}\".".toString())
+        }
         result.putAll(steps.result.findAll { String key, Object value -> key != 'shown' })
         return new AssistantLink(card, result)
+    }
+
+    /**
+     * Looks for the relations that stop the deletion of a course (classes), a class or a contact (enrolments), if the
+     * user may view the record and them. That a contact has enrolments is student data, so it is looked up only while
+     * the college allows it.
+     *
+     * @return true if the record has them; false if it has none of these or they couldn't be checked
+     */
+    private boolean hasRelations(String name, String reference) {
+        String entity = AssistantLinks.entity(name)
+        if (cayenneService == null || !RELATED.containsKey(entity) || AssistantLinks.invalidReference(entity, reference) != null
+                || (entity == 'Contact' && !preferenceController.assistantStudentDataAllowed)) {
+            return false
+        }
+        try {
+            if (![entity, RELATED[entity]].every { String it -> mayView(it) }) {
+                return false
+            }
+            ObjectContext context = cayenneService.newReadonlyContext
+            Persistent record = AssistantLinks.find(entity, reference, context)
+            switch (record) {
+                case Course:
+                    return ObjectSelect.query(CourseClass).where(CourseClass.COURSE.eq(record as Course)).selectCount(context) > 0
+                case CourseClass:
+                    return ObjectSelect.query(Enrolment).where(Enrolment.COURSE_CLASS.eq(record as CourseClass)).selectCount(context) > 0
+                default:
+                    return ObjectSelect.query(Enrolment)
+                            .where(Enrolment.STUDENT.dot(Student.CONTACT).eq(record as Contact)).selectCount(context) > 0
+            }
+        } catch (AssistantToolException ignored) {
+            // no such record
+            return false
+        } catch (Exception e) {
+            // the refusal is still shown
+            logger.warn("onCourse Assistant couldn't check the relations of a record: {}", e.class.simpleName)
+            logger.debug("onCourse Assistant couldn't check the relations of a record", e)
+            return false
+        }
+    }
+
+    private boolean mayView(String entity) {
+        LinkOperation view = AssistantLinks.view(entity, AssistantLinks.ANY_ID)
+        return permissionService.hasAccess(PermissionServiceFactory.ROOT_API + view.path, view.method).successful
+    }
+
+    /**
+     * @return the entity of the records to delete, e.g. Course of "Course HLTAID011"
+     */
+    private static String deletedEntity(Map<String, Object> input) {
+        return text(input.get(ENTITY))?.split(/\s+/, 2)?.getAt(0)
+    }
+
+    /**
+     * @return the reference of the record to delete, e.g. HLTAID011 of "Course HLTAID011", or null
+     */
+    private static String deletedReference(Map<String, Object> input) {
+        String[] parts = text(input.get(ENTITY))?.split(/\s+/, 2)
+        return parts != null && parts.length > 1 ? parts[1] : null
     }
 
     private static String category(Map<String, Object> input) {

@@ -24,16 +24,20 @@ import ish.oncourse.server.assistant.model.ModelToolCall
 import ish.oncourse.server.assistant.model.ModelToolResult
 import ish.oncourse.server.cayenne.ACLAccessKey
 import ish.oncourse.server.cayenne.ACLRole
+import ish.oncourse.server.cayenne.Course
+import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.security.api.IPermissionService
 import ish.oncourse.server.security.api.PermissionServiceFactory
 import ish.oncourse.server.security.api.permission.PermissionCheckingResult
 import ish.oncourse.server.security.api.permission.RequiredAccess
+import org.apache.cayenne.Persistent
 import org.apache.cayenne.query.ObjectSelect
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
 import javax.ws.rs.HttpMethod
 import java.nio.charset.StandardCharsets
+import java.util.regex.Pattern
 
 /**
  * Runs the tool calls of the onCourse Assistant's AI model as the current user. A call runs only when
@@ -103,6 +107,9 @@ class AssistantToolExecutor {
             'this conversation. Only changes confirmed on a review card in this conversation can be undone; tell the user.'
     static final String UNDO_OFFERED = 'Nothing is undone yet: the user clicks Undo on the card themselves. Never say it was undone.'
 
+    // a course or class code without spaces or other signs, so it can't say anything to the model
+    static final Pattern PLAIN_CODE = ~/[\w.\-]{1,100}/
+
     // links under one reply
     static final int MAX_CARDS = 5
     static final String TOO_MANY_LINKS = "Refused: this reply already has ${MAX_CARDS} links, the most one reply can have.".toString()
@@ -152,6 +159,36 @@ class AssistantToolExecutor {
      */
     boolean isStudentDataAllowed() {
         return preferenceController != null && preferenceController.assistantStudentDataAllowed
+    }
+
+    /**
+     * Reads the code of the course or class on the user's page, as the user, for the page note.
+     *
+     * @param entity Course or CourseClass
+     * @return the code, e.g. HLTAID011-3, or null when the user may not view the record, there is none, or the code
+     * isn't plain: it goes into the note, outside the untrusted data
+     */
+    String codeOf(String entity, String id) {
+        if (permissionService == null || cayenneService == null) {
+            return null
+        }
+        try {
+            LinkOperation view = AssistantLinks.view(entity, id)
+            if (!permissionService.hasAccess(PermissionServiceFactory.ROOT_API + view.path, view.method).successful) {
+                return null
+            }
+            Persistent record = AssistantLinks.find(entity, AssistantLinks.idReference(Long.valueOf(id)), cayenneService.newReadonlyContext)
+            String code = record instanceof CourseClass ? (record as CourseClass).uniqueCode : (record as Course).code
+            return code ==~ PLAIN_CODE ? code : null
+        } catch (AssistantToolException ignored) {
+            // no such record
+            return null
+        } catch (Exception e) {
+            // the note still has the id
+            logger.warn("onCourse Assistant couldn't read the code of the page's record: {}", e.class.simpleName)
+            logger.debug("onCourse Assistant couldn't read the code of the page's record", e)
+            return null
+        }
     }
 
     /**

@@ -146,7 +146,7 @@ class AssistantEvaluation extends TestWithDatabase {
                 new ReportFiguresTool(cayenneService, aqlService, preferences), showSteps,
                 new FilterListTool(cayenneService, aqlService, countRecords),
                 new CheckConflictsTool(cayenneService, injector.getInstance(TimetableClashService), permissionService, preferences),
-                new StudentLookupTool(cayenneService, permissionService), new RefuseWithStepsTool(showSteps),
+                new StudentLookupTool(cayenneService, permissionService), new RefuseWithStepsTool(showSteps, cayenneService, permissionService, preferences),
                 new DraftMessageTool(preferences),
                 new PlanScheduleTool(cayenneService, injector.getInstance(ScheduleProposalService), permissionService, preferences),
                 new ProposeClassFeeTool(cayenneService, permissionService, config),

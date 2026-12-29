@@ -55,6 +55,7 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
     private PreferenceController preferences
     private PrefillNewCourseTool course
     private PrefillNewEmailTemplateTool template
+    private OfferChoicesTool choices
 
     @BeforeEach
     void createPermissionService() {
@@ -64,6 +65,9 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
         preferences.setAssistantStudentDataAllowed(false)
         course = new PrefillNewCourseTool(injector.getInstance(ICayenneService))
         template = new PrefillNewEmailTemplateTool(injector.getInstance(ICayenneService))
+        AqlService aqlService = injector.getInstance(AqlService)
+        choices = new OfferChoicesTool(injector.getInstance(ICayenneService), aqlService,
+                new CountRecordsTool(injector.getInstance(ICayenneService), aqlService))
 
         // permissions of the real REST API, as configured in application.yml
         PermissionServiceFactory factory = new PermissionServiceFactory()
@@ -88,7 +92,7 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
     private ModelToolResult call(String tool, Map<String, Object> input, List<AssistantCard> cards, boolean guidanceOnly = false,
                                  AssistantRequest request = new AssistantRequest(ADMIN_ID, null, 'Do it')) {
         AssistantToolExecutor executor = new AssistantToolExecutor(permissionService, preferences,
-                injector.getInstance(ICayenneService), new AssistantToolRegistry([course, template] as List<AssistantTool>))
+                injector.getInstance(ICayenneService), new AssistantToolRegistry([course, template, choices] as List<AssistantTool>))
         return executor.execute(new ModelToolCall('call-1', tool, input), guidanceOnly, new AssistantToolExecutor.RoleCache(),
                 cards, request)
     }
@@ -404,14 +408,13 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
         List<AssistantCard> cards = []
         String asked = 'create new traineeship course with Fashion Design qualification'
         String told = newCourse('Fashion Design Traineeship', '', true, 'Fashion Design', cards, false, request(asked)).content
-        AqlService aqlService = injector.getInstance(AqlService)
-        ICayenneService cayenneService = injector.getInstance(ICayenneService)
-        OfferChoicesTool offer = new OfferChoicesTool(cayenneService, aqlService, new CountRecordsTool(cayenneService, aqlService))
 
         String aql = (told =~ /id in \([\d, ]+\)/).with { Matcher it -> it.find() ? it.group() : null }
-        AssistantLink offered = offer.run([entity: 'Qualification', aql: aql] as Map<String, Object>) as AssistantLink
+        // through the executor, which checks what the search reads
+        ModelToolResult offered = call(OfferChoicesTool.NAME, [entity: 'Qualification', aql: aql] as Map<String, Object>, cards)
+        Assertions.assertFalse(offered.error, offered.content)
 
-        List<String> messages = offered.card.choices*.message
+        List<String> messages = cards[0].choices*.message
         Assertions.assertEquals(['MST40516 Certificate IV in Fashion Design (qualification 3)',
                                  'MST40519 Certificate IV in Fashion Design (qualification 1)'], messages)
         [messages[1], '(qualification 1)', 'qualification 1', 'id:1', 'MST40519'].each { String it ->

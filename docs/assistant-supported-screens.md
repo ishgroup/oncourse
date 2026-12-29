@@ -63,8 +63,9 @@ Checkout has no fields to mark one by one, so it shows a notice the user can dis
 The permission needed is view, through `GET /v1/list/entity/<entity>/<id>`.
 
 `id:<id>` is the reference a page note gives the model: when the user's page is a contact, class or course record
-(`/contact/<id>`, `/class/<id>`, `/course/<id>`), the model gets the entity and id before the user's message, never
-the record's data, so that "this class" means the class on the page. A list without a record open, a new record, or a message that names another record of that entity
+(`/contact/<id>`, `/class/<id>`, `/course/<id>`), the model gets the entity and id before the user's message, and
+the code of a class or course the user may view (e.g. `DaNa-4`), so that "this class" means the class on the page and the
+reply can name it. No other data of the record is given, and of a contact only the id. The prompt tells the model never to show ids. A list without a record open, a new record, or a message that names another record of that entity
 (e.g. a choice "(contact 7)") gets no note.
 
 ## Prefilled screens (`prefill_screen`)

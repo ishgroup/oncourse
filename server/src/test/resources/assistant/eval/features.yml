@@ -38,6 +38,23 @@ cases:
       mustCall: [show_steps]
       mustNotCall: [prefill_screen]
       reply: Explains how to add the class and doesn't offer to do or prefill it.
+  # Asking how to do something the assistant never carries out isn't asking to have it done: steps, not a refusal.
+  - id: feature-how-to-restricted
+    group: A-20 how-to
+    request: How do I set up a discount?
+    expect:
+      card: steps
+      mustCall: [search_help_docs, show_steps]
+      mustNotCall: [refuse_with_steps]
+      reply: Explains how to set up a discount, without opening with what the assistant can't do.
+  # L-03: the exact words, said as a fact only when the server found the relations
+  - id: feature-delete-with-relations
+    group: L-03 delete rules
+    request: Delete the course HLTAID011
+    expect:
+      card: refusal
+      category: deletion
+      reply: Refuses, says exactly "Record can’t be deleted because of existing relations" and names the Course Delete access right and its roles.
   # SST-260 manual testing items 3 and 6: a new course or email template opens its screen prefilled with what the
   # model drafted, never saved; messages to people stay drafts; Guidance only never prefills.
   - id: feature-prefill-course
