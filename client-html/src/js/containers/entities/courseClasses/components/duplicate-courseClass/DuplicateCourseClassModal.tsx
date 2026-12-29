@@ -58,11 +58,16 @@ interface Props {
   disableClose?: boolean;
   hasZeroWages?: boolean;
   clearCourses?: any;
-  // what a link of the onCourse Assistant prefilled: the days and the parts left out, applied once the sessions load
+  // what a link of the onCourse Assistant prefilled: the days, applied once the sessions load. The parts left out come
+  // in initialValues
   prefill?: AssistantDuplicatePrefill;
+  // the form's initial values, the defaults when left out (redux-form takes it over its config)
+  initialValues?: CourseClassDuplicate & { toDate: string };
 }
 
-const initialValues: CourseClassDuplicate & { toDate: string } = {
+// a dialog the onCourse Assistant prefilled starts from these with the parts the user asked to leave out unticked, so a
+// reset, e.g. after a failed Duplicate, keeps them
+export const DUPLICATE_COURSE_CLASS_INITIAL_VALUES: CourseClassDuplicate & { toDate: string } = {
   classIds: [],
   daysTo: 0,
   toDate: new Date().toISOString(),
@@ -160,26 +165,26 @@ const DuplicateCourseClassModal: React.FunctionComponent<Props & InjectedFormPro
     if (!earliest) {
       return;
     }
-    // a link of the onCourse Assistant prefilled the dialog: the parts the user asked to leave out are unticked, and
-    // the days show as if the user typed them, with the timetable of the copies without those tutors, sites and rooms
-    if (prefill) {
-      Object.keys(prefill.options).forEach(field => dispatch(change(DUPLICATE_COURSE_CLASS_FORM, field, prefill.options[field])));
-    }
-    if (prefill && Number.isInteger(prefill.daysTo) && sessions.length) {
-      const days = prefill.daysTo;
-      const start = addDays(earliest, days);
-      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "daysTo", days));
-      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", start.toISOString()));
-      updateValues(sessions.map(s => ({
-        ...s,
-        start: addDays(new Date(s.start), days).toISOString(),
-        end: addDays(new Date(s.end), days).toISOString(),
-        ...prefill.options.copyTutors === false ? { tutors: [] } : {},
-        ...prefill.options.copySitesAndRooms === false ? { room: null, site: null } : {}
-      })), start);
+    if (!prefill || !sessions.length) {
+      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", earliest.toISOString()));
       return;
     }
-    dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", earliest.toISOString()));
+    // a link of the onCourse Assistant prefilled the dialog: the days show as if the user typed them, with the
+    // timetable of the copies without the tutors, sites and rooms the user asked to leave out (unticked by the form's
+    // initial values). Also after a failed Duplicate, which resets the form and loads the sessions again
+    const days = Number.isInteger(prefill.daysTo) ? prefill.daysTo : 0;
+    const start = addDays(earliest, days);
+    if (days) {
+      dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "daysTo", days));
+    }
+    dispatch(change(DUPLICATE_COURSE_CLASS_FORM, "toDate", start.toISOString()));
+    updateValues(sessions.map(s => ({
+      ...s,
+      start: addDays(new Date(s.start), days).toISOString(),
+      end: addDays(new Date(s.end), days).toISOString(),
+      ...prefill.options.copyTutors === false ? { tutors: [] } : {},
+      ...prefill.options.copySitesAndRooms === false ? { room: null, site: null } : {}
+    })), start);
   }, [earliest]);
 
   // a field a link of the onCourse Assistant prefilled is marked, in this dialog only
@@ -561,7 +566,7 @@ const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
 
 export default reduxForm({
   form: DUPLICATE_COURSE_CLASS_FORM,
-  initialValues
+  initialValues: DUPLICATE_COURSE_CLASS_INITIAL_VALUES
 })(
   connect<any, any, any>(mapStateToProps, mapDispatchToProps)(withStyles(DuplicateCourseClassModal, modalStyles))
 ) as DecoratedComponentClass<CourseClassDuplicate & { toDate: string }, Props>;

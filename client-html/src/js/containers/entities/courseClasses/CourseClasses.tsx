@@ -26,7 +26,7 @@ import { connect } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { FormErrors, getFormInitialValues, getFormValues, initialize } from 'redux-form';
-import { addActionToQueue, checkPermissions, getUserPreferences } from '../../../common/actions';
+import { addActionToQueue, checkPermissions, getUserPreferences, showMessage } from '../../../common/actions';
 import { getCommonPlainRecords } from '../../../common/actions/CommonPlainRecordsActions';
 import { IAction } from '../../../common/actions/IshAction';
 import instantFetchErrorHandler from '../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
@@ -73,7 +73,9 @@ import { createCourseClassAssessment, updateCourseClassAssessment } from './comp
 import { validateAssesmentCreate, validateAssesmentUpdate } from './components/assessments/utils';
 import CourseClassCogWheel from './components/CourseClassCogWheel';
 import CourseClassEditView from './components/CourseClassEditView';
-import DuplicateCourseClassModal from './components/duplicate-courseClass/DuplicateCourseClassModal';
+import DuplicateCourseClassModal, {
+  DUPLICATE_COURSE_CLASS_INITIAL_VALUES
+} from './components/duplicate-courseClass/DuplicateCourseClassModal';
 import { postCourseClassSessions } from './components/timetable/actions';
 import CourseClassTimetableService from './components/timetable/services/CourseClassTimetableService';
 import { postCourseClassTutor, putCourseClassTutor } from './components/tutors/actions';
@@ -511,8 +513,14 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
 
   useEffect(() => {
     if (assistantValues) {
-      setAssistantDuplicate(duplicateFromAssistant(assistantValues));
+      const prefilled = duplicateFromAssistant(assistantValues);
+      setAssistantDuplicate(prefilled);
       dispatch(consumeAssistantPrefillValues());
+      // a link that doesn't name the classes opens only the list: the user is told, and nothing is marked
+      if (!prefilled) {
+        dispatch(clearAssistantPrefill());
+        dispatch(showMessage({ message: $t("assistant_duplicate_not_opened") }));
+      }
     }
   }, [assistantValues]);
 
@@ -732,6 +740,7 @@ const CourseClasses: React.FC<CourseClassesProps> = props => {
           }}
           closeMenu={closeAssistantDuplicate}
           prefill={assistantDuplicate}
+          initialValues={{ ...DUPLICATE_COURSE_CLASS_INITIAL_VALUES, ...assistantDuplicate.options }}
         />
       )}
 
