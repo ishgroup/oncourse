@@ -61,6 +61,7 @@ const getTags = async () => {
 
 const request: EpicUtils.Request = {
   type: GET_SALE_MENU_TAGS,
+  forListView: true,
   getData: () => getTags(),
   processData: ({ tags, checkedChecklists, uncheckedChecklists }) => [
     setListMenuTags(

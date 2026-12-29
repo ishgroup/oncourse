@@ -19,6 +19,7 @@ import {
 
 const request: Request<any, GetRecordsArgs> = {
   type: GET_RECORDS_REQUEST,
+  forListView: true,
   getData: (payload, state) => EntityService.getList(payload, state),
   processData: ([records, searchQuery], state: State, payload) => {
     const {

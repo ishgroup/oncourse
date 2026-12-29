@@ -85,6 +85,7 @@ class AuthenticationApiImpl implements AuthenticationApi {
         new UserDTO().with {
             it.firstName = systemUserService.currentUser?.firstName
             it.lastName = systemUserService.currentUser?.lastName
+            it.admin = systemUserService.currentUser?.isAdmin
             it
         }
         

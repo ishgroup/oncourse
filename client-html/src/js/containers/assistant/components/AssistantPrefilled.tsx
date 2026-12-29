@@ -13,6 +13,7 @@ import React from 'react';
 import { useAppDispatch, useAppSelector } from '../../../common/utils/hooks/redux';
 import { clearAssistantPrefill } from '../actions';
 import { assistantAppearStyle } from '../utils/motion';
+import { assistantColors } from '../utils/styles';
 
 /*
  * Fields that a link of the onCourse Assistant prefilled are marked on the screen it opened, until the user leaves it:
@@ -27,7 +28,7 @@ const useStyles = makeAppStyles()(theme => ({
     borderRadius: 6,
     padding: theme.spacing(0.5, 1),
     margin: theme.spacing(-0.5, -1),
-    backgroundColor: alpha(theme.palette.primary.main, 0.06),
+    backgroundColor: assistantColors(theme).prefilled,
     boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.primary.main, 0.45)}`
   },
   unmarked: {
@@ -37,7 +38,7 @@ const useStyles = makeAppStyles()(theme => ({
     display: "block",
     marginTop: theme.spacing(0.25),
     fontSize: "0.75rem",
-    color: theme.palette.primary.main
+    color: assistantColors(theme).accentText
   },
   notice: {
     ...assistantAppearStyle("top center"),
@@ -51,7 +52,7 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(1),
     padding: theme.spacing(0.5, 0.5, 0.5, 1.5),
     borderRadius: 16,
-    color: theme.palette.primary.main,
+    color: assistantColors(theme).accentText,
     backgroundColor: theme.palette.background.paper,
     boxShadow: `inset 0 0 0 1px ${alpha(theme.palette.primary.main, 0.45)}, 0 2px 6px ${alpha(theme.palette.common.black, 0.08)}`,
     fontSize: "0.8125rem"

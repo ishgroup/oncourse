@@ -11,6 +11,7 @@ import {
   checkAssistantFilterFulfilled,
   clearAssistantPrefill,
   getAssistantConversationFulfilled,
+  resendAssistantMessage,
   restartAssistantConversation,
   restartAssistantConversationFailed,
   restartAssistantConversationFulfilled,
@@ -128,7 +129,53 @@ describe("onCourse Assistant reducer", () => {
 
     expect(state.pending).toBe(false);
     expect(state.error).toBe("Can't answer");
-    expect(state.messages).toHaveLength(1);
+    expect(state.messages).toEqual([expect.objectContaining({ role: "user", text: "hi", notSent: true })]);
+  });
+
+  it("sends a failed message again in its place, with its own Guidance only", () => {
+    const sending = assistantReducer(withExchange(), sendAssistantMessage("Show me how: Cancel a class", true));
+    const failed = assistantReducer(sending, sendAssistantMessageRejected("Can't answer"));
+    // the user went on meanwhile: the failed message stays marked above
+    const other = assistantReducer(assistantReducer(failed, sendAssistantMessage("more")), sendAssistantMessageFulfilled({
+      conversationId: "c1", text: "Sure"
+    }));
+    expect(other.messages.map(m => [m.text, Boolean(m.notSent)])).toEqual([
+      ["hi", false], ["Hello", false], ["Show me how: Cancel a class", true], ["more", false], ["Sure", false]
+    ]);
+
+    const again = resendAssistantMessage(other.messages[2]);
+    expect(again.payload).toEqual(expect.objectContaining({ text: "Show me how: Cancel a class", guidanceOnly: true }));
+    const retry = assistantReducer(other, again);
+    expect(retry.pending).toBe(true);
+    expect(retry.error).toBeNull();
+
+    const answered = assistantReducer(retry, sendAssistantMessageFulfilled({ conversationId: "c1", text: "Here's how" }));
+    expect(answered.messages.map(m => m.text)).toEqual(["hi", "Hello", "more", "Sure", "Show me how: Cancel a class", "Here's how"]);
+    expect(answered.messages.some(m => m.notSent)).toBe(false);
+  });
+
+  it("leaves no failed message when the user types it again", () => {
+    const failed = assistantReducer(assistantReducer(withExchange(), sendAssistantMessage("more")), sendAssistantMessageRejected("Can't answer"));
+    const answered = assistantReducer(assistantReducer(failed, sendAssistantMessage("more")), sendAssistantMessageFulfilled({
+      conversationId: "c1", text: "Sure"
+    }));
+
+    expect(answered.messages.map(m => [m.text, Boolean(m.notSent)])).toEqual([["hi", false], ["Hello", false], ["more", false], ["Sure", false]]);
+  });
+
+  it("keeps the mark of a new conversation when the failed message that has it is sent again later", () => {
+    const waiting = assistantReducer(withExchange(), sendAssistantMessage("more"));
+    const notRecorded = assistantReducer(waiting, sendAssistantMessageFulfilled({ text: "Sure" }));
+    const failed = assistantReducer(assistantReducer(notRecorded, sendAssistantMessage("first")), sendAssistantMessageRejected("Can't answer"));
+    const other = assistantReducer(assistantReducer(failed, sendAssistantMessage("second")), sendAssistantMessageFulfilled({
+      conversationId: "c2", text: "Second reply"
+    }));
+
+    const retry = assistantReducer(other, resendAssistantMessage(other.messages.find(m => m.notSent)));
+
+    expect(retry.messages.map(m => [m.text, Boolean(m.startsNewConversation)])).toEqual([
+      ["hi", false], ["Hello", false], ["more", false], ["Sure", false], ["second", true], ["Second reply", false], ["first", false]
+    ]);
   });
 
   it("marks the second message after a first-ever reply that wasn't recorded", () => {
@@ -150,9 +197,9 @@ describe("onCourse Assistant reducer", () => {
     expect(failed.newConversationNext).toBe(true);
     expect(failed.messages.at(-1).startsNewConversation).toBe(true);
 
-    // the failed message keeps the mark, so the retry below it isn't marked again
+    // the retry takes the place of the failed message, with its mark
     const retry = assistantReducer(failed, sendAssistantMessage("again"));
-    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false]);
+    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true]);
     const answered = assistantReducer(retry, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" }));
     expect(answered.newConversationNext).toBe(false);
 
@@ -160,7 +207,7 @@ describe("onCourse Assistant reducer", () => {
     const failedAgain = assistantReducer(retry, sendAssistantMessageRejected("Can't answer"));
     expect(failedAgain.newConversationNext).toBe(true);
     const third = assistantReducer(failedAgain, sendAssistantMessage("again"));
-    expect(third.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true, false, false]);
+    expect(third.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false, false, false, true]);
     expect(assistantReducer(third, sendAssistantMessageFulfilled({ conversationId: "c2", text: "Hi again" })).newConversationNext).toBe(false);
   });
 
@@ -171,7 +218,7 @@ describe("onCourse Assistant reducer", () => {
 
     const failed = assistantReducer(waiting, sendAssistantMessageRejected("Can't answer"));
     const retry = assistantReducer(failed, sendAssistantMessage("hi"));
-    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false, false]);
+    expect(retry.messages.map(m => Boolean(m.startsNewConversation))).toEqual([false]);
     expect(retry.newConversationNext).toBe(false);
   });
 
@@ -243,6 +290,18 @@ describe("onCourse Assistant reducer", () => {
     expect(loaded.messages.map(m => m.text)).toEqual(["hi", "Hello", "from the other tab", "Sure", "more"]);
     expect(loaded.messages.at(-1)).toBe(failed.messages.at(-1));
     expect(loaded.error).toBe("Can't answer");
+  });
+
+  it("drops a failed message and its error when the server answered it after all", () => {
+    const state = withExchange();
+    const failed = assistantReducer(assistantReducer(state, sendAssistantMessage("more")), sendAssistantMessageRejected("Can't answer"));
+
+    const loaded = assistantReducer(failed, getAssistantConversationFulfilled(
+      { conversationId: "c1", messages: exchanges("hi", "Hello", "more", "Sure") }, failed.revision
+    ));
+
+    expect(loaded.messages.map(m => [m.text, Boolean(m.notSent)])).toEqual([["hi", false], ["Hello", false], ["more", false], ["Sure", false]]);
+    expect(loaded.error).toBeNull();
   });
 
   it("clears the conversation restarted in another tab", () => {

@@ -37,7 +37,7 @@ const useStyles = makeAppStyles()(theme => ({
   label: assistantLabelStyle(theme),
   meta: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     overflowWrap: "anywhere"
   },
   subject: {
@@ -56,7 +56,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   actions: {
     display: "flex",

@@ -35,7 +35,7 @@ const useStyles = makeAppStyles()(theme => ({
     "& th": {
       textAlign: "left",
       fontWeight: 600,
-      color: theme.palette.text.secondary,
+      color: assistantColors(theme).mutedText,
       padding: theme.spacing(0.5, 1, 0.5, 0),
       borderBottom: `1px solid ${theme.palette.divider}`
     },
@@ -51,16 +51,28 @@ const useStyles = makeAppStyles()(theme => ({
   },
   footer: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 
+// the offset at the end of an ISO 8601 time
+const OFFSET = /(?:Z|([+-]\d{2}:\d{2}))$/;
+
 /**
- * @return the time a table is as of, e.g. 18 Nov 2026, 10:42 AM, or the text as it came if it isn't a time
+ * @return the time a card is as of, e.g. 18 Nov 2026, 10:42 AM, or the text as it came if it isn't a time. It is the
+ * server's own time, as in the assistant's replies; where the browser's differs, its offset follows: (UTC+11:00)
  */
 export const formatAsOf = (asOf: string): string => {
-  const date = asOf ? parseISO(asOf) : null;
-  return date && isValid(date) ? format(date, "d MMM yyyy, h:mm a") : asOf || "";
+  const instant = asOf ? parseISO(asOf) : null;
+  if (!instant || !isValid(instant)) {
+    return asOf || "";
+  }
+  const pattern = "d MMM yyyy, h:mm a";
+  const [zone, offset = "+00:00"] = OFFSET.exec(asOf) || [];
+  if (!zone || format(instant, "xxx") === offset) {
+    return format(instant, pattern);
+  }
+  return `${format(parseISO(asOf.slice(0, -zone.length)), pattern)} (UTC${offset === "+00:00" ? "" : offset})`;
 };
 
 interface Props {

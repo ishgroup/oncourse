@@ -14,6 +14,7 @@ import { GET_OUTCOME_TAGS } from "../actions";
 
 const request: EpicUtils.Request<any, never> = {
   type: GET_OUTCOME_TAGS,
+  forListView: true,
   getData: () => TagsService.getTags("Enrolment"),
   processData: tags => {
     const menuTags = getMenuTags(tags, [], null, null, "Enrolment", "enrolment");

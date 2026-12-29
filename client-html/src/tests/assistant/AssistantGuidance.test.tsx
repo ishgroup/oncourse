@@ -3,6 +3,7 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
+import { AssistantCard } from '@api/model';
 import {
   fireEvent, render, screen, waitFor, within
 } from '@testing-library/react';
@@ -11,7 +12,9 @@ import {
   AssistantApiMock,
   MOCK_CANCEL_CLASS_REPLY,
   MOCK_OPEN_PREFERENCES_REPLY,
-  mockCancelClassSteps
+  mockCancelClassSteps,
+  mockRefundCard,
+  mockSchedule
 } from '../../dev/mock/api/assistant/AssistantApiMock';
 import { ASSISTANT_AVAILABLE_KEY } from '../../js/constants/Config';
 import TestStore from '../../js/constants/Store';
@@ -124,6 +127,60 @@ describe("Guidance mode of the onCourse Assistant", () => {
     send("hi");
     await waitFor(() => expect(postedBodies()).toHaveLength(2));
     expect(postedBodies()[1]).toEqual(expect.objectContaining({ text: "hi", guidanceOnly: false }));
+  });
+
+  describe("Show me how on a proposal", () => {
+    const FILTER: AssistantCard = {
+      type: "filter",
+      title: "Classes",
+      entity: "CourseClass",
+      route: "/class",
+      search: "startDateTime > today",
+      explanation: "Classes that start after today",
+      count: 12,
+      prefilledFields: []
+    };
+    const RECORD: AssistantCard = {
+      type: "link", title: "Open Jane Smith", route: "/contact/1", entity: "Contact", entityId: 1, prefilledFields: []
+    };
+
+    const replyWith = (cards: AssistantCard[]) => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(200, {
+        conversationId: "mock-conversation", text: "Here it is.", replyId: 1, cards
+      });
+    };
+
+    const proposals: [string, AssistantCard, string][] = [
+      ["a schedule", mockSchedule(), "create a class of HLTAID011 Provide First Aid with this schedule"],
+      ["a filter", FILTER, "search the Classes list: Classes that start after today"],
+      ["a prefilled screen", mockRefundCard("123"), "Open refund for Invoice 123"]
+    ];
+
+    it.each(proposals)("asks for the steps of %s, with Guidance only for that message", async (name, card, what) => {
+      replyWith([card]);
+      const panel = openPanel();
+      send("Do it");
+
+      fireEvent.click(await within(panel).findByRole("button", { name: "Show me how" }));
+
+      await waitFor(() => expect(postedBodies()).toHaveLength(2));
+      expect(postedBodies()[1]).toEqual(expect.objectContaining({ text: `Show me how: ${what}`, guidanceOnly: true }));
+      expect(within(panel).getByRole("button", { name: "Guidance only" })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("isn't offered for a record, nor while Guidance only is on", async () => {
+      replyWith([RECORD, mockRefundCard("123")]);
+      const panel = openPanel();
+      send("Do it");
+
+      expect(await within(panel).findAllByRole("button", { name: "Show me how" })).toHaveLength(1);
+      expect(within(panel).getAllByText("IN-LINK")).toHaveLength(2);
+
+      fireEvent.click(within(panel).getByRole("button", { name: "Guidance only" }));
+
+      expect(within(panel).queryByRole("button", { name: "Show me how" })).not.toBeInTheDocument();
+      expect(within(panel).getAllByText("IN-LINK")).toHaveLength(2);
+    });
   });
 
   it("keeps Guidance only on after a restart of the chat, and turns it off on logout", async () => {

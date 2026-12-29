@@ -55,6 +55,7 @@ const request: EpicUtils.Request<{
   paymentInPermissions: AccessByPath
 }> = {
   type: GET_CONTACT,
+  forListView: true,
   getData: async (id: number, state) => {
     const contact = await getEntityItemById("Contact", id);
     const [

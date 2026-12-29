@@ -44,7 +44,7 @@ describe("Side effects card of the onCourse Assistant", () => {
     expect(items[1]).toHaveTextContent("up to 12 enrolled students");
     // other keeps its bullet; a message and a website listing get their icons
     expect(items.map(item => item.getAttribute("data-side-effect-type"))).toEqual([null, "message", "website"]);
-    // in the browser's time zone, as the table card shows it
+    // in the server's time zone, as the table card shows it
     expect(region).toHaveTextContent(`Worked out by onCourse from the records as of ${formatAsOf("2026-12-28T10:42:00+11:00")}`);
     // it only informs: nothing to click
     expect(within(region).queryByRole("button")).not.toBeInTheDocument();

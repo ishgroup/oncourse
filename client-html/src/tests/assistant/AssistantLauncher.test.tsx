@@ -240,6 +240,37 @@ describe("Ask onCourse AI", () => {
       await waitFor(() => expect(within(panel).getByText("What is it called?")).toBeInTheDocument());
     });
 
+    it("shows bold text and lists in the replies only, the user's messages as typed", async () => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(200, { conversationId: "c1", text: "**Two** classes:\n- EXCEL-2\n- WHS-1", replyId: 1 });
+      const panel = openPanel();
+      fireEvent.change(input(), { target: { value: "- **which** classes?" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+
+      expect((await within(panel).findAllByRole("listitem")).map(item => item.textContent)).toEqual(["EXCEL-2", "WHS-1"]);
+      expect(within(panel).getByText("Two").tagName).toBe("STRONG");
+      expect(within(panel).getByText("- **which** classes?")).toBeInTheDocument();
+    });
+
+    it("marks a message that couldn't be sent and sends it again", async () => {
+      mockedAPI.api.onPost(MESSAGE_URL).reply(503);
+      const panel = openPanel();
+      fireEvent.change(input(), { target: { value: "hi" } });
+      fireEvent.keyDown(input(), { key: "Enter" });
+      const tryAgain = await within(panel).findByRole("button", { name: "Try again" });
+      expect(tryAgain).toHaveAccessibleDescription("hi");
+      expect(within(panel).getByText("Not sent")).toBeInTheDocument();
+
+      fireEvent.change(input(), { target: { value: "what I type meanwhile" } });
+      mockedAPI.api.onPost(MESSAGE_URL).reply(200, { conversationId: "c1", text: "Hello Ann", replyId: 1 });
+      fireEvent.click(tryAgain);
+
+      await waitFor(() => expect(within(panel).getByText("Hello Ann")).toBeInTheDocument());
+      expect(within(panel).getAllByText("hi")).toHaveLength(1);
+      expect(within(panel).queryByText("Not sent")).not.toBeInTheDocument();
+      expect(within(panel).queryByRole("alert")).not.toBeInTheDocument();
+      expect(input()).toHaveValue("what I type meanwhile");
+    });
+
     it("keeps a message that couldn't be sent and its error when the panel opens again or the tab is shown", async () => {
       mockedAPI.api.onPost(MESSAGE_URL).reply(503);
       openPanel();
@@ -420,6 +451,37 @@ describe("Ask onCourse AI", () => {
       expect(input()).toHaveValue("draft");
     });
 
+    it("keeps the conversation scrolled where it is when a record is opened and closed", async () => {
+      const { rerender } = render(page(false));
+      fireEvent.click(screen.getByRole("button", { name: "Ask onCourse AI" }));
+      const body = screen.getByRole("log").parentElement;
+      const host = document.getElementById(ASSISTANT_HOST_ID);
+
+      // browsers scroll what is moved to its start, jsdom doesn't
+      const { appendChild } = Node.prototype;
+      const append = jest.spyOn(Node.prototype, "appendChild").mockImplementation(function append(child) {
+        const appended = appendChild.call(this, child);
+        if (child === host) {
+          body.scrollTop = 0;
+        }
+        return appended;
+      });
+      body.scrollTop = 1200;
+
+      try {
+        rerender(page(true));
+        expect(editView()).toContainElement(host);
+        expect(body.scrollTop).toBe(1200);
+
+        rerender(page(false));
+        expect(host.parentElement).toBe(document.body);
+        expect(body.scrollTop).toBe(1200);
+        expect(append).toHaveBeenCalledWith(host);
+      } finally {
+        append.mockRestore();
+      }
+    });
+
     it("keeps the panel on the page when the edit view is unmounted while it is open", async () => {
       const { rerender } = render(page(true));
 
@@ -491,7 +553,7 @@ describe("Ask onCourse AI", () => {
       const button = screen.getByRole("button", { name: "Ask onCourse AI" });
 
       fireEvent.pointerDown(button, { clientX: 900, clientY: 600 });
-      fireEvent.pointerMove(button, { clientX: 800, clientY: 500 });
+      fireEvent.pointerMove(button, { clientX: 800, clientY: 500, buttons: 1 });
       fireEvent.pointerUp(button, { clientX: 800, clientY: 500 });
       fireEvent.click(button);
 
@@ -532,12 +594,12 @@ describe("Ask onCourse AI", () => {
       const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
 
       fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
-      fireEvent.pointerMove(title, { clientX: 450, clientY: 280 });
+      fireEvent.pointerMove(title, { clientX: 450, clientY: 280, buttons: 1 });
       fireEvent.pointerUp(title, { clientX: 450, clientY: 280 });
 
       const close = within(panel).getByRole("button", { name: "Close" });
       fireEvent.pointerDown(close, { clientX: 450, clientY: 280 });
-      fireEvent.pointerMove(close, { clientX: 300, clientY: 100 });
+      fireEvent.pointerMove(close, { clientX: 300, clientY: 100, buttons: 1 });
       fireEvent.pointerUp(close, { clientX: 300, clientY: 100 });
 
       const moved = {
@@ -553,9 +615,9 @@ describe("Ask onCourse AI", () => {
       const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
 
       fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
-      fireEvent.pointerMove(title, { clientX: 450, clientY: 280 });
+      fireEvent.pointerMove(title, { clientX: 450, clientY: 280, buttons: 1 });
       fireEvent.lostPointerCapture(title);
-      fireEvent.pointerMove(title, { clientX: 300, clientY: 100 });
+      fireEvent.pointerMove(title, { clientX: 300, clientY: 100, buttons: 1 });
 
       const moved = {
         right: DEFAULT_ASSISTANT_POSITION.right + 50,
@@ -563,6 +625,100 @@ describe("Ask onCourse AI", () => {
       };
       expect(storedPositions()).toEqual({ panel: moved });
       expect(panel).toHaveStyle({ right: `${moved.right}px`, bottom: `${moved.bottom}px` });
+    });
+
+    // the pointer events of an element that captured the pointer come to it, wherever the pointer is
+    const withPointerCapture = (check: (captured: { element: Element; pointerId: number }[]) => void) => {
+      const captured: { element: Element; pointerId: number }[] = [];
+      (Element.prototype as any).setPointerCapture = function setPointerCapture(pointerId: number) {
+        captured.push({ element: this, pointerId });
+      };
+      try {
+        check(captured);
+      } finally {
+        delete (Element.prototype as any).setPointerCapture;
+      }
+    };
+
+    it("follows a quick drag whose first move is outside the header already", () => withPointerCapture(captured => {
+      const panel = openPanel();
+      const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
+
+      fireEvent.pointerDown(title, { clientX: 500, clientY: 300, buttons: 1, pointerId: 7 });
+
+      // captured from the press on, not from the first move over the header
+      expect(captured).toEqual([{ element: title.parentElement, pointerId: 7 }]);
+      const header = captured[0].element;
+      fireEvent.pointerMove(header, { clientX: 300, clientY: 200, buttons: 1, pointerId: 7 });
+      fireEvent.pointerUp(header, { clientX: 300, clientY: 200, pointerId: 7 });
+
+      expect(storedPositions()).toEqual({
+        panel: { right: DEFAULT_ASSISTANT_POSITION.right + 200, bottom: DEFAULT_ASSISTANT_POSITION.bottom + 100 }
+      });
+    }));
+
+    it("doesn't follow a pointer without a pressed button when the release was missed", () => {
+      const panel = openPanel();
+      const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
+      const { right, bottom } = panel.style;
+
+      fireEvent.pointerDown(title, { clientX: 500, clientY: 300, buttons: 1 });
+      // the release never came to the header, then the pointer passes over it
+      fireEvent.pointerMove(title, { clientX: 300, clientY: 200, buttons: 0 });
+      fireEvent.pointerMove(title, { clientX: 250, clientY: 150, buttons: 1 });
+
+      expect(panel.style.right).toBe(right);
+      expect(panel.style.bottom).toBe(bottom);
+      expect(storedPositions()).toBeNull();
+    });
+
+    it("doesn't resize the panel with a pointer without a pressed button when the release was missed", () => {
+      const panel = openPanel();
+      const handle = panel.querySelector("[data-resize-handle='left']");
+
+      fireEvent.pointerDown(handle, { clientX: 500, clientY: 300, buttons: 1 });
+      fireEvent.pointerMove(handle, { clientX: 100, clientY: 300, buttons: 0 });
+      fireEvent.pointerMove(handle, { clientX: 50, clientY: 300, buttons: 1 });
+
+      expect(panel.style.width).toBe("");
+      expect(storedPositions()).toBeNull();
+    });
+
+    describe("with the Larger size", () => {
+      const compactPosition = {
+        right: `${DEFAULT_ASSISTANT_POSITION.right}px`, bottom: `${DEFAULT_ASSISTANT_POSITION.bottom}px`
+      };
+
+      it("goes back to where it was with the Compact size, also when it is opened again meanwhile", async () => {
+        const panel = openPanel();
+        expect(panel).toHaveStyle(compactPosition);
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Larger size" }));
+        // moved down to stay inside jsdom's window, 1024 x 768
+        expect(panel).toHaveStyle({ bottom: `${ASSISTANT_EDGE_MARGIN}px` });
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ask onCourse AI" }));
+        const opened = screen.getByRole("dialog", { name: /onCourse Assistant/ });
+        fireEvent.click(within(opened).getByRole("button", { name: "Compact size" }));
+
+        expect(opened).toHaveStyle(compactPosition);
+      });
+
+      it("stays where the user dragged it with the Compact size", () => {
+        const panel = openPanel();
+        fireEvent.click(within(panel).getByRole("button", { name: "Larger size" }));
+
+        const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
+        fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
+        fireEvent.pointerMove(title, { clientX: 400, clientY: 300, buttons: 1 });
+        fireEvent.pointerUp(title, { clientX: 400, clientY: 300 });
+        fireEvent.click(within(panel).getByRole("button", { name: "Compact size" }));
+
+        expect(panel).toHaveStyle({
+          right: `${DEFAULT_ASSISTANT_POSITION.right + 100}px`, bottom: `${ASSISTANT_EDGE_MARGIN}px`
+        });
+      });
     });
 
     describe("while the panel collapses", () => {
@@ -580,7 +736,7 @@ describe("Ask onCourse AI", () => {
         const title = within(panel).getByRole("heading", { name: /onCourse Assistant/ });
 
         fireEvent.pointerDown(title, { clientX: 500, clientY: 300 });
-        fireEvent.pointerMove(title, { clientX: 450, clientY: 280 });
+        fireEvent.pointerMove(title, { clientX: 450, clientY: 280, buttons: 1 });
         fireEvent.keyDown(input(), { key: "Escape" });
 
         const moved = {
@@ -594,7 +750,7 @@ describe("Ask onCourse AI", () => {
         act(() => {
           TestStore.dispatch(setAssistantOpen(true));
         });
-        fireEvent.pointerMove(title, { clientX: 300, clientY: 100 });
+        fireEvent.pointerMove(title, { clientX: 300, clientY: 100, buttons: 1 });
 
         expect(panel).toHaveStyle({ right: `${moved.right}px`, bottom: `${moved.bottom}px` });
       });

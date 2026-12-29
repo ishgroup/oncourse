@@ -5,7 +5,7 @@
 
 import React, { Dispatch, useEffect } from 'react';
 import { connect } from 'react-redux';
-import { clearListState, getFilters } from '../../../common/components/list-view/actions';
+import { getFilters } from '../../../common/components/list-view/actions';
 import ListView from '../../../common/components/list-view/ListView';
 import { FilterGroup, FindRelatedItem } from '../../../model/common/ListView';
 import MessageEditView from './components/MessageEditView';
@@ -14,7 +14,6 @@ import MessagesCogwheelActions from './components/MessagesCogwheelActions';
 interface MessagesProps {
   onInit?: () => void;
   getFilters?: () => void;
-  clearListState?: () => void;
   onDelete?: (id: string) => void;
 }
 
@@ -45,15 +44,11 @@ const primaryColumnCondition = row => row["recipientsString"] || "No recipients"
 
 const Messages: React.FC<MessagesProps> = props => {
   const {
-    getFilters,
-    clearListState
+    getFilters
   } = props;
 
   useEffect(() => {
     getFilters();
-    return () => {
-      clearListState();
-    };
   }, []);
 
   return (
@@ -78,8 +73,7 @@ const Messages: React.FC<MessagesProps> = props => {
 };
 
 const mapDispatchToProps = (dispatch: Dispatch<any>) => ({
-  getFilters: () => dispatch(getFilters("Message")),
-  clearListState: () => dispatch(clearListState())
+  getFilters: () => dispatch(getFilters("Message"))
 });
 
 export default connect<any, any, any>(null, mapDispatchToProps)(Messages);

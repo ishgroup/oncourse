@@ -14,6 +14,7 @@ import { assistantAppearStyle } from '../utils/motion';
 import {
   assistantButtonStyles,
   assistantCardStyle,
+  assistantColors,
   assistantLabelStyle,
   assistantLinkStyle,
   assistantTitleStyle
@@ -42,18 +43,18 @@ const useStyles = makeAppStyles()(theme => ({
   },
   readMore: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   helpLink: assistantLinkStyle(theme),
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   refusal: {
     borderColor: alpha(theme.palette.error.main, 0.35)
   },
   refusalLabel: {
-    color: theme.palette.error.main
+    color: assistantColors(theme).error
   },
   reason: {
     margin: 0,
@@ -64,7 +65,7 @@ const useStyles = makeAppStyles()(theme => ({
   whoCan: {
     fontSize: "0.8125rem",
     lineHeight: 1.5,
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     overflowWrap: "anywhere"
   },
   actions: {

@@ -18,15 +18,31 @@ let host: HTMLDivElement = null;
 // the open full screen edit views, the last one is on top
 const slots: HTMLElement[] = [];
 
+/**
+ * @return the function that scrolls everything scrolled in the host back to where it is now
+ */
+const keepScroll = () => {
+  const scrolled = Array.from(host.querySelectorAll("*"))
+    .filter(element => element.scrollTop || element.scrollLeft)
+    .map(element => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+  return () => scrolled.forEach(({ element, top, left }) => {
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  });
+};
+
 const placeHost = () => {
   // a slot already taken off the page with its edit view, before its cleanup has run, can't show the host
   const target = slots.filter(slot => slot.isConnected).pop() || document.body;
 
   if (!host.isConnected || host.parentElement !== target) {
-    // moving an element blurs what is focused in it, typing in the panel continues
+    // moving an element blurs what is focused in it and scrolls it to its start: typing in the panel continues, and
+    // the conversation stays where the user reads it, e.g. at the steps whose link they followed
     const focused = host.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const restoreScroll = keepScroll();
     target.appendChild(host);
-    focused?.focus();
+    focused?.focus({ preventScroll: true });
+    restoreScroll();
   }
 
   // a modal opened while the host was in the body has hidden it with the rest of the page

@@ -11,6 +11,7 @@ import { makeAppStyles } from 'ish-ui';
 import React, { useImperativeHandle, useRef } from 'react';
 import { ASSISTANT_BUTTON_ID, ASSISTANT_BUTTON_SIZE } from '../constants';
 import { ASSISTANT_EASING_IN } from '../utils/motion';
+import { assistantColors } from '../utils/styles';
 import { useDraggable } from '../utils/useDraggable';
 
 const LABEL_CLASS = "assistant-button-label";
@@ -33,8 +34,8 @@ const useStyles = makeAppStyles()(theme => ({
     borderRadius: 10,
     textTransform: "none",
     fontWeight: 600,
-    backgroundColor: theme.palette.primary.main,
-    color: theme.palette.primary.contrastText,
+    backgroundColor: assistantColors(theme).accent,
+    color: assistantColors(theme).accentContrast,
     boxShadow: `0 4px 12px ${alpha(theme.palette.primary.main, 0.35)}`,
     // it can be dragged, also with a finger
     cursor: "grab",
@@ -51,7 +52,7 @@ const useStyles = makeAppStyles()(theme => ({
       }
     },
     "&:hover": {
-      backgroundColor: theme.palette.primary.dark
+      backgroundColor: assistantColors(theme).accentHover
     },
     "@media (prefers-reduced-motion: reduce)": {
       transition: "none",

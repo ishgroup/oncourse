@@ -10,7 +10,7 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import MeetingRoomRoundedIcon from '@mui/icons-material/MeetingRoomRounded';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
-import { assistantInlineIconStyle } from '../utils/styles';
+import { assistantColors, assistantInlineIconStyle } from '../utils/styles';
 
 const useStyles = makeAppStyles()(theme => ({
   // a side effect with an icon in place of its bullet: 📅 a date move, 🏫 the bookings kept, 🌐 a website listing,
@@ -24,7 +24,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   sideEffectIcon: {
     ...assistantInlineIconStyle,
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 

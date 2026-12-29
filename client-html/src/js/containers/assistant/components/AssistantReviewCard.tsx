@@ -56,7 +56,7 @@ const useStyles = makeAppStyles()(theme => ({
       borderBottom: `1px solid ${assistantColors(theme).proposalDivider}`
     },
     "& th, & tbody td:first-of-type, & tbody td:nth-of-type(2)": {
-      color: theme.palette.text.secondary
+      color: assistantColors(theme).mutedText
     },
     "& th": {
       fontWeight: 600
@@ -66,7 +66,7 @@ const useStyles = makeAppStyles()(theme => ({
     }
   },
   before: {
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     textDecoration: "line-through"
   },
   // keeps the line breaks of a value, e.g. the whole text of a plain email an automation sends, so it reads as sent
@@ -87,7 +87,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   rowStatusOk: assistantSuccessStyle(theme),
   rowStatusClash: {
-    color: theme.palette.error.main
+    color: assistantColors(theme).error
   },
   rowStatusIcon: {
     fontSize: "1.1em"
@@ -125,7 +125,7 @@ const useStyles = makeAppStyles()(theme => ({
     overflowWrap: "anywhere"
   },
   problems: {
-    color: theme.palette.error.main
+    color: assistantColors(theme).error
   },
   status: {
     display: "flex",
@@ -144,12 +144,12 @@ const useStyles = makeAppStyles()(theme => ({
     margin: 0,
     fontSize: "0.8125rem",
     lineHeight: 1.5,
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   noteIcon: assistantInlineIconStyle,
   error: {
     fontSize: "0.8125rem",
-    color: theme.palette.error.main
+    color: assistantColors(theme).error
   },
   actions: {
     display: "flex",
