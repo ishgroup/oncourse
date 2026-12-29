@@ -19,11 +19,11 @@ import {
   ResizableWrapper,
   ShowConfirmCaller
 } from 'ish-ui';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
 import { useLocation, useNavigate, useParams, useResolvedPath } from 'react-router-dom';
 import { Dispatch } from 'redux';
-import { getFormSyncErrors, initialize, isDirty, isInvalid, reset, submit } from 'redux-form';
+import { destroy, getFormSyncErrors, initialize, isDirty, isInvalid, reset, submit } from 'redux-form';
 import { withStyles } from 'tss-react/mui';
 import {
   LIST_MAIN_CONTENT_DEFAULT_WIDTH,
@@ -53,11 +53,13 @@ import { closeConfirm, getScripts, getUserPreferences, setUserPreference, showCo
 import { IAction } from '../../actions/IshAction';
 import { UserPreferencesState } from '../../reducers/userPreferencesReducer';
 import { getEntityDisplayName } from '../../utils/getEntityDisplayName';
+import { useAppDispatch } from '../../utils/hooks/redux';
 import { onSubmitFail } from '../../utils/highlightFormErrors';
 import { pushGTMEvent } from '../google-tag-manager/actions';
 import { GAEventTypes } from '../google-tag-manager/services/GoogleAnalyticsService';
 import LoadingIndicator from '../progress/LoadingIndicator';
 import {
+  clearListState,
   deleteCustomFilter,
   findRelatedByFilter,
   getRecords,
@@ -1170,7 +1172,7 @@ const mergeProps = (stateToProps, dispatchToProps, ownProps) => {
   };
 };
 
-export default connect(
+const ConnectedListView = connect(
   mapStateToProps,
   mapDispatchToProps,
   mergeProps)(
@@ -1185,3 +1187,26 @@ export default connect(
     overflow: "hidden"
   }
 })) as React.FC<Props>;
+
+/**
+ * All list views share one list state and one edit view form in the store, so a list that replaces another one in the
+ * same window (back or forward, a link of the onCourse Assistant) starts from an empty state, as after a page load.
+ *
+ * The state is cleared before the list view is rendered at all: rendered with the filters and tags of the previous list,
+ * its first effects would take them for its own. The requests of the previous list still on their way are dropped with
+ * it, see forListView in EpicUtils. The screen's own effects run after this one, so what they request or set stays.
+ */
+const ListViewWithOwnState: React.FC<Props> = props => {
+  const dispatch = useAppDispatch();
+  const [cleared, setCleared] = useState(false);
+
+  useLayoutEffect(() => {
+    dispatch(clearListState());
+    dispatch(destroy(LIST_EDIT_VIEW_FORM_NAME));
+    setCleared(true);
+  }, []);
+
+  return cleared ? <ConnectedListView {...props} /> : null;
+};
+
+export default ListViewWithOwnState;

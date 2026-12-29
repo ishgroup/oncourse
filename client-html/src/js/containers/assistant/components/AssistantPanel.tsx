@@ -25,6 +25,7 @@ import {
   cancelAssistantChangeSet,
   checkAssistantChangeSet,
   confirmAssistantChangeSet,
+  resendAssistantMessage,
   restartAssistantConversation,
   sendAssistantMessage,
   setAssistantGuidanceOnly,
@@ -35,6 +36,7 @@ import {
   ASSISTANT_MAX_TEXT,
   ASSISTANT_PANEL_HEIGHT,
   ASSISTANT_PANEL_ID,
+  ASSISTANT_PANEL_MIN_HEIGHT,
   ASSISTANT_PANEL_TITLE_ID,
   ASSISTANT_PANEL_WIDTH,
   ASSISTANT_SUGGESTIONS
@@ -56,7 +58,8 @@ import {
 import {
   assistantButtonStyles,
   assistantChipStyle,
-  assistantColors
+  assistantColors,
+  assistantInputStyle
 } from '../utils/styles';
 import { useDraggable } from '../utils/useDraggable';
 import { ASSISTANT_RESIZE_CURSORS, ASSISTANT_RESIZE_HANDLES, AssistantResizeHandle, useResizable } from '../utils/useResizable';
@@ -65,7 +68,8 @@ import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
-import AssistantLinkCard from './AssistantLinkCard';
+import AssistantLinkCard, { isPrefilledLink } from './AssistantLinkCard';
+import AssistantReplyText from './AssistantReplyText';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantScheduleCard from './AssistantScheduleCard';
 import AssistantSideEffectsCard from './AssistantSideEffectsCard';
@@ -121,6 +125,19 @@ const requestOf = (messages: AssistantChatMessage[], reply: AssistantChatMessage
   return "";
 };
 
+/**
+ * @return what to show how to do for a schedule card: the sessions stay in the reply above, so the course is enough
+ */
+const showScheduleText = ({ title, schedule }: AssistantCard): string => $t("assistant_show_schedule", [
+  [schedule?.courseCode, schedule?.courseName].filter(Boolean).join(" ") || title || ""
+]);
+
+/**
+ * @return what to show how to do for a filter card: the list, and what the search finds
+ */
+const showFilterText = ({ title, entity, explanation }: AssistantCard): string =>
+  [$t("assistant_show_filter", [title || entity]), explanation].filter(Boolean).join(": ");
+
 // an arrow into the bottom right corner, as in the mock's header; turned around, an arrow out of it
 const DockIcon = (props: SvgIconProps) => (
   <SvgIcon {...props}>
@@ -175,7 +192,9 @@ const useStyles = makeAppStyles()(theme => ({
     // the size the user resized it to comes inline, see useResizable
     width: ASSISTANT_PANEL_WIDTH,
     maxWidth: `calc(100vw - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
-    height: `min(${ASSISTANT_PANEL_HEIGHT}px, calc(100vh - ${APP_BAR_HEIGHT + 48}px))`,
+    // under the app bar with its buttons, e.g. Save and Close of an edit view, and above the bottom app bar of lists; a
+    // short window keeps the panel usable and lets it cover them
+    height: `min(${ASSISTANT_PANEL_HEIGHT}px, max(${ASSISTANT_PANEL_MIN_HEIGHT}px, 100vh - ${2 * APP_BAR_HEIGHT + 16 + ASSISTANT_EDGE_MARGIN}px))`,
     maxHeight: `calc(100vh - ${2 * ASSISTANT_EDGE_MARGIN}px)`,
     display: "flex",
     flexDirection: "column",
@@ -184,6 +203,8 @@ const useStyles = makeAppStyles()(theme => ({
     zIndex: theme.zIndex.appBar + 1,
     borderRadius: 12,
     backgroundColor: theme.palette.background.paper,
+    // without the lighter tint of raised papers in the dark theme: the assistant's colours are chosen for the paper's own
+    backgroundImage: "none",
     border: `1px solid ${alpha(theme.palette.text.primary, 0.06)}`,
     boxShadow: `0 12px 32px ${alpha(theme.palette.common.black, 0.12)}, 0 2px 6px ${alpha(theme.palette.common.black, 0.06)}`,
     [theme.breakpoints.down("sm")]: {
@@ -203,9 +224,9 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: theme.spacing(1),
+    gap: theme.spacing(0.75),
     minHeight: 56,
-    padding: theme.spacing(1, 1.5, 1, 2.5),
+    padding: theme.spacing(1, 1, 1, 2),
     borderBottom: `1px solid ${theme.palette.divider}`
   },
   // above the resize handles in the panel's corners, so a click anywhere on a button reaches it
@@ -214,11 +235,14 @@ const useStyles = makeAppStyles()(theme => ({
     zIndex: 3,
     display: "flex",
     alignItems: "center",
-    flexShrink: 0,
+    // narrowed before the title, down to the smallest Guidance only switch
+    flexShrink: 1000,
+    minWidth: 0,
     gap: theme.spacing(0.25)
   },
   headerButton: {
-    color: theme.palette.text.secondary
+    flexShrink: 0,
+    color: assistantColors(theme).mutedText
   },
   // turned around: an arrow out of the corner
   enlargeIcon: {
@@ -227,9 +251,20 @@ const useStyles = makeAppStyles()(theme => ({
   // the Guidance only switch, highlighted while it is on
   guidanceOnly: {
     height: 26,
+    minWidth: 72,
     marginRight: theme.spacing(0.5),
     fontSize: "0.75rem",
     fontWeight: 600
+  },
+  guidanceOnlyOn: {
+    "&, &:hover, &.Mui-focusVisible": {
+      color: assistantColors(theme).accentContrast,
+      backgroundColor: assistantColors(theme).accent,
+      border: `1px solid ${assistantColors(theme).accentLine}`
+    },
+    "&:hover, &.Mui-focusVisible": {
+      backgroundColor: assistantColors(theme).accentHover
+    }
   },
   // the panel is moved by its header, also with a finger
   draggableHeader: {
@@ -244,19 +279,19 @@ const useStyles = makeAppStyles()(theme => ({
     pointerEvents: "none"
   },
   appear: assistantAppearStyle(),
-  // shortened when the panel is narrow, so the buttons keep their place
+  // whole at the panel's own width; shortened last when the panel is narrower
   title: {
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "1.0625rem",
+    fontSize: "1rem",
     fontWeight: 600,
     color: theme.palette.text.primary
   },
   sparkle: {
     color: assistantColors(theme).accent,
-    marginRight: theme.spacing(1)
+    marginRight: theme.spacing(0.75)
   },
   body: {
     flex: 1,
@@ -294,6 +329,19 @@ const useStyles = makeAppStyles()(theme => ({
     backgroundColor: assistantColors(theme).accent,
     fontWeight: 500
   },
+  // under the user's message that wasn't sent
+  notSent: {
+    alignSelf: "flex-end",
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(-0.75),
+    fontSize: "0.75rem",
+    color: assistantColors(theme).error
+  },
+  tryAgain: {
+    height: 28
+  },
   // links under a reply
   cards: {
     display: "flex",
@@ -330,7 +378,7 @@ const useStyles = makeAppStyles()(theme => ({
     marginTop: theme.spacing(0.5),
     fontSize: "0.8125rem",
     lineHeight: 1.5,
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   confirmButtons: {
     display: "flex",
@@ -343,7 +391,7 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "center",
     gap: theme.spacing(1),
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     fontSize: "0.75rem",
     textAlign: "center",
     "&::before, &::after": {
@@ -355,10 +403,13 @@ const useStyles = makeAppStyles()(theme => ({
   status: {
     display: "block",
     fontStyle: "italic",
-    color: theme.palette.text.secondary,
+    color: assistantColors(theme).mutedText,
     fontSize: "0.875rem"
   },
   working: assistantWorkingStyle,
+  error: {
+    color: assistantColors(theme).error
+  },
   footer: {
     display: "flex",
     alignItems: "flex-end",
@@ -367,6 +418,7 @@ const useStyles = makeAppStyles()(theme => ({
     borderTop: `1px solid ${theme.palette.divider}`
   },
   input: {
+    ...assistantInputStyle(theme),
     "& .MuiOutlinedInput-root": {
       borderRadius: 8,
       fontSize: "0.9rem",
@@ -534,11 +586,20 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
-  const showMeHow = (card: AssistantCard) => {
+  // the failed message goes, and what the user is typing stays
+  const tryAgain = (message: AssistantChatMessage) => {
     if (busy) {
       return;
     }
-    dispatch(assistantShowMeHow(card.title || $t("assistant_review")));
+    dispatch(resendAssistantMessage(message));
+    inputRef.current?.focus();
+  };
+
+  const showMeHow = (what: string) => {
+    if (busy) {
+      return;
+    }
+    dispatch(assistantShowMeHow(what));
     inputRef.current?.focus();
   };
 
@@ -618,7 +679,7 @@ const AssistantPanel = ({
             onClick={() => dispatch(setAssistantGuidanceOnly(!guidanceOnly))}
             aria-pressed={guidanceOnly}
             title={$t("assistant_guidance_only_hint")}
-            className={classes.guidanceOnly}
+            className={clsx(classes.guidanceOnly, guidanceOnly && classes.guidanceOnlyOn)}
           />
           {/* the panel takes the whole width of a narrow window, which has no other size */}
           {!fullWidth && (
@@ -721,11 +782,28 @@ const AssistantPanel = ({
                 </div>
               )}
               <div
+                id={message.id}
                 ref={message.id === lastPromptId ? lastPromptRef : undefined}
                 className={clsx(bubbleClass(message.role), !shownMessages.current.has(message.id) && appearClass(message.role))}
               >
-                {message.text}
+                {message.role === "assistant" ? <AssistantReplyText text={message.text} /> : message.text}
               </div>
+              {message.notSent && (
+                <div className={classes.notSent}>
+                  {$t("assistant_not_sent")}
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    disabled={busy}
+                    onClick={() => tryAgain(message)}
+                    aria-describedby={message.id}
+                    className={clsx(classes.tertiaryButton, classes.tryAgain)}
+                  >
+                    {$t("try_again")}
+                  </Button>
+                </div>
+              )}
               {message.cards?.filter(isStepsCard).map((card, index) => (
                 <AssistantStepsCard
                   key={`steps-${index}`}
@@ -756,6 +834,8 @@ const AssistantPanel = ({
                   disabled={busy}
                   // saving is proposed on a review card, which Guidance only never shows
                   onSave={guidanceOnly ? undefined : choose}
+                  // with Guidance only on, the reply explains it already
+                  onShowMeHow={guidanceOnly ? undefined : () => showMeHow(showFilterText(card))}
                 />
               ))}
               {message.cards?.filter(isConflictsCard).map((card, index) => (
@@ -770,6 +850,8 @@ const AssistantPanel = ({
                   key={`schedule-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  disabled={busy}
+                  onShowMeHow={guidanceOnly ? undefined : () => showMeHow(showScheduleText(card))}
                 />
               ))}
               {message.cards?.filter(isTableCard).map((card, index) => (
@@ -807,7 +889,7 @@ const AssistantPanel = ({
                   onConfirm={() => dispatch(confirmAssistantChangeSet(card.changeSetId))}
                   onCheckAgain={() => dispatch(checkAssistantChangeSet(card.changeSetId))}
                   onEdit={() => editRequest(message)}
-                  onShowMeHow={() => showMeHow(card)}
+                  onShowMeHow={() => showMeHow(card.title || $t("assistant_review"))}
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
                   // undone only here, by the user: the assistant can't
                   onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
@@ -821,6 +903,9 @@ const AssistantPanel = ({
                       key={`${card.route}-${index}`}
                       card={card}
                       className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                      disabled={busy}
+                      // not for a record, which there is nothing to do in
+                      onShowMeHow={guidanceOnly || !isPrefilledLink(card) ? undefined : () => showMeHow(card.title)}
                     />
                   ))}
                 </div>
@@ -858,7 +943,7 @@ const AssistantPanel = ({
         </div>
 
         {error && (
-          <Typography key={error} role="alert" color="error" variant="body2" className={classes.appear}>
+          <Typography key={error} role="alert" variant="body2" className={clsx(classes.error, classes.appear)}>
             {error}
           </Typography>
         )}

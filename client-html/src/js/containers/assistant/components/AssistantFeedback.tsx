@@ -20,7 +20,7 @@ import { useAppDispatch } from '../../../common/utils/hooks/redux';
 import { sendAssistantFeedback } from '../actions';
 import { ASSISTANT_MAX_FEEDBACK_COMMENT } from '../constants';
 import { AssistantChatMessage } from '../model';
-import { assistantButtonStyles } from '../utils/styles';
+import { assistantButtonStyles, assistantColors, assistantInputStyle } from '../utils/styles';
 
 const useStyles = makeAppStyles()(theme => ({
   ...assistantButtonStyles(theme),
@@ -38,13 +38,17 @@ const useStyles = makeAppStyles()(theme => ({
     gap: theme.spacing(0.25)
   },
   button: {
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
+  },
+  error: {
+    color: assistantColors(theme).error
   },
   comment: {
+    ...assistantInputStyle(theme),
     "& .MuiOutlinedInput-root": {
       borderRadius: 8,
       fontSize: "0.8125rem"
@@ -128,7 +132,7 @@ const AssistantFeedback = ({ message }: Props) => {
       </div>
 
       {message.feedbackError && (
-        <Typography role="alert" color="error" className={classes.note}>
+        <Typography role="alert" className={clsx(classes.note, classes.error)}>
           {message.feedbackError}
         </Typography>
       )}

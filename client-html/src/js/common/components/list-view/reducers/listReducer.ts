@@ -12,6 +12,7 @@ import { GET_EMAIL_TEMPLATES_WITH_KEYCODE_FULFILLED, GET_SCRIPTS_FULFILLED } fro
 import { IAction } from '../../../actions/IshAction';
 import { latestActivityStorageHandler } from '../../../utils/storage';
 import {
+  CLEAR_LIST_STATE,
   CLEAR_RECIPIENTS_MESSAGE_DATA,
   GET_FILTERS_FULFILLED,
   GET_PLAIN_RECORDS_REQUEST_FULFILLED,
@@ -92,6 +93,9 @@ const Initial: ListState = {
 
 export const listReducer = (state: ListState = { ...Initial }, action: IAction<any>): ListState => {
   switch (action.type) {
+    case CLEAR_LIST_STATE:
+      return { ...Initial };
+
     case GET_RECORDS_REQUEST:
       return {
         ...state,

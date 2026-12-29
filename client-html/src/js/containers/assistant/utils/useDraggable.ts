@@ -93,31 +93,13 @@ export const useDraggable = (
     }
     drag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, from: current, last: current, dragging: false };
     dragged.current = false;
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const started = drag.current;
-    if (!started || started.pointerId !== e.pointerId) {
-      return;
+    // from the press on, the element gets the moves and the release also when the pointer has left it already, e.g. when
+    // a quick first move ends outside the panel's header
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // the pointer is gone already, the drag ends with its next event
     }
-    const dx = e.clientX - started.x;
-    const dy = e.clientY - started.y;
-    if (!started.dragging) {
-      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) {
-        return;
-      }
-      started.dragging = true;
-      dragged.current = true;
-      setDragging(true);
-      // the element follows the pointer even when it is moved faster than the element
-      try {
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-      } catch {
-        // the pointer is gone already, the drag ends with its next event
-      }
-    }
-    started.last = inWindow({ right: started.from.right - dx, bottom: started.from.bottom - dy });
-    setPosition(started.last);
   };
 
   const endDrag = () => {
@@ -130,6 +112,30 @@ export const useDraggable = (
       setDragging(false);
       storePosition(item, started.last);
     }
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const started = drag.current;
+    if (!started || started.pointerId !== e.pointerId) {
+      return;
+    }
+    // no button is pressed any more: the release was missed, and the element doesn't follow a pointer that only passes
+    if (e.buttons === 0) {
+      endDrag();
+      return;
+    }
+    const dx = e.clientX - started.x;
+    const dy = e.clientY - started.y;
+    if (!started.dragging) {
+      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) {
+        return;
+      }
+      started.dragging = true;
+      dragged.current = true;
+      setDragging(true);
+    }
+    started.last = inWindow({ right: started.from.right - dx, bottom: started.from.bottom - dy });
+    setPosition(started.last);
   };
 
   const onPointerEnd = (e: React.PointerEvent<HTMLElement>) => {

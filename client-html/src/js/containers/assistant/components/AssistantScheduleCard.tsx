@@ -38,7 +38,7 @@ const useStyles = makeAppStyles()(theme => ({
   title: assistantTitleStyle,
   summary: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   sessions: {
     margin: 0,
@@ -60,16 +60,16 @@ const useStyles = makeAppStyles()(theme => ({
     borderLeftColor: assistantColors(theme).warningBorder
   },
   unresolved: {
-    borderLeftColor: theme.palette.error.main
+    borderLeftColor: assistantColors(theme).error
   },
   date: {
     fontWeight: 600
   },
   details: {
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   clashLeft: {
-    color: theme.palette.error.main,
+    color: assistantColors(theme).error,
     fontWeight: 600
   },
   // M-10: each change in a highlighted warning, with Show conflicts
@@ -113,9 +113,13 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "baseline",
     gap: theme.spacing(0.75),
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   open: assistantLinkStyle(theme),
+  actions: {
+    display: "flex",
+    marginTop: theme.spacing(0.5)
+  },
   note: assistantNoteStyle(theme),
   noteIcon: assistantInlineIconStyle
 }));
@@ -132,6 +136,10 @@ const CONFLICT_LABELS: Record<AssistantConflictType, "assistant_schedule_conflic
 interface Props {
   card: AssistantCard;
   className?: string;
+  // a message can't be sent now
+  disabled?: boolean;
+  // asks for the steps to create the class themselves; absent: the card doesn't offer it
+  onShowMeHow?: () => void;
 }
 
 /**
@@ -139,7 +147,9 @@ interface Props {
  * made to resolve a clash with its reason in a highlighted warning (M-08, M-09, M-10), and the clashes it found under
  * Show conflicts, with links to their classes. Nothing is saved: the user creates the class.
  */
-const AssistantScheduleCard = ({ card, className }: Props) => {
+const AssistantScheduleCard = ({
+  card, className, disabled = false, onShowMeHow
+}: Props) => {
   const { classes } = useStyles();
   const openLink = useOpenAssistantLink();
   const [showConflicts, setShowConflicts] = useState(false);
@@ -244,6 +254,13 @@ const AssistantScheduleCard = ({ card, className }: Props) => {
               </ul>
             )}
           </div>
+        </div>
+      )}
+      {onShowMeHow && (
+        <div className={classes.actions}>
+          <Button size="small" variant="outlined" color="primary" disabled={disabled} onClick={onShowMeHow} className={classes.secondaryButton}>
+            {$t("assistant_show_me_how")}
+          </Button>
         </div>
       )}
       <span className={classes.note}>
