@@ -134,6 +134,8 @@ Pilot instances: Sttrinians, Testish and the TAFE, admin users only. For each in
    - **Enable onCourse Assistant**: on.
    - **Available to**: on, users with the Admin toggle on (the pilot restriction, and the default).
    - **Allow student data to be sent to the AI model**: off (default).
+   - Preferences › College › **Default server time zone**: the college's own zone, e.g. `Australia/Sydney`. The
+     timetable checks take the college's state, and so its public holidays, from it: see section 6.
 3. **Data changes off.** Leave `assistant.dataChanges` out of `onCourse.yml` or set it to `false` (the default). With it off, the AI model isn't offered the tools that propose changes (`propose_class_fee` for class fees, `propose_saved_filter` for saving a list search as a filter, `propose_automation` for a new automation built only from approved blocks and saved disabled), a call of them is refused, and no change can be confirmed or undone: `POST /a/v1/assistant/changeSet/confirm` and `.../undo` answer 403. The assistant then only reads and explains how to make a change. Turn it on only after the go/no-go, and restart the instance.
 
    With it on, a proposed change shows on a review card with the values before and after, what it doesn't affect and any warnings. Nothing changes until the user clicks **Confirm** on the card, which is offered only when their role allows every change. Confirm checks the permissions again, refuses the change when a record changed since the proposal, and saves all the changes in one transaction or none. The audit log shows them with source `ASSISTANT`, the user's message, the values before and after, and the change set's id (`changeSetRef`). Proposals expire with the login session, and when the user restarts the chat. Guidance only is enforced by the server: with it on, nothing is proposed.
@@ -180,6 +182,46 @@ Record each pilot instance's eligible users (admins) next to WAU, so adoption is
 - [ ] Profile, tags and IAM per pilot instance (2.1, 2.2)
 - [ ] `inferenceProfileArn` in each pilot `onCourse.yml`, restart, test message (2.3)
 - [ ] Cost allocation tags activated and the Cost Explorer report saved (2.4)
-- [ ] Preferences set per pilot instance (3)
+- [ ] Preferences set per pilot instance, with the Default server time zone of the college's state (3, 6)
 - [ ] Baseline setup times recorded before switch-on (4)
 - [ ] Weekly: WAU, estimated cost vs Cost Explorer, feedback triage (4)
+
+## 6. Public holidays in timetable checks (M-09, N-09)
+
+`check_conflicts`, `find_free_rooms` and `find_available_tutors` count two kinds of holiday: the holidays the college
+entered in onCourse (Preferences › Holidays), and the public holidays of the college's state or territory. The state
+comes from Preferences › College › **Default server time zone**:
+
+| Time zone | State |
+|---|---|
+| `Australia/Canberra`, `Australia/ACT` | ACT |
+| `Australia/Sydney`, `Australia/NSW`, `Australia/Broken_Hill`, `Australia/Yancowinna`, `Australia/Lord_Howe`, `Australia/LHI` | NSW |
+| `Australia/Melbourne`, `Australia/Victoria` | VIC |
+| `Australia/Brisbane`, `Australia/Queensland`, `Australia/Lindeman` | QLD |
+| `Australia/Adelaide`, `Australia/South` | SA |
+| `Australia/Perth`, `Australia/West`, `Australia/Eucla` | WA |
+| `Australia/Hobart`, `Australia/Tasmania`, `Australia/Currie` | TAS |
+| `Australia/Darwin`, `Australia/North` | NT |
+
+When the preference isn't set or isn't an Australian zone, only the holidays the college entered count, and the tools
+tell the model so; it can say so in the reply. Every site of the college gets the state's public holidays, whatever
+the site's own time zone, but a session's day is taken in its site's time zone, as for the holidays the college
+entered. A public holiday on a day the college entered an all-day holiday for is listed once, as the college's.
+
+The dates are worked out in code from each state's rules (`AustralianPublicHolidays` in
+`server/src/main/groovy/ish/oncourse/server/timetable/`): fixed dates, Easter, the nth Monday of a month, and the
+weekday added, or moved to, when a holiday falls on a weekend. Its tests pin 2026 and 2027 (and 2028 for QLD, SA and
+WA) to the published lists. Only state-wide full-day public holidays count. Left out:
+
+- part-day holidays: Christmas Eve evening (QLD, SA, NT) and New Year's Eve evening (SA, NT);
+- regional holidays: show days (e.g. the Royal Queensland Show), the Royal Hobart Regatta, Recreation Day (TAS),
+  regional King's Birthday days (WA) and council holidays in place of Melbourne Cup Day;
+- days that aren't for everyone: Bank Holiday (NSW, ACT), Easter Tuesday (TAS public service);
+- days a government sets each year: the Friday before the AFL Grand Final (VIC) is in a table, with 2026 only so far;
+  WA Show Day (new in 2028) isn't listed. The NSW additional Monday for Anzac Day on a weekend is applied in 2026 and
+  2027, the years the NSW page lists it for (Anzac Day next falls on a weekend in 2032).
+
+Once a year, before the new year's timetables are checked, compare the next year's dates with the state pages and add
+the announced Grand Final Friday to `VIC_GRAND_FINAL_FRIDAY` (and any new NSW Anzac years to
+`NSW_ANZAC_DAY_ADDITIONAL_DAY_YEARS`). Changes in law (like the new WA holidays from 2028) need
+a code change.

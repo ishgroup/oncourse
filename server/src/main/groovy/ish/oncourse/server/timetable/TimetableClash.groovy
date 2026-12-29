@@ -43,18 +43,27 @@ class TimetableClash {
 
     /**
      * What clashes: the class (SESSION), room (ROOM, ROOM_UNAVAILABLE), tutor's contact (TUTOR, TUTOR_UNAVAILABLE),
-     * site (SITE_UNAVAILABLE), course (COURSE_UNAVAILABLE) or holiday (HOLIDAY).
+     * site (SITE_UNAVAILABLE), course (COURSE_UNAVAILABLE) or holiday the college entered (HOLIDAY). Null for a public
+     * holiday.
      */
     Long referenceId
 
     /**
-     * Class code, room name, tutor name, site name, course name or holiday description.
+     * Class code, room name, tutor name, site name, course name or holiday description, e.g. Boxing Day (NSW public
+     * holiday) for a public holiday.
      */
     String referenceName
 
     /**
-     * The holiday or unavailability rule the session falls on; null for SESSION, ROOM and TUTOR clashes.
+     * The holiday or unavailability rule the session falls on; null for SESSION, ROOM and TUTOR clashes, and for a public
+     * holiday, which isn't a rule: then the description is the public holiday's.
      */
     Long ruleId
     String ruleDescription
+
+    /**
+     * The public holiday of the college's state the session falls on, for a HOLIDAY clash that isn't with a holiday the
+     * college entered; null otherwise.
+     */
+    PublicHoliday publicHoliday
 }

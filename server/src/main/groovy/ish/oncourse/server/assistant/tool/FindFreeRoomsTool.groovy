@@ -18,6 +18,8 @@ import ish.oncourse.server.cayenne.Room
 import ish.oncourse.server.cayenne.Site
 import ish.oncourse.server.cayenne.UnavailableRule
 import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.timetable.PublicHoliday
+import ish.oncourse.server.timetable.PublicHolidays
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import ish.oncourse.server.timetable.TimetableClashType
 
@@ -36,8 +38,10 @@ class FindFreeRoomsTool implements AssistantTool {
     static final int MAX_FREE_ROOMS = 100
     static final int MAX_BUSY_ROOMS = 50
 
-    static final String SOURCE = 'onCourse timetable: sessions of classes that aren\'t cancelled, room and site ' +
-            'unavailability rules and college holidays, checked with the rules of the timetable clash check'
+    /**
+     * The source when the college's state isn't known: see {@link #source(PublicHolidays)}
+     */
+    static final String SOURCE = source(PublicHolidays.of(null))
 
     static final Map<TimetableClashType, String> REASONS = [
             (TimetableClashType.ROOM)            : 'booked for a session',
@@ -68,7 +72,9 @@ Finds the rooms that are free in a time slot, by site, as the current user. Read
 of a class that isn't cancelled is booked in it during the slot and no unavailability rule of the room or its site \
 applies: the rules of the timetable clash check. A session that ends when the slot starts doesn't clash.
 Times are local to each site, in its own time zone: 09:00 is 9am at each site. The result gives each site's time zone, \
-and the college holidays the slot falls on at that site: mention them, as a session then would clash with the holiday.
+and the holidays the slot falls on at that site, the college's own and the public holidays of its state (from the \
+Default server time zone in Preferences > College; publicHolidays says which state, or why none): mention them, as a \
+session then would clash with the holiday.
 Give the answer's source and as-of time from the result. When the user gives no year, check that the result's \
 dayOfWeek matches theirs and the date isn't before asOf, and call again with the right year if not.
 To link rooms or sites, call link_to_record with entity Room and a room id, or entity Site and a site id: a reply shows \
@@ -131,7 +137,8 @@ at most 5 links, so link only the few the user is most likely to open.'''
     Object run(Map<String, Object> input) throws AssistantToolException {
         TimeSlotInput slot = TimeSlotInput.of(input)
         Site site = slot.site ? slot.findSite(cayenneService.newReadonlyContext) : null
-        List<TimeSlotAvailabilityService.SiteRooms> sites = availability.rooms(slot.date, slot.start, slot.end, site?.id)
+        PublicHolidays publicHolidays = availability.publicHolidays()
+        List<TimeSlotAvailabilityService.SiteRooms> sites = availability.rooms(slot.date, slot.start, slot.end, site?.id, publicHolidays)
 
         int freeCount = 0
         int busyCount = 0
@@ -152,8 +159,9 @@ at most 5 links, so link only the few the user is most likely to open.'''
             if (siteRooms.site?.isVirtual) {
                 siteResult.virtual = true
             }
-            if (siteRooms.holidays) {
-                siteResult.holidays = holidays(siteRooms.holidays)
+            List<String> holidayNames = holidays(siteRooms)
+            if (holidayNames) {
+                siteResult.holidays = holidayNames
             }
             siteResult.freeRooms = free.collect { Room room -> roomResult(room) }
             siteResult.busyRooms = busy.collect { Room room ->
@@ -179,9 +187,18 @@ at most 5 links, so link only the few the user is most likely to open.'''
         if (sites.empty) {
             result.note = site != null ? 'The site has no rooms.' : 'There are no rooms in onCourse.'
         }
-        result.source = SOURCE
+        result.publicHolidays = publicHolidays.describe()
+        result.source = source(publicHolidays)
         result.asOf = TimeSlotInput.asOf()
         return result
+    }
+
+    /**
+     * @return the source of the answer, which names the public holidays only when they were checked
+     */
+    static String source(PublicHolidays publicHolidays) {
+        return ('onCourse timetable: sessions of classes that aren\'t cancelled, room and site unavailability rules, and ' +
+                "${publicHolidays.source()}, checked with the rules of the timetable clash check").toString()
     }
 
     private static Map<String, Object> roomResult(Room room) {
@@ -192,7 +209,13 @@ at most 5 links, so link only the few the user is most likely to open.'''
         return result
     }
 
-    static List<String> holidays(List<UnavailableRule> holidays) {
-        return holidays.collect { UnavailableRule it -> it.explanation ?: 'holiday' }.unique()
+    /**
+     * @return the holidays the college entered and the public holidays the slot falls on, e.g. Boxing Day (NSW public
+     * holiday)
+     */
+    static List<String> holidays(TimeSlotAvailabilityService.Slot slot) {
+        List<String> names = slot.holidays.collect { UnavailableRule it -> it.explanation ?: 'holiday' }
+        names.addAll(slot.publicHolidays.collect { PublicHoliday it -> it.description })
+        return names.unique()
     }
 }

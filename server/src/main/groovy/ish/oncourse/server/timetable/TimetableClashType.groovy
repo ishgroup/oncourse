@@ -33,7 +33,9 @@ enum TimetableClashType {
     TUTOR,
 
     /**
-     * The session falls on a holiday the college has entered (an unavailability of the whole business).
+     * The session falls on a holiday the college has entered (an unavailability of the whole business), or on a public
+     * holiday of the college's state (see {@link PublicHolidays}). A public holiday on a day the college has entered a
+     * holiday for isn't listed again.
      */
     HOLIDAY,
 

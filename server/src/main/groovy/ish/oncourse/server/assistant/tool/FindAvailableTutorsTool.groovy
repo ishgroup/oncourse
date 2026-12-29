@@ -17,6 +17,7 @@ import ish.oncourse.server.ICayenneService
 import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.server.cayenne.Site
 import ish.oncourse.server.security.api.IPermissionService
+import ish.oncourse.server.timetable.PublicHolidays
 import ish.oncourse.server.timetable.TimeSlotAvailabilityService
 import ish.oncourse.server.timetable.TimetableClashType
 import org.apache.commons.lang3.StringUtils
@@ -39,8 +40,10 @@ class FindAvailableTutorsTool implements AssistantTool {
     static final int MAX_BUSY_TUTORS = 50
     static final int MAX_TUTOR_LENGTH = 100
 
-    static final String SOURCE = 'onCourse timetable: tutor rosters on sessions of classes that aren\'t cancelled, ' +
-            'tutor unavailability rules and college holidays, checked with the rules of the timetable clash check'
+    /**
+     * The source when the college's state isn't known: see {@link #source(PublicHolidays)}
+     */
+    static final String SOURCE = source(PublicHolidays.of(null))
 
     static final Map<TimetableClashType, String> REASONS = [
             (TimetableClashType.TUTOR)            : 'rostered on a session',
@@ -71,7 +74,9 @@ they aren't rostered on a session of a class that isn't cancelled during the slo
 rules applies: the rules of the timetable clash check. Tutors who finished before the day are left out. Busy tutors \
 are listed with the kind of clash only.
 The times are in the time zone of the site, when one is given, or else the college's: the result gives it. It also \
-gives the college holidays the slot falls on: mention them, as a session then would clash with the holiday.
+gives the holidays the slot falls on, the college's own and the public holidays of its state (from the Default server \
+time zone in Preferences > College; publicHolidays says which state, or why none): mention them, as a session then \
+would clash with the holiday.
 Give the answer's source and as-of time from the result. When the user gives no year, check that the result's \
 dayOfWeek matches theirs and the date isn't before asOf, and call again with the right year if not.
 To link tutors, call link_to_record with entity Contact and a tutor's contactId: a reply shows at most 5 links, so \
@@ -153,7 +158,8 @@ link only the few the user is most likely to open.'''
         TimeSlotInput slot = TimeSlotInput.of(input)
         Site site = slot.site ? slot.findSite(cayenneService.newReadonlyContext) : null
         TimeZone timeZone = site != null ? TimeSlotAvailabilityService.timeZone(site) : TimeZone.getDefault()
-        TimeSlotAvailabilityService.Tutors tutors = availability.tutors(slot.date, slot.start, slot.end, timeZone)
+        PublicHolidays publicHolidays = availability.publicHolidays()
+        TimeSlotAvailabilityService.Tutors tutors = availability.tutors(slot.date, slot.start, slot.end, timeZone, publicHolidays)
 
         String name = input.get(TUTOR) instanceof String ? StringUtils.trimToNull(input.get(TUTOR) as String) : null
         List<Contact> available = tutors.available.findAll { Contact it -> matches(it, name) }
@@ -164,8 +170,9 @@ link only the few the user is most likely to open.'''
         if (site != null) {
             result.site = [id: site.id, name: site.name]
         }
-        if (tutors.holidays) {
-            result.holidays = FindFreeRoomsTool.holidays(tutors.holidays)
+        List<String> holidayNames = FindFreeRoomsTool.holidays(tutors)
+        if (holidayNames) {
+            result.holidays = holidayNames
         }
         result.availableTutors = available.take(MAX_AVAILABLE_TUTORS).collect { Contact it -> tutor(it) }
         result.availableCount = available.size()
@@ -182,9 +189,18 @@ link only the few the user is most likely to open.'''
         if (name != null && available.empty && busy.empty) {
             result.note = 'No tutor matches the name.'
         }
-        result.source = SOURCE
+        result.publicHolidays = publicHolidays.describe()
+        result.source = source(publicHolidays)
         result.asOf = TimeSlotInput.asOf()
         return result
+    }
+
+    /**
+     * @return the source of the answer, which names the public holidays only when they were checked
+     */
+    static String source(PublicHolidays publicHolidays) {
+        return ('onCourse timetable: tutor rosters on sessions of classes that aren\'t cancelled, tutor unavailability ' +
+                "rules, and ${publicHolidays.source()}, checked with the rules of the timetable clash check").toString()
     }
 
     private static boolean matches(Contact tutor, String name) {

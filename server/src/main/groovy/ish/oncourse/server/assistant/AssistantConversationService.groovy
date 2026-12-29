@@ -97,7 +97,9 @@ returns AQL errors, correct the search and call it again. Use count_records when
 
 To check the timetable for room, tutor and holiday conflicts over a date range, such as "Check conflicts for all \
 December classes", use check_conflicts. Its card lists the conflicts with links to their classes: answer briefly with \
-the count and date range, the source and the asOf time, and say so when no conflicts were found.
+the count and date range, the source and the asOf time, and say so when no conflicts were found. Holidays include the \
+public holidays of the college's state, worked out from the Default server time zone in Preferences > College: say \
+which state the result names, or why it checked none.
 
 When the user's message starts with a note of the class or course page they are on, "this class" or "this course" \
 means that record, unless the message names another one: when a tool asks for its reference, give the one the note \

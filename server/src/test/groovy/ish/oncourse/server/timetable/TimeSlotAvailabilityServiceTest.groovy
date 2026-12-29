@@ -107,6 +107,38 @@ class TimeSlotAvailabilityServiceTest extends TestWithDatabase {
     }
 
     @Test
+    void testPublicHolidayAtEverySite() {
+        PublicHolidays nsw = PublicHolidays.of('Australia/Sydney')
+
+        // Australia Day 2121 falls on a Sunday, so the NSW public holiday is on Monday 27 January
+        List<TimeSlotAvailabilityService.SiteRooms> sites = service.rooms(LocalDate.parse('2121-01-27'), NINE, LocalTime.parse('10:00'), null, nsw)
+
+        Assertions.assertEquals([['Australia Day (NSW public holiday)']] * 3, sites.collect { it.publicHolidays*.description })
+        Assertions.assertEquals([[]] * 3, sites.collect { it.holidays })
+        // holidays are given beside the rooms: they don't make them busy
+        Assertions.assertEquals(7, sites.sum { it.freeRooms.size() })
+
+        TimeSlotAvailabilityService.Tutors tutors = service.tutors(LocalDate.parse('2121-01-27'), NINE, HALF_FOUR, SYDNEY, nsw)
+        Assertions.assertEquals(['Australia Day (NSW public holiday)'], tutors.publicHolidays*.description)
+
+        // no state: only the holidays the college entered
+        PublicHolidays none = PublicHolidays.of('Europe/London')
+        Assertions.assertEquals([[]] * 3, service.rooms(LocalDate.parse('2121-01-27'), NINE, LocalTime.parse('10:00'), null, none)
+                .collect { it.publicHolidays })
+        Assertions.assertEquals([], service.tutors(LocalDate.parse('2121-01-27'), NINE, HALF_FOUR, SYDNEY, none).publicHolidays)
+    }
+
+    @Test
+    void testPublicHolidayTheCollegeEnteredIsGivenOnce() {
+        List<TimeSlotAvailabilityService.SiteRooms> sites = service.rooms(LocalDate.parse('2120-12-25'), NINE, LocalTime.parse('10:00'), null,
+                PublicHolidays.of('Australia/Sydney'))
+
+        // Christmas Day is an all-day college holiday too
+        Assertions.assertEquals([['Christmas Day']] * 3, sites.collect { it.holidays*.explanation })
+        Assertions.assertEquals([[]] * 3, sites.collect { it.publicHolidays })
+    }
+
+    @Test
     void testAvailableTutorsInCollegeTimeZone() {
         TimeSlotAvailabilityService.Tutors tutors = service.tutors(DAY, NINE, HALF_FOUR, SYDNEY)
 
