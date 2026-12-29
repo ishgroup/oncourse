@@ -12,6 +12,7 @@ import {
   SearchError
 } from "@api/model";
 import { _toRequestType, FULFILLED, REJECTED } from "../../../common/actions/ActionUtils";
+import { AssistantChatMessage } from "../model";
 
 export const ASSISTANT_SET_OPEN = "assistant/setOpen";
 
@@ -44,6 +45,14 @@ export const setAssistantOpen = (open: boolean) => ({
 export const sendAssistantMessage = (text: string, guidanceOnly?: boolean) => ({
   type: SEND_ASSISTANT_MESSAGE,
   payload: { text, ...typeof guidanceOnly === "boolean" ? { guidanceOnly } : {} }
+});
+
+/**
+ * "Try again" on the user's message whose send failed: sends it once more, in place of the failed one.
+ */
+export const resendAssistantMessage = ({ id, text, guidanceOnly }: AssistantChatMessage) => ({
+  type: SEND_ASSISTANT_MESSAGE,
+  payload: { text, ...typeof guidanceOnly === "boolean" ? { guidanceOnly } : {}, failedId: id }
 });
 
 export const sendAssistantMessageFulfilled = (reply: AssistantReply) => ({

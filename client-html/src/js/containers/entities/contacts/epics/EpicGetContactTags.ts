@@ -15,6 +15,7 @@ import { GET_CONTACT_TAGS } from '../actions';
 
 const request: EpicUtils.Request<any, never> = {
   type: GET_CONTACT_TAGS,
+  forListView: true,
   getData: async () => {
     const [contactTags, courseTags, checklists] = await Promise.all([
       TagsService.getTags("Contact"),

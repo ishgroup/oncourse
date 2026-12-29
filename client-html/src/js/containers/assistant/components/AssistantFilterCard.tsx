@@ -8,6 +8,7 @@ import $t from '@t';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import Button from '@mui/material/Button';
 import { alpha } from '@mui/material/styles';
+import TextareaAutosize from '@mui/material/TextareaAutosize';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React, { useState } from 'react';
@@ -24,6 +25,7 @@ import { assistantAppearStyle } from '../utils/motion';
 import {
   assistantButtonStyles,
   assistantCardStyle,
+  assistantColors,
   assistantInlineIconStyle,
   assistantLabelStyle,
   assistantNoteStyle,
@@ -49,33 +51,33 @@ const useStyles = makeAppStyles()(theme => ({
   },
   count: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   search: {
     width: "100%",
     boxSizing: "border-box",
-    minHeight: 56,
-    resize: "vertical",
+    // it grows with the search
+    resize: "none",
     padding: theme.spacing(1),
     borderRadius: 8,
-    border: `1px solid ${alpha(theme.palette.text.primary, 0.23)}`,
+    border: `1px solid ${assistantColors(theme).inputBorder}`,
     fontFamily: "monospace",
     fontSize: "0.8125rem",
     lineHeight: 1.5,
     color: theme.palette.text.primary,
     backgroundColor: alpha(theme.palette.text.primary, 0.03),
     "&:focus-visible": {
-      outline: `2px solid ${theme.palette.primary.main}`,
+      outline: `2px solid ${assistantColors(theme).accentLine}`,
       outlineOffset: 1
     }
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   errors: {
     fontSize: "0.8125rem",
-    color: theme.palette.error.main,
+    color: assistantColors(theme).error,
     overflowWrap: "anywhere"
   },
   errorList: {
@@ -84,6 +86,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   actions: {
     display: "flex",
+    flexWrap: "wrap",
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.5)
   },
@@ -101,6 +104,8 @@ interface Props {
   disabled?: boolean;
   // sends the message asking the assistant to save the search as a filter; absent: the card doesn't offer it
   onSave?: (message: string) => void;
+  // asks for the steps to search the list themselves; absent: the card doesn't offer it
+  onShowMeHow?: () => void;
 }
 
 /**
@@ -109,7 +114,7 @@ interface Props {
  * edit the search first: an edited search is checked again through /list/count, and an invalid one isn't applied.
  */
 const AssistantFilterCard = ({
-  card, cardKey, className, disabled = false, onSave
+  card, cardKey, className, disabled = false, onSave, onShowMeHow
 }: Props) => {
   const { classes } = useStyles();
   const dispatch = useAppDispatch();
@@ -183,12 +188,13 @@ const AssistantFilterCard = ({
         </span>
       )}
       <label htmlFor={searchId} className={classes.note}>{$t("assistant_filter_search")}</label>
-      <textarea
+      <TextareaAutosize
         id={searchId}
         value={search}
         onChange={onChange}
         spellCheck={false}
-        rows={2}
+        minRows={2}
+        maxRows={6}
         className={classes.search}
         aria-invalid={errors.length > 0}
         aria-describedby={errors.length ? `${cardKey}-errors` : undefined}
@@ -226,6 +232,11 @@ const AssistantFilterCard = ({
             className={classes.secondaryButton}
           >
             {$t("assistant_filter_save")}
+          </Button>
+        )}
+        {onShowMeHow && (
+          <Button size="small" variant="outlined" color="primary" disabled={disabled} onClick={onShowMeHow} className={classes.secondaryButton}>
+            {$t("assistant_show_me_how")}
           </Button>
         )}
       </div>

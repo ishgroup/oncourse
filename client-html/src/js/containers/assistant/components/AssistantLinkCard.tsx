@@ -5,6 +5,7 @@
 
 import { AssistantCard } from '@api/model';
 import $t from '@t';
+import Button from '@mui/material/Button';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React from 'react';
@@ -20,10 +21,17 @@ import { State } from '../../../reducers/state';
 import { assistantLinkOpened } from '../actions';
 import { onceLinkShown, stopWaitingForLink } from '../utils/links';
 import { assistantAppearStyle } from '../utils/motion';
-import { assistantColors, assistantLabelStyle } from '../utils/styles';
+import { assistantButtonStyles, assistantColors, assistantLabelStyle } from '../utils/styles';
 
 // the look follows the SST-268 mock: an outlined card with an IN-LINK label, the title with an arrow, and a note
 const useStyles = makeAppStyles()(theme => ({
+  ...assistantButtonStyles(theme),
+  withAction: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: theme.spacing(0.75)
+  },
   card: {
     ...assistantAppearStyle("bottom left"),
     alignSelf: "flex-start",
@@ -41,10 +49,10 @@ const useStyles = makeAppStyles()(theme => ({
     transition: theme.transitions.create(["background-color", "border-color"]),
     "&:hover, &:focus-visible": {
       backgroundColor: assistantColors(theme).proposal,
-      borderColor: assistantColors(theme).accent
+      borderColor: assistantColors(theme).accentLine
     },
     "&:focus-visible": {
-      outline: `2px solid ${assistantColors(theme).accent}`,
+      outline: `2px solid ${assistantColors(theme).accentLine}`,
       outlineOffset: 2
     }
   },
@@ -57,7 +65,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 
@@ -78,9 +86,18 @@ const pathOf = (route: string): string => {
   }
 };
 
+/**
+ * @return true if the link opens a screen with values filled in, not a record as it is
+ */
+export const isPrefilledLink = (card: AssistantCard): boolean => Boolean(card.screen && card.prefilledFields?.length);
+
 interface Props {
   card: AssistantCard;
   className?: string;
+  // a message can't be sent now
+  disabled?: boolean;
+  // asks for the steps to fill in the screen themselves; absent: the card doesn't offer it
+  onShowMeHow?: () => void;
 }
 
 /**
@@ -142,7 +159,9 @@ export const useOpenAssistantLink = () => {
  * A link the onCourse Assistant offers under its reply. It opens the record or the prefilled screen in the app,
  * without reloading, and the panel stays open with the conversation.
  */
-const AssistantLinkCard = ({ card, className }: Props) => {
+const AssistantLinkCard = ({
+  card, className, disabled = false, onShowMeHow
+}: Props) => {
   const { classes } = useStyles();
   const openLink = useOpenAssistantLink();
 
@@ -151,7 +170,7 @@ const AssistantLinkCard = ({ card, className }: Props) => {
     return null;
   }
 
-  return (
+  const link = (
     <a href={card.route} onClick={e => openLink(e, card)} className={clsx(classes.card, className)}>
       <span className={classes.label}>{$t("assistant_in_link")}</span>
       <span className={classes.title}>
@@ -160,6 +179,17 @@ const AssistantLinkCard = ({ card, className }: Props) => {
       </span>
       <span className={classes.note}>{$t("assistant_chat_stays_open")}</span>
     </a>
+  );
+  if (!onShowMeHow) {
+    return link;
+  }
+  return (
+    <div className={classes.withAction}>
+      {link}
+      <Button size="small" variant="outlined" color="primary" disabled={disabled} onClick={onShowMeHow} className={classes.secondaryButton}>
+        {$t("assistant_show_me_how")}
+      </Button>
+    </div>
   );
 };
 

@@ -190,7 +190,8 @@ function MainBase(
     window.addEventListener("beforeunload", onWindowClose, true);
 
     return () => {
-      window.removeEventListener("beforeunload", onWindowClose);
+      // with the same phase it was added with, or it stays and warns of changes saved or discarded since
+      window.removeEventListener("beforeunload", onWindowClose, true);
     };
   }, [isAnyFormDirty]);
 

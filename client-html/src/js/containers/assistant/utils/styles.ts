@@ -3,25 +3,52 @@
  * No copying or use of this code is allowed without permission in writing from ish.
  */
 
-import { alpha, darken, Theme } from '@mui/material/styles';
+import {
+  alpha, darken, decomposeColor, getContrastRatio, lighten, Theme
+} from '@mui/material/styles';
 
 // the primary colour of the default onCourse theme, which the SST-260 mock is drawn in
 const ONCOURSE_ORANGE = "#f7941d";
 
-// the colours of the SST-260 mock, used as they are in the default light theme; its solid orange is the theme's
-// primary colour, which keeps white text on it
+// the contrast the assistant's text colours are chosen for: a little above the 4.5:1 of WCAG 2.1 AA, as a button under
+// the pointer is tinted
+const TEXT_CONTRAST = 4.9;
+
+// the colours of the SST-260 mock, used in the default light theme; its solid orange is the theme's primary colour. The
+// mock's lighter orange and green are too light for text (3.2:1), so text takes the darker shades of the same colours
 const MOCK_COLORS = {
-  accentText: "#d97706",
+  accentText: "#b45309",
+  accentLine: "#d97706",
   link: "#b45309",
   bubble: "#f7f8fa",
   bubbleBorder: "#eceef1",
   proposal: "#fffaf0",
   proposalBorder: "#f5d9a8",
   proposalDivider: "#efe6d6",
-  success: "#16a34a",
+  success: "#15803d",
   warning: "#fef6d8",
   warningBorder: "#f3d27a",
   note: "#f3f4f6"
+};
+
+/**
+ * @return the colour as it shows over the background, which is opaque
+ */
+const blend = (color: string, background: string): string => {
+  const [r, g, b, opacity = 1] = decomposeColor(color).values as number[];
+  const channels = decomposeColor(background).values as number[];
+  return `rgb(${[r, g, b].map((value, i) => Math.round(value * opacity + channels[i] * (1 - opacity))).join(", ")})`;
+};
+
+/**
+ * @return the colour, made darker on a light background or lighter on a dark one until it can be read there
+ */
+const readableOn = (background: string, color: string, dark: boolean): string => {
+  let readable = color;
+  for (let shift = 0.05; getContrastRatio(readable, background) < TEXT_CONTRAST && shift < 1; shift += 0.05) {
+    readable = dark ? lighten(color, shift) : darken(color, shift);
+  }
+  return readable;
 };
 
 /**
@@ -31,26 +58,42 @@ const MOCK_COLORS = {
 export const assistantColors = (theme: Theme) => {
   const { palette } = theme;
   const primary = palette.primary.main;
+  const dark = palette.mode === "dark";
+  const inMock = !dark && primary.toLowerCase() === ONCOURSE_ORANGE;
+  const bubble = inMock ? MOCK_COLORS.bubble : alpha(palette.text.primary, 0.04);
+  const warning = inMock ? MOCK_COLORS.warning : alpha(palette.warning.main, 0.12);
+  // text can be read on a warning in a card, so also on what is closer to the panel's own background
+  const background = blend(warning, blend(bubble, palette.background.paper));
+  const readable = (color: string) => readableOn(background, color, dark);
   const neutral = {
     accent: primary,
-    // the text on the accent
-    accentContrast: palette.primary.contrastText,
+    // the accent under the pointer
+    accentHover: darken(primary, 0.08),
+    // the text on the accent: dark on the orange, as the theme's own white is 2.3:1 on it
+    accentContrast: palette.getContrastText(primary),
+    // notes and other text that stands back; the theme's secondary text is just under 4.5:1 on the tinted cards
+    mutedText: palette.text.secondary === palette.text.primary ? palette.text.primary : alpha(palette.text.primary, 0.7),
+    error: readable(palette.error.main),
+    // the tint of a prefilled field
+    prefilled: alpha(primary, 0.06),
+    inputBorder: alpha(palette.text.primary, 0.55),
     neutralBorder: alpha(palette.text.primary, 0.18),
     divider: palette.divider
   };
-  if (palette.mode !== "dark" && primary.toLowerCase() === ONCOURSE_ORANGE) {
+  if (inMock) {
     return { ...MOCK_COLORS, ...neutral };
   }
   return {
-    accentText: primary,
-    link: primary,
-    bubble: alpha(palette.text.primary, 0.04),
+    accentText: readable(primary),
+    accentLine: primary,
+    link: readable(primary),
+    bubble,
     bubbleBorder: alpha(palette.text.primary, 0.08),
     proposal: alpha(primary, 0.06),
     proposalBorder: alpha(primary, 0.35),
     proposalDivider: alpha(primary, 0.18),
-    success: palette.success.main,
-    warning: alpha(palette.warning.main, 0.12),
+    success: readable(palette.success.main),
+    warning,
     warningBorder: alpha(palette.warning.main, 0.5),
     note: alpha(palette.text.primary, 0.06),
     ...neutral
@@ -155,7 +198,7 @@ export const assistantWarningStyle = (theme: Theme) => {
 export const assistantNoteStyle = (theme: Theme) => ({
   ...calloutBase(theme),
   fontSize: "0.75rem",
-  color: theme.palette.text.secondary,
+  color: assistantColors(theme).mutedText,
   backgroundColor: assistantColors(theme).note
 });
 
@@ -187,6 +230,29 @@ export const assistantChipStyle = (theme: Theme) => ({
   borderColor: assistantColors(theme).neutralBorder
 });
 
+/**
+ * A text box of the assistant. The app's own inputs show the placeholder at 0.15 opacity and turn orange under the
+ * pointer, which can't be read; & is repeated to come before those styles
+ */
+export const assistantInputStyle = (theme: Theme) => {
+  const colors = assistantColors(theme);
+  return {
+    "&&& .MuiInputBase-input::placeholder": {
+      color: colors.mutedText,
+      opacity: 1
+    },
+    "&&& .MuiInputBase-input:hover:not(.Mui-disabled)": {
+      color: theme.palette.text.primary
+    },
+    "&& .MuiOutlinedInput-notchedOutline": {
+      borderColor: colors.inputBorder
+    },
+    "&& .Mui-focused .MuiOutlinedInput-notchedOutline": {
+      borderColor: colors.accentLine
+    }
+  };
+};
+
 const buttonBase = {
   height: 32,
   padding: "0 14px",
@@ -212,10 +278,10 @@ export const assistantButtonStyles = (theme: Theme) => {
       border: `1px solid ${colors.accent}`,
       "&:hover": {
         boxShadow: "none",
-        backgroundColor: darken(colors.accent, 0.08)
+        backgroundColor: colors.accentHover
       },
       "&.Mui-disabled": {
-        color: alpha(contrast, 0.85),
+        color: alpha(contrast, 0.6),
         backgroundColor: alpha(colors.accent, 0.45),
         borderColor: "transparent"
       }
@@ -224,10 +290,10 @@ export const assistantButtonStyles = (theme: Theme) => {
       ...buttonBase,
       color: colors.accentText,
       backgroundColor: theme.palette.background.paper,
-      border: `1px solid ${colors.accent}`,
+      border: `1px solid ${colors.accentLine}`,
       "&:hover": {
-        backgroundColor: alpha(colors.accent, 0.08),
-        borderColor: colors.accent
+        backgroundColor: alpha(colors.accent, 0.04),
+        borderColor: colors.accentLine
       },
       "&.Mui-disabled": {
         color: theme.palette.text.disabled,

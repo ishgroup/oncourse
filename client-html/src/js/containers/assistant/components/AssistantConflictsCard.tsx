@@ -30,7 +30,7 @@ const useStyles = makeAppStyles()(theme => ({
   title: assistantTitleStyle,
   summary: {
     fontSize: "0.8125rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   group: {
     display: "flex",
@@ -69,12 +69,12 @@ const useStyles = makeAppStyles()(theme => ({
     display: "flex",
     alignItems: "baseline",
     gap: theme.spacing(0.75),
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   },
   open: assistantLinkStyle(theme),
   note: {
     fontSize: "0.75rem",
-    color: theme.palette.text.secondary
+    color: assistantColors(theme).mutedText
   }
 }));
 
