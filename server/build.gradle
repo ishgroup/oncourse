@@ -177,6 +177,11 @@ application {
 }
 
 compileGroovy.groovyOptions.configurationScript = file("${rootDir}/gradle/groovyConfig.groovy")
+// the Groovy compiler runs in its own JVM, whose default heap the test sources outgrew: compileTestGroovy ran out of
+// memory in CI and locally
+tasks.withType(GroovyCompile).configureEach {
+	groovyOptions.forkOptions.memoryMaximumSize = '3g'
+}
 
 jar {
 	manifest {

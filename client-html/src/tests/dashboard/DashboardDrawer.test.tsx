@@ -7,13 +7,17 @@ import { render } from '@testing-library/react';
 import * as React from 'react';
 import TestStore from '../../js/constants/Store';
 import Dashboard from '../../js/containers/dashboard/Dashboard';
+import { ThemeContext } from '../../js/containers/ThemeContext';
 import { TestEntry } from '../TestEntry';
 
 describe("The dashboard's menu", () => {
   it("opens beside the dashboard and closes when another screen replaces it in the window", () => {
     const { unmount } = render(
       <TestEntry>
-        <Dashboard />
+        {/* Main provides the theme to the dashboard's logo and header */}
+        <ThemeContext.Provider value={{ themeName: "default", themeHandler: () => null }}>
+          <Dashboard />
+        </ThemeContext.Provider>
       </TestEntry>
     );
 
