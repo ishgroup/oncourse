@@ -53,6 +53,8 @@ import ish.oncourse.server.assistant.tool.SearchHelpDocsTool
 import ish.oncourse.server.assistant.tool.ShowStepsTool
 import ish.oncourse.server.assistant.tool.StudentLookupTool
 import ish.oncourse.server.assistant.tool.CheckSideEffectsTool
+import ish.oncourse.server.assistant.tool.SuggestTutorsTool
+import ish.oncourse.server.assistant.tool.UnderEnrolledClassesTool
 import ish.oncourse.server.assistant.tool.UndoLastChangeTool
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -85,7 +87,8 @@ class AssistantEvalHarnessTest {
                 new ProposeAutomationTool(null, null, null, null, config),
                 new PrefillNewCourseTool(null), new PrefillNewEmailTemplateTool(null),
                 new PrefillDuplicateClassesTool(null, null, null), new OfferChoicesTool(null, null, null),
-                new UndoLastChangeTool(config), new CheckSideEffectsTool(null, null)).tools*.name
+                new UndoLastChangeTool(config), new CheckSideEffectsTool(null, null),
+                new UnderEnrolledClassesTool(null, null, null), new SuggestTutorsTool(null, null, null, null)).tools*.name
     }
 
     @Test

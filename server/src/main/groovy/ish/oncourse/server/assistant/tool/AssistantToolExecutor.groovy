@@ -110,6 +110,10 @@ class AssistantToolExecutor {
     // a course or class code without spaces or other signs, so it can't say anything to the model
     static final Pattern PLAIN_CODE = ~/[\w.\-]{1,100}/
 
+    // of an exception, in the log
+    private static final int MAX_CAUSES = 10
+    private static final int MAX_FRAMES = 3
+
     // links under one reply
     static final int MAX_CARDS = 5
     static final String TOO_MANY_LINKS = "Refused: this reply already has ${MAX_CARDS} links, the most one reply can have.".toString()
@@ -329,8 +333,7 @@ class AssistantToolExecutor {
             // the message may quote the input or the record's data
             return error(call, untrusted("Error of ${tool.name}".toString(), [error: e.message]))
         } catch (Exception e) {
-            log(tool.name, entity, "failed: ${e.class.simpleName}".toString())
-            logger.debug("onCourse Assistant tool {} failed", tool.name, e)
+            logFailure(tool.name, entity, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't look it up.".toString())
         }
         // a card that isn't a link, e.g. the steps of Guidance mode: one per reply, the latest replaces the one before;
@@ -384,8 +387,7 @@ class AssistantToolExecutor {
             // the message may quote the input or the record's data
             return error(call, untrusted("Error of ${tool.name}".toString(), [error: e.message]))
         } catch (Exception e) {
-            log(tool.name, null, "failed: ${e.class.simpleName}".toString())
-            logger.debug("onCourse Assistant tool {} failed", tool.name, e)
+            logFailure(tool.name, null, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't make the link.".toString())
         }
         // a screen prefilled with drafted values again replaces the earlier card of that screen: the route is the same,
@@ -427,8 +429,7 @@ class AssistantToolExecutor {
             // the message may quote the input or the record's data
             return error(call, untrusted("Error of ${tool.name}".toString(), [error: e.message]))
         } catch (Exception e) {
-            log(tool.name, entity, "failed: ${e.class.simpleName}".toString())
-            logger.debug("onCourse Assistant tool {} failed", tool.name, e)
+            logFailure(tool.name, entity, e)
             return error(call, "The ${tool.name} tool failed. Tell the user you couldn't propose the change.".toString())
         }
         // refused before anything is kept: the proposal before it in the reply stays as it was. Each batch is checked:
@@ -757,6 +758,34 @@ class AssistantToolExecutor {
      */
     private static void log(String toolName, String entity, String outcome) {
         logger.info("onCourse Assistant tool {} on {}: {}", safe(toolName), safe(entity), outcome)
+    }
+
+    /**
+     * Logs a tool that broke as a warning, so it shows at the default log level: the types of the exception and of its
+     * cause, and where in onCourse it was thrown. Not its message, which may quote a record's data: the whole exception
+     * is logged only at the debug level.
+     */
+    private static void logFailure(String toolName, String entity, Exception e) {
+        logger.warn("onCourse Assistant tool {} on {} failed: {}", safe(toolName), safe(entity), describeFailure(e))
+        logger.debug("onCourse Assistant tool {} failed", safe(toolName), e)
+    }
+
+    /**
+     * @return e.g. IllegalStateException caused by SQLException at UnderEnrolledClassesTool.places:330, without messages
+     */
+    static String describeFailure(Throwable e) {
+        Throwable root = e
+        // a chain of causes may be a loop
+        for (int depth = 0; root.cause != null && depth < MAX_CAUSES; depth++) {
+            root = root.cause
+        }
+        String cause = root.is(e) ? '' : " caused by ${root.class.simpleName}"
+        List<StackTraceElement> own = [root, e].collectMany { Throwable it -> it.stackTrace as List<StackTraceElement> }
+                .findAll { StackTraceElement it -> it.className.startsWith('ish.') }
+        String where = own.take(MAX_FRAMES).collect { StackTraceElement it ->
+            "${it.className.substring(it.className.lastIndexOf('.') + 1)}.${it.methodName}:${it.lineNumber}"
+        }.join(' < ')
+        return "${e.class.simpleName}${cause} at ${where ?: 'unknown'}".toString()
     }
 
     // names come from the model, keep anything else out of the log
