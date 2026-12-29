@@ -15,7 +15,7 @@ import {
   clampPanelBox,
   clampPanelSize,
   clampPosition,
-  DEFAULT_ASSISTANT_POSITION,
+  DEFAULT_ASSISTANT_BUTTON_POSITION,
   enlargedPanelSize,
   getStoredPanelSize,
   getStoredPosition,
@@ -25,6 +25,7 @@ import {
   storePanelSize,
   storePosition
 } from '../../js/containers/assistant/utils/position';
+import { APP_BAR_HEIGHT } from '../../js/constants/Config';
 
 const setWindowSize = (width: number, height: number) => {
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
@@ -97,11 +98,16 @@ describe("assistant button and panel position", () => {
 
     it("is at the default position until the button is moved", () => {
       expect(restingButtonBox()).toEqual({
-        left: 1024 - DEFAULT_ASSISTANT_POSITION.right - ASSISTANT_BUTTON_SIZE,
-        top: 768 - DEFAULT_ASSISTANT_POSITION.bottom - ASSISTANT_BUTTON_SIZE,
+        left: 1024 - DEFAULT_ASSISTANT_BUTTON_POSITION.right - ASSISTANT_BUTTON_SIZE,
+        top: 768 - DEFAULT_ASSISTANT_BUTTON_POSITION.bottom - ASSISTANT_BUTTON_SIZE,
         width: ASSISTANT_BUTTON_SIZE,
         height: ASSISTANT_BUTTON_SIZE
       });
+    });
+
+    it("is above the Save button of the three column view by default", () => {
+      // measured in Chrome: Save ends 60px above the bottom app bar
+      expect(DEFAULT_ASSISTANT_BUTTON_POSITION.bottom).toBeGreaterThan(APP_BAR_HEIGHT + 60);
     });
 
     it("is where the button was moved to, inside the window as it is now", () => {
