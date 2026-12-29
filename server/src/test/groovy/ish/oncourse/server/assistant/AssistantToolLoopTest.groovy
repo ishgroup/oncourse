@@ -34,6 +34,7 @@ import ish.oncourse.server.assistant.tool.FindAvailableTutorsTool
 import ish.oncourse.server.assistant.tool.FindFreeRoomsTool
 import ish.oncourse.server.assistant.tool.LinkToRecordTool
 import ish.oncourse.server.assistant.tool.PrefillScreenTool
+import ish.oncourse.server.assistant.tool.PlanScheduleTool
 import ish.oncourse.server.assistant.tool.ProposeClassFeeTool
 import ish.oncourse.server.assistant.tool.ProposeAutomationTool
 import ish.oncourse.server.assistant.tool.ProposeSavedFilterTool
@@ -282,7 +283,8 @@ class AssistantToolLoopTest {
      * Bedrock compiles the strict tools of a request into one grammar and refuses a request whose grammar is too large:
      * with every tool strict and data changes on, every message failed (SST-264, F13). Only the tools offered with data
      * changes off are strict, the set Bedrock compiled; the propose tools check their input themselves. Making another
-     * tool strict may go over the limit again: run one message with data changes on against Bedrock first.
+     * tool strict may go over the limit again: run one message with data changes on against Bedrock first. A tool added
+     * since, plan_schedule, isn't strict, so the grammar is the same.
      */
     @Test
     void onlyTheToolsOfferedWithDataChangesOffAreStrict() {
@@ -293,24 +295,28 @@ class AssistantToolLoopTest {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
                 new ProposeAutomationTool(null, null, null, null, config))
 
         List<ModelTool> offered = production.definitions(false, true)
 
-        Assertions.assertEquals(17, offered.size())
+        Assertions.assertEquals(18, offered.size())
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
                                  StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME],
                 offered.findAll { ModelTool it -> it.strict }*.name)
-        Assertions.assertEquals([ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
+        // plan_schedule, added since, isn't strict either: it checks its input itself
+        Assertions.assertEquals([PlanScheduleTool.NAME, ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
                 offered.findAll { ModelTool it -> !it.strict }*.name)
         // the schema stays as it was: every property required, no others
         offered.each { ModelTool it -> Assertions.assertEquals(it.properties.keySet().toList(), it.required, it.name) }
-        // with data changes off, every tool offered is strict, as before
+        // with data changes off, the strict tools are the 14 Bedrock compiled, as before
         config.dataChanges = false
-        Assertions.assertTrue(production.definitions(false, true).every { ModelTool it -> it.strict })
+        List<ModelTool> offeredOff = production.definitions(false, true)
+        Assertions.assertEquals(15, offeredOff.size())
+        Assertions.assertEquals([PlanScheduleTool.NAME], offeredOff.findAll { ModelTool it -> !it.strict }*.name)
     }
 
     @Test
@@ -322,13 +328,14 @@ class AssistantToolLoopTest {
                 new SearchAuditLogTool(null, null, null), new ReportFiguresTool(null, null, null), new ShowStepsTool(null),
                 new FilterListTool(null, null, null), new CheckConflictsTool(null, null, null, null),
                 new StudentLookupTool(null, null), new RefuseWithStepsTool(new ShowStepsTool(null)), new DraftMessageTool(null),
+                new PlanScheduleTool(null, null, null, null),
                 new ProposeClassFeeTool(null, null, config), new ProposeSavedFilterTool(null, null, null, null, config),
                 new ProposeAutomationTool(null, null, null, null, config))
 
         Assertions.assertEquals([CountRecordsTool.NAME, LinkToRecordTool.NAME, PrefillScreenTool.NAME, SearchHelpDocsTool.NAME,
                                  FindFreeRoomsTool.NAME, FindAvailableTutorsTool.NAME, SearchAuditLogTool.NAME,
                                  ReportFiguresTool.NAME, ShowStepsTool.NAME, FilterListTool.NAME, CheckConflictsTool.NAME,
-                                 StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME,
+                                 StudentLookupTool.NAME, RefuseWithStepsTool.NAME, DraftMessageTool.NAME, PlanScheduleTool.NAME,
                                  ProposeClassFeeTool.NAME, ProposeSavedFilterTool.NAME, ProposeAutomationTool.NAME],
                 production.tools*.name)
         // Confirm is never a tool: only the user confirms a change, through the REST API

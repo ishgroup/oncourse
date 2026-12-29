@@ -32,13 +32,14 @@ class AssistantToolRegistry {
                           ReportFiguresTool reportFigures, ShowStepsTool showSteps, FilterListTool filterList,
                           CheckConflictsTool checkConflicts, StudentLookupTool studentLookup,
                           RefuseWithStepsTool refuseWithSteps, DraftMessageTool draftMessage,
-                          ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
+                          PlanScheduleTool planSchedule, ProposeClassFeeTool proposeClassFee, ProposeSavedFilterTool proposeSavedFilter,
                           ProposeAutomationTool proposeAutomation) {
         this([countRecords as AssistantTool, linkToRecord as AssistantTool, prefillScreen as AssistantTool,
               searchHelpDocs as AssistantTool, findFreeRooms as AssistantTool, findAvailableTutors as AssistantTool,
               searchAuditLog as AssistantTool, reportFigures as AssistantTool, showSteps as AssistantTool,
               filterList as AssistantTool, checkConflicts as AssistantTool, studentLookup as AssistantTool,
-              refuseWithSteps as AssistantTool, draftMessage as AssistantTool, proposeClassFee as AssistantTool,
+              refuseWithSteps as AssistantTool, draftMessage as AssistantTool, planSchedule as AssistantTool,
+              proposeClassFee as AssistantTool,
               proposeSavedFilter as AssistantTool, proposeAutomation as AssistantTool])
     }
 
@@ -111,10 +112,18 @@ class AssistantToolRegistry {
      * changes on, it was. On the eval profile the 14 tools offered with data changes off compiled, and still did with
      * propose_class_fee or propose_saved_filter strict as well, but not with propose_automation, nor with all 16 but it
      * (SST-264, docs/security/SST-264-automation-review.md, F13): a new strict tool may go over the limit. The propose
-     * tools check all of their input themselves, as every tool does; a propose tool only proposes a card.
+     * tools check all of their input themselves, as every tool does; a propose tool only proposes a card. A tool added
+     * since that isn't a propose tool is kept out of the grammar the same way: an {@link AssistantNonStrictTool}.
      */
     static ModelTool definition(AssistantTool tool) {
         return new ModelTool(tool.name, tool.description, tool.inputProperties, new ArrayList<String>(tool.inputProperties.keySet()),
-                tool.kind != AssistantToolKind.PROPOSE)
+                strict(tool))
+    }
+
+    /**
+     * @return true if Bedrock constrains the tool's input to its schema
+     */
+    static boolean strict(AssistantTool tool) {
+        return tool.kind != AssistantToolKind.PROPOSE && !(tool instanceof AssistantNonStrictTool)
     }
 }

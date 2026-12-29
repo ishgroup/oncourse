@@ -88,7 +88,7 @@ const CONFLICT_TYPES: { type: AssistantConflictType; label: "assistant_conflict_
 /**
  * @return the day in the pattern, e.g. Wed 2 Dec, or the value as it is if it isn't a date
  */
-const formatDay = (date: string, pattern: string): string => {
+export const formatDay = (date: string, pattern: string): string => {
   try {
     return format(parseISO(date), pattern);
   } catch (e) {
@@ -99,7 +99,7 @@ const formatDay = (date: string, pattern: string): string => {
 /**
  * @return a link to the session's class, opened as a link card of the assistant
  */
-const classLink = (session: AssistantConflictSession): AssistantCard => ({
+export const classLink = (session: AssistantConflictSession): AssistantCard => ({
   type: "link",
   title: session.classCode,
   route: session.route,

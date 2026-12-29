@@ -225,3 +225,43 @@ Once a year, before the new year's timetables are checked, compare the next year
 the announced Grand Final Friday to `VIC_GRAND_FINAL_FRIDAY` (and any new NSW Anzac years to
 `NSW_ANZAC_DAY_ADDITIONAL_DAY_YEARS`). Changes in law (like the new WA holidays from 2028) need
 a code change.
+
+## 7. Schedule proposals (M-07, M-08, M-10)
+
+`plan_schedule` proposes the sessions of a new class from a short request, such as "HLTAID011 in Sydney, Room 2,
+9:00am–4:30pm, 4 Saturdays from 5 Dec, 12 places", and shows them on a **schedule card**. It is read-only: nothing is
+created or saved, so it is offered while data changes are off and with Guidance only on. A later "Create classes"
+(M-11) can take the card's data as it is: the course id, the places, and each session's date, times, room id and
+tutor's contact id, in the time zone the card gives.
+
+How it works:
+
+- **Dates.** The model gives the pattern, never the dates: the first date, the weekdays, and a number of sessions (at
+  most 20) or an end date, with the times. onCourse works out the days in the site's time zone (the college's without
+  a site). It refuses a first date before today, or one whose weekday isn't one of the weekdays given, so a wrong year
+  comes back to the model.
+- **Checks.** Each session is checked as the user against the saved timetable, by the rules of `check_conflicts`:
+  rooms booked by classes that aren't cancelled, tutors rostered on other sessions, room, site, tutor and course
+  unavailability, the holidays the college entered and the public holidays of its state (section 6). The bookings and
+  rosters are read once for all the sessions. The proposed sessions are of one class on different days, so they can't
+  clash with each other.
+- **Resolving.** A day ruled out (a holiday, or the course or site unavailable) moves its session to the next free day
+  of the pattern after the last session, so the class keeps its number of sessions and the other sessions keep their
+  days; with an end date the day is skipped. A booked or
+  unavailable room moves to another room of the same site that seats the places and is free, a room used for another
+  session first. A busy tutor is replaced by another tutor who has taught the course and is free. Without a room, the
+  room of the site that seats the places and is free most is chosen; without a tutor, the tutor of the course who is
+  free most. Anything it can't resolve is kept and flagged "clash left".
+- **The card** lists the sessions, and each change with its reason in an amber warning, e.g. "Sat 26 Dec is a public
+  holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan" or "Sat 19 Dec: Room 2 is booked by HLTAID011-3
+  (09:00–12:00) → Room 3". **Show conflicts** lists the clashes found before the changes, with links to their classes.
+
+Permissions and personal data: it needs Class and Course view, and Room and Site view when a site or room is given.
+Tutors are checked and proposed only for a user whose role can view contacts. Tutors' names appear on the card only,
+which only the user sees; the model gets the days, rooms, classes and holidays, never a tutor's name. So the tool
+runs whether or not the college allows student data, like `check_conflicts`. A tutor's unavailability is never
+explained, on the card either.
+
+The tool isn't strict on Bedrock (`AssistantNonStrictTool`), so the compiled grammar of the strict tools stays the one
+Bedrock accepted (SST-264, F13); it checks its own input. Before the pilot, run one message with data changes on and
+one with them off against the eval profile, e.g. the `feature-schedule-*` cases of the evaluation set.

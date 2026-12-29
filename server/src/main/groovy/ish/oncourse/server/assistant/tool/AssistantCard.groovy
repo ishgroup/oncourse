@@ -39,6 +39,9 @@ import java.time.LocalDate
  * <p>
  * A review card ({@link #forReview}) shows a change set a propose tool built from checked records, for the user to
  * confirm or cancel. Its status is the change set's current one.
+ * <p>
+ * A schedule card ({@link #forSchedule}) shows the sessions of a new class that onCourse proposed and checked against
+ * the timetable, with each change and its reason. Nothing of it is saved.
  */
 @CompileStatic
 @EqualsAndHashCode
@@ -61,6 +64,8 @@ final class AssistantCard {
     static final String DRAFT = 'draft'
 
     static final String REVIEW = 'review'
+
+    static final String SCHEDULE = 'schedule'
 
     final String type
 
@@ -232,6 +237,11 @@ final class AssistantCard {
      * For a conflicts card: its clashes by date and time. Empty for other cards
      */
     final List<AssistantConflict> conflicts
+
+    /**
+     * For a schedule card: the proposed schedule. Null for other cards
+     */
+    final AssistantSchedule schedule
 
     AssistantCard(String title, String route, String screen, String entity, Long entityId, List<String> prefilledFields) {
         this.type = LINK
@@ -474,6 +484,32 @@ final class AssistantCard {
         return new AssistantCard(changeSet)
     }
 
+    private AssistantCard(String title, AssistantSchedule schedule) {
+        this.type = SCHEDULE
+        this.title = title
+        this.entity = 'Course'
+        this.entityId = schedule.courseId
+        this.prefilledFields = Collections.<String>emptyList()
+        this.steps = Collections.<String>emptyList()
+        this.roles = Collections.<String>emptyList()
+        this.conflicts = Collections.<AssistantConflict>emptyList()
+        this.columns = Collections.<String>emptyList()
+        this.rows = Collections.<List<String>>emptyList()
+        this.choices = Collections.<Choice>emptyList()
+        this.schedule = schedule
+    }
+
+    /**
+     * A card with the proposed sessions of a new class, the changes made to resolve clashes and the clashes found.
+     */
+    static AssistantCard forSchedule(String title, AssistantSchedule schedule) {
+        return new AssistantCard(title, schedule)
+    }
+
+    boolean isScheduleCard() {
+        return type == SCHEDULE
+    }
+
     boolean isStepsCard() {
         return type == STEPS
     }
@@ -519,6 +555,10 @@ final class AssistantCard {
         }
         if (reviewCard) {
             return "AssistantCard{review, ${changeSet.changes.size()}}"
+        }
+        // the sessions and changes may name tutors
+        if (scheduleCard) {
+            return "AssistantCard{schedule, ${schedule.sessions.size()}}"
         }
         return "AssistantCard{${screen ?: 'record'}, ${entity}}"
     }

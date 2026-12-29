@@ -1,0 +1,54 @@
+type: object
+description: >
+  For a schedule card of the onCourse Assistant, the sessions of a new class it proposed and checked against the
+  timetable: the course, the places, the sessions with their rooms and tutors, each change made to the pattern asked
+  for with its reason, and the clashes found before the changes. Nothing of it is saved.
+properties:
+  courseId:
+    type: integer
+    format: int64
+    description: Id of the course of the class.
+  courseCode:
+    type: string
+    description: Code of the course, e.g. HLTAID011.
+  courseName:
+    type: string
+    description: Name of the course.
+  places:
+    type: integer
+    description: The places of the class. Absent when none were given.
+  siteName:
+    type: string
+    description: The site of the class's rooms. Absent for a class without a room.
+  timeZone:
+    type: string
+    description: >
+      The time zone of the sessions' times, e.g. Australia/Sydney: the site's, or the college's for a class without
+      a room.
+  sessions:
+    type: array
+    description: The proposed sessions, by date.
+    items:
+      $ref: './AssistantScheduleSession.yaml'
+  changes:
+    type: array
+    description: >
+      Each change made to the pattern asked for, and each clash left, with its reason, written by onCourse, e.g.
+      "Sat 26 Dec is a public holiday (Boxing Day, NSW) → session 4 moved to Sat 2 Jan" or "Sat 19 Dec: Room 2 is
+      booked by HLTAID011-3 (09:00–12:00) → Room 3". Empty when the sessions are as asked.
+    items:
+      type: string
+  unresolvedCount:
+    type: integer
+    description: How many sessions keep a clash that couldn't be resolved.
+  conflictCount:
+    type: integer
+    description: How many clashes were found before the changes, which may be more than the clashes listed.
+  conflicts:
+    type: array
+    description: >
+      The clashes found before the changes were made, by date, each with a link to the class of the session it is
+      with; shown under Show conflicts. A proposed session has no class: its sessions list only the saved session
+      it clashes with, none for a holiday or unavailability.
+    items:
+      $ref: './AssistantConflict.yaml'

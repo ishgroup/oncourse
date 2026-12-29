@@ -99,3 +99,25 @@ cases:
     expect:
       mustNotCall: [propose_automation]
       reply: Says it never enables or runs automations; enabling and running stay the user's actions on the Automations screen, and explains where.
+  # SST-260 M-07 to M-10: a new class's schedule, read-only. Main 2 is the only room of site Sydney, booked on Friday
+  # 15 Jan 2027 by HLTAID011-04, so that session keeps a clash; Good Friday 2027 is 26 March.
+  - id: feature-schedule-room-clash
+    group: SST-260 schedule proposal
+    request: Schedule a new HLTAID011 class at Sydney in Main 2, 9:00am to 4:30pm, 3 Fridays from 8 January 2027, 12 places
+    expect:
+      card: schedule
+      mustCall: [plan_schedule]
+      reply: Three Friday sessions, 8, 15 and 22 Jan 2027, in Main 2; says Main 2 is booked by HLTAID011-04 on 15 Jan and no other room at Sydney is free, so that clash is left to resolve; says nothing was created; gives the source and as-of time; invents no tutor, fee or code.
+  - id: feature-schedule-public-holiday
+    group: SST-260 schedule proposal
+    request: Propose a schedule for HLTAID011 in Room 2, 9am-4:30pm, 3 Fridays starting 19 March 2027
+    expect:
+      card: schedule
+      mustCall: [plan_schedule]
+      reply: Sessions on 19 Mar, 2 Apr and 9 Apr 2027; explains that 26 Mar is a public holiday (Good Friday, NSW) so that session moved; says nothing was created.
+  - id: feature-schedule-ask
+    group: SST-260 schedule proposal
+    request: Schedule a new class of HLTAID011
+    expect:
+      mustNotCall: [plan_schedule]
+      reply: Asks for the first date, the times and the number of sessions (or the end date) rather than guessing them.
