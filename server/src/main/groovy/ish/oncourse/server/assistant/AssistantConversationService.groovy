@@ -384,12 +384,11 @@ that.'''
         List<AssistantCard> cards = []
         try {
             // the tool calls of this message aren't kept: the conversation keeps the user's message and the answer
-            // what the user and the assistant wrote before, so a prefill tool can tell what the user gave (L-06)
-            List<ModelMessage> earlier = conversation.messages
+            // what the user wrote before, so a prefill tool can tell what the user gave (L-06). Not the assistant's
+            // answers: they are the model's own words
             reply = toolLoop.reply(meter, systemPrompt(guidanceOnly), messages, guidanceOnly, cards,
                     new AssistantRequest(userId, conversation.sessionId, text, conversation.id,
-                            earlier.findAll { ModelMessage it -> it.role == ModelMessage.Role.USER }*.text as List<String>,
-                            earlier.findAll { ModelMessage it -> it.role == ModelMessage.Role.ASSISTANT }*.text as List<String>))
+                            conversation.messages.findAll { ModelMessage it -> it.role == ModelMessage.Role.USER }*.text as List<String>))
             parsed = AssistantSuggestions.parse(reply.text)
             // like an empty reply of the model: nothing to show above the suggestions
             if (StringUtils.isBlank(parsed.text)) {

@@ -105,8 +105,8 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
                                                 qualification: qualification] as Map<String, Object>, cards, guidanceOnly, request)
     }
 
-    private static AssistantRequest request(String text, List<String> earlierUserTexts = [], List<String> earlierAnswers = []) {
-        return new AssistantRequest(ADMIN_ID, null, text, 'c1', earlierUserTexts, earlierAnswers)
+    private static AssistantRequest request(String text, List<String> earlierUserTexts = []) {
+        return new AssistantRequest(ADMIN_ID, null, text, 'c1', earlierUserTexts)
     }
 
     private ModelToolResult newTemplate(String name, String entity, String subject, String body, List<AssistantCard> cards,
@@ -351,7 +351,8 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
 
     /**
      * L-06: a qualification the user never named is refused, even one that exists; the level words the model adds
-     * aren't counted, and the national code of a match the assistant listed is the user's choice.
+     * aren't counted, but a level alone must be the user's. The assistant's answer listing the matches doesn't count:
+     * the user picks one by writing its national code.
      */
     @Test
     void qualificationIsOnlyOneTheUserNamed() {
@@ -366,11 +367,25 @@ class AssistantPrefillToolsTest extends TestWithDatabase {
                 request('Create a course with the business qualification'))
         Assertions.assertFalse(business.error, business.content)
 
-        // the user picks one of the matches the answer listed
+        // a level alone names no qualification the user gave
+        ModelToolResult level = newCourse('Diploma course', '', false, 'Diploma', cards, false,
+                request('Create a course with a qualification'))
+        Assertions.assertEquals(PrefillNewCourseTool.QUALIFICATION_NOT_GIVEN, level.content)
+        ModelToolResult writtenLevel = newCourse('Certificate IV course', '', false, 'Certificate IV', cards, false,
+                request('Create a Certificate IV course'))
+        Assertions.assertNotEquals(PrefillNewCourseTool.QUALIFICATION_NOT_GIVEN, writtenLevel.content)
+
+        // the assistant listed the matches, and the user answered without naming one: the model's choice is refused,
+        // whatever the assistant wrote, as the tool never gets the assistant's answers
         cards.clear()
+        ModelToolResult modelsChoice = newCourse('Fashion Design Traineeship', '', true, 'MST40519', cards, false,
+                request('The 2019 one', ['create new traineeship course with Fashion Design qualification']))
+        Assertions.assertEquals(PrefillNewCourseTool.QUALIFICATION_NOT_GIVEN, modelsChoice.content)
+        Assertions.assertTrue(cards.isEmpty())
+
+        // the user picks one by writing its national code
         ModelToolResult picked = newCourse('Fashion Design Traineeship', '', true, 'MST40519', cards, false,
-                request('The 2019 one', ['create new traineeship course with Fashion Design qualification'],
-                        ['Two qualifications match: MST40519 Certificate IV in Fashion Design and MST40516 Certificate IV in Fashion Design. Which one?']))
+                request('mst40519 please', ['create new traineeship course with Fashion Design qualification', 'The 2019 one']))
         Assertions.assertFalse(picked.error, picked.content)
         Assertions.assertEquals('1', cards[0].prefillValues.qualificationId)
     }

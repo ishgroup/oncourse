@@ -32,11 +32,12 @@ interface AssistantPrefillTool extends AssistantLinkTool {
 
     /**
      * L-06: the assistant never invents course codes, qualifications, fees or policy. Checks, before anything else of a
-     * valid input, that the values the model may only take from the user, or from what a tool returned, are in what the
-     * user wrote in the conversation (or, for a value a lookup returned, in the assistant's earlier answers).
+     * valid input, that the values the model may only take from the user are in what the user wrote in the
+     * conversation. The assistant's own answers don't count, also when they list what a lookup found: they are the
+     * model's words. The user picks one by writing it, e.g. its national code.
      *
-     * @param request the user's message, with the conversation's earlier texts; null when unknown, so no such value is
-     * taken
+     * @param request the user's message, with the user's earlier texts in the conversation; null when unknown, so no
+     * such value is taken
      * @return why a value is refused, for the model, without quoting it; or null
      */
     String notGivenByUser(Map<String, Object> input, AssistantRequest request)

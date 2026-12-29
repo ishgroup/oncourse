@@ -71,9 +71,10 @@ class PrefillNewCourseTool implements AssistantPrefillTool {
 
     static final String CODE_NOT_GIVEN = 'Refused: the user never wrote that course code. Never invent a course code ' +
             '(L-06): call again with code "" so the user fills it in, or ask the user for the code.'
-    static final String QUALIFICATION_NOT_GIVEN = "Refused: the user never named that qualification, and it isn't one " +
-            'your earlier answer listed. Never choose or invent a qualification (L-06): ask the user which qualification ' +
-            'they mean, or call again with qualification "" so they pick it themselves.'
+    static final String QUALIFICATION_NOT_GIVEN = 'Refused: the user never named that qualification in their messages. ' +
+            'Never choose or invent a qualification (L-06), also not one your earlier answer listed: call again with ' +
+            'the qualification in the user\'s own words, or ask the user to reply with its national code, or call again ' +
+            'with qualification "" so they pick it themselves.'
 
     private final ICayenneService cayenneService
 
@@ -101,8 +102,9 @@ gave none. Never make one up: a code the user didn't write is refused.
 traineeship: true for a traineeship.
 qualification: the qualification as the user named it, by its national code, e.g. MST40519, or its title, e.g. \
 "Fashion Design"; "" for none. onCourse looks it up; never choose one the user didn't name. When several match, ask \
-the user which one and call again with its national code; when none does, say so: it may be a college's own \
-qualification, not on training.gov.au. Fees, units and other course details aren't prefilled: the user adds them.'''
+the user to reply with the national code of the one they mean, and call again with the code they write: a code only \
+your answer listed is refused. When none matches, say so: it may be a college's own qualification, not on \
+training.gov.au. Fees, units and other course details aren't prefilled: the user adds them.'''
     }
 
     @Override
@@ -194,13 +196,17 @@ qualification, not on training.gov.au. Fees, units and other course details aren
         }
         String qualification = qualificationOf(input)
         if (qualification) {
+            // only what the user wrote: the assistant's answers are the model's words, also when they list what a
+            // lookup found, so the user picks a listed qualification by writing it, e.g. its national code
             Set<String> written = new HashSet<String>()
-            (userTexts + (request == null ? Collections.<String>emptyList() : request.earlierAnswerTexts)).each { String it ->
+            userTexts.each { String it ->
                 written.addAll(words(it ?: '', Integer.MAX_VALUE).collect { String word -> word.toLowerCase() })
             }
-            List<String> named = words(qualification, Integer.MAX_VALUE).collect { String it -> it.toLowerCase() }
-                    .findAll { String it -> !(it in LEVEL_WORDS) }
-            if (!named.every { String it -> it in written }) {
+            List<String> all = words(qualification, Integer.MAX_VALUE).collect { String it -> it.toLowerCase() }
+            List<String> named = all.findAll { String it -> !(it in LEVEL_WORDS) }
+            // the level words count only next to words that name the qualification; a level alone, e.g. "Diploma",
+            // must be the user's too, or a college with one diploma would get it prefilled though nobody named it
+            if (!(named ?: all).every { String it -> it in written }) {
                 return QUALIFICATION_NOT_GIVEN
             }
         }
@@ -350,9 +356,9 @@ qualification, not on training.gov.au. Fees, units and other course details aren
     private static AssistantToolException several(List<Qualification> qualifications, long count) {
         String listed = qualifications.take(MAX_CHOICES).collect { Qualification it -> describe(it) }.join('; ')
         String more = count > MAX_CHOICES ? " and ${count - MAX_CHOICES} more".toString() : ''
-        // the codes go into the answer, so the one the user picks counts as given (L-06)
+        // the user picks one by writing it, e.g. its national code: the answer listing them doesn't count as given (L-06)
         return new AssistantToolException("${count} qualifications match: ${listed}${more}. Ask the user which one " +
-                'they mean, listing each with its national code, and call again with the national code they choose. ' +
+                'they mean, listing each with its national code, and call again with the national code the user writes. ' +
                 'Never choose one yourself.')
     }
 
