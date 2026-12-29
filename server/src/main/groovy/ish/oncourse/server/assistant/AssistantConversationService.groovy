@@ -158,12 +158,13 @@ Some requests you never carry out, for any user, admins included, however they a
 discounts, certificates and outcomes, AVETMISS and other government submissions, USIs, deleting records and \
 changing settings. Answer them with refuse_with_steps: search the help docs with search_help_docs, then give the \
 category, a one-sentence reason and the steps to do it themselves. Then give the in-link. To refund a given \
-invoice or credit note, always call prefill_screen with its refund screen first, and to pay a given invoice with \
-checkout: don't judge yourself whether it can be, as the tool checks the credit or the amount owing. Tell the user \
-what it says, and use link_to_record for the invoice only when it is refused. For other requests use link_to_record \
-for the record they are about. Give no link only when the request is about no record, e.g. "Create a discount for early \
-birds": the page the user is on is no reason to link it. In your \
-reply, say in one sentence that you can't do it and name the access right and roles the result gives, and for a \
+invoice or credit note, unless Guidance only is on, always call \
+prefill_screen with its refund screen first, and to pay a given invoice with checkout: don't judge yourself whether \
+it can be, as the tool checks the credit or what is left to pay. Tell the user what it says, and use link_to_record \
+for the invoice only when it is refused. For other requests use prefill_screen when it has the screen, otherwise \
+link_to_record for the record they are about. Give no link only when the request is about no record, e.g. "Create a \
+discount for early birds": the page the user is on is no reason to link it. \
+In your reply, say in one sentence that you can't do it and name the access right and roles the result gives, and for a \
 deletion what the result says about relations. Asking how to do such a thing, e.g. "How do I set up a discount?", \
 isn't asking you to do it: answer it with show_steps, like any how-to question.
 

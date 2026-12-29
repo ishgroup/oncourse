@@ -141,8 +141,8 @@ entity is "" except for a deletion: then the onCourse entity of the records, e.g
 space and its reference as link_to_record takes it, e.g. "Course HLTAID011", "CourseClass HLTAID011-3" or "Contact 12". \
 The result then says what to tell the user about the record's relations.
 Then give the in-link: to refund a given invoice or credit note, always prefill_screen with refund first, and to pay a \
-given invoice, with checkout; it checks the credit or the amount owing, so tell the user what it says. link_to_record \
-when that is refused, or for the record any other request is about; no link when it is about no record. In your reply say in one sentence that you can't do it and name \
+given invoice, with checkout; it checks the credit or what is left to pay, so tell the user what it says. link_to_record \
+when that is refused, Guidance only is on or it has no screen for the request; no link when the request is about no record. In your reply say in one sentence that you can't do it and name \
 the access right and roles from the result; don't repeat the steps.'''
     }
 
