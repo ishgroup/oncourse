@@ -238,6 +238,27 @@ class AssistantSavedFilterTest extends TestWithDatabase {
     }
 
     /**
+     * A filter shown only to another user since it was saved is theirs: Undo says so, rather than that it changed, and
+     * deletes nothing.
+     */
+    @Test
+    void undoIsRefusedOnceTheFilterIsAnotherUsers() {
+        AssistantChangeSet changeSet = proposed(FIONA_ID, AQL, NAME, false)
+        service.confirm(changeSet.id)
+        ObjectContext other = cayenneService.newContext
+        SavedFind saved = ObjectSelect.query(SavedFind).where(SavedFind.NAME.eq(NAME)).selectOne(other)
+        saved.systemUser = SelectById.query(SystemUser, NORA_ID).selectOne(other)
+        other.commitChanges()
+
+        ClientErrorException refused = Assertions.assertThrows(ClientErrorException, { service.undo(changeSet.id) } as Executable)
+
+        Assertions.assertEquals(409, refused.response.status)
+        Assertions.assertEquals(ProposeSavedFilterTool.UNDO_OTHERS, (refused.response.entity as AssistantChangeSetResultDTO).errorMessage)
+        Assertions.assertFalse(changeSet.undoable)
+        Assertions.assertNotNull(savedFilter(NAME))
+    }
+
+    /**
      * A filter changed since it was saved is someone's work: Undo is refused, saying why, and deletes nothing.
      */
     @Test
