@@ -55,12 +55,14 @@ class UnderEnrolledClassesToolRunTest extends TestWithDatabase {
     private ISystemUserService users
     private IPermissionService permissionService
     private PreferenceController preferences
-    private int maxClasses = UnderEnrolledClassesTool.MAX_CLASSES
+    private int maxClasses
     private List<AssistantCard> cards
 
     @BeforeEach
     void createPermissionService() {
         cards = []
+        // one instance runs every test: a limit a test sets must not reach the next
+        maxClasses = UnderEnrolledClassesTool.MAX_CLASSES
         users = mock(ISystemUserService)
         preferences = injector.getInstance(PreferenceController)
         preferences.setAssistantStudentDataAllowed(true)

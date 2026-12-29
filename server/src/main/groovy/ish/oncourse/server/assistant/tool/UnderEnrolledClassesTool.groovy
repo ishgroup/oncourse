@@ -320,17 +320,22 @@ with entity CourseClass and its ref, for at most 3 classes.""".toString()
                 .where(startingIn("${Enrolment.COURSE_CLASS.name}.".toString(), from, to, site, courseIds))
                 .and(Enrolment.STATUS.in(EnrolmentStatus.STATUSES_LEGIT))
                 .select(context)
-        counts.each { Object[] row -> enrolled.put((row[0] as Number).longValue(), (row[1] as Number).intValue()) }
+        // loops, not closures: a closure with an Object[] parameter takes varargs, so Groovy would wrap each row in an array
+        for (Object[] row : counts) {
+            enrolled.put((row[0] as Number).longValue(), (row[1] as Number).intValue())
+        }
 
         List<Object[]> classes = ObjectSelect.columnQuery(CourseClass, CourseClass.ID, CourseClass.COURSE.dot(Course.ID), CourseClass.CODE,
                 CourseClass.START_DATE_TIME, CourseClass.MINIMUM_PLACES, CourseClass.MAXIMUM_PLACES)
                 .where(startingIn('', from, to, site, courseIds))
                 .select(context)
-        return classes.collect { Object[] row ->
+        List<Places> result = []
+        for (Object[] row : classes) {
             Long id = (row[0] as Number).longValue()
-            new Places(id, (row[1] as Number).longValue(), row[2] as String, row[3] as Date, row[4] as Integer, row[5] as Integer,
-                    enrolled[id] ?: 0)
+            result << new Places(id, (row[1] as Number).longValue(), row[2] as String, row[3] as Date, row[4] as Integer,
+                    row[5] as Integer, enrolled[id] ?: 0)
         }
+        return result
     }
 
     /**

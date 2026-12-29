@@ -56,12 +56,14 @@ class SuggestTutorsToolRunTest extends TestWithDatabase {
     private ISystemUserService users
     private IPermissionService permissionService
     private PreferenceController preferences
-    private int maxTutors = SuggestTutorsTool.MAX_TUTORS
+    private int maxTutors
     private List<AssistantCard> cards
 
     @BeforeEach
     void createPermissionService() {
         cards = []
+        // one instance runs every test: a limit a test sets must not reach the next
+        maxTutors = SuggestTutorsTool.MAX_TUTORS
         users = mock(ISystemUserService)
         preferences = injector.getInstance(PreferenceController)
         preferences.setAssistantStudentDataAllowed(true)
