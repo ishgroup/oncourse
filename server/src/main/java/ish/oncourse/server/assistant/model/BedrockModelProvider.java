@@ -176,7 +176,12 @@ public class BedrockModelProvider implements AssistantModelProvider, AutoCloseab
         }
         for (ModelMessage message : request.getMessages()) {
             if (!message.getToolResults().isEmpty()) {
-                builder.addMessage(MessageParam.ofUserOfContentBlockParams(toolResults(message.getToolResults())));
+                List<ContentBlockParam> blocks = toolResults(message.getToolResults());
+                // a note goes after the results: they must come first in the turn
+                if (StringUtils.isNotBlank(message.getText())) {
+                    blocks.add(ContentBlockParam.ofText(TextBlockParam.builder().text(message.getText()).build()));
+                }
+                builder.addMessage(MessageParam.ofUserOfContentBlockParams(blocks));
             } else if (message.getProviderContent() instanceof MessageParam) {
                 // the reply exactly as the model sent it: its thinking blocks must come back with the tool results
                 builder.addMessage((MessageParam) message.getProviderContent());

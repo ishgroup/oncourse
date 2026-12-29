@@ -41,7 +41,8 @@ import java.util.concurrent.TimeUnit
  * <p>
  * The answer is all the text the model wrote for the message, also next to its tool calls: the model goes on from that
  * text, e.g. "the dates above are right", so without it the user would read only the end of the answer. A last reply
- * without text ends such an answer (see {@link ModelRequest#checkNotEmpty}).
+ * without text ends such an answer. When the model ends its turn with nothing the user would see, e.g. only the
+ * suggestions, it is asked once more, within the same limits: the cards may be ready, but they aren't an answer.
  */
 @Singleton
 @CompileStatic
@@ -52,6 +53,12 @@ class AssistantToolLoop {
     static final String STEP_LIMIT_MSG = "I couldn't finish answering within the steps I can take for one message. " +
             'Please ask a simpler or narrower question.'
     static final String TIMEOUT_MSG = "I couldn't finish answering in time. Please try again, or ask a simpler or narrower question."
+
+    /**
+     * Asks for the answer the model didn't write. It is only in the requests of this message, never in the conversation
+     */
+    static final String NO_ANSWER_NOTE = "[I can't see an answer yet. Write it now, above the suggestions line, without " +
+            'mentioning this note. If cards show the result, say in a sentence or two what they show.]'
 
     private final AssistantToolRegistry registry
     private final AssistantToolExecutor executor
@@ -161,16 +168,33 @@ class AssistantToolLoop {
                               boolean[] answered) {
         // what the model wrote next to its tool calls
         List<String> written = []
+        boolean askedAgain = false
         for (int step = 1; ; step++) {
             // a model call gets only the time left, so it can't run long past the timeout
             long left = deadline - nanoTime()
             if (left <= 0) {
                 return timedOut()
             }
-            ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)))
+            ModelReply reply = model.reply(new ModelRequest(systemPrompt, messages, tools, Duration.ofNanos(left)).acceptingEmptyReply())
             if (!reply.hasToolCalls()) {
+                String text = written ? (written + reply.text).findAll { String it -> it.trim() }.join('\n\n') : reply.text
+                AssistantSuggestions.Parsed parsed = AssistantSuggestions.parse(AssistantToolNote.strip(text))
+                if (!parsed.text.trim()) {
+                    if (!askedAgain && step < maxSteps && reply.stopReason == ModelReply.STOP_END_TURN) {
+                        logger.info('onCourse Assistant model ended its turn without an answer, asking it once more')
+                        askedAgain = true
+                        // the reply isn't sent back: it may be empty, which isn't a valid turn
+                        messages.add(messages.remove(messages.size() - 1).withNote(NO_ANSWER_NOTE))
+                        // its suggestions stay unless the answer has its own: the last block counts
+                        written = parsed.suggestions ? [AssistantSuggestions.render('', parsed.suggestions).trim()] : new ArrayList<String>()
+                        continue
+                    }
+                    if (!text.trim()) {
+                        throw new AssistantModelException("empty reply, stop reason ${reply.stopReason}".toString())
+                    }
+                }
                 answered[0] = true
-                return written ? withText(reply, (written + reply.text).findAll { String it -> it.trim() }.join('\n\n')) : reply
+                return written ? withText(reply, text) : reply
             }
             if (step >= maxSteps) {
                 logger.info("onCourse Assistant reached the limit of {} steps for a message", maxSteps)

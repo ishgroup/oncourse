@@ -621,19 +621,39 @@ class AssistantConversationServiceTest extends TestWithDatabase {
     }
 
     /**
-     * An answer that is only a suggestions block has nothing to show: like an empty reply of the model, it fails and
-     * the conversation stays as it was.
+     * An answer that is only a suggestions block has nothing to show: when the model, asked once more, writes no other,
+     * it fails like an empty reply and the conversation stays as it was.
      */
     @Test
     void answerWithOnlySuggestionsIs503() {
         AssistantConversationService.Reply first = service.send(null, 'Create a course')
-        fake.enqueue(new ModelReply('<suggestions>Create a course</suggestions>', 'end_turn', 0, 0, 0, 0))
+        ModelReply blank = new ModelReply('<suggestions>Create a course</suggestions>', 'end_turn', 0, 0, 0, 0)
+        fake.enqueue(blank, blank)
 
         assertError(503, AssistantConversationService.UNAVAILABLE_MSG) { service.send(first.conversationId, 'Lost message') }
 
         service.send(first.conversationId, 'Try again')
         Assertions.assertEquals([ModelMessage.user('Create a course'), ModelMessage.assistant('Hello from fake'),
-                                 ModelMessage.user('Try again')], fake.requests[2].messages)
+                                 ModelMessage.user('Try again')], fake.requests[3].messages)
+    }
+
+    /**
+     * The answer the model writes when asked once more is kept with the cards; the note that asked for it isn't.
+     */
+    @Test
+    void answerAskedForOnceMoreIsKeptWithoutTheNote() {
+        service = service(fake, new AssistantRateLimiter(100), toolLoop(new FakeTool(name: 'link_tool', kind: AssistantToolKind.LINK)))
+        fake.enqueueToolCall('link_tool', [:] as Map<String, Object>)
+        fake.enqueue(new ModelReply('<suggestions>Show the invoice</suggestions>', 'end_turn', 0, 0, 0, 0))
+
+        AssistantConversationService.Reply reply = service.send(null, 'Refund Invoice 304')
+        service.send(reply.conversationId, 'Thanks')
+
+        Assertions.assertEquals('Hello from fake', reply.text)
+        Assertions.assertEquals(['Show the invoice'], reply.suggestions)
+        Assertions.assertEquals([REFUND_CARD], reply.cards)
+        Assertions.assertEquals(['Refund Invoice 304', 'Hello from fake\n\n<suggestions>Show the invoice</suggestions>',
+                                 '<tools_run>link_tool</tools_run>\n\nThanks'], fake.requests[3].messages*.text)
     }
 
     @Test
