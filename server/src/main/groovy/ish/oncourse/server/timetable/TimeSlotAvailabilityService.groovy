@@ -208,7 +208,10 @@ class TimeSlotAvailabilityService {
         }
     }
 
-    private static boolean finishedBefore(Tutor tutor, LocalDate date) {
+    /**
+     * @return true if the tutor finished before the day, so they aren't available to teach on it
+     */
+    static boolean finishedBefore(Tutor tutor, LocalDate date) {
         return tutor.dateFinished != null && LocalDateUtils.dateToValue(tutor.dateFinished).isBefore(date)
     }
 

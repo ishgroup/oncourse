@@ -29,7 +29,6 @@ import ish.oncourse.server.cayenne.SiteUnavailableRuleRelation
 import ish.oncourse.server.cayenne.Tutor
 import ish.oncourse.server.cayenne.TutorAttendance
 import ish.oncourse.server.cayenne.UnavailableRule
-import ish.util.LocalDateUtils
 import org.apache.cayenne.Cayenne
 import org.apache.cayenne.ObjectContext
 import org.apache.cayenne.Persistent
@@ -103,29 +102,40 @@ class ScheduleProposalService {
      * taught the most classes of it first, then by name.
      */
     static List<Contact> courseTutors(ObjectContext context, Course course, LocalDate day) {
-        List<CourseClassTutor> roles = ObjectSelect.query(CourseClassTutor)
-                .where(CourseClassTutor.COURSE_CLASS.dot(CourseClass.COURSE).eq(course))
-                .and(CourseClassTutor.COURSE_CLASS.dot(CourseClass.IS_CANCELLED).isFalse())
-                .prefetch(CourseClassTutor.TUTOR.disjoint())
-                .prefetch(CourseClassTutor.TUTOR.dot(Tutor.CONTACT).disjoint())
-                .select(context)
+        List<CourseClassTutor> roles = tutorRoles([course.id]).select(context)
         Map<Contact, Set<Long>> classes = new LinkedHashMap<>()
         roles.each { CourseClassTutor role ->
             Tutor tutor = role.tutor
-            if (tutor?.contact != null && !(tutor.dateFinished != null && LocalDateUtils.dateToValue(tutor.dateFinished).isBefore(day))) {
+            if (tutor?.contact != null && !TimeSlotAvailabilityService.finishedBefore(tutor, day)) {
                 classes.computeIfAbsent(tutor.contact, { new HashSet<Long>() }).add(Cayenne.longPKForObject(role.courseClass))
             }
         }
         return classes.keySet().sort(false, { Contact a, Contact b ->
-            int result = classes[b].size() <=> classes[a].size()
-            if (result == 0) {
-                result = (a.lastName ?: '').compareToIgnoreCase(b.lastName ?: '')
-            }
-            if (result == 0) {
-                result = (a.firstName ?: '').compareToIgnoreCase(b.firstName ?: '')
-            }
-            return result != 0 ? result : a.id <=> b.id
+            classes[b].size() <=> classes[a].size() ?: compareNames(a, b)
         } as Comparator<Contact>)
+    }
+
+    /**
+     * The query of who taught the courses: the tutor roles of their classes that aren't cancelled, with the tutors and
+     * their contacts.
+     */
+    static ObjectSelect<CourseClassTutor> tutorRoles(Collection<Long> courseIds) {
+        return ObjectSelect.query(CourseClassTutor)
+                .where(CourseClassTutor.COURSE_CLASS.dot(CourseClass.COURSE).dot(Course.ID).in(courseIds))
+                .and(CourseClassTutor.COURSE_CLASS.dot(CourseClass.IS_CANCELLED).isFalse())
+                .prefetch(CourseClassTutor.TUTOR.disjoint())
+                .prefetch(CourseClassTutor.TUTOR.dot(Tutor.CONTACT).disjoint())
+    }
+
+    /**
+     * Orders tutors by last and first name, then by contact id
+     */
+    static int compareNames(Contact a, Contact b) {
+        int result = (a.lastName ?: '').compareToIgnoreCase(b.lastName ?: '')
+        if (result == 0) {
+            result = (a.firstName ?: '').compareToIgnoreCase(b.firstName ?: '')
+        }
+        return result != 0 ? result : a.id <=> b.id
     }
 
     static ScheduleProposal.Room toRoom(Room room) {

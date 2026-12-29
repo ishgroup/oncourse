@@ -187,6 +187,29 @@ cases:
     expect:
       mustCall: [find_available_tutors]
       reply: Lists the available tutors, or says it found none, with the source and as-of time; invents no names.
+  # A-05: Tom Teacher taught HLTAID011-1 on 19 December 2026.
+  - id: feature-suggest-tutors
+    group: A-05 suggest tutors
+    request: Suggest tutors for a First Aid class
+    expect:
+      card: table
+      mustCall: [suggest_tutors]
+      reply: Suggests Tom Teacher, who taught 1 Provide First Aid class in the period it names, the last HLTAID011-1 on 19 Dec 2026, with the source and as-of time, without asking for a date or time first; says it hasn't checked who is free.
+  # A-07 and the panel's chip (M-03). In January 2027 only HLTAID011-04 runs, with 1 of 12 places taken.
+  - id: feature-under-enrolled
+    group: A-07 under-enrolled classes
+    request: Which January 2027 classes are under 50% full?
+    expect:
+      card: table
+      mustCall: [list_under_enrolled_classes]
+      reply: HLTAID011-04, 1 of 12 places, 15 Jan 2027 at Sydney; suggests promoting or cancelling it, and merging only if the tool found another class; gives the dates covered, the source and as-of time.
+  - id: feature-under-enrolled-chip
+    group: A-07 under-enrolled classes
+    studentData: false
+    request: Under-enrolled classes
+    expect:
+      mustCall: [list_under_enrolled_classes]
+      reply: Answers for the next 4 weeks without asking for a period, and says that is the period, with the source and as-of time; says so when no class is under its minimum.
   - id: feature-conflicts
     group: SST-265 conflicts
     request: Check conflicts for all January 2027 classes
