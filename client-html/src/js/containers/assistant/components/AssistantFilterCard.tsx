@@ -8,6 +8,7 @@ import $t from '@t';
 import LockRoundedIcon from '@mui/icons-material/LockRounded';
 import Button from '@mui/material/Button';
 import { alpha } from '@mui/material/styles';
+import TextareaAutosize from '@mui/material/TextareaAutosize';
 import clsx from 'clsx';
 import { makeAppStyles } from 'ish-ui';
 import React, { useState } from 'react';
@@ -55,8 +56,8 @@ const useStyles = makeAppStyles()(theme => ({
   search: {
     width: "100%",
     boxSizing: "border-box",
-    minHeight: 56,
-    resize: "vertical",
+    // it grows with the search
+    resize: "none",
     padding: theme.spacing(1),
     borderRadius: 8,
     border: `1px solid ${assistantColors(theme).inputBorder}`,
@@ -187,12 +188,13 @@ const AssistantFilterCard = ({
         </span>
       )}
       <label htmlFor={searchId} className={classes.note}>{$t("assistant_filter_search")}</label>
-      <textarea
+      <TextareaAutosize
         id={searchId}
         value={search}
         onChange={onChange}
         spellCheck={false}
-        rows={2}
+        minRows={2}
+        maxRows={6}
         className={classes.search}
         aria-invalid={errors.length > 0}
         aria-describedby={errors.length ? `${cardKey}-errors` : undefined}
