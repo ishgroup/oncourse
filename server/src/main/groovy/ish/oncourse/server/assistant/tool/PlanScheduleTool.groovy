@@ -253,7 +253,8 @@ card does. Say that nothing was created; the user can open the new class screen 
         if (room != null) {
             site = room.site
         }
-        TimeZone timeZone = site != null ? TimeSlotAvailabilityService.timeZone(site) : TimeZone.getDefault()
+        // without a site, the college's zone (Preferences > College), not the server's
+        TimeZone timeZone = site != null ? TimeSlotAvailabilityService.timeZone(site) : TimeZone.getTimeZone(zone())
         List<Room> rooms = site != null ? ScheduleProposalService.rooms(context, site) : new ArrayList<Room>()
 
         // tutors are named only for a user who may view contacts
