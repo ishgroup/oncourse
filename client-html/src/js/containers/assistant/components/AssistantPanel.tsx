@@ -67,7 +67,7 @@ import AssistantConflictsCard from './AssistantConflictsCard';
 import AssistantDraftCard from './AssistantDraftCard';
 import AssistantFeedback from './AssistantFeedback';
 import AssistantFilterCard from './AssistantFilterCard';
-import AssistantLinkCard from './AssistantLinkCard';
+import AssistantLinkCard, { isPrefilledLink } from './AssistantLinkCard';
 import AssistantReviewCard from './AssistantReviewCard';
 import AssistantScheduleCard from './AssistantScheduleCard';
 import AssistantSideEffectsCard from './AssistantSideEffectsCard';
@@ -122,6 +122,19 @@ const requestOf = (messages: AssistantChatMessage[], reply: AssistantChatMessage
   }
   return "";
 };
+
+/**
+ * @return what to show how to do for a schedule card: the sessions stay in the reply above, so the course is enough
+ */
+const showScheduleText = ({ title, schedule }: AssistantCard): string => $t("assistant_show_schedule", [
+  [schedule?.courseCode, schedule?.courseName].filter(Boolean).join(" ") || title || ""
+]);
+
+/**
+ * @return what to show how to do for a filter card: the list, and what the search finds
+ */
+const showFilterText = ({ title, entity, explanation }: AssistantCard): string =>
+  [$t("assistant_show_filter", [title || entity]), explanation].filter(Boolean).join(": ");
 
 // an arrow into the bottom right corner, as in the mock's header; turned around, an arrow out of it
 const DockIcon = (props: SvgIconProps) => (
@@ -558,11 +571,11 @@ const AssistantPanel = ({
     inputRef.current?.focus();
   };
 
-  const showMeHow = (card: AssistantCard) => {
+  const showMeHow = (what: string) => {
     if (busy) {
       return;
     }
-    dispatch(assistantShowMeHow(card.title || $t("assistant_review")));
+    dispatch(assistantShowMeHow(what));
     inputRef.current?.focus();
   };
 
@@ -780,6 +793,8 @@ const AssistantPanel = ({
                   disabled={busy}
                   // saving is proposed on a review card, which Guidance only never shows
                   onSave={guidanceOnly ? undefined : choose}
+                  // with Guidance only on, the reply explains it already
+                  onShowMeHow={guidanceOnly ? undefined : () => showMeHow(showFilterText(card))}
                 />
               ))}
               {message.cards?.filter(isConflictsCard).map((card, index) => (
@@ -794,6 +809,8 @@ const AssistantPanel = ({
                   key={`schedule-${index}`}
                   card={card}
                   className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                  disabled={busy}
+                  onShowMeHow={guidanceOnly ? undefined : () => showMeHow(showScheduleText(card))}
                 />
               ))}
               {message.cards?.filter(isTableCard).map((card, index) => (
@@ -831,7 +848,7 @@ const AssistantPanel = ({
                   onConfirm={() => dispatch(confirmAssistantChangeSet(card.changeSetId))}
                   onCheckAgain={() => dispatch(checkAssistantChangeSet(card.changeSetId))}
                   onEdit={() => editRequest(message)}
-                  onShowMeHow={() => showMeHow(card)}
+                  onShowMeHow={() => showMeHow(card.title || $t("assistant_review"))}
                   onCancel={() => dispatch(cancelAssistantChangeSet(card.changeSetId))}
                   // undone only here, by the user: the assistant can't
                   onUndo={() => dispatch(undoAssistantChangeSet(card.changeSetId))}
@@ -845,6 +862,9 @@ const AssistantPanel = ({
                       key={`${card.route}-${index}`}
                       card={card}
                       className={shownMessages.current.has(message.id) ? classes.shown : undefined}
+                      disabled={busy}
+                      // not for a record, which there is nothing to do in
+                      onShowMeHow={guidanceOnly || !isPrefilledLink(card) ? undefined : () => showMeHow(card.title)}
                     />
                   ))}
                 </div>

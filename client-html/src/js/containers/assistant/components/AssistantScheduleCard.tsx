@@ -116,6 +116,10 @@ const useStyles = makeAppStyles()(theme => ({
     color: assistantColors(theme).mutedText
   },
   open: assistantLinkStyle(theme),
+  actions: {
+    display: "flex",
+    marginTop: theme.spacing(0.5)
+  },
   note: assistantNoteStyle(theme),
   noteIcon: assistantInlineIconStyle
 }));
@@ -132,6 +136,10 @@ const CONFLICT_LABELS: Record<AssistantConflictType, "assistant_schedule_conflic
 interface Props {
   card: AssistantCard;
   className?: string;
+  // a message can't be sent now
+  disabled?: boolean;
+  // asks for the steps to create the class themselves; absent: the card doesn't offer it
+  onShowMeHow?: () => void;
 }
 
 /**
@@ -139,7 +147,9 @@ interface Props {
  * made to resolve a clash with its reason in a highlighted warning (M-08, M-09, M-10), and the clashes it found under
  * Show conflicts, with links to their classes. Nothing is saved: the user creates the class.
  */
-const AssistantScheduleCard = ({ card, className }: Props) => {
+const AssistantScheduleCard = ({
+  card, className, disabled = false, onShowMeHow
+}: Props) => {
   const { classes } = useStyles();
   const openLink = useOpenAssistantLink();
   const [showConflicts, setShowConflicts] = useState(false);
@@ -244,6 +254,13 @@ const AssistantScheduleCard = ({ card, className }: Props) => {
               </ul>
             )}
           </div>
+        </div>
+      )}
+      {onShowMeHow && (
+        <div className={classes.actions}>
+          <Button size="small" variant="outlined" color="primary" disabled={disabled} onClick={onShowMeHow} className={classes.secondaryButton}>
+            {$t("assistant_show_me_how")}
+          </Button>
         </div>
       )}
       <span className={classes.note}>

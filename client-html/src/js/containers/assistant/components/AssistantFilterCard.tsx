@@ -85,6 +85,7 @@ const useStyles = makeAppStyles()(theme => ({
   },
   actions: {
     display: "flex",
+    flexWrap: "wrap",
     gap: theme.spacing(1),
     marginTop: theme.spacing(0.5)
   },
@@ -102,6 +103,8 @@ interface Props {
   disabled?: boolean;
   // sends the message asking the assistant to save the search as a filter; absent: the card doesn't offer it
   onSave?: (message: string) => void;
+  // asks for the steps to search the list themselves; absent: the card doesn't offer it
+  onShowMeHow?: () => void;
 }
 
 /**
@@ -110,7 +113,7 @@ interface Props {
  * edit the search first: an edited search is checked again through /list/count, and an invalid one isn't applied.
  */
 const AssistantFilterCard = ({
-  card, cardKey, className, disabled = false, onSave
+  card, cardKey, className, disabled = false, onSave, onShowMeHow
 }: Props) => {
   const { classes } = useStyles();
   const dispatch = useAppDispatch();
@@ -227,6 +230,11 @@ const AssistantFilterCard = ({
             className={classes.secondaryButton}
           >
             {$t("assistant_filter_save")}
+          </Button>
+        )}
+        {onShowMeHow && (
+          <Button size="small" variant="outlined" color="primary" disabled={disabled} onClick={onShowMeHow} className={classes.secondaryButton}>
+            {$t("assistant_show_me_how")}
           </Button>
         )}
       </div>

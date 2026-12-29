@@ -168,6 +168,8 @@
   "assistant_opens_in_new_tab": "opens in a new tab",
   "assistant_do_it_for_me": "Do it for me",
   "assistant_show_me_how": "Show me how",
+  "assistant_show_schedule": "create a class of {{course}} with this schedule",
+  "assistant_show_filter": "search the {{list}} list",
   "assistant_refusal": "CAN'T DO THIS",
   "assistant_refusal_access_right": "It needs the {{right}} access right.",
   "assistant_refusal_roles": "Roles with it: {{roles}}.",
