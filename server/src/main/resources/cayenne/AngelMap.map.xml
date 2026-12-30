@@ -410,6 +410,7 @@
 		<db-attribute name="createdOn" type="TIMESTAMP"/>
 		<db-attribute name="deliveryMode" type="INTEGER" isMandatory="true"/>
 		<db-attribute name="deposit" type="DECIMAL" length="10" scale="2"/>
+		<db-attribute name="deliveryPartnerId" type="BIGINT"/>
 		<db-attribute name="detBookingId" type="VARCHAR" length="10"/>
 		<db-attribute name="endDateTime" type="TIMESTAMP"/>
 		<db-attribute name="expectedHours" type="REAL"/>
@@ -434,6 +435,7 @@
 		<db-attribute name="minStudentAge" type="INTEGER"/>
 		<db-attribute name="minimumPlaces" type="INTEGER" isMandatory="true"/>
 		<db-attribute name="modifiedOn" type="TIMESTAMP"/>
+		<db-attribute name="participantInvolvementType" type="INTEGER"/>
 		<db-attribute name="reportableHours" type="REAL"/>
 		<db-attribute name="roomId" type="BIGINT"/>
 		<db-attribute name="startDateTime" type="TIMESTAMP"/>
@@ -1067,6 +1069,7 @@
 	<db-entity name="Outcome">
 		<db-attribute name="createdOn" type="TIMESTAMP"/>
 		<db-attribute name="deliveryMode" type="INTEGER"/>
+		<db-attribute name="deliveryPartnerId" type="BIGINT"/>
 		<db-attribute name="endDate" type="DATE"/>
 		<db-attribute name="endDateOverridden" type="SMALLINT"/>
 		<db-attribute name="enrolmentId" type="BIGINT"/>
@@ -1078,6 +1081,7 @@
 		<db-attribute name="modifiedOn" type="TIMESTAMP"/>
 		<db-attribute name="moduleId" type="BIGINT"/>
 		<db-attribute name="priorLearningId" type="BIGINT"/>
+		<db-attribute name="participantInvolvementType" type="INTEGER"/>
 		<db-attribute name="reportableHours" type="REAL"/>
 		<db-attribute name="specificProgramIdentifier" type="VARCHAR" length="10"/>
 		<db-attribute name="startDate" type="DATE"/>
@@ -2189,6 +2193,7 @@
 		<obj-attribute name="minStudentAge" type="java.lang.Integer" db-attribute-path="minStudentAge"/>
 		<obj-attribute name="minimumPlaces" type="java.lang.Integer" db-attribute-path="minimumPlaces"/>
 		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
+		<obj-attribute name="participantInvolvementType" type="ish.oncourse.types.ParticipantInvolvementType" db-attribute-path="participantInvolvementType"/>
 		<obj-attribute name="reportableHours" type="java.math.BigDecimal" db-attribute-path="reportableHours"/>
 		<obj-attribute name="startDateTime" type="java.util.Date" db-attribute-path="startDateTime"/>
 		<obj-attribute name="suppressAvetmissExport" type="java.lang.Boolean" db-attribute-path="suppressAvetmissExport"/>
@@ -2760,6 +2765,7 @@
 		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
 		<obj-attribute name="markedByTutorDate" type="java.util.Date" db-attribute-path="markedByTutorDate"/>
 		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
+		<obj-attribute name="participantInvolvementType" type="ish.oncourse.types.ParticipantInvolvementType" db-attribute-path="participantInvolvementType"/>
 		<obj-attribute name="reportableHours" type="java.math.BigDecimal" db-attribute-path="reportableHours"/>
 		<obj-attribute name="specificProgramIdentifier" type="java.lang.String" db-attribute-path="specificProgramIdentifier"/>
 		<obj-attribute name="startDate" type="java.time.LocalDate" db-attribute-path="startDate"/>
@@ -3824,6 +3830,12 @@
 	<db-relationship name="customFields" source="Contact" target="CustomField" toMany="true">
 		<db-attribute-pair source="id" target="foreignId"/>
 	</db-relationship>
+	<db-relationship name="deliveryPartnerClasses" source="Contact" target="CourseClass" toMany="true">
+		<db-attribute-pair source="id" target="deliveryPartnerId"/>
+	</db-relationship>
+	<db-relationship name="deliveryPartnerOutcomes" source="Contact" target="Outcome" toMany="true">
+		<db-attribute-pair source="id" target="deliveryPartnerId"/>
+	</db-relationship>
 	<db-relationship name="fromContacts" source="Contact" target="ContactRelation" toMany="true">
 		<db-attribute-pair source="id" target="toContactId"/>
 	</db-relationship>
@@ -4009,6 +4021,9 @@
 	</db-relationship>
 	<db-relationship name="courseClass_tutors" source="CourseClass" target="CourseClassTutor" toMany="true">
 		<db-attribute-pair source="id" target="courseClassId"/>
+	</db-relationship>
+	<db-relationship name="deliveryPartner" source="CourseClass" target="Contact">
+		<db-attribute-pair source="deliveryPartnerId" target="id"/>
 	</db-relationship>
 	<db-relationship name="discount_courseclasses" source="CourseClass" target="Discount_CourseClass" toMany="true">
 		<db-attribute-pair source="id" target="courseClassId"/>
@@ -4666,6 +4681,9 @@
 	</db-relationship>
 	<db-relationship name="certificateOutcomes" source="Outcome" target="Certificate_Outcome" toMany="true">
 		<db-attribute-pair source="id" target="outcomeId"/>
+	</db-relationship>
+	<db-relationship name="deliveryPartner" source="Outcome" target="Contact">
+		<db-attribute-pair source="deliveryPartnerId" target="id"/>
 	</db-relationship>
 	<db-relationship name="enrolment" source="Outcome" target="Enrolment">
 		<db-attribute-pair source="enrolmentId" target="id"/>
@@ -5398,6 +5416,8 @@
 	<obj-relationship name="corporatePasses" source="Contact" target="CorporatePass" deleteRule="Deny" db-relationship-path="corporatePass"/>
 	<obj-relationship name="country" source="Contact" target="Country" deleteRule="Nullify" db-relationship-path="country"/>
 	<obj-relationship name="customFields" source="Contact" target="ContactCustomField" deleteRule="Cascade" db-relationship-path="customFields"/>
+	<obj-relationship name="deliveryPartnerClasses" source="Contact" target="CourseClass" deleteRule="Deny" db-relationship-path="deliveryPartnerClasses"/>
+	<obj-relationship name="deliveryPartnerOutcomes" source="Contact" target="Outcome" deleteRule="Deny" db-relationship-path="deliveryPartnerOutcomes"/>
 	<obj-relationship name="fromContacts" source="Contact" target="ContactRelation" deleteRule="Cascade" db-relationship-path="fromContacts"/>
 	<obj-relationship name="invoices" source="Contact" target="Invoice" deleteRule="Cascade" db-relationship-path="invoices"/>
 	<obj-relationship name="quotes" source="Contact" target="Quote" deleteRule="Cascade" db-relationship-path="invoices"/>
@@ -5487,6 +5507,7 @@
 	<obj-relationship name="corporatePassCourseClass" source="CourseClass" target="CorporatePassCourseClass" deleteRule="Cascade" db-relationship-path="corporatePassCourseClass"/>
 	<obj-relationship name="costs" source="CourseClass" target="ClassCost" deleteRule="Cascade" db-relationship-path="classCosts"/>
 	<obj-relationship name="course" source="CourseClass" target="Course" deleteRule="Nullify" db-relationship-path="course"/>
+	<obj-relationship name="deliveryPartner" source="CourseClass" target="Contact" deleteRule="Nullify" db-relationship-path="deliveryPartner"/>
 	<obj-relationship name="discountCourseClasses" source="CourseClass" target="DiscountCourseClass" deleteRule="Cascade" db-relationship-path="discount_courseclasses"/>
 	<obj-relationship name="enrolments" source="CourseClass" target="Enrolment" deleteRule="Deny" db-relationship-path="enrolments"/>
 	<obj-relationship name="incomeAccount" source="CourseClass" target="Account" deleteRule="Nullify" db-relationship-path="incomeAccount"/>
@@ -5659,6 +5680,7 @@
 	<obj-relationship name="systemUser" source="Note" target="SystemUser" deleteRule="Nullify" db-relationship-path="systemUser"/>
 	<obj-relationship name="note" source="NoteRelation" target="Note" deleteRule="Nullify" db-relationship-path="note"/>
 	<obj-relationship name="certificateOutcomes" source="Outcome" target="CertificateOutcome" deleteRule="Cascade" db-relationship-path="certificateOutcomes"/>
+	<obj-relationship name="deliveryPartner" source="Outcome" target="Contact" deleteRule="Nullify" db-relationship-path="deliveryPartner"/>
 	<obj-relationship name="enrolment" source="Outcome" target="Enrolment" deleteRule="Nullify" db-relationship-path="enrolment"/>
 	<obj-relationship name="fundingUploadOutcomes" source="Outcome" target="FundingUploadOutcome" deleteRule="Cascade" db-relationship-path="fundingUpload_outcomes"/>
 	<obj-relationship name="markedByTutor" source="Outcome" target="Tutor" deleteRule="Nullify" db-relationship-path="markedByTutor"/>

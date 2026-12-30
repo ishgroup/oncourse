@@ -17,6 +17,7 @@ import ish.oncourse.types.FundingStatus
 import ish.oncourse.server.api.dao.EnrolmentDao
 import ish.oncourse.server.api.dao.ModuleDao
 import ish.oncourse.server.api.dao.OutcomeDao
+import static ish.oncourse.server.api.v1.function.DeliveryPartnerFunctions.validateDeliveryPartner
 import static ish.oncourse.server.api.v1.function.OutcomeFunctions.STATUS_MAP
 import static ish.oncourse.server.api.v1.function.OutcomeFunctions.toCayenneOutcome
 import static ish.oncourse.server.api.v1.function.OutcomeFunctions.toRestOutcome
@@ -70,6 +71,7 @@ class OutcomeApiService extends EntityApiService<OutcomeDTO, Outcome, OutcomeDao
 
         validateOutcomeFields(validator, outcomeDTO, id)
         validateOutcomeStartEndDates(validator, outcomeDTO, id)
+        validateDeliveryPartner(validator, context, id, outcomeDTO.deliveryPartnerId, outcomeDTO.participantInvolvementType, outcome?.reportedDeliveryPartner?.id)
 
         if (outcomeDTO.moduleId != null && !moduleDao.getById(context, outcomeDTO.moduleId)) {
             validator.throwClientErrorException(id, 'moduleId', "Module with id=$outcomeDTO.moduleId doesn't exist.")

@@ -87,6 +87,17 @@ properties:
     type: string
   vetPurchasingContractScheduleID:
     type: string
+  deliveryPartnerId:
+    type: integer
+    format: int64
+  # read only
+  deliveryPartnerName:
+    type: string
+  # read only
+  deliveryPartnerAbn:
+    type: string
+  participantInvolvementType:
+    $ref: '../../enum/ParticipantInvolvementType.yaml'
   webDescription:
     type: string
   relatedFundingSourceId:

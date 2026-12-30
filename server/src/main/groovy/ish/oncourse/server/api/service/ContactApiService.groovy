@@ -536,6 +536,13 @@ class ContactApiService extends TaggableApiService<ContactDTO, Contact, ContactD
             validator.throwClientErrorException(Contact.MESSAGES.name, 'There are contact duplicates for this contact.')
         }
 
+        if (cayenneModel.deliveryPartnerClasses != null && cayenneModel.deliveryPartnerClasses.size() > 0) {
+            validator.throwClientErrorException(Contact.DELIVERY_PARTNER_CLASSES.name, 'This contact is the delivery partner of a class.')
+        }
+        if (cayenneModel.deliveryPartnerOutcomes != null && cayenneModel.deliveryPartnerOutcomes.size() > 0) {
+            validator.throwClientErrorException(Contact.DELIVERY_PARTNER_OUTCOMES.name, 'This contact is the delivery partner of an outcome.')
+        }
+
         if (cayenneModel?.student?.enrolments != null && cayenneModel.student.enrolments.size() > 0) {
             validator.throwClientErrorException(Student.ENROLMENTS.name, 'There are enrolments for this student.')
         }

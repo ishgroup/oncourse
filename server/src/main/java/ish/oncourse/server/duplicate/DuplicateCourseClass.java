@@ -313,6 +313,8 @@ public class DuplicateCourseClass {
             newClass.setAttendanceType(oldClass.getAttendanceType());
             newClass.setCensusDate(oldClass.getCensusDate());
             newClass.setRelatedFundingSource(oldClass.getRelatedFundingSource());
+            newClass.setDeliveryPartner(oldClass.getDeliveryPartner());
+            newClass.setParticipantInvolvementType(oldClass.getParticipantInvolvementType());
         }
 
         if (request.isCopyAssessments() && !oldClass.getAssessmentClasses().isEmpty()) {

@@ -1,0 +1,6 @@
+type: string
+description: Role of a third-party delivery partner
+enum:
+  - 'Training'
+  - 'Assessment'
+  - 'Training and assessment'

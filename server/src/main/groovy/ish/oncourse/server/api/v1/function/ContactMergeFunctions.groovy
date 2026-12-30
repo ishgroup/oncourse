@@ -96,6 +96,8 @@ class ContactMergeFunctions {
         toManyContactProperties.add(Contact.QUOTES.name)
         toManyContactProperties.add(Contact.LEADS.name)
         toManyContactProperties.add(Contact.CHECKOUT_RELATIONS.name)
+        toManyContactProperties.add(Contact.DELIVERY_PARTNER_CLASSES.name)
+        toManyContactProperties.add(Contact.DELIVERY_PARTNER_OUTCOMES.name)
 
 
         toManyStudentProperties.add(Student.APPLICATIONS.name)

@@ -44,6 +44,10 @@ export function mockOutcomes() {
       vetFundingSourceStateID: "",
       vetPurchasingContractID: "",
       vetPurchasingContractScheduleID: "",
+      deliveryPartnerId: 1,
+      deliveryPartnerName: "Partner company",
+      deliveryPartnerAbn: "51824753556",
+      participantInvolvementType: "Training and assessment",
     };
   };
 

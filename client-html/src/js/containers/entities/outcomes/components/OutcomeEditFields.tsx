@@ -42,6 +42,7 @@ import { fundingUploadsPath } from '../../../../constants/Api';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { State } from '../../../../reducers/state';
 import FundingUploadService from '../../../avetmiss-export/services/FundingUploadService';
+import DeliveryPartnerFields from '../../common/components/DeliveryPartnerFields';
 import { fundingSourceValues } from '../../courseClasses/constants';
 import { openModuleLink } from '../../modules/utils';
 import { AssessmentChart, AttendanceChart } from './OutcomeProgressionChart';
@@ -549,6 +550,16 @@ const OutcomeEditFields = React.memo<OutcomeEditFieldsProps>(props => {
                             validate={validateSpecificProgramIdentifier}
             />
           </Grid>
+
+          <DeliveryPartnerFields
+            values={values}
+            form={form}
+            dispatch={dispatch}
+            twoColumn={twoColumn}
+            getFieldName={getFieldName}
+            partnerLabel={$t('delivery_partner')}
+            typeLabel={$t('participant_involvement_type')}
+          />
 
           {fundingUploadAccess && values.id
             && (

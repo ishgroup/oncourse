@@ -1,0 +1,98 @@
+databaseChangeLog:
+  # SST-290: third-party delivery partner (company contact) and its participant involvement type, reported to STARS
+  - changeSet:
+      id: 159-1
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: CourseClass
+                columnName: deliveryPartnerId
+      changes:
+        - addColumn:
+            tableName: CourseClass
+            columns:
+              - column:
+                  name: deliveryPartnerId
+                  type: BIGINT
+  - changeSet:
+      id: 159-2
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: CourseClass
+                columnName: participantInvolvementType
+      changes:
+        - addColumn:
+            tableName: CourseClass
+            columns:
+              - column:
+                  name: participantInvolvementType
+                  type: INT
+  - changeSet:
+      id: 159-3
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: CourseClass
+                foreignKeyName: fk_CourseClass_DeliveryPartner
+      changes:
+        - addForeignKeyConstraint:
+            baseColumnNames: deliveryPartnerId
+            baseTableName: CourseClass
+            constraintName: fk_CourseClass_DeliveryPartner
+            referencedColumnNames: id
+            referencedTableName: Contact
+  - changeSet:
+      id: 159-4
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: Outcome
+                columnName: deliveryPartnerId
+      changes:
+        - addColumn:
+            tableName: Outcome
+            columns:
+              - column:
+                  name: deliveryPartnerId
+                  type: BIGINT
+  - changeSet:
+      id: 159-5
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: Outcome
+                columnName: participantInvolvementType
+      changes:
+        - addColumn:
+            tableName: Outcome
+            columns:
+              - column:
+                  name: participantInvolvementType
+                  type: INT
+  - changeSet:
+      id: 159-6
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: Outcome
+                foreignKeyName: fk_Outcome_DeliveryPartner
+      changes:
+        - addForeignKeyConstraint:
+            baseColumnNames: deliveryPartnerId
+            baseTableName: Outcome
+            constraintName: fk_Outcome_DeliveryPartner
+            referencedColumnNames: id
+            referencedTableName: Contact
