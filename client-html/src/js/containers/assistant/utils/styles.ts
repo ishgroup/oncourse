@@ -14,18 +14,19 @@ const ONCOURSE_ORANGE = "#f7941d";
 // the pointer is tinted
 const TEXT_CONTRAST = 4.9;
 
-// the colours of the SST-260 mock, used in the default light theme; its solid orange is the theme's primary colour. The
-// mock's lighter orange and green are too light for text (3.2:1), so text takes the darker shades of the same colours
+// the colours of the SST-260 mock, used as they are in the default light theme; its solid orange is the theme's primary
+// colour. By the product's choice, though white on the orange (2.3:1) and the orange and green text (3.2:1) are below
+// the 4.5:1 of WCAG 2.1 AA; the other themes take colours that can be read
 const MOCK_COLORS = {
-  accentText: "#b45309",
-  accentLine: "#d97706",
+  accentText: "#d97706",
+  accentLine: ONCOURSE_ORANGE,
   link: "#b45309",
   bubble: "#f7f8fa",
   bubbleBorder: "#eceef1",
   proposal: "#fffaf0",
   proposalBorder: "#f5d9a8",
   proposalDivider: "#efe6d6",
-  success: "#15803d",
+  success: "#16a34a",
   warning: "#fef6d8",
   warningBorder: "#f3d27a",
   note: "#f3f4f6"
@@ -69,10 +70,7 @@ export const assistantColors = (theme: Theme) => {
     accent: primary,
     // the accent under the pointer
     accentHover: darken(primary, 0.08),
-    // the text of the user's messages, which are on the accent
-    messageText: palette.getContrastText(primary),
-    // the text of buttons on the accent: the mock's white in the default light theme, though it is 2.3:1 on the orange,
-    // by the product's choice; in the other themes the one that can be read
+    // the text on the accent: the mock's white in the default light theme, in the others the one that can be read
     accentContrast: inMock ? palette.common.white : palette.getContrastText(primary),
     accentContrastDisabled: inMock ? alpha(palette.common.white, 0.85) : alpha(palette.getContrastText(primary), 0.6),
     // notes and other text that stands back; the theme's secondary text is just under 4.5:1 on the tinted cards

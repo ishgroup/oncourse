@@ -72,8 +72,14 @@ describe("Contrast of the onCourse Assistant's colours", () => {
         "note in a proposal": over(colors.note, on(colors.proposal))
       };
 
+      // the default theme has the colours of the SST-260 mock, by the product's choice also where they are too light
+      const designed = name === "default"
+        ? [colors.accentContrast, colors.accentText, colors.accentLine, colors.success]
+        : [];
+
       const expectContrast = (pairs: Record<string, [string, Rgb]>, atLeast: number) => {
         const tooLow = Object.entries(pairs)
+          .filter(([, [color]]) => !designed.includes(color))
           .map(([pair, [color, background]]) => [pair, Math.round(contrast(color, background) * 100) / 100])
           .filter(([, ratio]) => ratio < atLeast);
         expect(tooLow).toEqual([]);
@@ -105,16 +111,11 @@ describe("Contrast of the onCourse Assistant's colours", () => {
       test("buttons, chips and the user's messages can be read, also under the pointer", () => {
         const { primaryButton, secondaryButton, tertiaryButton } = buttons;
         const chip = assistantChipStyle(theme);
-        // buttons in the solid accent colour
-        const onAccent: Record<string, [string, Rgb]> = {
+        const pairs: Record<string, [string, Rgb]> = {
+          "user's message": [colors.accentContrast, on(colors.accent)],
           "Guidance only or the floating button under the pointer": [colors.accentContrast, on(colors.accentHover)],
           "primary button": [primaryButton.color, on(primaryButton.backgroundColor)],
-          "primary button, hover": [primaryButton.color, on(primaryButton["&:hover"].backgroundColor)]
-        };
-        const pairs: Record<string, [string, Rgb]> = {
-          // white on orange in the default theme, as in the SST-260 mock: see the next test
-          ...(name === "default" ? {} : onAccent),
-          "user's message": [colors.messageText, on(colors.accent)],
+          "primary button, hover": [primaryButton.color, on(primaryButton["&:hover"].backgroundColor)],
           "secondary button": [secondaryButton.color, on(secondaryButton.backgroundColor)],
           "tertiary button": [tertiaryButton.color, on(tertiaryButton.backgroundColor)],
           chip: [chip.color, on(chip.backgroundColor)]
@@ -129,8 +130,14 @@ describe("Contrast of the onCourse Assistant's colours", () => {
       });
 
       if (name === "default") {
-        test("buttons in solid orange have white text, as in the design", () => {
-          expect(colors.accentContrast).toBe("#fff");
+        test("the colours are those of the design", () => {
+          expect(colors).toEqual(expect.objectContaining({
+            accent: "#f7941d",
+            accentContrast: "#fff",
+            accentText: "#d97706",
+            accentLine: "#f7941d",
+            success: "#16a34a"
+          }));
           expect(buttons.primaryButton.color).toBe("#fff");
         });
       }
