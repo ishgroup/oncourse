@@ -69,8 +69,12 @@ export const assistantColors = (theme: Theme) => {
     accent: primary,
     // the accent under the pointer
     accentHover: darken(primary, 0.08),
-    // the text on the accent: dark on the orange, as the theme's own white is 2.3:1 on it
-    accentContrast: palette.getContrastText(primary),
+    // the text of the user's messages, which are on the accent
+    messageText: palette.getContrastText(primary),
+    // the text of buttons on the accent: the mock's white in the default light theme, though it is 2.3:1 on the orange,
+    // by the product's choice; in the other themes the one that can be read
+    accentContrast: inMock ? palette.common.white : palette.getContrastText(primary),
+    accentContrastDisabled: inMock ? alpha(palette.common.white, 0.85) : alpha(palette.getContrastText(primary), 0.6),
     // notes and other text that stands back; the theme's secondary text is just under 4.5:1 on the tinted cards
     mutedText: palette.text.secondary === palette.text.primary ? palette.text.primary : alpha(palette.text.primary, 0.7),
     error: readable(palette.error.main),
@@ -268,12 +272,11 @@ const buttonBase = {
  */
 export const assistantButtonStyles = (theme: Theme) => {
   const colors = assistantColors(theme);
-  const contrast = colors.accentContrast;
   return {
     primaryButton: {
       ...buttonBase,
       fontWeight: 700,
-      color: contrast,
+      color: colors.accentContrast,
       backgroundColor: colors.accent,
       border: `1px solid ${colors.accent}`,
       "&:hover": {
@@ -281,7 +284,7 @@ export const assistantButtonStyles = (theme: Theme) => {
         backgroundColor: colors.accentHover
       },
       "&.Mui-disabled": {
-        color: alpha(contrast, 0.6),
+        color: colors.accentContrastDisabled,
         backgroundColor: alpha(colors.accent, 0.45),
         borderColor: "transparent"
       }

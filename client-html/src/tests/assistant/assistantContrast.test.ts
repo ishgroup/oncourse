@@ -105,11 +105,16 @@ describe("Contrast of the onCourse Assistant's colours", () => {
       test("buttons, chips and the user's messages can be read, also under the pointer", () => {
         const { primaryButton, secondaryButton, tertiaryButton } = buttons;
         const chip = assistantChipStyle(theme);
-        const pairs: Record<string, [string, Rgb]> = {
-          "user's message": [colors.accentContrast, on(colors.accent)],
+        // buttons in the solid accent colour
+        const onAccent: Record<string, [string, Rgb]> = {
           "Guidance only or the floating button under the pointer": [colors.accentContrast, on(colors.accentHover)],
           "primary button": [primaryButton.color, on(primaryButton.backgroundColor)],
-          "primary button, hover": [primaryButton.color, on(primaryButton["&:hover"].backgroundColor)],
+          "primary button, hover": [primaryButton.color, on(primaryButton["&:hover"].backgroundColor)]
+        };
+        const pairs: Record<string, [string, Rgb]> = {
+          // white on orange in the default theme, as in the SST-260 mock: see the next test
+          ...(name === "default" ? {} : onAccent),
+          "user's message": [colors.messageText, on(colors.accent)],
           "secondary button": [secondaryButton.color, on(secondaryButton.backgroundColor)],
           "tertiary button": [tertiaryButton.color, on(tertiaryButton.backgroundColor)],
           chip: [chip.color, on(chip.backgroundColor)]
@@ -122,6 +127,13 @@ describe("Contrast of the onCourse Assistant's colours", () => {
         });
         expectContrast(pairs, TEXT);
       });
+
+      if (name === "default") {
+        test("buttons in solid orange have white text, as in the design", () => {
+          expect(colors.accentContrast).toBe("#fff");
+          expect(buttons.primaryButton.color).toBe("#fff");
+        });
+      }
 
       test("the hint of prefilled fields can be read on a screen and in its mark", () => {
         const mark = (background: Rgb) => over(colors.prefilled, background);
