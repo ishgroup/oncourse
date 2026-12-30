@@ -559,6 +559,7 @@ const OutcomeEditFields = React.memo<OutcomeEditFieldsProps>(props => {
             getFieldName={getFieldName}
             partnerLabel={$t('delivery_partner')}
             typeLabel={$t('participant_involvement_type')}
+            inherited
           />
 
           {fundingUploadAccess && values.id

@@ -115,6 +115,7 @@ class OutcomeFunctions {
             outcomeDTO.deliveryPartnerName = deliveryPartner?.fullName
             outcomeDTO.deliveryPartnerAbn = deliveryPartner?.abn
             outcomeDTO.participantInvolvementType = DeliveryPartnerFunctions.toRestInvolvementType(outcome.reportedParticipantInvolvementType)
+            outcomeDTO.noDeliveryPartner = outcome.noDeliveryPartner ?: false
             if (outcome.enrolment) {
                 outcomeDTO.progression = getProgression(outcome)
             }
@@ -168,16 +169,15 @@ class OutcomeFunctions {
      * The partner of the class is shown in the outcome as its default value. It isn't copied to the outcome
      * when it comes back unchanged, so the outcome keeps following the class.
      *
-     * When the partner is cleared in a saved outcome while the class has one, the outcome is marked as having no partner.
-     * Selecting the partner and type of the class again makes the outcome follow the class. A new outcome without
-     * a partner always follows the class
+     * The outcome has no partner only when noDeliveryPartner is sent as true. The mark is left unchanged when it isn't sent,
+     * and is kept only while the class has a partner, so a partner set to the class later is inherited
      */
     private static void updateDeliveryPartner(OutcomeDTO outcomeDTO, Outcome outcome) {
         Contact partner = DeliveryPartnerFunctions.getDeliveryPartner(outcome.context, outcomeDTO.deliveryPartnerId)
         ParticipantInvolvementType involvementType = outcomeDTO.participantInvolvementType?.dbType
         CourseClass courseClass = outcome.enrolment?.courseClass
-        outcome.noDeliveryPartner = partner == null &&
-                (outcome.noDeliveryPartner || (!outcome.newRecord && courseClass?.deliveryPartner != null))
+        Boolean noDeliveryPartner = outcomeDTO.noDeliveryPartner != null ? outcomeDTO.noDeliveryPartner : outcome.noDeliveryPartner
+        outcome.noDeliveryPartner = noDeliveryPartner && partner == null && courseClass?.deliveryPartner != null
         if (partner != null && partner.id == courseClass?.deliveryPartner?.id && involvementType == courseClass.participantInvolvementType) {
             partner = null
             involvementType = null

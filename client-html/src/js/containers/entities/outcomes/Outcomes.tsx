@@ -49,6 +49,7 @@ export const OutcomeInitial: Outcome = {
   deliveryPartnerName: null,
   deliveryPartnerAbn: null,
   participantInvolvementType: null,
+  noDeliveryPartner: false,
   isPriorLearning: false,
   hasCertificate: null,
   printed: false,

@@ -48,6 +48,7 @@ export function mockOutcomes() {
       deliveryPartnerName: "Partner company",
       deliveryPartnerAbn: "51824753556",
       participantInvolvementType: "Training and assessment",
+      noDeliveryPartner: false,
     };
   };
 

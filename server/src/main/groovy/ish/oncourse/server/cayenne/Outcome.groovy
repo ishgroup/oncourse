@@ -249,16 +249,6 @@ class Outcome extends _Outcome implements Queueable, OutcomeTrait, OutcomeInterf
 	}
 
 	/**
-	 * @return true if this outcome has no delivery partner even though its class has one
-	 */
-	@API
-	@Nullable
-	@Override
-	Boolean getNoDeliveryPartner() {
-		return super.getNoDeliveryPartner()
-	}
-
-	/**
 	 * A STARS reporting requirement. If the delivery partner is not overridden or cleared in the outcome,
 	 * this function will return the value from the class.
 	 *

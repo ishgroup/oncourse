@@ -30,6 +30,8 @@ interface Props {
   getFieldName?: (name: any) => string;
   partnerLabel: string;
   typeLabel: string;
+  // the partner is inherited, so clearing it has to be sent explicitly
+  inherited?: boolean;
 }
 
 const PARTNER_COLUMNS = `${REMOTE_CONTACT_COLUMNS_DEFAULT},abn`;
@@ -46,7 +48,8 @@ const DeliveryPartnerFields: React.FC<Props> = (
     twoColumn,
     getFieldName = defaultGetFieldName,
     partnerLabel,
-    typeLabel
+    typeLabel,
+    inherited
   }
 ) => {
   const hasPartner = Boolean(values?.deliveryPartnerId);
@@ -54,6 +57,9 @@ const DeliveryPartnerFields: React.FC<Props> = (
   const onPartnerChange = partner => {
     dispatch(change(form, getFieldName("deliveryPartnerName"), partner ? getContactFullName(partner) : null));
     dispatch(change(form, getFieldName("deliveryPartnerAbn"), partner?.abn || null));
+    if (inherited) {
+      dispatch(change(form, getFieldName("noDeliveryPartner"), !partner));
+    }
     if (!partner) {
       dispatch(change(form, getFieldName("participantInvolvementType"), null));
     }

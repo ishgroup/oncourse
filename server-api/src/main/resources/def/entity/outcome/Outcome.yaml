@@ -63,8 +63,6 @@ properties:
   specificProgramIdentifier:
     type: string
   # delivery partner of the class when the outcome has no partner of its own.
-  # null in an update means the outcome has no partner, even if the class has one.
-  # send the partner and type of the class to follow the class again
   deliveryPartnerId:
     type: integer
     format: int64
@@ -76,6 +74,9 @@ properties:
     type: string
   participantInvolvementType:
     $ref: '../../enum/ParticipantInvolvementType.yaml'
+  # true when the partner of the class is cleared in the outcome. Not changed by an update without this field
+  noDeliveryPartner:
+    type: boolean
   isPriorLearning:
     type: boolean
   hasCertificate:
