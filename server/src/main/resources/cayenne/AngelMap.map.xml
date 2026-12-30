@@ -1080,6 +1080,7 @@
 		<db-attribute name="markedByTutorId" type="BIGINT"/>
 		<db-attribute name="modifiedOn" type="TIMESTAMP"/>
 		<db-attribute name="moduleId" type="BIGINT"/>
+		<db-attribute name="noDeliveryPartner" type="SMALLINT"/>
 		<db-attribute name="priorLearningId" type="BIGINT"/>
 		<db-attribute name="participantInvolvementType" type="INTEGER"/>
 		<db-attribute name="reportableHours" type="REAL"/>
@@ -2765,6 +2766,7 @@
 		<obj-attribute name="id" type="java.lang.Long" db-attribute-path="id"/>
 		<obj-attribute name="markedByTutorDate" type="java.util.Date" db-attribute-path="markedByTutorDate"/>
 		<obj-attribute name="modifiedOn" type="java.util.Date" db-attribute-path="modifiedOn"/>
+		<obj-attribute name="noDeliveryPartner" type="java.lang.Boolean" db-attribute-path="noDeliveryPartner"/>
 		<obj-attribute name="participantInvolvementType" type="ish.oncourse.types.ParticipantInvolvementType" db-attribute-path="participantInvolvementType"/>
 		<obj-attribute name="reportableHours" type="java.math.BigDecimal" db-attribute-path="reportableHours"/>
 		<obj-attribute name="specificProgramIdentifier" type="java.lang.String" db-attribute-path="specificProgramIdentifier"/>

@@ -145,13 +145,74 @@ class DeliveryPartnerTest extends TestWithDatabase {
         Assertions.assertEquals(ParticipantInvolvementType.ASSESSMENT, outcome.reportedParticipantInvolvementType)
         Assertions.assertEquals('53004085616', outcomeService.toRestModel(outcome).deliveryPartnerAbn)
 
-        dto.deliveryPartnerId = null
-        dto.participantInvolvementType = null
+        savePartner(null, null)
+        assertNoPartnerReported()
+    }
+
+    private void savePartner(Long partnerId, ParticipantInvolvementTypeDTO type) {
+        OutcomeDTO dto = outcomeService.toRestModel(outcome)
+        dto.deliveryPartnerId = partnerId
+        dto.participantInvolvementType = type
         outcomeService.validateModelBeforeSave(dto, cayenneContext, outcome.id)
         outcomeService.toCayenneModel(dto, outcome)
         cayenneContext.commitChanges()
+    }
+
+    private void assertNoPartnerReported() {
+        Outcome saved = SelectById.query(Outcome, outcome.id).selectOne(cayenneService.newContext)
+        Assertions.assertNull(saved.reportedDeliveryPartner)
+        Assertions.assertNull(saved.reportedParticipantInvolvementType)
+        OutcomeDTO dto = outcomeService.toRestModel(saved)
+        Assertions.assertNull(dto.deliveryPartnerId)
+        Assertions.assertNull(dto.deliveryPartnerName)
+        Assertions.assertNull(dto.deliveryPartnerAbn)
+        Assertions.assertNull(dto.participantInvolvementType)
+    }
+
+    @Test
+    void testOutcomeClearsInheritedPartner() {
+        setClassPartner()
+
+        savePartner(null, null)
+        assertNoPartnerReported()
+
+        // saving again and changing the class don't bring the partner back
+        savePartner(null, null)
+        courseClass.deliveryPartner = partnerB
+        cayenneContext.commitChanges()
+        assertNoPartnerReported()
+
+        // a partner set directly, e.g. by a script, is reported
+        outcome.deliveryPartner = partnerA
+        outcome.participantInvolvementType = ParticipantInvolvementType.ASSESSMENT
         Assertions.assertEquals(partnerA, outcome.reportedDeliveryPartner)
-        Assertions.assertEquals(ParticipantInvolvementType.TRAINING, outcome.reportedParticipantInvolvementType)
+        Assertions.assertEquals(ParticipantInvolvementType.ASSESSMENT, outcome.reportedParticipantInvolvementType)
+
+        // the outcome follows the class again after its partner is selected
+        savePartner(partnerB.id, ParticipantInvolvementTypeDTO.TRAINING)
+        Assertions.assertNull(outcome.deliveryPartner)
+        Assertions.assertEquals(partnerB, outcome.reportedDeliveryPartner)
+        courseClass.deliveryPartner = partnerA
+        cayenneContext.commitChanges()
+        Assertions.assertEquals(partnerA, outcome.reportedDeliveryPartner)
+    }
+
+    @Test
+    void testOutcomeSavedWithoutPartnerInheritsLaterClassPartner() {
+        savePartner(null, null)
+        setClassPartner()
+        Assertions.assertEquals(partnerA, outcome.reportedDeliveryPartner)
+    }
+
+    @Test
+    void testNewOutcomeFollowsClass() {
+        setClassPartner()
+
+        OutcomeDTO dto = outcomeService.toRestModel(outcome)
+        dto.deliveryPartnerId = null
+        dto.participantInvolvementType = null
+        Outcome created = outcomeService.toCayenneModel(dto, cayenneContext.newObject(Outcome))
+        Assertions.assertEquals(partnerA, created.reportedDeliveryPartner)
     }
 
     @Test
@@ -196,7 +257,7 @@ class DeliveryPartnerTest extends TestWithDatabase {
             assertRejected('deliveryPartnerId') { service.validateModelBeforeSave(dto, cayenneContext, id) }
 
             dto.deliveryPartnerId = 99999L
-            Assertions.assertThrows(ClientErrorException) { service.validateModelBeforeSave(dto, cayenneContext, id) }
+            assertRejected('deliveryPartnerId') { service.validateModelBeforeSave(dto, cayenneContext, id) }
         }
     }
 

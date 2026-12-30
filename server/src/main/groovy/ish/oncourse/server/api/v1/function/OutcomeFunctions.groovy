@@ -168,13 +168,16 @@ class OutcomeFunctions {
      * The partner of the class is shown in the outcome as its default value. It isn't copied to the outcome
      * when it comes back unchanged, so the outcome keeps following the class.
      *
-     * Clearing the partner removes only the outcome's own one. While the class has a partner, the outcome can
-     * override it but can't be left without a partner: it is reported with the partner of the class again
+     * When the partner is cleared in a saved outcome while the class has one, the outcome is marked as having no partner.
+     * Selecting the partner and type of the class again makes the outcome follow the class. A new outcome without
+     * a partner always follows the class
      */
     private static void updateDeliveryPartner(OutcomeDTO outcomeDTO, Outcome outcome) {
         Contact partner = DeliveryPartnerFunctions.getDeliveryPartner(outcome.context, outcomeDTO.deliveryPartnerId)
         ParticipantInvolvementType involvementType = outcomeDTO.participantInvolvementType?.dbType
         CourseClass courseClass = outcome.enrolment?.courseClass
+        outcome.noDeliveryPartner = partner == null &&
+                (outcome.noDeliveryPartner || (!outcome.newRecord && courseClass?.deliveryPartner != null))
         if (partner != null && partner.id == courseClass?.deliveryPartner?.id && involvementType == courseClass.participantInvolvementType) {
             partner = null
             involvementType = null

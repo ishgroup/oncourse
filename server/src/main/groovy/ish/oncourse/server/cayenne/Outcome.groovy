@@ -249,7 +249,17 @@ class Outcome extends _Outcome implements Queueable, OutcomeTrait, OutcomeInterf
 	}
 
 	/**
-	 * A STARS reporting requirement. If the delivery partner is not overridden in the outcome,
+	 * @return true if this outcome has no delivery partner even though its class has one
+	 */
+	@API
+	@Nullable
+	@Override
+	Boolean getNoDeliveryPartner() {
+		return super.getNoDeliveryPartner()
+	}
+
+	/**
+	 * A STARS reporting requirement. If the delivery partner is not overridden or cleared in the outcome,
 	 * this function will return the value from the class.
 	 *
 	 * @return delivery partner of the outcome, or null if there is no third party
@@ -257,6 +267,9 @@ class Outcome extends _Outcome implements Queueable, OutcomeTrait, OutcomeInterf
 	@API
 	@Nullable
 	Contact getReportedDeliveryPartner() {
+		if (getDeliveryPartner() == null && getNoDeliveryPartner()) {
+			return null
+		}
 		return getDeliveryPartner() ?: getEnrolment()?.getCourseClass()?.getDeliveryPartner()
 	}
 
@@ -269,6 +282,9 @@ class Outcome extends _Outcome implements Queueable, OutcomeTrait, OutcomeInterf
 	@API
 	@Nullable
 	ParticipantInvolvementType getReportedParticipantInvolvementType() {
+		if (getDeliveryPartner() == null && getNoDeliveryPartner()) {
+			return null
+		}
 		return getDeliveryPartner() ? getParticipantInvolvementType() : getEnrolment()?.getCourseClass()?.getParticipantInvolvementType()
 	}
 

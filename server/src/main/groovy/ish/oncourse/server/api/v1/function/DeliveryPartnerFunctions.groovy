@@ -18,6 +18,7 @@ import ish.oncourse.server.api.validation.EntityValidator
 import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.types.ParticipantInvolvementType
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.query.SelectById
 
 @CompileStatic
 class DeliveryPartnerFunctions {
@@ -45,7 +46,14 @@ class DeliveryPartnerFunctions {
         if (involvementType == null) {
             validator.throwClientErrorException(id, 'participantInvolvementType', 'Participant involvement type is required when delivery partner is set.')
         }
-        if (deliveryPartnerId != currentPartnerId && !getDeliveryPartner(context, deliveryPartnerId).isCompany) {
+        if (deliveryPartnerId == currentPartnerId) {
+            return
+        }
+        Contact partner = SelectById.query(Contact, deliveryPartnerId).selectOne(context)
+        if (partner == null) {
+            validator.throwClientErrorException(id, 'deliveryPartnerId', "Delivery partner doesn't exist.")
+        }
+        if (!partner.isCompany) {
             validator.throwClientErrorException(id, 'deliveryPartnerId', 'Delivery partner must be a company.')
         }
     }

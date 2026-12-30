@@ -96,3 +96,20 @@ databaseChangeLog:
             constraintName: fk_Outcome_DeliveryPartner
             referencedColumnNames: id
             referencedTableName: Contact
+  # the outcome has no partner even though its class has one
+  - changeSet:
+      id: 159-7
+      author: sneha
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: Outcome
+                columnName: noDeliveryPartner
+      changes:
+        - addColumn:
+            tableName: Outcome
+            columns:
+              - column:
+                  name: noDeliveryPartner
+                  type: SMALLINT
