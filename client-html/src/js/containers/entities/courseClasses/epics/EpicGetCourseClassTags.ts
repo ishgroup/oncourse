@@ -15,6 +15,7 @@ import { GET_COURSE_CLASS_TAGS } from '../actions';
 
 const request: EpicUtils.Request<any, never> = {
   type: GET_COURSE_CLASS_TAGS,
+  forListView: true,
   getData: async () => {
     const [courseClassTags, courseTags, checklists] = await Promise.all([
       TagsService.getTags("CourseClass"),

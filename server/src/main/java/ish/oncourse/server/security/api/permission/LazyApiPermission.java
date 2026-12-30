@@ -41,7 +41,9 @@ public class LazyApiPermission extends ApiPermission {
     private static final String TRAINEESHIP = "traineeship";
 
     private String lazyKeyCodeParam;
-    private String reserveQueryString;
+    // per thread: the permission is shared by all requests, and a check with a reserve query of one thread
+    // must not see another thread's query
+    private final ThreadLocal<String> reserveQueryString = new ThreadLocal<>();
 
     private static final Map<String, KeyCode> KEY_CODE_MAP = new HashMap<>();
 
@@ -128,13 +130,28 @@ public class LazyApiPermission extends ApiPermission {
         var pairs = query.split(QUERY_SPLITTER);
         for (var pair : pairs) {
             var idx = pair.indexOf(PAIR_CONCATENATOR);
+            if (idx < 0) {
+                // a parameter without a value, e.g. ?entity, gives no key code
+                continue;
+            }
             queryPairs.put(URLDecoder.decode(pair.substring(0, idx), UTF_8), URLDecoder.decode(pair.substring(idx + 1), UTF_8));
         }
         return queryPairs;
     }
 
+    /**
+     * @return the access key code whose view permission the list of the entity needs, or null if the entity has none
+     * of its own, e.g. a part of another record or a tag relation
+     */
+    public static KeyCode keyCodeOfEntity(String entity) {
+        return entity == null ? null : KEY_CODE_MAP.get(entity.toLowerCase());
+    }
+
     @Override
     public KeyCode getKeyCode(String query) {
+        if (query == null) {
+            return null;
+        }
         String keyCodeValue;
         try {
             var queryParams = splitQuery(query);
@@ -167,8 +184,9 @@ public class LazyApiPermission extends ApiPermission {
 
     private String getQueryString() {
         // this situation can be, if we will get path from /v1/access path. It's in request body
-        if (reserveQueryString != null) {
-            return reserveQueryString;
+        var reserve = reserveQueryString.get();
+        if (reserve != null) {
+            return reserve;
         }
 
         var environment = injector.getInstance(DefaultServletEnvironment.class);
@@ -201,6 +219,10 @@ public class LazyApiPermission extends ApiPermission {
     }
 
     public void setReserveQueryString(String reserveQueryString) {
-        this.reserveQueryString = reserveQueryString;
+        if (reserveQueryString == null) {
+            this.reserveQueryString.remove();
+        } else {
+            this.reserveQueryString.set(reserveQueryString);
+        }
     }
 }

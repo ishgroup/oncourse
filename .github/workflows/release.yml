@@ -15,6 +15,10 @@ on:
 jobs:
   release:
     runs-on: macos-latest
+    permissions:
+      contents: write
+      # the help-docs index signs in to AWS with OIDC
+      id-token: write
     steps:
     - name: Checkout
       uses: actions/checkout@v4
@@ -52,8 +56,30 @@ jobs:
         key: 11-node-${{ hashFiles('**/package-lock.json') }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
         restore-keys: 11-
 
+    - name: Clean
+      run: ./gradlew clean -PreleaseVersion=${{steps.format.outputs.value}}
+
+    # A release ships no partial or keyword-only index: the release fails if the index can't be built with embeddings.
+    - name: Help-docs index
+      uses: ./.github/actions/help-docs-index
+      with:
+        release: ${{ steps.format.outputs.value }}
+        role-arn: ${{ vars.AWS_ROLE_ARN }}
+        cache: 'false'
+        require-embeddings: 'true'
+
+    # no clean here: it would delete the help-docs index
     - name: Build artifacts
-      run: ./gradlew clean server:build types:build -x types:test -x server:test -x client-html:test -PreleaseVersion=${{steps.format.outputs.value}}
+      run: ./gradlew server:build types:build -x types:test -x server:test -x client-html:test -PreleaseVersion=${{steps.format.outputs.value}}
+
+    - name: Check the help-docs index is in the jar
+      env:
+        RELEASE: ${{ steps.format.outputs.value }}
+      run: |
+        if ! unzip -l server/build/libs/onCourseServer.jar | grep -q "help-docs-$RELEASE.json.gz"; then
+          echo "::error title=Help-docs index::help-docs-$RELEASE.json.gz is not in the server jar"
+          exit 1
+        fi
 
     - name: Release
       uses: ncipollo/release-action@v1

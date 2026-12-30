@@ -1,0 +1,10 @@
+type: object
+description: Users who got at least one reply of the onCourse Assistant in a week.
+properties:
+  weekStart:
+    type: string
+    format: date
+    description: The Monday the week starts on, in the college's time zone.
+  activeUsers:
+    type: integer
+    format: int64

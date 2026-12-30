@@ -1,0 +1,205 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Tutors suggested by the onCourse Assistant from the classes they taught (A-05); the tests take now as 2026-12-29 10:00
+  in the college's time zone. Times are in the server's time zone (Australia/Sydney in tests).
+
+  Courses: 1 HLTAID011 Provide First Aid (units 1, 2); 2 HLTAID009 Provide CPR (unit 1, shared with course 1);
+  3 EXCEL Excel Basics (unit 3).
+  Classes (course, start: tutors by contact id):
+    1 HLTAID011-1 2026-02-10 09:00: 11 Mai Nguyen, 14 Carl Gone
+    2 HLTAID011-2 2026-11-03 09:00: 11 Mai Nguyen
+    3 HLTAID011-3 2026-05-05 09:00: 12 Tom Teacher, twice, in two roles
+    4 HLTAID011-4 2027-01-20 09:00, not started: 16 Una Early
+    5 HLTAID009-5 2026-06-01 09:00: 12 Tom Teacher, 13 Rita Related
+    6 HLTAID009-6 2026-10-10 09:00: 13 Rita Related
+    7 HLTAID011-7 2026-03-03 09:00, cancelled: 15 Amy Other
+    8 HLTAID011-8 2024-03-03 09:00: 11 Mai Nguyen
+    9 EXCEL-9 2027-01-15 09:00: 11 Mai Nguyen, rostered 10:00-11:00 that day; EXCEL-10 2026-04-04 09:00: 15 Amy Other
+    11 HLTAID011-11 2026-01-01 01:00: 16 Una Early; in Perth (UTC+8) still 2025-12-31 22:00
+  Tutor 14 Carl Gone finished on 2026-06-30. Tutor 12 Tom Teacher is unavailable on 2027-01-15 (contact rule).
+
+  Users: 1 admin (Admin toggle on); 2 Rosa, Class and Course view, no Contact key (so no contact view); 3 Vera,
+  Contact, Class and Course view, no key for units or sites (so no view of them); 4 Cody, Contact view only,
+  no Class or Course key (so no view of them).
+  Access keys: keycode 8 Course, 10 Class, 16 Contact; mask 0 none, 1 view.
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Room id="1" name="Room 1" seatedCapacity="20" siteId="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="1" login="admin" firstName="Admin" surname="User" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="rosa" firstName="Rosa" surname="User" email="rosa@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="3" login="vera" firstName="Vera" surname="User" email="vera@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="4" login="cody" firstName="Cody" surname="User" email="cody@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="20" name="Classes only" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="21" name="No units" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="22" name="Contacts only" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="100" role_id="20" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="20" keycode="8" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="102" role_id="21" keycode="16" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="103" role_id="21" keycode="10" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="104" role_id="21" keycode="8" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="105" role_id="22" keycode="16" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRoleSystemUser role_id="20" user_id="2"/>
+  <ACLRoleSystemUser role_id="21" user_id="3"/>
+  <ACLRoleSystemUser role_id="22" user_id="4"/>
+  <Account id="1" accountCode="11500" description="Debtors" isEnabled="1" type="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Tax id="3" isGSTTaxType="1" payableToSupplierAccountId="1" receivableFromStudentAccountId="1" taxCode="GST"
+       taxrate="0.1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <FieldConfigurationScheme id="1" name="Default" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <DefinedTutorRole description="Tutor" name="Tutor" id="7" active="1"/>
+  <DefinedTutorRole description="Assistant" name="Assistant" id="8" active="1"/>
+  <Contact id="11" firstName="Mai" lastName="Nguyen" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA11" isStudent="0" isTutor="1"/>
+  <Tutor id="1" contactId="11" wwChildrenStatus="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Contact id="12" firstName="Tom" lastName="Teacher" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA12" isStudent="0" isTutor="1"/>
+  <Tutor id="2" contactId="12" wwChildrenStatus="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Contact id="13" firstName="Rita" lastName="Related" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA13" isStudent="0" isTutor="1"/>
+  <Tutor id="3" contactId="13" wwChildrenStatus="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Contact id="14" firstName="Carl" lastName="Gone" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA14" isStudent="0" isTutor="1"/>
+  <Tutor id="4" contactId="14" wwChildrenStatus="0" dateFinished="2026-06-30 00:00:00.0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Contact id="15" firstName="Amy" lastName="Other" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA15" isStudent="0" isTutor="1"/>
+  <Tutor id="5" contactId="15" wwChildrenStatus="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Contact id="16" firstName="Una" lastName="Early" isMale="0" isCompany="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"
+           allowEmail="1" allowPost="0" allowSms="1" deliveryStatusEmail="0" deliveryStatusPost="0" deliveryStatusSms="0"
+           uniqueCode="QA16" isStudent="0" isTutor="1"/>
+  <Tutor id="6" contactId="16" wwChildrenStatus="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Course id="1" code="HLTAID011" willowId="1" name="Provide First Aid" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Course id="2" code="HLTAID009" willowId="2" name="Provide CPR" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Course id="3" code="EXCEL" willowId="3" name="Excel Basics" allowWaitingLists="1" currentlyOffered="1"
+          isShownOnWeb="0" isSufficientForQualification="1" isVET="1" enrolmentType="1" fieldConfigurationSchemaId="1"
+          feeHelpClass="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module id="1" isCreditPointsOffered="0" isCreditPointsShownOnWeb="1" type="1" isOffered="1" nationalCode="HLTAID009"
+          title="Provide CPR" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module id="2" isCreditPointsOffered="0" isCreditPointsShownOnWeb="1" type="1" isOffered="1" nationalCode="HLTAID011"
+          title="Provide First Aid" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module id="3" isCreditPointsOffered="0" isCreditPointsShownOnWeb="1" type="1" isOffered="1" nationalCode="BSBTEC302"
+          title="Design spreadsheets" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module_Course id="1" courseId="1" moduleId="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module_Course id="2" courseId="1" moduleId="2" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module_Course id="3" courseId="2" moduleId="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Module_Course id="4" courseId="3" moduleId="3" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="1" code="1" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-02-10 09:00:00" endDateTime="2026-02-10 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="2" code="2" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-11-03 09:00:00" endDateTime="2026-11-03 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="3" code="3" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-05-05 09:00:00" endDateTime="2026-05-05 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="4" code="4" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2027-01-20 09:00:00" endDateTime="2027-01-20 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="5" code="5" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="2" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-06-01 09:00:00" endDateTime="2026-06-01 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="6" code="6" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="2" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-10-10 09:00:00" endDateTime="2026-10-10 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="7" code="7" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="1" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-03-03 09:00:00" endDateTime="2026-03-03 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="8" code="8" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2024-03-03 09:00:00" endDateTime="2024-03-03 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="9" code="9" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="3" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2027-01-15 09:00:00" endDateTime="2027-01-15 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="10" code="10" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="3" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-04-04 09:00:00" endDateTime="2026-04-04 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClass id="11" code="11" taxAdjustment="0.1" taxId="3" minimumPlaces="1" maximumPlaces="10"
+               isShownOnWeb="1" type="0" isClassFeeApplicationOnly="1" isCancelled="0" isActive="1"
+               incomeAccountId="1" deliveryMode="1" courseId="1" feeExGst="200.00"
+               suppressAvetmissExport="0" budgetedPlaces="10" fundingSource="3" attendanceType="0"
+               startDateTime="2026-01-01 01:00:00" endDateTime="2026-01-01 17:00:00"
+               createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="1" tutorId="1" courseClassId="1" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="2" tutorId="4" courseClassId="1" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="3" tutorId="1" courseClassId="2" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="4" tutorId="2" courseClassId="3" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="5" tutorId="2" courseClassId="3" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="8" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="6" tutorId="6" courseClassId="4" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="7" tutorId="2" courseClassId="5" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="8" tutorId="3" courseClassId="5" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="9" tutorId="3" courseClassId="6" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="10" tutorId="5" courseClassId="7" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="11" tutorId="1" courseClassId="8" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="12" tutorId="1" courseClassId="9" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="13" tutorId="5" courseClassId="10" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseClassTutor id="14" tutorId="6" courseClassId="11" confirmedOn="2026-01-01 12:00:00.0"
+                    definedTutorRoleId="7" inPublicity="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CourseSession id="1" startDateTime="2027-01-15 10:00:00.0" endDateTime="2027-01-15 11:00:00.0" courseClass_id="9"
+                 roomId="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SessionCourseClassTutor id="1" actualPayableDurationMinutes="60" startDateTime="2027-01-15 10:00:00.0"
+                           endDateTime="2027-01-15 11:00:00.0" sessionId="1" courseClassTutorId="12" attendanceType="0"
+                           createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <UnavailableRule id="1" startDateTime="2027-01-15 00:00:00.0" endDateTime="2027-01-15 00:00:00.0" allDay="1"
+                   recurrenceFrequency="-2" explanation="Knee surgery" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <UnavailableRuleRelation id="1" entityIdentifier="Contact" entityRecordId="12" unavailableRuleId="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+</dataset>

@@ -1,0 +1,11 @@
+type: string
+description: >
+  Kind of a timetable clash on a conflicts card of the onCourse Assistant. room: the room is booked by two classes at
+  the same time. tutor: the tutor is rostered on two sessions at the same time. holiday: the session falls on a
+  holiday the college has entered or a public holiday of its state. unavailable: only on a schedule card, a room,
+  tutor, site or course is unavailable at that time.
+enum:
+  - room
+  - tutor
+  - holiday
+  - unavailable

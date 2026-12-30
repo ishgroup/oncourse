@@ -1,0 +1,62 @@
+post:
+  operationId: sendFeedback
+  summary: Rate a reply of the onCourse Assistant
+  description: >
+    Saves the current user's thumbs up or down on one of their replies, with an optional comment. Rating the same
+    reply again replaces the rating and the comment. The feedback keeps the user, the time and, while the user's
+    conversation still has the reply, the reply and the message it answered. Available only to users the assistant is
+    available to (the assistant is enabled and either open to all users or the user has the Admin toggle on).
+  tags:
+    - Assistant
+  parameters:
+    - name: feedback
+      in: body
+      schema:
+        $ref: './def/entity/assistant/AssistantFeedbackRequest.yaml'
+      required: true
+  responses:
+    '204':
+      description: The feedback is saved.
+    '400':
+      description: The rating is missing, the comment is longer than 2000 characters, or the reply is not the user's.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    '403':
+      description: The onCourse Assistant is not available to the user.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission
+
+get:
+  operationId: getFeedback
+  summary: Feedback on replies of the onCourse Assistant
+  description: >
+    Returns the latest feedback users gave on replies of the onCourse Assistant, newest first. Admins only.
+  tags:
+    - Assistant
+  parameters:
+    - name: limit
+      in: query
+      type: integer
+      format: int32
+      required: false
+      description: How many to return, 100 by default, at most 1000.
+  responses:
+    '200':
+      description: The latest feedback.
+      schema:
+        type: array
+        items:
+          $ref: './def/entity/assistant/AssistantFeedback.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    mask: view
+    keyCode: ADMIN
+    errorMessage: Only admins can see feedback on the onCourse Assistant

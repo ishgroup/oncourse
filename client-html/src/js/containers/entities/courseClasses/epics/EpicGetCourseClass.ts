@@ -30,6 +30,7 @@ import CourseClassTutorService from '../components/tutors/services/CourseClassTu
 
 const request: EpicUtils.Request<{  courseClass: CourseClassExtended, access: AccessByPath[] }, number> = {
   type: GET_COURSE_CLASS,
+  forListView: true,
   hideLoadIndicator: true,
   getData: async (id, state) => {
 

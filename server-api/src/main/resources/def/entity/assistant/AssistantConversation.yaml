@@ -1,0 +1,10 @@
+type: object
+properties:
+  conversationId:
+    type: string
+    description: Id of the conversation, to send with the next message. Missing when the user has no conversation.
+  messages:
+    type: array
+    description: Messages of the conversation, oldest first. Empty when the user has no conversation.
+    items:
+      $ref: './AssistantConversationMessage.yaml'

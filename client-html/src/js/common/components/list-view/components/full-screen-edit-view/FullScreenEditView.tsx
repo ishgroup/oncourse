@@ -24,6 +24,7 @@ import {
   RECORD_NAVIGATION_LEFT_KEY,
   TAB_LIST_SCROLL_TARGET_ID
 } from '../../../../../constants/Config';
+import { AssistantHostSlot } from '../../../../../containers/assistant/components/AssistantHost';
 import { EditViewContainerProps } from '../../../../../model/common/ListView';
 import { State } from '../../../../../reducers/state';
 import { getSingleEntityDisplayName } from '../../../../utils/getEntityDisplayName';
@@ -268,6 +269,7 @@ class FullScreenEditViewBase extends React.PureComponent<EditViewContainerProps 
             </RecordNavigationLeftContext.Provider>
           </div>
         </form>
+        {fullScreenEditView && <AssistantHostSlot />}
       </Dialog>
     );
   }

@@ -765,6 +765,19 @@ enum KeyCode implements DisplayableExtendedEnumeration<Integer> {
 	@API
 	FACULTY(115, "Faculty", VIEW),
 
+	/**
+	 * Database value: 116
+	 *
+	 * Use of the onCourse Assistant, while it is turned on in Preferences > onCourse Assistant and open to all users,
+	 * not to admins only. Hide: no assistant. View: lookups, links and guidance, no proposals of changes. Edit: also
+	 * proposals of changes to confirm on a review card, while the server allows them. The assistant still acts only
+	 * within the user's other access rights; users with the Admin toggle on always have Edit.
+	 * Never allowed: print, create & delete
+	 * Default for a role without the setting: edit, as all users had before the setting existed
+	 */
+	@API
+	ASSISTANT(116, "onCourse Assistant", NONE, PRINT + CREATE + DELETE, VIEW + EDIT),
+
 
 	private int value
 	private String displayName

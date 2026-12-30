@@ -63,6 +63,7 @@ import {
   GET_FUNDING_CONTACTS_FULFILLED,
   SAVE_FUNDING_CONTACTS_FULFILLED
 } from '../containers/funding-contracts/actions';
+import { GET_ASSISTANT_USAGE_FULFILLED } from '../containers/assistant/actions';
 import { PreferencesState, TutorRolesLoad } from './state';
 
 const setTutorRolesLoad = (state: PreferencesState, columns: string, load: TutorRolesLoad): PreferencesState => ({
@@ -232,6 +233,13 @@ export const preferencesReducer = (state: PreferencesState = {}, action: IAction
       return {
         ...state,
         [type]: count
+      };
+    }
+
+    case GET_ASSISTANT_USAGE_FULFILLED: {
+      return {
+        ...state,
+        assistantUsage: action.payload.usage
       };
     }
 

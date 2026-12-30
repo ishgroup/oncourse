@@ -175,6 +175,12 @@ const Categories: UserPermissionCategory[] = [
         checkbox: false,
         neverAllowed: ["Edit", "Create", "Delete"]
       },
+      // Hide: no assistant. View: lookups, links and guidance. Edit: also proposals of changes to confirm
+      {
+        name: "onCourse Assistant",
+        checkbox: false,
+        neverAllowed: ["Print", "Create", "Delete"]
+      },
       {name: "Change administration centre", checkbox: true},
       {name: "Require two factor authentication", checkbox: true}
     ]

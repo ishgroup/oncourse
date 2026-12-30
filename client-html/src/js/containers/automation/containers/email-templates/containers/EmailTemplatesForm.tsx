@@ -27,6 +27,7 @@ import AppBarContainer from '../../../../../common/components/layout/AppBarConta
 import { getManualLink } from '../../../../../common/utils/getManualLink';
 import { validateSingleMandatoryField } from '../../../../../common/utils/validation';
 import { CatalogItemType } from '../../../../../model/common/Catalog';
+import { AssistantPrefilledMark } from '../../../../assistant/components/AssistantPrefilled';
 import AvailableFrom, { mapMessageAvailableFrom } from '../../../components/AvailableFrom';
 import Bindings, { BindingsRenderer } from '../../../components/Bindings';
 import getConfigActions from '../../../components/ImportExportConfig';
@@ -196,14 +197,16 @@ const EmailTemplatesForm: React.FC<Props> = props => {
           opened={isNew || Object.keys(syncErrors).includes("name")}
           fields={(
             <Grid size={12}>
-              <FormField
-                type="text"
-                name="name"
-                label={$t('name')}
-                validate={validateNewTemplateName}
-                disabled={isInternal}
-                required
-              />
+              <AssistantPrefilledMark field="name">
+                <FormField
+                  type="text"
+                  name="name"
+                  label={$t('name')}
+                  validate={validateNewTemplateName}
+                  disabled={isInternal}
+                  required
+                />
+              </AssistantPrefilledMark>
             </Grid>
           )}
           actions={(
@@ -261,13 +264,15 @@ const EmailTemplatesForm: React.FC<Props> = props => {
               <Grid container columnSpacing={3} rowSpacing={2} className="mb-3">
                 <Grid size={6}>
                   <div className="heading">{$t('type')}</div>
-                  <FormField
-                    type="select"
-                    name="entity"
-                    items={MessageTemplateEntityItems}
-                    disabled={isInternal}
-                    allowEmpty
-                  />
+                  <AssistantPrefilledMark field="entity">
+                    <FormField
+                      type="select"
+                      name="entity"
+                      items={MessageTemplateEntityItems}
+                      disabled={isInternal}
+                      allowEmpty
+                    />
+                  </AssistantPrefilledMark>
                 </Grid>
                 <Grid size={6}>
                   <FormField
@@ -292,12 +297,14 @@ const EmailTemplatesForm: React.FC<Props> = props => {
                 <Grid container>
                   <Grid size={6}>
                     <div className="heading">{$t('subject')}</div>
-                    <FormField
-                      type="text"
-                      name="subject"
-                      validate={validateSubject}
-                      disabled={!isNew && isInternal}
-                    />
+                    <AssistantPrefilledMark field="subject">
+                      <FormField
+                        type="text"
+                        name="subject"
+                        validate={validateSubject}
+                        disabled={!isNew && isInternal}
+                      />
+                    </AssistantPrefilledMark>
                   </Grid>
                 </Grid>
               )}
@@ -309,13 +316,15 @@ const EmailTemplatesForm: React.FC<Props> = props => {
                 expanded
                 noPadding
               >
-                <FormField
-                  type="code"
-                  name="plainBody"
-                  className="mt-3"
-                  validate={validatePlainBody}
-                  disabled={isInternal}
-                />
+                <AssistantPrefilledMark field="plainBody">
+                  <FormField
+                    type="code"
+                    name="plainBody"
+                    className="mt-3"
+                    validate={validatePlainBody}
+                    disabled={isInternal}
+                  />
+                </AssistantPrefilledMark>
               </ScriptCard>
 
               {values.type === 'Email' && (
@@ -326,25 +335,29 @@ const EmailTemplatesForm: React.FC<Props> = props => {
                   expanded
                   noPadding
                 >
-                  <FormField
-                    type="code"
-                    name="body"
-                    className="mt-3"
-                    validate={validateBody}
-                    disabled={isInternal}
-                  />
+                  <AssistantPrefilledMark field="body">
+                    <FormField
+                      type="code"
+                      name="body"
+                      className="mt-3"
+                      validate={validateBody}
+                      disabled={isInternal}
+                    />
+                  </AssistantPrefilledMark>
                 </ScriptCard>
               )}
 
-              <FormField
-                type="text"
-                label={$t('key_code')}
-                name="keyCode"
-                validate={isNew || !isInternal ? validateKeycode : undefined}
-                disabled={!isNew}
-                className="mt-2 mb-2"
-                required
-              />
+              <AssistantPrefilledMark field="keyCode">
+                <FormField
+                  type="text"
+                  label={$t('key_code')}
+                  name="keyCode"
+                  validate={isNew || !isInternal ? validateKeycode : undefined}
+                  disabled={!isNew}
+                  className="mt-2 mb-2"
+                  required
+                />
+              </AssistantPrefilledMark>
             </Grid>
             <Grid size={3}>
               <div>

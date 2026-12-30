@@ -15,6 +15,7 @@ import { getListRecordAfterGetActions } from "../utils";
 
 const request: Request<any, { id: number, entity: EntityName }> = {
   type: GET_ENTITY_RECORD_REQUEST,
+  forListView: true,
   getData: ({ id, entity }) => getEntityItemById(entity, id),
   processData: (item, s, { entity }) => getListRecordAfterGetActions(item, entity, s),
   processError: response => getEntityItemByIdErrorHandler(response)

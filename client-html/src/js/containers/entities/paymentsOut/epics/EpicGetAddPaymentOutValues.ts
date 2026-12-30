@@ -21,6 +21,7 @@ import { getAmountToAllocate } from '../utils';
 
 const request: EpicUtils.Request<{ dataResponse: DataResponse, formData: PaymentOutModel  }> = {
   type: GET_ADD_PAYMENT_OUT_VALUES,
+  forListView: true,
   hideLoadIndicator: true,
   getData: async formData => {
     const { payeeId } = formData;

@@ -12,9 +12,16 @@ import React, { useEffect, useMemo } from "react";
 import { connect } from "react-redux";
 import { useParams } from "react-router-dom";
 import { Dispatch } from "redux";
-import { getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
+import { change, getFormSyncErrors, getFormValues, initialize, reduxForm } from "redux-form";
 import { onSubmitFail } from "../../../../common/utils/highlightFormErrors";
+import { useAppSelector } from "../../../../common/utils/hooks/redux";
 import { State } from "../../../../reducers/state";
+import { consumeAssistantPrefillValues } from "../../../assistant/actions";
+import {
+  assistantPrefillValues,
+  emailTemplateChanges,
+  NEW_EMAIL_TEMPLATE_SCREEN
+} from "../../../assistant/utils/prefillValues";
 import {
   createEmailTemplate,
   getEmailTemplate,
@@ -53,6 +60,10 @@ const EmailTemplates = React.memo<any>(props => {
 
   const isNew = useMemo(() => id === "new", [id]);
 
+  // a link of the onCourse Assistant opened the new template prefilled with values it drafted: they fill this new
+  // template once
+  const prefillValues = useAppSelector(state => assistantPrefillValues(state, NEW_EMAIL_TEMPLATE_SCREEN));
+
   useEffect(() => {
     if (id && prevId !== id) {
       if (isNew) {
@@ -62,6 +73,17 @@ const EmailTemplates = React.memo<any>(props => {
       }
     }
   }, [id, prevId]);
+
+  // whenever a link prefills the new template, also one followed while the new template is shown already: the
+  // template starts afresh with the values, which this template takes once
+  useEffect(() => {
+    if (isNew && prefillValues) {
+      dispatch(initialize(EMAIL_TEMPLATES_FORM_NAME, initialDefault));
+      emailTemplateChanges(initialDefault, prefillValues)
+        .forEach(({ field, value }) => dispatch(change(EMAIL_TEMPLATES_FORM_NAME, field, value)));
+      dispatch(consumeAssistantPrefillValues());
+    }
+  }, [isNew, prefillValues]);
 
   return (
     <EmailTemplatesForm

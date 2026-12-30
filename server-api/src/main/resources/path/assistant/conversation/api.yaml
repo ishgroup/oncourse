@@ -1,0 +1,50 @@
+get:
+  operationId: getConversation
+  summary: Get the user's current conversation with the onCourse Assistant
+  description: >
+    Returns the conversation the current user had last with the onCourse Assistant in this login session, so that it
+    can be shown again after the user moves to another page, reloads it or opens another tab. Without a conversation,
+    returns no conversationId and no messages. A user only ever gets their own conversation. Conversations are
+    deleted when the user logs out, logs in again or their session expires. Available only to users the assistant is
+    available to (the assistant is enabled and either open to all users or the user has the Admin toggle on).
+  tags:
+    - Assistant
+  responses:
+    '200':
+      description: The user's current conversation, or an empty one.
+      schema:
+        $ref: './def/entity/assistant/AssistantConversation.yaml'
+    '403':
+      description: The onCourse Assistant is not available to the user.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission
+
+delete:
+  operationId: clearConversation
+  summary: Restart the conversation with the onCourse Assistant
+  description: >
+    Deletes all conversations of the current user with the onCourse Assistant, so that the next message starts a new
+    one. A reply the assistant is still working on is not kept. Available only to users the assistant is available to.
+  tags:
+    - Assistant
+  responses:
+    '204':
+      description: The user's conversations are deleted.
+    '403':
+      description: The onCourse Assistant is not available to the user.
+      schema:
+        $ref: './def/entity/ValidationError.yaml'
+    default:
+      description: Unexpected error
+  x-permission:
+    keyCode: UNDEFINED
+    errorMessage: The onCourse Assistant is not available to you
+    custom:
+      - ish.oncourse.server.security.api.permission.custom.AssistantAvailablePermission

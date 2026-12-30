@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!--
+  Site 1 (Main campus): rooms 1 (10 seats), 2 (30 seats), 3 (40 seats)
+  Site 2 (City campus): room 4 (25 seats)
+
+  Custom fields: passportNumber of contacts, deliveryNotes of classes, no values.
+
+  Users: 1 admin (Admin toggle on), 2 Tina with the role Room booker.
+  Roles and their access keys (keycode 7 Room, 4 Enrolment, 2 Certificate; mask 1 view, 255 all):
+    10 Room booker: Room view, Enrolment none
+    11 Enrolment officer: Enrolment view
+    12 Registrar: Enrolment all, Certificate view
+    13 Tutor: no keys
+-->
+<dataset>
+  <Site id="1" isAdministrationCentre="1" isShownOnWeb="1" name="Main campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <Site id="2" isAdministrationCentre="0" isShownOnWeb="1" name="City campus" localTimezone="Australia/Sydney"
+        isVirtual="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <Room id="1" name="Main 1" seatedCapacity="10" siteId="1" createdOn="2026-11-01 12:00:00.0"
+        modifiedOn="2026-11-01 12:00:00.0"/>
+  <Room id="2" name="Main 2" seatedCapacity="30" siteId="1" createdOn="2026-11-01 12:00:00.0"
+        modifiedOn="2026-11-01 12:00:00.0"/>
+  <Room id="3" name="Main 3" seatedCapacity="40" siteId="1" createdOn="2026-11-01 12:00:00.0"
+        modifiedOn="2026-11-01 12:00:00.0"/>
+  <Room id="4" name="City 1" seatedCapacity="25" siteId="2" createdOn="2026-11-01 12:00:00.0"
+        modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <CustomFieldType id="1" isMandatory="0" name="Passport number" fieldKey="passportNumber" entityIdentifier="Contact"
+                   sortOrder="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <CustomFieldType id="2" isMandatory="0" name="Delivery notes" fieldKey="deliveryNotes" entityIdentifier="CourseClass"
+                   sortOrder="2" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <SystemUser id="1" login="admin" firstName="onCourse" surname="Administrator" email="admin@example.edu"
+              isActive="1" isAdmin="1" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <SystemUser id="2" login="tina" firstName="Tina" surname="Booker" email="tina@example.edu"
+              isActive="1" isAdmin="0" defaultAdministrationCentreId="1" canEditCMS="0" canEditTara="0"
+              passwordUpdateRequired="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRole id="10" name="Room booker" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="11" name="Enrolment officer" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="12" name="Registrar" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLRole id="13" name="Tutor" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLAccessKey id="100" role_id="10" keycode="7" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="101" role_id="10" keycode="4" mask="0" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="110" role_id="11" keycode="4" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="120" role_id="12" keycode="4" mask="255" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+  <ACLAccessKey id="121" role_id="12" keycode="2" mask="1" createdOn="2026-11-01 12:00:00.0" modifiedOn="2026-11-01 12:00:00.0"/>
+
+  <ACLRoleSystemUser role_id="10" user_id="2"/>
+</dataset>

@@ -24,6 +24,8 @@ import { connect } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { Dispatch } from 'redux';
 import { arrayInsert, arrayRemove, change, initialize } from 'redux-form';
+import { showMessage } from '../../../../common/actions';
+import instantFetchErrorHandler from '../../../../common/api/fetch-errors-handlers/InstantFetchErrorHandler';
 import { ContactLinkAdornment } from '../../../../common/components/form/formFields/FieldAdornments';
 import FormField from '../../../../common/components/form/formFields/FormField';
 import Uneditable from '../../../../common/components/form/formFields/Uneditable';
@@ -31,6 +33,7 @@ import MinifiedEntitiesList from '../../../../common/components/form/minifiedEnt
 import OwnApiNotes from '../../../../common/components/form/notes/OwnApiNotes';
 import { validateSingleMandatoryField } from '../../../../common/utils/validation';
 import { ACCOUNT_DEFAULT_INVOICELINE_ID } from '../../../../constants/Config';
+import { getLocation, navigate } from '../../../../constants/Navigation';
 import { EditViewProps } from '../../../../model/common/ListView';
 import { AccountTypes } from '../../../../model/entities/Account';
 import { InvoiceLineWithTotal, InvoiceWithTotalLine } from '../../../../model/entities/Invoice';
@@ -43,6 +46,7 @@ import LeadSelectItemRenderer from '../../leads/components/LeadSelectItemRendere
 import { leadLabelCondition, openLeadLink } from '../../leads/utils';
 import { setSelectedContact } from '../actions';
 import { getInvoiceClosestPaymentDueDate } from '../utils';
+import { prefillInvoiceContact } from '../utils/prefillContact';
 import { HeaderContent, InvoiceLines } from './InvoiceLines';
 import InvoicePaymentPlans from './InvoicePaymentPlans';
 
@@ -263,6 +267,35 @@ const InvoiceEditView: React.FunctionComponent<Props> = props => {
   useEffect(() => {
     if (values.type === "Quote" && isNew) dispatch(change(form, "sendEmail", false));
   }, []);
+
+  // a new invoice opened with ?contactId=, e.g. by a link of the onCourse Assistant, is to that contact: chosen as if
+  // the user picked them, with their billing address and invoice terms
+  useEffect(() => {
+    const { pathname, search } = location;
+    const params = new URLSearchParams(search);
+    const contactId = Number(params.get("contactId"));
+    if (!isNew || !contactId) {
+      return undefined;
+    }
+    // this new invoice, still shown on its route
+    let shown = true;
+    prefillInvoiceContact(contactId, {
+      isCurrent: () => shown && getLocation().pathname === pathname && getLocation().search === search,
+      apply: contact => {
+        dispatch(change(form, "contactId", contactId));
+        onContactChange(contact);
+      },
+      done: () => {
+        params.delete("contactId");
+        navigate({ pathname, search: params.toString() }, { replace: true });
+      },
+      notFound: () => dispatch(showMessage({ message: $t("invoice_contact_not_found") })),
+      failed: e => instantFetchErrorHandler(dispatch, e, $t("invoice_contact_not_loaded"))
+    });
+    return () => {
+      shown = false;
+    };
+  }, [isNew]);
 
   useEffect(() => {
     if (values.type === "Quote" && (location.state as any)?.type === "Invoice") dispatch(change(form, "type", "Invoice"));

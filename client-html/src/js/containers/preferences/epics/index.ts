@@ -1,4 +1,5 @@
 import { combineEpics } from 'redux-observable';
+import { EpicGetAssistantUsage } from '../containers/assistant/epics/EpicGetAssistantUsage';
 import { EpicConcessionTypes } from '../containers/concession-types/epics';
 import { EpicContactRelationTypes } from '../containers/contact-relation-types/epics';
 import { EpicCustomFields } from '../containers/custom-fields/epics';
@@ -62,5 +63,6 @@ export const EpicPreferences = combineEpics(
   EpicFundingContracts,
   EpicGetLockedDate,
   EpicTutorRoles,
-  EpicCreateSpecialTagType
+  EpicCreateSpecialTagType,
+  EpicGetAssistantUsage
 );

@@ -19,6 +19,7 @@ import ish.common.types.EntityEvent
 import ish.common.types.SystemEventType
 import ish.common.types.TriggerType
 import ish.oncourse.server.ICayenneService
+import ish.oncourse.server.assistant.AssistantScriptGuard
 import ish.oncourse.server.ISHDataContext
 import ish.oncourse.server.accounting.AccountTransactionService
 import ish.oncourse.server.api.v1.model.PreferenceEnumDTO
@@ -127,6 +128,14 @@ class GroovyScriptService {
                     "\tdelegate.replacementEmail = email\n" +
                     "\treturn delegate\n" +
                     "}\n"
+
+    /**
+     * @return what onCourse runs before the body of every script: the default imports, the API's additions and the
+     * script's logger
+     */
+    static String scriptPrefix(String scriptName) {
+        return DEFAULT_IMPORTS + PREPARE_API + String.format(PREPARE_LOGGER, scriptName)
+    }
 
     private ScriptEngineManager engineManager
 
@@ -472,6 +481,13 @@ class GroovyScriptService {
             throw new IllegalArgumentException("Script cannot be null.")
         }
 
+        // an automation the onCourse Assistant drafted runs only as its approved blocks (SST-264), however it was saved
+        String assistantProblem = AssistantScriptGuard.problem(script)
+        if (assistantProblem) {
+            logger.warn("Script {} can not be run: an automation of the onCourse Assistant that isn't its approved blocks.", script.getName())
+            return ScriptResult.failure(assistantProblem)
+        }
+
         def isLicenseCustomScripting = licenseService.getLisense(PreferenceEnumDTO.LICENSE_SCRIPTING.toString())
         if (script.keyCode != null && !script.keyCode.contains("ish.") && !isLicenseCustomScripting) {
             logger.warn("Script {} can not be run, have no license to run custom scripts.", script.getName())
@@ -494,9 +510,7 @@ class GroovyScriptService {
 
         bindings.put(ARGS, parameters.asMap())
         try {
-            def result = engine.eval(DEFAULT_IMPORTS + PREPARE_API +
-                    String.format(PREPARE_LOGGER, script.getName()) +
-                    script.getScript(), bindings)
+            def result = engine.eval(scriptPrefix(script.getName()) + script.getScript(), bindings)
 
             logger.warn("Script executed {}", script.getName())
             return ScriptResult.success(result)

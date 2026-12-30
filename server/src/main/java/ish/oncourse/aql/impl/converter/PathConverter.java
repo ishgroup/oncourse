@@ -12,6 +12,7 @@
 package ish.oncourse.aql.impl.converter;
 
 import ish.common.types.NodeType;
+import ish.oncourse.aql.ImplicitRead;
 import ish.oncourse.aql.impl.AqlParser;
 import ish.oncourse.aql.impl.CompilationContext;
 import ish.oncourse.aql.model.*;
@@ -50,7 +51,7 @@ class PathConverter implements Converter<AqlParser.PathContext> {
 
         // root will be pointing to Entity we actually should resolve our path against
         var root = resolveParentContext(pathCtx, lastSegment,
-                ResolveResult.success(ctx.getQueryRootEntity(), ""));
+                ResolveResult.success(ctx.getQueryRootEntity(), ""), ctx);
 
         if(root.isError()) {
             var start = pathCtx.getStart();
@@ -65,6 +66,7 @@ class PathConverter implements Converter<AqlParser.PathContext> {
         var syntheticAttribute = entity.getSyntheticAttribute(last);
 
         if(syntheticAttribute.isPresent()) {
+            ctx.addImplicitRead(ImplicitRead.Kind.SYNTHETIC_ATTRIBUTE, entity, last);
             var synthAttributeType = syntheticAttribute.flatMap(SyntheticAttributeDescriptor::getAttributeType)
                     .orElse(CustomFieldMarker.class);
             @SuppressWarnings("unchecked")
@@ -78,6 +80,7 @@ class PathConverter implements Converter<AqlParser.PathContext> {
             if(CustomFieldMarker.class == attributeType.get()
                     || CustomFieldDateMarker.class == attributeType.get()
                     || CustomFieldDateTimeMarker.class == attributeType.get()) {
+                ctx.addImplicitRead(ImplicitRead.Kind.CUSTOM_FIELD, entity, last);
                 return translateCustomField(pathSegments, last);
             }
         } else if(relationshipType.isPresent()) {
@@ -119,7 +122,8 @@ class PathConverter implements Converter<AqlParser.PathContext> {
 
     private ResolveResult resolveParentContext(ParserRuleContext pathCtx,
                                                AqlParser.PathSegmentContext currentSegment,
-                                               ResolveResult resolveResult) {
+                                               ResolveResult resolveResult,
+                                               CompilationContext ctx) {
         if(resolveResult.isError()) {
             return resolveResult;
         }
@@ -127,7 +131,7 @@ class PathConverter implements Converter<AqlParser.PathContext> {
         var parentSegment = findParentSegment(pathCtx);
         if(parentSegment != null) {
             // nested path need additional resolve all the way up
-            resolveResult = resolveParentContext(parentSegment.getParent(), parentSegment, resolveResult);
+            resolveResult = resolveParentContext(parentSegment.getParent(), parentSegment, resolveResult, ctx);
             if(resolveResult.isError()) {
                 return resolveResult;
             }
@@ -144,6 +148,7 @@ class PathConverter implements Converter<AqlParser.PathContext> {
             var identifier = segment.Identifier().getText();
             Optional<Entity> next = Optional.empty();
             if (entity.getSyntheticAttribute(identifier).isPresent()) {
+                ctx.addImplicitRead(ImplicitRead.Kind.SYNTHETIC_ATTRIBUTE, entity, identifier);
                 syntheticAttribute = entity.getSyntheticAttribute(identifier);
                 if(syntheticAttribute.isPresent()) {
                     next = syntheticAttribute.get().nextEntity();

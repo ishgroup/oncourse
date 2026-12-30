@@ -13,6 +13,7 @@ import NotesService from "../services/NotesService";
 
 const request: EpicUtils.Request<Note[], { entityName: string; entityId: number; form: string }> = {
   type: GET_NOTE_ITEMS,
+  forListView: true,
   hideLoadIndicator: true,
   getData: ({entityName, entityId}) => NotesService.get(entityName, entityId),
   processData: (notes, s, {form}) => {

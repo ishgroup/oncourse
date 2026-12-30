@@ -9,6 +9,7 @@
 package ish.oncourse.aql.impl.converter;
 
 import ish.common.types.NodeType;
+import ish.oncourse.aql.ImplicitRead;
 import ish.oncourse.aql.impl.CompilationContext;
 import ish.oncourse.aql.impl.ExpressionUtil;
 import ish.oncourse.aql.model.Entity;
@@ -42,6 +43,9 @@ public abstract class LazyTagNode extends LazyExprNodeWithBasePathResolver{
         Entity taggedEntity = ctx.getQueryRootEntity();
         if(!path.startsWith(TAGGING_RELATIONS))
             taggedEntity = EntityPathUtils.resolvePathToTaggable(path, ctx);
+        if(taggedEntity != null) {
+            ctx.addImplicitRead(ImplicitRead.Kind.TAG, taggedEntity, null);
+        }
         return taggedEntity;
     }
 

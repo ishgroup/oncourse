@@ -1,0 +1,6 @@
+type: object
+properties:
+  changeSetId:
+    type: string
+    required: true
+    description: Id of the change set, from its review card.
