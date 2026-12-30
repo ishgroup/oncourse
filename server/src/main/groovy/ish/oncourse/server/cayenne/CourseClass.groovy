@@ -14,6 +14,7 @@ package ish.oncourse.server.cayenne
 import ish.budget.ClassCostUtil
 import ish.common.types.*
 import ish.math.Money
+import ish.oncourse.types.ParticipantInvolvementType
 import ish.oncourse.API
 import ish.oncourse.cayenne.CourseClassInterface
 import ish.oncourse.cayenne.CourseClassUtil
@@ -1128,6 +1129,29 @@ class CourseClass extends _CourseClass implements CourseClassTrait, Queueable, N
 		return super.getTutorRoles()
 	}
 
+
+	/**
+	 * Returns the third-party organisation (a company contact) which delivers and/or assesses this class.
+	 * Outcomes of the class report this partner unless they have their own.
+	 *
+	 * @return delivery partner, or null if there is no third party
+	 */
+	@API
+	@Nullable
+	@Override
+	Contact getDeliveryPartner() {
+		return super.getDeliveryPartner()
+	}
+
+	/**
+	 * @return role of the delivery partner in this class, or null if there is no delivery partner
+	 */
+	@API
+	@Nullable
+	@Override
+	ParticipantInvolvementType getParticipantInvolvementType() {
+		return super.getParticipantInvolvementType()
+	}
 
 	/**
 	 * Returns the funding source for this CourseClass.

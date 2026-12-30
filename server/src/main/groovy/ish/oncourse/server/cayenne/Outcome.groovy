@@ -24,6 +24,7 @@ import ish.oncourse.cayenne.OutcomeInterface
 import ish.oncourse.cayenne.QueueableEntity
 import ish.oncourse.function.CalculateOutcomeReportableHours
 import ish.oncourse.server.cayenne.glue._Outcome
+import ish.oncourse.types.ParticipantInvolvementType
 import ish.util.LocalDateUtils
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
@@ -222,6 +223,59 @@ class Outcome extends _Outcome implements Queueable, OutcomeTrait, OutcomeInterf
 			contractID = enrolment.vetPurchasingContractScheduleID ?: enrolment.courseClass.vetPurchasingContractScheduleID
 		}
 		return contractID
+	}
+
+	/**
+	 * Returns the third-party organisation (a company contact) set on this outcome only.
+	 * Use getReportedDeliveryPartner() to include the delivery partner inherited from the class.
+	 *
+	 * @return delivery partner which overrides the one of the class, or null if it is not overridden
+	 */
+	@API
+	@Nullable
+	@Override
+	Contact getDeliveryPartner() {
+		return super.getDeliveryPartner()
+	}
+
+	/**
+	 * @return role of the delivery partner set on this outcome only, or null if it is not overridden
+	 */
+	@API
+	@Nullable
+	@Override
+	ParticipantInvolvementType getParticipantInvolvementType() {
+		return super.getParticipantInvolvementType()
+	}
+
+	/**
+	 * A STARS reporting requirement. If the delivery partner is not overridden or cleared in the outcome,
+	 * this function will return the value from the class.
+	 *
+	 * @return delivery partner of the outcome, or null if there is no third party
+	 */
+	@API
+	@Nullable
+	Contact getReportedDeliveryPartner() {
+		if (getDeliveryPartner() == null && getNoDeliveryPartner()) {
+			return null
+		}
+		return getDeliveryPartner() ?: getEnrolment()?.getCourseClass()?.getDeliveryPartner()
+	}
+
+	/**
+	 * A STARS reporting requirement. Always the role of the partner returned by getReportedDeliveryPartner(),
+	 * the partner of the outcome is never combined with the role from the class.
+	 *
+	 * @return role of the delivery partner, or null if there is no third party
+	 */
+	@API
+	@Nullable
+	ParticipantInvolvementType getReportedParticipantInvolvementType() {
+		if (getDeliveryPartner() == null && getNoDeliveryPartner()) {
+			return null
+		}
+		return getDeliveryPartner() ? getParticipantInvolvementType() : getEnrolment()?.getCourseClass()?.getParticipantInvolvementType()
 	}
 
 	/**

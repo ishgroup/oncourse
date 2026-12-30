@@ -21,6 +21,7 @@ import {
 import { EditViewProps } from '../../../../../model/common/ListView';
 import { CourseClassExtended } from '../../../../../model/entities/CourseClass';
 import { State } from '../../../../../reducers/state';
+import DeliveryPartnerFields from '../../../common/components/DeliveryPartnerFields';
 import { formatFundingSourceId } from '../../../common/utils';
 import { fundingSourceValues } from '../../constants';
 import CourseClassAttendanceTab from '../attendance/CourseClassAttendanceTab';
@@ -35,7 +36,7 @@ const attendanceTypeValues = Object.keys(CourseClassAttendanceType).map(mapSelec
 
 const CourseClassVetTab = React.memo<Props>(props => {
   const {
-    contracts, tabIndex, expanded, setExpanded, twoColumn, values, syncErrors
+    contracts, tabIndex, expanded, setExpanded, twoColumn, values, syncErrors, form, dispatch
   } = props;
   return (
     <div className="pl-3 pr-3">
@@ -129,6 +130,17 @@ const CourseClassVetTab = React.memo<Props>(props => {
               validate={validatePurchasingContractScheduleIdentifier}
             />
           </Grid>
+
+          <Grid size={twoColumn ? 3 : false} />
+
+          <DeliveryPartnerFields
+            values={values}
+            form={form}
+            dispatch={dispatch}
+            twoColumn={twoColumn}
+            partnerLabel={$t('default_delivery_partner')}
+            typeLabel={$t('default_participant_involvement_type')}
+          />
 
           <Grid size={twoColumn ? 3 : false} />
 

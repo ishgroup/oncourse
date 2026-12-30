@@ -19,6 +19,7 @@ describe("Virtual rendered OutcomeEditView", () => {
         vetPurchasingContractID: initialValues.vetPurchasingContractID,
         vetPurchasingContractScheduleID: initialValues.vetPurchasingContractScheduleID,
         specificProgramIdentifier: initialValues.specificProgramIdentifier,
+        participantInvolvementType: initialValues.participantInvolvementType,
       });
     }
   });

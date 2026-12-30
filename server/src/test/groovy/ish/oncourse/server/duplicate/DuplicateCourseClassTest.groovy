@@ -7,6 +7,7 @@ import ish.duplicate.ClassDuplicationRequest
 import ish.oncourse.entity.services.CourseClassService
 import ish.oncourse.server.api.dao.CourseClassDao
 import ish.oncourse.server.cayenne.*
+import ish.oncourse.types.ParticipantInvolvementType
 import ish.util.DateTimeUtil
 import org.apache.cayenne.query.SelectById
 import org.junit.jupiter.api.Assertions
@@ -308,5 +309,37 @@ class DuplicateCourseClassTest extends TestWithDatabase {
         CourseClass newClass2 = DuplicateCourseClass.valueOf(courseClass, allFalseRequest, courseClassService, cayenneContext, courseClassDao, null).duplicate()
 
         Assertions.assertEquals(0, newClass2.getAssessmentClasses().size())
+    }
+
+    @Test
+    void testClassDuplicationDeliveryPartner() {
+        courseClassService = injector.getInstance(CourseClassService.class)
+        courseClassDao = injector.getInstance(CourseClassDao.class)
+
+        CourseClass courseClass = SelectById.query(CourseClass.class, 1).selectOne(cayenneContext)
+        courseClass.setDeliveryPartner(SelectById.query(Contact.class, 10).selectOne(cayenneContext))
+        courseClass.setParticipantInvolvementType(ParticipantInvolvementType.ASSESSMENT)
+        cayenneContext.commitChanges()
+
+        ClassDuplicationRequest request = new ClassDuplicationRequest()
+        request.setDaysTo(daysTo)
+        request.setCopyTutors(false)
+        request.setCopyTrainingPlans(false)
+        request.setApplyDiscounts(false)
+        request.setCopyCosts(false)
+        request.setCopySitesAndRooms(false)
+        request.setTutorRosterOverrides(false)
+        request.setCopyNotes(false)
+        request.setCopyVetData(true)
+        request.setCopyAssessments(false)
+
+        CourseClass newClass = DuplicateCourseClass.valueOf(courseClass, request, courseClassService, cayenneContext, courseClassDao, null).duplicate()
+        Assertions.assertEquals(courseClass.getDeliveryPartner(), newClass.getDeliveryPartner())
+        Assertions.assertEquals(ParticipantInvolvementType.ASSESSMENT, newClass.getParticipantInvolvementType())
+
+        request.setCopyVetData(false)
+        CourseClass newClass2 = DuplicateCourseClass.valueOf(courseClass, request, courseClassService, cayenneContext, courseClassDao, null).duplicate()
+        Assertions.assertNull(newClass2.getDeliveryPartner())
+        Assertions.assertNull(newClass2.getParticipantInvolvementType())
     }
 }

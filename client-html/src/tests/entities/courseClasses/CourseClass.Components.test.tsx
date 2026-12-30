@@ -61,6 +61,7 @@ describe("Virtual rendered CourseClassEditView", () => {
         vetCourseSiteID: initialValues.vetCourseSiteID.toString(),
         vetPurchasingContractID: initialValues.vetPurchasingContractID,
         vetPurchasingContractScheduleID: initialValues.vetPurchasingContractScheduleID,
+        participantInvolvementType: initialValues.participantInvolvementType,
         qualificationHours: initialValues.qualificationHours,
         nominalHours: initialValues.nominalHours,
         classroomHours: initialValues.classroomHours,

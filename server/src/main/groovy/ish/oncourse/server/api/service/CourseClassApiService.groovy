@@ -30,10 +30,14 @@ import ish.oncourse.server.integration.EventService
 import ish.oncourse.server.users.SystemUserService
 import ish.util.LocalDateUtils
 import org.apache.cayenne.ObjectContext
+import org.apache.cayenne.query.SelectById
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
 import static ish.oncourse.server.api.v1.function.CustomFieldFunctions.updateCustomFields
+import static ish.oncourse.server.api.v1.function.DeliveryPartnerFunctions.getDeliveryPartner
+import static ish.oncourse.server.api.v1.function.DeliveryPartnerFunctions.toRestInvolvementType
+import static ish.oncourse.server.api.v1.function.DeliveryPartnerFunctions.validateDeliveryPartner
 import static ish.oncourse.server.api.v1.function.DocumentFunctions.toRestDocument
 import static ish.oncourse.server.api.v1.function.TagFunctions.updateTags
 import static ish.oncourse.server.api.validation.EntityValidator.validateLength
@@ -160,6 +164,10 @@ class CourseClassApiService extends TaggableApiService<CourseClassDTO, CourseCla
         dto.vetFundingSourceStateID = cc.vetFundingSourceStateID
         dto.vetPurchasingContractID = cc.vetPurchasingContractID
         dto.vetPurchasingContractScheduleID = cc.vetPurchasingContractScheduleID
+        dto.deliveryPartnerId = cc.deliveryPartner?.id
+        dto.deliveryPartnerName = cc.deliveryPartner?.fullName
+        dto.deliveryPartnerAbn = cc.deliveryPartner?.abn
+        dto.participantInvolvementType = toRestInvolvementType(cc.participantInvolvementType)
         dto.webDescription = cc.webDescription
         dto.feeHelpClass = cc.course.feeHelpClass
         int toProceed = classService.getEnrolmentsToProceed(cc)
@@ -245,6 +253,8 @@ class CourseClassApiService extends TaggableApiService<CourseClassDTO, CourseCla
         courseClass.vetCourseSiteID = dto.vetCourseSiteID
         courseClass.vetPurchasingContractID = dto.vetPurchasingContractID
         courseClass.vetPurchasingContractScheduleID = dto.vetPurchasingContractScheduleID
+        courseClass.deliveryPartner = getDeliveryPartner(context, dto.deliveryPartnerId)
+        courseClass.participantInvolvementType = dto.participantInvolvementType?.dbType
         courseClass.detBookingId = dto.detBookingId
         courseClass.reportableHours = dto.reportableHours
         courseClass.censusDate = dto.censusDate
@@ -320,6 +330,11 @@ class CourseClassApiService extends TaggableApiService<CourseClassDTO, CourseCla
         validateLength(id, trimToEmpty(dto.vetFundingSourceStateID), 'vetFundingSourceStateID', 3)
         validateLength(id, trimToEmpty(dto.vetPurchasingContractID), 'vetPurchasingContractID', 12)
         validateLength(id, trimToEmpty(dto.vetPurchasingContractScheduleID), 'vetPurchasingContractScheduleID', 3)
+
+        // not entityDao.getById(), it prefetches enrolments and can create the student fee
+        Long currentPartnerId = id != null && dto.deliveryPartnerId != null ?
+                SelectById.query(CourseClass, id).selectOne(context)?.deliveryPartner?.id : null
+        validateDeliveryPartner(validator, context, id, dto.deliveryPartnerId, dto.participantInvolvementType, currentPartnerId)
 
         Course dbCourse = courseService.getEntityAndValidateExistence(context, dto.courseId)
         if (dto.expectedHours == null && dto.type == CourseClassTypeDTO.DISTANT_LEARNING && (dbCourse.modules == null || dbCourse.modules.size() == 0)) {

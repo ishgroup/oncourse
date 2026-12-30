@@ -17,6 +17,7 @@ import ish.oncourse.server.api.v1.model.OutcomeProgressionDTO
 import ish.oncourse.server.cayenne.AssessmentClass
 import ish.oncourse.server.cayenne.AssessmentSubmission
 import ish.oncourse.server.cayenne.Attendance
+import ish.oncourse.server.cayenne.Contact
 import ish.oncourse.server.cayenne.CourseClass
 import ish.oncourse.server.cayenne.Session
 import ish.oncourse.server.cayenne.Student
@@ -35,6 +36,7 @@ import static ish.oncourse.server.api.validation.EntityValidator.validateLength
 import ish.oncourse.server.cayenne.Enrolment
 import ish.oncourse.server.cayenne.Module
 import ish.oncourse.server.cayenne.Outcome
+import ish.oncourse.types.ParticipantInvolvementType
 import ish.util.LocalDateUtils
 import static org.apache.commons.lang3.StringUtils.trimToEmpty
 import static org.apache.commons.lang3.StringUtils.trimToNull
@@ -108,6 +110,12 @@ class OutcomeFunctions {
             outcomeDTO.createdOn = LocalDateUtils.dateToTimeValue(outcome.createdOn)
             outcomeDTO.modifiedOn = LocalDateUtils.dateToTimeValue(outcome.modifiedOn)
             outcomeDTO.vetPurchasingContractScheduleID = outcome.vetPurchasingContractScheduleID
+            Contact deliveryPartner = outcome.reportedDeliveryPartner
+            outcomeDTO.deliveryPartnerId = deliveryPartner?.id
+            outcomeDTO.deliveryPartnerName = deliveryPartner?.fullName
+            outcomeDTO.deliveryPartnerAbn = deliveryPartner?.abn
+            outcomeDTO.participantInvolvementType = DeliveryPartnerFunctions.toRestInvolvementType(outcome.reportedParticipantInvolvementType)
+            outcomeDTO.noDeliveryPartner = outcome.noDeliveryPartner ?: false
             if (outcome.enrolment) {
                 outcomeDTO.progression = getProgression(outcome)
             }
@@ -153,7 +161,30 @@ class OutcomeFunctions {
         outcome.vetFundingSourceStateID = trimToNull(outcomeDTO.vetFundingSourceStateID)
         outcome.specificProgramIdentifier = trimToNull(outcomeDTO.specificProgramIdentifier)
         outcome.vetPurchasingContractScheduleID = trimToNull(outcomeDTO.vetPurchasingContractScheduleID)
+        updateDeliveryPartner(outcomeDTO, outcome)
         outcome
+    }
+
+    /**
+     * The partner of the class is shown in the outcome as its default value. It isn't copied to the outcome
+     * when it comes back unchanged, so the outcome keeps following the class.
+     *
+     * The outcome has no partner only when noDeliveryPartner is sent as true. The mark is left unchanged when it isn't sent,
+     * and is kept only while the class has a partner, so a partner set to the class later is inherited
+     */
+    private static void updateDeliveryPartner(OutcomeDTO outcomeDTO, Outcome outcome) {
+        Contact partner = DeliveryPartnerFunctions.getDeliveryPartner(outcome.context, outcomeDTO.deliveryPartnerId)
+        ParticipantInvolvementType involvementType = outcomeDTO.participantInvolvementType?.dbType
+        CourseClass courseClass = outcome.enrolment?.courseClass
+        Boolean noDeliveryPartner = outcomeDTO.noDeliveryPartner != null ? outcomeDTO.noDeliveryPartner : outcome.noDeliveryPartner
+        outcome.noDeliveryPartner = noDeliveryPartner && partner == null && courseClass?.deliveryPartner != null
+        if (partner != null && partner.id == courseClass?.deliveryPartner?.id && involvementType == courseClass.participantInvolvementType) {
+            partner = null
+            involvementType = null
+        }
+
+        outcome.deliveryPartner = partner
+        outcome.participantInvolvementType = involvementType
     }
 
     static void validateOutcomeStartEndDates(EntityValidator validator, OutcomeDTO outcomeDTO, Long id) {
