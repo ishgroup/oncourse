@@ -62,7 +62,8 @@ properties:
     type: string
   specificProgramIdentifier:
     type: string
-  # delivery partner of the class when the outcome has no partner of its own
+  # delivery partner of the class when the outcome has no partner of its own.
+  # null removes only the outcome's own partner, it can't be cleared while the class has one
   deliveryPartnerId:
     type: integer
     format: int64

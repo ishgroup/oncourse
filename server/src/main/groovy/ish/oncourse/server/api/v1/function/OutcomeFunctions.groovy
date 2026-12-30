@@ -166,7 +166,10 @@ class OutcomeFunctions {
 
     /**
      * The partner of the class is shown in the outcome as its default value. It isn't copied to the outcome
-     * when it comes back unchanged, so the outcome keeps following the class
+     * when it comes back unchanged, so the outcome keeps following the class.
+     *
+     * Clearing the partner removes only the outcome's own one. While the class has a partner, the outcome can
+     * override it but can't be left without a partner: it is reported with the partner of the class again
      */
     private static void updateDeliveryPartner(OutcomeDTO outcomeDTO, Outcome outcome) {
         Contact partner = DeliveryPartnerFunctions.getDeliveryPartner(outcome.context, outcomeDTO.deliveryPartnerId)
